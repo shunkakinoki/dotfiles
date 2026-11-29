@@ -6350,9 +6350,9 @@ dependencies = [
 
 [[package]]
 name = "worktrunk"
-version = "0.82.0"
+version = "0.83.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b5bdbbf7c2aa6d7678ca589163b64d5b5547c4371b8b26744feb82dc777860f9"
+checksum = "8edbd445918800125d39a495718a798c44700da5fad0c3bef564fc16fc65b0e4"
 dependencies = [
  "ansi-str",
  "ansi-to-tui",
