@@ -142,6 +142,8 @@ add_model_override "deepseek-flash" "openrouter" "deepseek/deepseek-v4.1-flash"
 add_model_override "deepseek-flash" "0731" "deepseek-v4-flash-0731"
 # OpenCode Zen has no v4.1 id; its flash model is served as deepseek-v4-flash.
 add_model_override "deepseek-flash" "zen" "deepseek-v4-flash"
+# Surplus accepts both uncensored DeepSeek upstream IDs.
+add_model_override "deepseek-flash-uncensored" "surplus" "deepseek-v4-1-flash-1017-uncensored"
 
 # Template → output pairs
 declare -A TEMPLATES=(
