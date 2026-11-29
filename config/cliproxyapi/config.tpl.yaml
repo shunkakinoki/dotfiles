@@ -768,6 +768,8 @@ openai-compatibility:
         alias: "__GPT_LUNA__"
       - name: "__DEEPSEEK_FLASH_UNCENSORED__"
         alias: "__DEEPSEEK_FLASH_UNCENSORED__"
+      - name: "__DEEPSEEK_FLASH_UNCENSORED_SURPLUS__"
+        alias: "__DEEPSEEK_FLASH_UNCENSORED__"
   # Temporary campaign provider: serves stealth/union-alpha under the same
   # "free" alias so callers keep using "free" while union-alpha is evaluated.
   # Same OpenRouter token; remove when the trial ends.
