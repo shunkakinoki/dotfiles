@@ -79,4 +79,16 @@ The output should include 'CPA_UPSTREAM_URL=http://127.0.0.1:8317'
 The output should include '-e CPA_MANAGEMENT_KEY'
 The output should not include 'CPA_MANAGEMENT_KEY=${management_key}'
 End
+
+It 'enables usage archive retention by default with a 14-day window'
+When run grep -E 'USAGE_ARCHIVE_RETENTION_ENABLED|USAGE_ARCHIVE_RETENTION_DAYS' "$START_SCRIPT"
+The output should include 'USAGE_ARCHIVE_RETENTION_ENABLED=${CPA_MANAGER_USAGE_ARCHIVE_RETENTION_ENABLED:-true}'
+The output should include 'USAGE_ARCHIVE_RETENTION_DAYS=${CPA_MANAGER_USAGE_ARCHIVE_RETENTION_DAYS:-14}'
+End
+
+It 'offloads completed usage archive segments to S3 before snapshotting SQLite'
+When run grep -E 'cliproxy_sync_manager_archives|cpa-manager-plus/usage-archives' "$PWD/home-manager/services/cliproxyapi/scripts/common.sh"
+The output should include 'cliproxy_sync_manager_archives'
+The output should include 'cpa-manager-plus/usage-archives'
+End
 End

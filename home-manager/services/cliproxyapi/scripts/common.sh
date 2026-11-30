@@ -127,6 +127,34 @@ cliproxy_promote_manager_backup() {
     >/dev/null
 }
 
+cliproxy_manager_archive_s3_uri() {
+  local relative_path="$1"
+  printf 's3://%s/cpa-manager-plus/usage-archives/%s' "${OBJECTSTORE_BUCKET:?OBJECTSTORE_BUCKET is required}" "$relative_path"
+}
+
+cliproxy_sync_manager_archives() {
+  local data_dir="$1"
+  local archive_dir file relative_path
+  for archive_dir in "${data_dir}/usage-archives" "${data_dir}/usage-archive"; do
+    [ -d "$archive_dir" ] || continue
+    while IFS= read -r -d '' file; do
+      relative_path="${file#"${archive_dir}/"}"
+      case "$relative_path" in
+      *.tmp | *.part | *.lock | *~) continue ;;
+      esac
+      if AWS_ACCESS_KEY_ID="$OBJECTSTORE_ACCESS_KEY" \
+        AWS_SECRET_ACCESS_KEY="$OBJECTSTORE_SECRET_KEY" \
+        @aws@ s3 cp \
+        --endpoint-url="$OBJECTSTORE_ENDPOINT" \
+        --only-show-errors \
+        "$file" \
+        "$(cliproxy_manager_archive_s3_uri "$relative_path")"; then
+        rm -f -- "$file"
+      fi
+    done < <(find "$archive_dir" -type f -mmin +5 -print0 2>/dev/null)
+  done
+}
+
 cliproxy_backup_manager_data() (
   set -euo pipefail
   umask 077
@@ -143,6 +171,8 @@ cliproxy_backup_manager_data() (
     echo "⚠️  CPA Manager Plus database or data key is missing; skipping analytics backup" >&2
     return 0
   fi
+
+  cliproxy_sync_manager_archives "$data_dir"
 
   staging_root="${CLIPROXY_BACKUP_STAGING_DIR:-${TMPDIR:-/tmp}}"
   mkdir -p "$staging_root"
