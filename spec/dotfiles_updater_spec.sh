@@ -425,6 +425,43 @@ The file "$HOME/installed" should be exist
 The file "$XDG_STATE_HOME/dotfiles-updater/installed-commit" should be exist
 End
 End
+
+Describe 'automated Kyber disk headroom'
+It 'defers below the kubelet reserve without querying or installing Nix paths'
+printf '#!/usr/bin/env bash\necho "Filesystem 1024-blocks Used Available Capacity Mounted on"\necho "/dev/sdb2 960000000 905000000 55000000 94%% /"\n' >"$WORK/stub/df"
+printf '#!/usr/bin/env bash\ntouch "$HOME/nix-called"\nexit 0\n' >"$WORK/stub/nix"
+printf '#!/usr/bin/env bash\ntouch "$HOME/make-called"\n' >"$WORK/stub/make"
+chmod +x "$WORK/stub/df" "$WORK/stub/nix" "$WORK/stub/make"
+When run env PATH="$WORK/stub:$PATH" AUTOMATED_UPDATE=true HOST=kyber bash "$SCRIPT"
+The status should be success
+The output should include 'Changes detected'
+The error should include '52 GiB free is below the 55 GiB kubelet reserve'
+The file "$HOME/nix-called" should not be exist
+The file "$HOME/make-called" should not be exist
+The file "$XDG_STATE_HOME/dotfiles-updater/installed-commit" should not be exist
+End
+
+It 'defers a local activation build below 100 GiB without advancing the marker'
+printf '#!/usr/bin/env bash\necho "Filesystem 1024-blocks Used Available Capacity Mounted on"\necho "/dev/sdb2 960000000 870000000 90000000 91%% /"\n' >"$WORK/stub/df"
+cat >"$WORK/stub/nix" <<'NIX'
+#!/usr/bin/env bash
+expected='--offline --extra-experimental-features nix-command flakes path-info --recursive --impure --no-update-lock-file .#homeConfigurations.kyber.activationPackage'
+if [[ "$*" != "$expected" ]]; then
+  echo "unexpected nix arguments: $*" >&2
+  exit 2
+fi
+exit 1
+NIX
+printf '#!/usr/bin/env bash\ntouch "$HOME/make-called"\n' >"$WORK/stub/make"
+chmod +x "$WORK/stub/df" "$WORK/stub/nix" "$WORK/stub/make"
+When run env PATH="$WORK/stub:$PATH" AUTOMATED_UPDATE=true HOST=kyber bash "$SCRIPT"
+The status should be success
+The output should include 'Changes detected'
+The error should include 'Deferring automated Kyber install: 85 GiB free and the activation closure is not fully in the local Nix store'
+The file "$HOME/make-called" should not be exist
+The file "$XDG_STATE_HOME/dotfiles-updater/installed-commit" should not be exist
+End
+End
 End
 
 Describe 'cliproxy service PATH'

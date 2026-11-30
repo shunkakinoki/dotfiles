@@ -116,25 +116,38 @@ echo "Changes detected: ${CURRENT_COMMIT:0:8} -> ${REMOTE_COMMIT:0:8} (installed
 # local Nix builds disabled.
 MIN_FREE_FOR_LOCAL_BUILD_KIB=$((64 * 1024 * 1024))
 MIN_EXECUTOR_RESERVE_KIB=$((42 * 1024 * 1024))
-if [ "${AUTOMATED_UPDATE:-}" = true ] && [[ "$HOST" =~ ^kamino[0-9]+$ ]]; then
+KYBER_MIN_FREE_FOR_LOCAL_BUILD_KIB=$((100 * 1024 * 1024))
+KYBER_MIN_KUBELET_RESERVE_KIB=$((55 * 1024 * 1024))
+if [ "${AUTOMATED_UPDATE:-}" = true ] && { [[ "$HOST" =~ ^kamino[0-9]+$ ]] || [ "$HOST" = "kyber" ]; }; then
+  if [ "$HOST" = "kyber" ]; then
+    HOST_LABEL="Kyber"
+    RESERVE_KIB="$KYBER_MIN_KUBELET_RESERVE_KIB"
+    RESERVE_LABEL="55 GiB kubelet reserve"
+    BUILD_MIN_KIB="$KYBER_MIN_FREE_FOR_LOCAL_BUILD_KIB"
+  else
+    HOST_LABEL="Kamino"
+    RESERVE_KIB="$MIN_EXECUTOR_RESERVE_KIB"
+    RESERVE_LABEL="42 GiB executor reserve"
+    BUILD_MIN_KIB="$MIN_FREE_FOR_LOCAL_BUILD_KIB"
+  fi
   AVAILABLE_KIB=$(df -Pk / 2>/dev/null | awk 'NR == 2 { print $4 }')
   if [[ ! "$AVAILABLE_KIB" =~ ^[0-9]+$ ]]; then
-    echo "Deferring automated Kamino install: root free space could not be read; installed marker is unchanged." >&2
+    echo "Deferring automated ${HOST_LABEL} install: root free space could not be read; installed marker is unchanged." >&2
     exit 0
   fi
 
-  if [ "$AVAILABLE_KIB" -lt "$MIN_EXECUTOR_RESERVE_KIB" ]; then
+  if [ "$AVAILABLE_KIB" -lt "$RESERVE_KIB" ]; then
     AVAILABLE_GIB=$((AVAILABLE_KIB / 1024 / 1024))
-    echo "Deferring automated Kamino install: ${AVAILABLE_GIB} GiB free is below the 42 GiB executor reserve; installed marker is unchanged." >&2
+    echo "Deferring automated ${HOST_LABEL} install: ${AVAILABLE_GIB} GiB free is below the ${RESERVE_LABEL}; installed marker is unchanged." >&2
     exit 0
   fi
 
-  if [ "$AVAILABLE_KIB" -lt "$MIN_FREE_FOR_LOCAL_BUILD_KIB" ]; then
+  if [ "$AVAILABLE_KIB" -lt "$BUILD_MIN_KIB" ]; then
     ACTIVATION=".#homeConfigurations.${HOST}.activationPackage"
     if ! nix --offline --extra-experimental-features 'nix-command flakes' \
       path-info --recursive --impure --no-update-lock-file "$ACTIVATION" >/dev/null 2>&1; then
       AVAILABLE_GIB=$((AVAILABLE_KIB / 1024 / 1024))
-      echo "Deferring automated Kamino install: ${AVAILABLE_GIB} GiB free and the activation closure is not fully in the local Nix store. Free more disk or run an operator-managed build; installed marker is unchanged." >&2
+      echo "Deferring automated ${HOST_LABEL} install: ${AVAILABLE_GIB} GiB free and the activation closure is not fully in the local Nix store. Free more disk or run an operator-managed build; installed marker is unchanged." >&2
       exit 0
     fi
 
@@ -147,7 +160,7 @@ if [ "${AUTOMATED_UPDATE:-}" = true ] && [[ "$HOST" =~ ^kamino[0-9]+$ ]]; then
     fi
     NIX_CONFIG+="max-jobs = 0"
     export NIX_CONFIG
-    echo "Applying the store-resident Kamino activation with local Nix builds disabled (${AVAILABLE_KIB} KiB free)."
+    echo "Applying the store-resident ${HOST_LABEL} activation with local Nix builds disabled (${AVAILABLE_KIB} KiB free)."
   fi
 fi
 
