@@ -265,20 +265,20 @@ in
 
     blacksmith-testbox-cli = prev.stdenvNoCC.mkDerivation rec {
       pname = "blacksmith-testbox-cli";
-      version = "0.7.45";
+      version = "0.7.49";
       src = prev.fetchurl {
         url = "https://clireleases.blacksmith.sh/cli/v${version}/${
           if prev.stdenv.hostPlatform.isDarwin then "darwin" else "linux"
         }/${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "amd64"}/blacksmith";
         sha256 =
           if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isx86_64 then
-            "7430b5bbd6799588ee9d6200a654f947b3487065c39d4ed7059afc6c00728129"
+            "d1f64d138f3d840c4eb1b9b060394f2c958c3af49187c2590c4b0a5ab17b33d7"
           else if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isAarch64 then
-            "4d05e86472bdabf7ed4e6f8a73fc420e2d0c681d71ee913edd6965f2cb008aa4"
+            "17267d632ea5764d9e97fd3b828758e1cb78a98b7efc91b1b7f20ca95969fd59"
           else if prev.stdenv.hostPlatform.isDarwin && prev.stdenv.hostPlatform.isAarch64 then
-            "5b22ea42f83df11cb467e53f43cd56ac4febb90863528fb6cf845bcbf568b563"
+            "9e338132b050b87931299acb8e99c838efcd04f19a01005ed8c664e2ce8406e4"
           else
-            "5c0f19ca4889e2362168c0d9c220303f53542e54331a80ce6aba55e54a7f3da3";
+            "318471358a304d8bb9077be303eac366d37a70bdf224664df8de5d6e7d7ba36d";
       };
       dontUnpack = true;
       installPhase = ''
@@ -375,20 +375,20 @@ in
     # Namespace's devbox CLI, not the unrelated Jetify devbox in nixpkgs.
     namespace-devbox = prev.stdenvNoCC.mkDerivation rec {
       pname = "namespace-devbox";
-      version = "0.0.214";
+      version = "0.0.215";
       src = prev.fetchurl {
         url = "https://get.namespace.so/packages/devbox/v${version}/devbox_${version}_${
           if prev.stdenv.hostPlatform.isDarwin then "darwin" else "linux"
         }_${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "amd64"}.tar.gz";
         sha256 =
           if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isx86_64 then
-            "aa5667448f1db06870521a8bc0097d36142295c672ef87901689fdfc798d44b9"
+            "bc112c20141ad3e030c47eeeb46176ec2d0a0faee387dcc5eb66f0d1c84a46e5"
           else if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isAarch64 then
-            "7991170ffd7fd5d4334f3e744334a208cc021945dd68c79f9a33cc60a698e5d1"
+            "41143c41035e7e52869e8f2d1a1f87fce25a80ba62a9ff4250617d653d657f1e"
           else if prev.stdenv.hostPlatform.isDarwin && prev.stdenv.hostPlatform.isAarch64 then
-            "348d1aba3196ec399f846be76e5293409e132ffd9f7e8aed39ea958d8c878ef7"
+            "853ef697b72c9562d6c647fe5deb570c4df7aafa3f1d37fd12394e32fd09a8c5"
           else
-            "cd17e03fc62ff76570ee5c5400c088ead95c30b02ce55256a6caf82aef6dfa9d";
+            "27c2acad87f23fd36db363b6d637261a8a5f264e9efc8aa7e57ed69605eef4f3";
       };
       sourceRoot = ".";
       dontConfigure = true;
