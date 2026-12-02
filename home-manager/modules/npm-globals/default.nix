@@ -28,7 +28,6 @@ in
     install-npm-globals = {
       Unit = {
         Description = "Install npm global packages";
-        After = [ "default.target" ];
       };
       Service = {
         Type = "simple";
