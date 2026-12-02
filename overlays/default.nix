@@ -265,20 +265,20 @@ in
 
     blacksmith-testbox-cli = prev.stdenvNoCC.mkDerivation rec {
       pname = "blacksmith-testbox-cli";
-      version = "0.7.49";
+      version = "0.7.54";
       src = prev.fetchurl {
         url = "https://clireleases.blacksmith.sh/cli/v${version}/${
           if prev.stdenv.hostPlatform.isDarwin then "darwin" else "linux"
         }/${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "amd64"}/blacksmith";
         sha256 =
           if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isx86_64 then
-            "d1f64d138f3d840c4eb1b9b060394f2c958c3af49187c2590c4b0a5ab17b33d7"
+            "67872193cd99b91f901735c0e97ba7cdd581d500127e97015a578a10d980db9d"
           else if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isAarch64 then
-            "17267d632ea5764d9e97fd3b828758e1cb78a98b7efc91b1b7f20ca95969fd59"
+            "a7304c5e4da48a73d42fe3b35b8a0da9be2e34412956e46236410210ab8be4b4"
           else if prev.stdenv.hostPlatform.isDarwin && prev.stdenv.hostPlatform.isAarch64 then
-            "9e338132b050b87931299acb8e99c838efcd04f19a01005ed8c664e2ce8406e4"
+            "384e2275afc3336c0484014d0f46c4b5621828b3e0c5371db951a9bf8b207233"
           else
-            "318471358a304d8bb9077be303eac366d37a70bdf224664df8de5d6e7d7ba36d";
+            "6667f81c8c817b9e7d4f7c88256d847fe39eafd2fdb0455f145743fa96efb1ca";
       };
       dontUnpack = true;
       installPhase = ''
@@ -348,20 +348,20 @@ in
 
     moshi-hook = prev.stdenv.mkDerivation rec {
       pname = "moshi-hook";
-      version = "0.4.69";
+      version = "0.4.71";
       src = prev.fetchurl {
         url = "https://cdn.getmoshi.app/hook/v${version}/moshi-hook_${
           if prev.stdenv.hostPlatform.isDarwin then "Darwin" else "Linux"
         }_${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "x86_64"}.tar.gz";
         sha256 =
           if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isx86_64 then
-            "35420cdddb421950861389115bd6c10ec6e34705d435860fe3fd2af12a3cf523"
+            "bf9573e959afaf133894dd97956df957ba4b69dca5faec5e47e62dd600f86a96"
           else if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isAarch64 then
-            "8acd4bde9cbb5d91b968c8648dd861b2a197b8646156dd111441bf01e0e26de9"
+            "d44ea5921842ba0112a8d1bd5168daf4592674c0523e4b30833f03c80e866a2a"
           else if prev.stdenv.hostPlatform.isDarwin && prev.stdenv.hostPlatform.isAarch64 then
-            "27a5ccfd59c4296a06ba927d12c429415796fef4dbd91442fa92e349ca79cc98"
+            "d916cef0586e2e26ee019089f8c14784406fdd1a471fbaa0a9c903a5841be335"
           else
-            "5f2368d6b73905d3f5e74cf6edda3402d07a708709dd14284f171f0311b7b4ed";
+            "b0f1e95c9156324a01dff768cfa92036ddfb138998471af2b4a1f87b42355805";
       };
       sourceRoot = ".";
       dontConfigure = true;
