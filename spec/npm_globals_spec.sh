@@ -870,4 +870,19 @@ When run bash -c "mkdir -p '$GM/$NATIVE_DEP'; printf '{\"version\":\"1.0.2-${os_
 The output should not include "bun add --global $NATIVE_DEP"
 End
 End
+
+Describe 'systemd unit ordering'
+MODULE="$PWD/home-manager/modules/npm-globals/default.nix"
+
+It 'does not order install-npm-globals after default.target (avoids openclaw-gateway ordering cycle)'
+When run bash -c "grep -E 'After = \[.*default\.target' '$MODULE' || true"
+The output should equal ''
+End
+
+It 'orders install-npm-globals after network-online.target'
+When run bash -c "grep 'network-online.target' '$MODULE'"
+The output should include 'After = [ "network-online.target" ];'
+The output should include 'Wants = [ "network-online.target" ];'
+End
+End
 End
