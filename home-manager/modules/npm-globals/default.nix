@@ -28,8 +28,6 @@ in
     install-npm-globals = {
       Unit = {
         Description = "Install npm global packages";
-        After = [ "network-online.target" ];
-        Wants = [ "network-online.target" ];
       };
       Service = {
         Type = "simple";
