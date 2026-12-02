@@ -321,17 +321,17 @@ in
 
     devin = prev.stdenvNoCC.mkDerivation rec {
       pname = "devin";
-      version = "3000.15.14";
+      version = "3000.16.11";
       src = prev.fetchurl {
         url = "https://static.devin.ai/cli/${version}/devin-${version}-${
           if prev.stdenv.hostPlatform.isAarch64 then "aarch64" else "x86_64"
         }-${if prev.stdenv.hostPlatform.isDarwin then "apple-darwin" else "unknown-linux"}.tar.gz";
         sha256 =
           {
-            "aarch64-darwin" = "23911fdf9b5c45ebefa382e57ff1996e762c2b30a2fe1f4b536fa633e2fcbd1f";
-            "x86_64-darwin" = "5f9197bac49d90c1c213a9405326588503d7813942f347cdcc4a21bdab6b5189";
-            "aarch64-linux" = "66a84d89ffff16bb0c4acdd8597102d752b3f4bf4ab53ff249637ac6ec698f87";
-            "x86_64-linux" = "d219f885ed601d1424ae2ecdf5b37441cf60f15a38a4961d2a6f0b41ec913f28";
+            "aarch64-darwin" = "3bd0baf7150ee0205d251ee0e0b8f58958aae2c7b64e0de0b28b1555550dbbea";
+            "x86_64-darwin" = "b07aaa3776eda95d3b65bcf3c79d1459f1f6686746262545543496aca96d660a";
+            "aarch64-linux" = "eb95587532582159881817e9e88487a01c9e8384240ccfe1636edc0dfe24c676";
+            "x86_64-linux" = "b63cb5a5f6e9fbd9405c97c5b3064c47fe6c86e5d3cab3e84b21538a36e893e8";
           }
           .${prev.stdenv.hostPlatform.system};
       };
