@@ -49,6 +49,7 @@ in
             pkgs.gcc
             pkgs.ghq
             pkgs.git
+            pkgs.gnugrep
             pkgs.gnumake
             pkgs.gnused
             pkgs.go

@@ -28,4 +28,13 @@ The output should include 'make update'
 End
 End
 
+Describe 'service PATH'
+MODULE="$PWD/home-manager/services/make-updater/default.nix"
+
+It 'provides gnugrep for scripts invoked by make update'
+When run bash -c "grep -E 'pkgs\.gnugrep$' '$MODULE'"
+The output should include 'pkgs.gnugrep'
+End
+End
+
 End
