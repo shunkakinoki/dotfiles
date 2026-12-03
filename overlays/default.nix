@@ -265,20 +265,20 @@ in
 
     blacksmith-testbox-cli = prev.stdenvNoCC.mkDerivation rec {
       pname = "blacksmith-testbox-cli";
-      version = "0.7.54";
+      version = "0.7.61";
       src = prev.fetchurl {
         url = "https://clireleases.blacksmith.sh/cli/v${version}/${
           if prev.stdenv.hostPlatform.isDarwin then "darwin" else "linux"
         }/${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "amd64"}/blacksmith";
         sha256 =
           if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isx86_64 then
-            "67872193cd99b91f901735c0e97ba7cdd581d500127e97015a578a10d980db9d"
+            "20eb4d5e2e1a0482503418b1b42926a9d18c8d8ebc582da788ac148616ca8797"
           else if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isAarch64 then
-            "a7304c5e4da48a73d42fe3b35b8a0da9be2e34412956e46236410210ab8be4b4"
+            "0810886dda633ddc4dc206150c8d8acd3cc18ec0a9656b754f1da469cf219820"
           else if prev.stdenv.hostPlatform.isDarwin && prev.stdenv.hostPlatform.isAarch64 then
-            "384e2275afc3336c0484014d0f46c4b5621828b3e0c5371db951a9bf8b207233"
+            "8e5a1d7d308df6185198a48b392e2121850a134515c5e2fb039462af4864092d"
           else
-            "6667f81c8c817b9e7d4f7c88256d847fe39eafd2fdb0455f145743fa96efb1ca";
+            "ea20b72d34451e8fda00ed3ab3c735dd3f06a86fd608b5abdf47d3a37dad2834";
       };
       dontUnpack = true;
       installPhase = ''
@@ -348,20 +348,20 @@ in
 
     moshi-hook = prev.stdenv.mkDerivation rec {
       pname = "moshi-hook";
-      version = "0.4.71";
+      version = "0.4.72";
       src = prev.fetchurl {
         url = "https://cdn.getmoshi.app/hook/v${version}/moshi-hook_${
           if prev.stdenv.hostPlatform.isDarwin then "Darwin" else "Linux"
         }_${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "x86_64"}.tar.gz";
         sha256 =
           if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isx86_64 then
-            "bf9573e959afaf133894dd97956df957ba4b69dca5faec5e47e62dd600f86a96"
+            "b59365c56b78204c8aead07c2ca05812375b70d5946801b3276bfdb3c9214b77"
           else if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isAarch64 then
-            "d44ea5921842ba0112a8d1bd5168daf4592674c0523e4b30833f03c80e866a2a"
+            "3cffb882a1d5bd2e2bd61e3ac2436967cde3aad82682bb59cae6280b971fc05d"
           else if prev.stdenv.hostPlatform.isDarwin && prev.stdenv.hostPlatform.isAarch64 then
-            "d916cef0586e2e26ee019089f8c14784406fdd1a471fbaa0a9c903a5841be335"
+            "9eb9c83f0020fb2e8afa98ea1a36e00f42dac06f0f65b559d15aba5df7a48d58"
           else
-            "b0f1e95c9156324a01dff768cfa92036ddfb138998471af2b4a1f87b42355805";
+            "49595ed7db513e66d035da288d6d089728edaea02a9986e03a3cf5341d792fe4";
       };
       sourceRoot = ".";
       dontConfigure = true;
@@ -375,20 +375,20 @@ in
     # Namespace's devbox CLI, not the unrelated Jetify devbox in nixpkgs.
     namespace-devbox = prev.stdenvNoCC.mkDerivation rec {
       pname = "namespace-devbox";
-      version = "0.0.215";
+      version = "0.0.216";
       src = prev.fetchurl {
         url = "https://get.namespace.so/packages/devbox/v${version}/devbox_${version}_${
           if prev.stdenv.hostPlatform.isDarwin then "darwin" else "linux"
         }_${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "amd64"}.tar.gz";
         sha256 =
           if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isx86_64 then
-            "bc112c20141ad3e030c47eeeb46176ec2d0a0faee387dcc5eb66f0d1c84a46e5"
+            "c34d23f406dd6f8d5deb90b765196186d49f5ef00606b5a07f7d5bfe8f322704"
           else if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isAarch64 then
-            "41143c41035e7e52869e8f2d1a1f87fce25a80ba62a9ff4250617d653d657f1e"
+            "4735dcfc27c98da8db7c57a28e2b52eab7355c4d9fbf8f308a55fc0db893536f"
           else if prev.stdenv.hostPlatform.isDarwin && prev.stdenv.hostPlatform.isAarch64 then
-            "853ef697b72c9562d6c647fe5deb570c4df7aafa3f1d37fd12394e32fd09a8c5"
+            "e2160c65e071994f892fa6b7790da8ad57112559911a06c69c5503a2f3c2619b"
           else
-            "27c2acad87f23fd36db363b6d637261a8a5f264e9efc8aa7e57ed69605eef4f3";
+            "698498d68adcad03ae26a45a94b8c5d0e76a84289e1f6efed638e8ad7bc468d4";
       };
       sourceRoot = ".";
       dontConfigure = true;
