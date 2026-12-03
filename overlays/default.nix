@@ -243,16 +243,16 @@ in
   (_: prev: {
     boat-cli = prev.stdenvNoCC.mkDerivation rec {
       pname = "boat-cli";
-      version = "1.0.112";
+      version = "1.0.113";
       src = prev.fetchurl {
         url = "https://github.com/ariana-dot-dev/agent-server/releases/download/boat-cli-v${version}/boat-${
           if prev.stdenv.hostPlatform.isDarwin then "darwin" else "linux"
         }-${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "x64"}";
         sha256 =
           {
-            "aarch64-darwin" = "076df3kqh578cacdadvlzzwqvr8narb22h6ahnm34nndbzsa02jg";
-            "aarch64-linux" = "0xmsd4hz5w3shsvi99m3qjbzcndh8jagkq0wzg5pgql4m64ww677";
-            "x86_64-linux" = "0javr14n5pvhdmnlx4agddbnd5vyj3l144g5234ymrha3yc8cf9s";
+            "aarch64-darwin" = "11g1s4l9586h7ps3mx0c6sph9f796rh8m8yfyzc4pksjbdpwrmps";
+            "aarch64-linux" = "15y8vgw21ba2c0i38vz3lfl5cwvz02kwra5vc33ny5nykx96vwvb";
+            "x86_64-linux" = "1jfwkgv433d4xf8ipsjqrnnj6a6kvd8bk72mpkg8xmz0rv9zf6pg";
           }
           .${prev.stdenv.hostPlatform.system};
       };
@@ -265,20 +265,20 @@ in
 
     blacksmith-testbox-cli = prev.stdenvNoCC.mkDerivation rec {
       pname = "blacksmith-testbox-cli";
-      version = "0.7.63";
+      version = "0.7.67";
       src = prev.fetchurl {
         url = "https://clireleases.blacksmith.sh/cli/v${version}/${
           if prev.stdenv.hostPlatform.isDarwin then "darwin" else "linux"
         }/${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "amd64"}/blacksmith";
         sha256 =
           if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isx86_64 then
-            "896f690745778bcbd43459a1fa1c29378d74b077a8bfc35b64968e876cfc7ff7"
+            "e3d637a37134797923ee937716a53cdfaa3bdbbdcf808ac914a26b6680893aa6"
           else if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isAarch64 then
-            "6105d937df6181e439607c1e11a36fae26317e61d6832f450b621cbfb8370da5"
+            "fbf7ba3945564d5db7746bd89888f0245b664cb4a8a9979b3c4e15677fe0c742"
           else if prev.stdenv.hostPlatform.isDarwin && prev.stdenv.hostPlatform.isAarch64 then
-            "7d9fb039dc331e31147aff2d29451829cb403cddad9bb07f27a8b299e307c555"
+            "798bcb32043f21a09ec33156bf35feee493376068ca1df2583282e79699ec75d"
           else
-            "c4182cbb0913ac0a714ac5e5f412283331c23029302906e0f78d18cfce67196b";
+            "7d4ff7598f1439913bb47e4e755c8cb7dd255dcece259150f1b6cdd1a581c209";
       };
       dontUnpack = true;
       installPhase = ''
@@ -321,17 +321,17 @@ in
 
     devin = prev.stdenvNoCC.mkDerivation rec {
       pname = "devin";
-      version = "3000.16.11";
+      version = "3000.16.16";
       src = prev.fetchurl {
         url = "https://static.devin.ai/cli/${version}/devin-${version}-${
           if prev.stdenv.hostPlatform.isAarch64 then "aarch64" else "x86_64"
         }-${if prev.stdenv.hostPlatform.isDarwin then "apple-darwin" else "unknown-linux"}.tar.gz";
         sha256 =
           {
-            "aarch64-darwin" = "3bd0baf7150ee0205d251ee0e0b8f58958aae2c7b64e0de0b28b1555550dbbea";
-            "x86_64-darwin" = "b07aaa3776eda95d3b65bcf3c79d1459f1f6686746262545543496aca96d660a";
-            "aarch64-linux" = "eb95587532582159881817e9e88487a01c9e8384240ccfe1636edc0dfe24c676";
-            "x86_64-linux" = "b63cb5a5f6e9fbd9405c97c5b3064c47fe6c86e5d3cab3e84b21538a36e893e8";
+            "aarch64-darwin" = "67d056d3a49de614b63364651c0689ed740f70ec7a514cc81fba0821f49e8875";
+            "x86_64-darwin" = "f59e98fa3ab0c3544d528fc25bd62e3b7993bbbbd2eabce56fc833bec022059e";
+            "aarch64-linux" = "bfec88bd4d63fc91531b56f18567d07bf6553e57685b24ee26a48457e0040939";
+            "x86_64-linux" = "1cb9f1395caa1b430154fd8c9420d1f174d5b6a4fa211f472a4bfe957bc84c45";
           }
           .${prev.stdenv.hostPlatform.system};
       };
