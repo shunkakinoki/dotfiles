@@ -204,17 +204,24 @@ for src in "${!TEMPLATES[@]}"; do
     echo "ERROR: sed failed for $src" >&2
     exit 1
   fi
-  if grep -Fq '__GEMINI_NEON_ANTIGRAVITY_ALIASES__' "$tmp"; then
-    expanded_tmp="$(mktemp "$ROOT/.llm-update.XXXXXX")"
-    awk -v marker='__GEMINI_NEON_ANTIGRAVITY_ALIASES__' -v block="$neon_aliases_file" '
-      index($0, marker) {
-        while ((getline line < block) > 0) print line
-        close(block)
-        next
-      }
-      { print }
-    ' "$tmp" >"$expanded_tmp"
-    mv -f "$expanded_tmp" "$tmp"
+  expanded_tmp="$(mktemp "$ROOT/.llm-update.XXXXXX")"
+  if ! awk -v marker='__GEMINI_NEON_ANTIGRAVITY_ALIASES__' -v block="$neon_aliases_file" '
+    index($0, marker) {
+      while ((getline line < block) > 0) print line
+      close(block)
+      next
+    }
+    { print }
+  ' "$tmp" >"$expanded_tmp"; then
+    rm -f "$tmp" "$expanded_tmp"
+    echo "ERROR: awk expansion failed for $src" >&2
+    exit 1
+  fi
+  mv -f "$expanded_tmp" "$tmp"
+  if awk 'index($0, "__GEMINI_NEON_ANTIGRAVITY_ALIASES__") { found = 1; exit } END { exit !found }' "$tmp"; then
+    rm -f "$tmp"
+    echo "ERROR: unexpanded __GEMINI_NEON_ANTIGRAVITY_ALIASES__ placeholder remained in $dst" >&2
+    exit 1
   fi
   if ! mv -f "$tmp" "$ROOT/$dst"; then
     rm -f "$tmp"
