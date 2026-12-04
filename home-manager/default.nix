@@ -41,6 +41,10 @@ in
     ++ [
       inputs.agenix.homeManagerModules.default
     ]
+    ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+      inputs.rex.homeManagerModules.default
+      { programs.rex.enable = true; }
+    ]
     ++ lib.optionals (pkgs.stdenv.hostPlatform.isLinux && inputs.host.isDesktop) [
       inputs.handy.homeManagerModules.default
       {
