@@ -82,6 +82,10 @@
     nixpkgs-darwin-legacy = {
       url = "github:NixOS/nixpkgs/nixpkgs-26.05-darwin";
     };
+    rex = {
+      url = "https://pkgs.superlogical.com/rex/nix/stable.tar.gz";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     systems-linux = {
       url = "github:nix-systems/default-linux";
     };
