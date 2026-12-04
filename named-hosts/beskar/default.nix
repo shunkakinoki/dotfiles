@@ -101,6 +101,10 @@ home-manager.lib.homeManagerConfiguration {
                 "HOME=${homeDir}"
                 "HERDR_ENV=1"
                 "SHELL=${config.home.profileDirectory}/bin/fish"
+                # Beskar mounts /tmp on a 32 GiB RAM-backed tmpfs; route agent
+                # and survey scratch onto /var/tmp (/dev/md2) so scratch files
+                # cannot starve RAM.
+                "TMPDIR=/var/tmp"
                 "PATH=${homeDir}/.local/bin:${homeDir}/.bun/bin:${homeDir}/.bun/install/global/node_modules/.bin:${config.home.profileDirectory}/bin:/usr/local/bin:/usr/bin:/bin"
               ];
               EnvironmentFile = [ "-${homeDir}/dotfiles/.env" ];

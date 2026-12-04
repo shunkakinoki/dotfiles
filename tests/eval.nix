@@ -684,6 +684,7 @@ let
         assert lib.hasInfix "/root/.ssh" cfg.home.activation.authorizeFleetSsh.data;
         assert lib.hasInfix "setup-docker\" --non-interactive" cfg.home.activation.setupDocker.data;
         assert herdr.Unit.X-SwitchMethod == "keep-old";
+        assert lib.elem "TMPDIR=/var/tmp" herdr.Service.Environment;
         assert lib.length herdr.Service.ExecStart == 1;
         assert lib.hasInfix "-start.sh " (lib.head herdr.Service.ExecStart);
         assert lib.hasSuffix "/bin/herdr" (lib.head herdr.Service.ExecStart);
