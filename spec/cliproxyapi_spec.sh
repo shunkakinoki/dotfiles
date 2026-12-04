@@ -880,21 +880,30 @@ The output should include 'free-only alias and zero-price boundary verified'
 The status should be success
 End
 
-It 'renders the NVIDIA pool from the host dotenv with both DeepSeek aliases'
+It 'renders the NVIDIA pool from the host dotenv without the retired DeepSeek alias'
 cp "$PWD/config/cliproxyapi/config.template.yaml" "$TEMP_HOME/.cli-proxy-api/config.template.yaml"
 printf '%s\n' 'NVIDIA_API_KEYS="first-key, second-key,first-key,,"' 'NVIDIA_API_KEY=unused-key' >"$TEMP_HOME/dotfiles/.env"
 When run bash -c 'HOME="$1" bash "$1/start.sh" render && sed -n '\''/name: "nvidia"/,/name: "opencode"/p'\'' "$1/.cli-proxy-api/config.yaml"' _ "$TEMP_HOME"
 The output should include 'priority: 120'
 The output should include 'prefix: "nvidia"'
 The output should include 'base-url: "https://integrate.api.nvidia.com/v1"'
-The output should include 'name: "deepseek-ai/deepseek-v4.1-flash"'
-The output should include 'alias: "deepseek-v4.1-flash"'
-The output should include 'alias: "deepseek-v4-flash"'
+The output should not include 'name: "deepseek-ai/deepseek-v4.1-flash"'
+The output should include 'name: "google/gemma-4-31b-it"'
 The output should include '      - api-key: "first-key"'
 The output should include '      - api-key: "second-key"'
 The output should include '        proxy-url: "direct"'
 The output should not include 'unused-key'
 The output should not include '__NVIDIA_API_KEY_ENTRIES__'
+The status should be success
+End
+
+It 'fails over Surplus 404 minimum_discount_not_met and no_healthy_sellers immediately'
+When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
+  for provider in surplus-deepseek surplus; do
+    section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
+    printf "%s\n" "$section" | grep -A4 "status: 404" | grep -Fq "action: \"continue-and-cooldown\"" || exit 1
+  done
+done'
 The status should be success
 End
 

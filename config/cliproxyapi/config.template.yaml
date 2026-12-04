@@ -583,7 +583,7 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "retry-and-cooldown"
+        action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
@@ -612,12 +612,6 @@ openai-compatibility:
         action: "continue-and-cooldown"
     api-key-entries: __NVIDIA_API_KEY_ENTRIES__
     models:
-      - name: "deepseek-ai/deepseek-v4.1-flash"
-        alias: "deepseek-v4.1-flash-1017"
-      - name: "deepseek-ai/deepseek-v4.1-flash"
-        alias: "deepseek-v4.1-flash"
-      - name: "deepseek-ai/deepseek-v4.1-flash"
-        alias: "deepseek-v4-flash"
       - name: "google/gemma-4-31b-it"
         alias: "gemma-4-31b-it"
   # When OpenCode Go's own DeepSeek upstream is down it answers HTTP 400
@@ -751,7 +745,7 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "retry-and-cooldown"
+        action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
