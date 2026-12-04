@@ -208,7 +208,6 @@ above it is cooling down or unavailable.
 | `ollama-cloud` | 300 | `deepseek-v4.1-flash` aliased to `deepseek-v4.1-flash-1017` |
 | `aliyun` | 200 | `deepseek-v4-flash-0731` aliased to `deepseek-v4.1-flash-1017` |
 | `verboo`, `commandcode` | 150 | `deepseek-v4-flash-0731` aliased to `deepseek-v4.1-flash-1017` |
-| `nvidia` | 120 | `deepseek-ai/deepseek-v4.1-flash` aliased to `deepseek-v4.1-flash-1017` |
 | `openrouter` | 100 | `deepseek/deepseek-v4.1-flash` aliased to `deepseek-v4.1-flash-1017` |
 | `opencode` | 90 | `deepseek-v4-flash` aliased to `deepseek-v4.1-flash-1017` |
 | `surplus` | 150 | `deepseek-v4.1-flash-uncensored` served under its own alias as a lower-priority fallback |
