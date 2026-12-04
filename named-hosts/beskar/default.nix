@@ -111,6 +111,27 @@ home-manager.lib.homeManagerConfiguration {
             };
             Install.WantedBy = [ "default.target" ];
           };
+
+        systemd.user.services.beskar-root-guard = {
+          Unit.Description = "Self-heal Beskar root directory permissions and systemd-resolved DNS";
+          Service = {
+            Type = "oneshot";
+            ExecStart = "${pkgs.bash}/bin/bash ${./guard-root-permissions.sh}";
+            Environment = [
+              "PATH=${pkgs.coreutils}/bin:/usr/bin:/bin"
+            ];
+          };
+        };
+
+        systemd.user.timers.beskar-root-guard = {
+          Unit.Description = "Run Beskar root directory permissions and DNS guard every minute";
+          Timer = {
+            OnBootSec = "1m";
+            OnUnitActiveSec = "1m";
+            Unit = "beskar-root-guard.service";
+          };
+          Install.WantedBy = [ "timers.target" ];
+        };
       }
     )
   ];
