@@ -23,7 +23,7 @@
       "/System/Applications/Mail.app"
       "/Applications/ChatGPT.app"
       "/Applications/Claude.app"
-      "/Applications/Cursor.app"
+      "/Applications/Grok Build.app"
       "/Applications/Grok Bot.app"
       "/Applications/Muse.app"
       "/Applications/Antigravity.app"
