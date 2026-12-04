@@ -171,3 +171,65 @@ The status should be failure
 The stderr should include 'requires root'
 End
 End
+
+Describe 'named-hosts/beskar/guard-root-permissions.sh'
+SCRIPT="$PWD/named-hosts/beskar/guard-root-permissions.sh"
+
+setup() {
+  TEST_ROOT=$(mktemp -d)
+  mkdir -p "$TEST_ROOT/bin" "$TEST_ROOT/fs/usr/lib" "$TEST_ROOT/fs/etc" "$TEST_ROOT/fs/run" "$TEST_ROOT/fs/tmp" "$TEST_ROOT/fs/root"
+  chmod 755 "$TEST_ROOT/fs/usr" "$TEST_ROOT/fs/usr/lib" "$TEST_ROOT/fs/etc" "$TEST_ROOT/fs/run"
+  chmod 1777 "$TEST_ROOT/fs/tmp"
+  chmod 700 "$TEST_ROOT/fs/root"
+  COMMAND_LOG="$TEST_ROOT/commands.log"
+  : >"$COMMAND_LOG"
+  cat >"$TEST_ROOT/bin/systemctl" <<'EOF'
+#!/usr/bin/env bash
+printf 'systemctl %s\n' "$*" >>"$COMMAND_LOG"
+if [ "$1" = "is-active" ]; then
+  exit "${MOCK_RESOLVED_ACTIVE:-0}"
+fi
+exit 0
+EOF
+  chmod +x "$TEST_ROOT/bin/systemctl"
+  export COMMAND_LOG ROOT_PREFIX="$TEST_ROOT/fs"
+}
+
+cleanup() {
+  chmod -R u+rwx "$TEST_ROOT" 2>/dev/null || true
+  rm -rf "$TEST_ROOT"
+}
+
+BeforeEach 'setup'
+AfterEach 'cleanup'
+
+run_guard() {
+  PATH="$TEST_ROOT/bin:$PATH" bash "$SCRIPT"
+}
+
+It 'does nothing when modes are intact and systemd-resolved is active'
+export MOCK_RESOLVED_ACTIVE=0
+When call run_guard
+The status should be success
+The output should eq ''
+The contents of file "$COMMAND_LOG" should eq 'systemctl is-active --quiet systemd-resolved.service'
+End
+
+It 'restores 0600 system directories and restarts DNS and network daemons'
+chmod 600 "$TEST_ROOT/fs/etc" "$TEST_ROOT/fs/run" "$TEST_ROOT/fs/tmp"
+When call run_guard
+The status should be success
+The output should include 'restoring'
+The contents of file "$COMMAND_LOG" should include 'systemctl reset-failed systemd-resolved.service systemd-networkd.socket systemd-networkd.service systemd-timesyncd.service'
+The contents of file "$COMMAND_LOG" should include 'systemctl restart systemd-resolved.service'
+The contents of file "$COMMAND_LOG" should include 'systemctl start systemd-networkd.socket systemd-networkd.service systemd-timesyncd.service'
+End
+
+It 'restarts systemd-resolved when inactive even if permissions are intact'
+export MOCK_RESOLVED_ACTIVE=3
+When call run_guard
+The status should be success
+The output should include 'systemd-resolved is inactive; restarting'
+The contents of file "$COMMAND_LOG" should include 'systemctl restart systemd-resolved.service'
+End
+End
