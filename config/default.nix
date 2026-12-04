@@ -46,6 +46,7 @@ in
   ./pi
   ./pnpm
   ./reasonix
+  ./rex
   ./roborev
   ./serena
   ./starship

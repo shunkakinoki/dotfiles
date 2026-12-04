@@ -43,7 +43,7 @@ in
     ]
     ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [
       inputs.rex.homeManagerModules.default
-      { programs.rex.enable = true; }
+      { services.rex.enable = true; }
     ]
     ++ lib.optionals (pkgs.stdenv.hostPlatform.isLinux && inputs.host.isDesktop) [
       inputs.handy.homeManagerModules.default
