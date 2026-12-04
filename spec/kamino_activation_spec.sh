@@ -529,25 +529,31 @@ End
 Describe 'named-hosts/kamino/nix-gc.sh'
 NIX_GC_SCRIPT="$PWD/named-hosts/kamino/nix-gc.sh"
 
-It 'prunes stale t3-rollout gcroots, preserves fresh ones, and runs bounded nix-collect-garbage'
-mkdir -p "$TEST_ROOT/state/t3-rollout/stale-run" "$TEST_ROOT/state/t3-rollout/fresh-run" "$TEST_ROOT/store-target"
+It 'prunes stale t3-rollout and t3-browser-rollout gcroots, preserves fresh ones, runs bounded nix-collect-garbage, and optimises the store'
+mkdir -p "$TEST_ROOT/state/t3-rollout/stale-run" "$TEST_ROOT/state/t3-rollout/fresh-run" "$TEST_ROOT/state/t3-browser-rollout/stale-browser-run" "$TEST_ROOT/store-target"
 ln -s "$TEST_ROOT/store-target" "$TEST_ROOT/state/t3-rollout/stale-run/gcroot-1"
 ln -s "$TEST_ROOT/store-target" "$TEST_ROOT/state/t3-rollout/fresh-run/gcroot-1"
 ln -s "$TEST_ROOT/store-target" "$TEST_ROOT/state/t3-rollout/stale-link"
-touch -h -t 202501010000 "$TEST_ROOT/state/t3-rollout/stale-run/gcroot-1" "$TEST_ROOT/state/t3-rollout/stale-link"
-touch -t 202501010000 "$TEST_ROOT/state/t3-rollout/stale-run" "$TEST_ROOT/state/t3-rollout/fresh-run"
+ln -s "$TEST_ROOT/store-target" "$TEST_ROOT/state/t3-browser-rollout/stale-browser-run/deployment"
+touch -h -t 202501010000 "$TEST_ROOT/state/t3-rollout/stale-run/gcroot-1" "$TEST_ROOT/state/t3-rollout/stale-link" "$TEST_ROOT/state/t3-browser-rollout/stale-browser-run/deployment"
+touch -t 202501010000 "$TEST_ROOT/state/t3-rollout/stale-run" "$TEST_ROOT/state/t3-rollout/fresh-run" "$TEST_ROOT/state/t3-browser-rollout/stale-browser-run"
 cat >"$TEST_ROOT/bin/nix-collect-garbage" <<'EOF'
 #!/usr/bin/env bash
 printf 'nix-collect-garbage %s\n' "$*" >>"$COMMAND_LOG"
 EOF
-chmod +x "$TEST_ROOT/bin/nix-collect-garbage"
+cat >"$TEST_ROOT/bin/nix-store" <<'EOF'
+#!/usr/bin/env bash
+printf 'nix-store %s\n' "$*" >>"$COMMAND_LOG"
+EOF
+chmod +x "$TEST_ROOT/bin/nix-collect-garbage" "$TEST_ROOT/bin/nix-store"
 When run env XDG_STATE_HOME="$TEST_ROOT/state" PATH="$TEST_ROOT/bin:/usr/bin:/bin" COMMAND_LOG="$TEST_ROOT/commands" bash "$NIX_GC_SCRIPT"
 The status should be success
 The path "$TEST_ROOT/state/t3-rollout/stale-run" should not be exist
 The path "$TEST_ROOT/state/t3-rollout/stale-link" should not be exist
+The path "$TEST_ROOT/state/t3-browser-rollout/stale-browser-run" should not be exist
 The path "$TEST_ROOT/state/t3-rollout/fresh-run" should be exist
 The path "$TEST_ROOT/store-target" should be exist
-The contents of file "$TEST_ROOT/commands" should equal 'nix-collect-garbage --delete-older-than 3d'
+The contents of file "$TEST_ROOT/commands" should equal $'nix-collect-garbage --delete-older-than 3d\nnix-store --optimise'
 End
 
 It 'skips cleanly when nix-collect-garbage is not on PATH'
