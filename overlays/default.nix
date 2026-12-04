@@ -150,17 +150,17 @@ in
     # Use the first tagged release that includes --attach on issue and PR commands.
     gh = prev.gh.overrideAttrs (_: {
       pname = "gh";
-      version = "2.106.0";
+      version = "2.106.1";
       src = prev.fetchFromGitHub {
         owner = "cli";
         repo = "cli";
-        rev = "529111a21612ff1e29dc45e567a157df24e0e243";
-        hash = "sha256-LssgKMOk1mnqHNkKijO5kkKxYqU6aGD1afNPPi0dQN0=";
+        rev = "9171e63e7e6028db976bd064d9f65ce62c93d2ff";
+        hash = "sha256-suLzzy113dLBd5S4V1UDJUnNSVNCmqN4DvxEZSaf40I=";
       };
-      vendorHash = "sha256-n2SJaKih74D/hos0aHrNokWopuF04uoGYlHCxQ/2IGw=";
+      vendorHash = "sha256-Be3ziofiKo2ZrsM0bpb310DrbQhELDTY+R4qdpbHBUo=";
       buildPhase = ''
         runHook preBuild
-        make GO_LDFLAGS="-s -w -X github.com/cli/cli/v2/internal/build.Date=nixpkgs" GH_VERSION=2.106.0 bin/gh manpages
+        make GO_LDFLAGS="-s -w -X github.com/cli/cli/v2/internal/build.Date=nixpkgs" GH_VERSION=2.106.1 bin/gh manpages
         runHook postBuild
       '';
     });
@@ -265,20 +265,20 @@ in
 
     blacksmith-testbox-cli = prev.stdenvNoCC.mkDerivation rec {
       pname = "blacksmith-testbox-cli";
-      version = "0.7.67";
+      version = "0.7.68";
       src = prev.fetchurl {
         url = "https://clireleases.blacksmith.sh/cli/v${version}/${
           if prev.stdenv.hostPlatform.isDarwin then "darwin" else "linux"
         }/${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "amd64"}/blacksmith";
         sha256 =
           if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isx86_64 then
-            "e3d637a37134797923ee937716a53cdfaa3bdbbdcf808ac914a26b6680893aa6"
+            "dccf83825e64a2ae0aea39e144c9c9b0a8b87830212e37256dbaabbc64291555"
           else if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isAarch64 then
-            "fbf7ba3945564d5db7746bd89888f0245b664cb4a8a9979b3c4e15677fe0c742"
+            "43c1c2e172f9ab3eb58911977e0462585555ae989de4e7e0b2122c8cab7e1a6e"
           else if prev.stdenv.hostPlatform.isDarwin && prev.stdenv.hostPlatform.isAarch64 then
-            "798bcb32043f21a09ec33156bf35feee493376068ca1df2583282e79699ec75d"
+            "aef223b6c319b806f328874307743dc0111559b4b4148d58bdb64c4ace7bc953"
           else
-            "7d4ff7598f1439913bb47e4e755c8cb7dd255dcece259150f1b6cdd1a581c209";
+            "152c103a191b10121a8c271eaaa78ab72adcee3dc5a598eb6533f4f265875b4d";
       };
       dontUnpack = true;
       installPhase = ''
@@ -348,20 +348,20 @@ in
 
     moshi-hook = prev.stdenv.mkDerivation rec {
       pname = "moshi-hook";
-      version = "0.4.72";
+      version = "0.4.73";
       src = prev.fetchurl {
         url = "https://cdn.getmoshi.app/hook/v${version}/moshi-hook_${
           if prev.stdenv.hostPlatform.isDarwin then "Darwin" else "Linux"
         }_${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "x86_64"}.tar.gz";
         sha256 =
           if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isx86_64 then
-            "b59365c56b78204c8aead07c2ca05812375b70d5946801b3276bfdb3c9214b77"
+            "200c67d70332553c1db993ad42707e919d9470b3bbb99f85477ff25969252dfb"
           else if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isAarch64 then
-            "3cffb882a1d5bd2e2bd61e3ac2436967cde3aad82682bb59cae6280b971fc05d"
+            "653396bcc383ad46674c5b8bc5e5843aaa28226219a0280a411d808dc91b9fed"
           else if prev.stdenv.hostPlatform.isDarwin && prev.stdenv.hostPlatform.isAarch64 then
-            "9eb9c83f0020fb2e8afa98ea1a36e00f42dac06f0f65b559d15aba5df7a48d58"
+            "d5ff3ad1eed821a1540242ff19ab9576b3e51ba8547beefd80288a993cc038ca"
           else
-            "49595ed7db513e66d035da288d6d089728edaea02a9986e03a3cf5341d792fe4";
+            "a89d55d90c634b1998f2a84655a07bb0ccf5a38e81b94451d4d57434ee67fd97";
       };
       sourceRoot = ".";
       dontConfigure = true;
