@@ -897,11 +897,12 @@ The output should not include '__NVIDIA_API_KEY_ENTRIES__'
 The status should be success
 End
 
-It 'fails over Surplus 404 minimum_discount_not_met and no_healthy_sellers immediately'
+It 'fails over Surplus 404 minimum_discount_not_met and no_healthy_sellers without cooling down'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
   for provider in surplus-deepseek surplus; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
-    printf "%s\n" "$section" | grep -A4 "status: 404" | grep -Fq "action: \"continue-and-cooldown\"" || exit 1
+    printf "%s\n" "$section" | grep -A4 "status: 404" | grep -Fq "action: \"continue\"" || exit 1
+    printf "%s\n" "$section" | grep -A1 "status: 402" | grep -Fq "action: \"continue-and-cooldown\"" || exit 1
   done
 done'
 The status should be success
