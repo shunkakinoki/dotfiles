@@ -79,6 +79,24 @@ run_root() {
   fi
 }
 
+# Activation refuses profiles it cannot match to the machine hostname, so a
+# fresh unnamed host adopts the requested fleet name. Never rename a machine
+# that already carries another fleet name.
+_fleet_names='^(andor|beskar|kyber|matic|viper|galactica|kamino([1-9][0-9]*)?)$'
+_target_host=$(printf '%s' "${HOST:-}" | tr '[:upper:]' '[:lower:]')
+_current_host=$(hostname | cut -d. -f1 | tr '[:upper:]' '[:lower:]')
+if [ "$OS" = linux ] && [ "$_target_host" != "$_current_host" ] &&
+  printf '%s\n' "$_target_host" | grep -Eq "$_fleet_names" &&
+  ! printf '%s\n' "$_current_host" | grep -Eq "$_fleet_names"; then
+  echo "Setting machine hostname to $_target_host (was $_current_host)."
+  if command -v hostnamectl >/dev/null 2>&1; then
+    run_root hostnamectl set-hostname "$_target_host"
+  else
+    printf '%s\n' "$_target_host" | run_root tee /etc/hostname >/dev/null
+    run_root hostname "$_target_host"
+  fi
+fi
+
 if [ "$KAMINO_INSTALL" = true ] && [ ! -f /usr/lib/systemd/user/dbus.socket ]; then
   if command -v apt-get >/dev/null 2>&1; then
     run_root apt-get update -qq

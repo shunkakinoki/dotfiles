@@ -33,6 +33,10 @@ EOF
 #!/usr/bin/env bash
 printf '%s\n' "${MOCK_HOSTNAME:-generic-linux}"
 EOF
+  cat >"$TEST_ROOT/bin/hostnamectl" <<'EOF'
+#!/usr/bin/env bash
+printf 'HOSTNAMECTL_ARGS=%s\n' "$*"
+EOF
   cat >"$TEST_ROOT/bin/getent" <<'EOF'
 #!/usr/bin/env bash
 if [ "$1 $2" = 'passwd root' ]; then
@@ -171,6 +175,18 @@ It 'keeps the installed identity on repeat installs'
 When run env MOCK_SAVED=kamino1 "$TEST_ROOT/run-installer" KAMINO1
 The status should be success
 The output should include 'INSTALL_HOST=kamino1 INSTALL_USER=root'
+End
+
+It 'names a fresh unnamed host after the requested Kamino'
+When run "$TEST_ROOT/run-installer" KAMINO11
+The status should be success
+The output should include 'HOSTNAMECTL_ARGS=set-hostname kamino11'
+End
+
+It 'keeps an existing fleet hostname'
+When run env MOCK_HOSTNAME=kamino3 "$TEST_ROOT/run-installer" kamino11
+The status should be success
+The output should not include 'HOSTNAMECTL_ARGS'
 End
 
 It 'rejects invalid Kamino names before installation'
