@@ -583,11 +583,13 @@ openai-compatibility:
         match:
           - "Model is unavailable"
         action: "retry-and-cooldown"
+      - status: 402
+        action: "continue-and-cooldown"
       - status: 404
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 500
         match:
           - "secret_masking_failed"
@@ -753,11 +755,13 @@ openai-compatibility:
         match:
           - "Model is unavailable"
         action: "retry-and-cooldown"
+      - status: 402
+        action: "continue-and-cooldown"
       - status: 404
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 500
         match:
           - "secret_masking_failed"
