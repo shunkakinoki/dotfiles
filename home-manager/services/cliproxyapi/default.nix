@@ -9,9 +9,9 @@ let
   inherit (inputs) host;
 
   # OAuth refresh tokens rotate on every refresh, so a copy refreshed on one
-  # host invalidates the copies on every other host. Only kyber holds the OAuth
+  # host invalidates the copies on every other host. Only beskar holds the OAuth
   # auth files and the S3 store they are backed up to.
-  objectstoreEnabled = pkgs.stdenv.hostPlatform.isLinux && host.isKyber;
+  objectstoreEnabled = pkgs.stdenv.hostPlatform.isLinux && host.isBeskar;
 
   commonScript = pkgs.replaceVars ./scripts/common.sh {
     aws = "${pkgs.awscli2}/bin/aws";
@@ -81,7 +81,7 @@ let
     ) (lib.importJSON kaminoMapping)
   );
 
-  # Every host reads quota from kyber, the only host with OAuth auth files, over
+  # Every host reads quota from beskar, the only host with OAuth auth files, over
   # the tailnet with the CLIProxyAPI management password. The public hostname
   # routes /v0/management to CPA Manager Plus, which takes a different key.
   quotaScript = pkgs.replaceVars ./scripts/quota.sh {
@@ -92,7 +92,7 @@ let
       if objectstoreEnabled then
         "http://127.0.0.1:8317/v0/management"
       else
-        "http://kyber.tail950b36.ts.net:8317/v0/management";
+        "http://beskar.tail950b36.ts.net:8317/v0/management";
   };
 
   quotaCli = pkgs.writeShellScriptBin "cliproxy-quota" (builtins.readFile quotaScript);
@@ -280,7 +280,7 @@ in
       # timer without ever failing, so the drift check cannot see it.
       TimeoutStartSec = "2h";
       ExecStart = "${pkgs.bash}/bin/bash ${backupScript} full";
-      # kyber's /tmp is a 32 GB tmpfs shared with everything else, too small
+      # beskar's /tmp is a 32 GB tmpfs shared with everything else, too small
       # for the archive, so stage on the root disk.
       Environment = [
         "PATH=${
@@ -325,7 +325,7 @@ in
     Install.WantedBy = [ "timers.target" ];
   };
 
-  # systemctl comes from the host: a newer Nix client cannot reach kyber's
+  # systemctl comes from the host: a newer Nix client cannot reach the host's
   # older user manager, and its failed queries read as "unit not failed".
   systemd.user.services.cliproxyapi-backup-check = lib.mkIf objectstoreEnabled {
     Unit.Description = "Alert when the CLIProxyAPI S3 auth backup is stale";
@@ -357,7 +357,7 @@ in
     Install.WantedBy = [ "timers.target" ];
   };
 
-  # The tunnels only run on kyber, so other hosts must not route keys to them.
+  # The tunnels only run on beskar, so other hosts must not route keys to them.
   xdg.configFile."cliproxyapi/kamino-tunnels.json" = lib.mkIf objectstoreEnabled {
     source = kaminoMapping;
   };

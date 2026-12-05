@@ -7,15 +7,15 @@ This directory contains the Nix-based configuration for the cliproxyapi service 
 ### Services
 
 1. **cliproxyapi** - Main proxy server on port 8317 (every host)
-2. **cliproxyapi-backup-auth** - File watcher that syncs only the auth cache to S3 (kyber)
-3. **cliproxyapi-backup** - Wall-clock hourly job that syncs auth files and CPA Manager Plus analytics to S3 (kyber)
+2. **cliproxyapi-backup-auth** - File watcher that syncs only the auth cache to S3 (beskar)
+3. **cliproxyapi-backup** - Wall-clock hourly job that syncs auth files and CPA Manager Plus analytics to S3 (beskar)
 4. **cliproxyapi-env-reload** - Path unit that re-renders and hot-reloads the config when `~/.cli-proxy-api/config.template.yaml`, `~/dotfiles/.env`, or `~/.config/cliproxyapi/removed-models` changes (every Linux host)
 
 ### Kyber-only OAuth
 
 OAuth refresh tokens rotate on every refresh, so a copy refreshed on one host
 invalidates the copies on every other host. OAuth auth files and the S3 store
-live on kyber only. `common.sh` ignores `OBJECTSTORE_*` on every other host, so
+live on beskar only. `common.sh` ignores `OBJECTSTORE_*` on every other host, so
 their CLIProxyAPI instances never hydrate, push, or refresh the shared auths.
 
 ### Scripts
@@ -98,7 +98,7 @@ imposing a fixed maximum database size on backups.
 The `cliproxyapi-backup-auth` service watches this directory:
 - `~/.cli-proxy-api/objectstore/auths` - main auth cache
 
-**How it works (kyber systemd):**
+**How it works (beskar systemd):**
 - systemd path unit watches the directories
 - On change, triggers the `cliproxyapi-backup-auth.service` oneshot
 - Uses `PathChanged` directive for file monitoring
@@ -208,9 +208,9 @@ other API key entry sets `proxy-url: "direct"`, and on each start every
 auth file not mapped to a tunnel gets `proxy_url: "direct"`. Auth files set to
 `none` are left alone.
 
-On kyber, `kamino-tunnel-<N>` opens a SOCKS tunnel to `kamino<N>` on
+On beskar, `kamino-tunnel-<N>` opens a SOCKS tunnel to `kamino<N>` on
 `127.0.0.1:<1080+N>`. `kamino-tunnels.json` at the repository root maps
-credentials to them and is installed to `~/.config/cliproxyapi/` on kyber only.
+credentials to them and is installed to `~/.config/cliproxyapi/` on beskar only.
 One tunnel unit exists per distinct `kamino<N>` host in the mapping, so adding
 an entry for a new host adds its tunnel. Evaluation fails if an entry's `port`
 is not `1080+N`.
@@ -225,7 +225,7 @@ in `~/.ssh/config` and `~/.ssh/known_hosts`.
 
 Each mapped OAuth credential names a different kamino host. That host's public
 address is the account's egress. Credentials not mapped in `kamino-tunnels.json`
-leave from kyber. The four `ollama-cloud` keys share kamino7. The Haiku-only
+leave from beskar. The four `ollama-cloud` keys share kamino7. The Haiku-only
 credential uses kamino8.
 
 | Account | Host |
@@ -240,7 +240,7 @@ credential uses kamino8.
 | cop.93.mistier Claude (Haiku-only) | kamino8 |
 
 `claude-7e57bdb7-shunkakinoki@shunkakinoki.com.json` has no row, so it leaves
-from kyber. Filenames in `kamino-tunnels.json` are the match keys.
+from beskar. Filenames in `kamino-tunnels.json` are the match keys.
 
 A credential row may also set `model_family` to `haiku`, `sonnet`, `opus`, or
 `fable`. The Kyber renderer writes the corresponding `excluded_models` rules to
@@ -307,7 +307,7 @@ tail -f /tmp/cliproxyapi.log
 tail -f /tmp/cliproxyapi-backup.log
 tail -f /tmp/cliproxyapi-backup-auth.log
 
-# Update CLIProxyAPI and CPA Manager Plus images on kyber; only changed
+# Update CLIProxyAPI and CPA Manager Plus images on beskar; only changed
 # containers restart, each after its new image is already pulled. CLIProxyAPI
 # hands new IPv4 ingress connections to a standby on :8318 while it restarts;
 # local clients and hosts without passwordless iptables see the restart. Also runs
@@ -323,8 +323,8 @@ cliproxyapi --claude-login
 ## Quota, resets, and credits
 
 `cliproxy-quota` is installed on every host (fish abbreviation `clq`, through
-`_cliproxyapi_quota_function`) and reads kyber's management API:
-`http://127.0.0.1:8317` on kyber and `http://kyber.tail950b36.ts.net:8317` over
+`_cliproxyapi_quota_function`) and reads beskar's management API:
+`http://127.0.0.1:8317` on beskar and `http://beskar.tail950b36.ts.net:8317` over
 the tailnet elsewhere, overridable with `CLIPROXY_QUOTA_URL`. The public hostname is not used because it routes
 `/v0/management` through CPA Manager Plus, which takes its own admin key. It
 needs `CLIPROXY_MANAGEMENT_PASSWORD` in `~/dotfiles/.env`.
@@ -352,11 +352,11 @@ reset times, so Ollama keys have no rows in `resets`. Any window at 100% marks
 the row `limit reached`.
 
 Upstream calls go through the management `api-call` endpoint, so access tokens
-never leave kyber. A credential mapped in `kamino-tunnels.json` always passes
+never leave beskar. A credential mapped in `kamino-tunnels.json` always passes
 its tunnel, `socks5://127.0.0.1:<1080+N>`, as the request's `proxy_url`, and an
 Ollama Cloud key passes the `proxy-url` of its live config entry; when
 that tunnel is down the row reports an error instead of falling back to
-kyber's own IP. Management calls, local cooldown resets, the OpenRouter lookup,
+beskar's own IP. Management calls, local cooldown resets, the OpenRouter lookup,
 and unmapped credentials connect directly.
 
 ## Dependencies
