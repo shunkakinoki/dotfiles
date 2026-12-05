@@ -288,6 +288,14 @@ When run env HOME="$TEMP_DIR" bash -c "bash '$CLIENT_SCRIPT' '$MANAGED_CLIENT' \
 The status should be success
 End
 
+It 'forces repository grouping and clears per-project overrides'
+cat >"$STATE_DIR/client-settings.json" <<'JSON'
+{"sidebarProjectGroupingMode": "separate", "sidebarProjectGroupingOverrides": {"env-a:/root/dotfiles": "separate"}, "theme": "dark"}
+JSON
+When run env HOME="$TEMP_DIR" bash -c "bash '$CLIENT_SCRIPT' '$MANAGED_CLIENT' \"\$(command -v jq)\" '$STATE_DIR' && jq -e '.sidebarProjectGroupingMode == \"repository\" and .sidebarProjectGroupingOverrides == {} and .theme == \"dark\"' '$STATE_DIR/client-settings.json' >/dev/null"
+The status should be success
+End
+
 It 'leaves the load-balancing toggle alone when the template omits it'
 cat >"$STATE_DIR/client-settings.json" <<'JSON'
 {"loadBalancingEnabled": false}

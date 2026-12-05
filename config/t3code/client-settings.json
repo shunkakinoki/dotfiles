@@ -1,4 +1,6 @@
 {
+  "sidebarProjectGroupingMode": "repository",
+  "sidebarProjectGroupingOverrides": {},
   "loadBalancingEnabled": true,
   "loadBalancingWeights": {
     "f517e50f-e16d-448c-8ba1-b1f32c97f6a3": 0,
