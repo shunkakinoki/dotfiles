@@ -52,7 +52,7 @@
         "cline": "^3.0.75",
         "command-code": "^1.93.4",
         "deepsec": "^2.3.16",
-        "droid": "^1.21.1",
+        "droid": "^1.23.0",
         "frog": "1.1.0",
         "get-shit-done-cc": "^1.42.3",
         "gh-axi": "^0.1.52",
