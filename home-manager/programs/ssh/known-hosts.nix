@@ -21,10 +21,10 @@ let
     kamino15 = "100.113.151.100";
   };
   # pubkeys.nix also sets gpg.age recipients; these CI boxes get no secrets,
-  # so their host keys live only here. kamino12 serves no ed25519 host key.
+  # so their host keys live only here.
   hostKeys = publicKeys // {
     kamino11 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILl16XFKkHWd9o/VoijQRQC694dP8UNvHh89n6A/bHoL";
-    kamino12 = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEshOkMmn5Xc8X1VC5eSRqS3FAkF39XzJhTkoQnroFzOdhP2ZHnBGe8bIRKlKcvGkq9+5HNuFtVoDmPlo4jcx7Y=";
+    kamino12 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICTWw7tsBgueZnkICtJS8hqCjvBwmAzDEy9NZ4nJxjuc";
     kamino13 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF49r4Tr2PHHZKJ+BwULBxllvylCN49qPMjlYZxmRCuZ";
     kamino14 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIL4JxoJp0b/xz26V1pQAKDYXFNEdvfHqQR7jrDy9hcUV";
     kamino15 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILKbOBDwDn3k7SrjcMt8Hh5luusDRt99xjXeAE2denfF";
