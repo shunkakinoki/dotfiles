@@ -40,17 +40,6 @@ in
     });
   })
   (_: prev: {
-    codex = prev.codex.overrideAttrs (old: {
-      nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ prev.pkg-config ];
-      buildInputs = (old.buildInputs or [ ]) ++ [ prev.openssl ];
-      env = (old.env or { }) // {
-        # AWS-LC needs its own headers, libraries and bindings in one prefix.
-        AWS_LC_SYS_SYSTEM_DIR = "${awsLcPrefix prev}";
-        OPENSSL_DIR = "${prev.openssl.dev}";
-        OPENSSL_LIB_DIR = "${prev.openssl.out}/lib";
-        OPENSSL_INCLUDE_DIR = "${prev.openssl.dev}/include";
-      };
-    });
     # Ensure neovim-unwrapped exposes a lua attribute for wrapper consumers (e.g., home-manager)
     # Also disable checks on both neovim and neovim-unwrapped: neovim-nightly-overlay
     # sets them to distinct derivations, and programs.neovim / devenv use pkgs.neovim.
