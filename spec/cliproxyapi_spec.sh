@@ -907,6 +907,20 @@ done'
 The status should be success
 End
 
+It 'spills DeepSeek aliases into surplus multi-model pool and fails over dead 401/402/403 tiers'
+When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
+  surplus=$(sed -n "/name: \"surplus\"/,/^  - name:/p" "$PWD/$file")
+  printf "%s\n" "$surplus" | grep -Fq "alias: \"deepseek-v4.1-flash\"" || exit 1
+  ollama=$(sed -n "/name: \"ollama-cloud\"/,/^  - name:/p" "$PWD/$file")
+  printf "%s\n" "$ollama" | grep -A1 "status: 402" | grep -Fq "action: \"continue-and-cooldown\"" || exit 1
+  aliyun=$(sed -n "/name: \"aliyun\"/,/^  - name:/p" "$PWD/$file")
+  printf "%s\n" "$aliyun" | grep -A2 "status: 403" | grep -Fq "action: \"continue-and-cooldown\"" || exit 1
+  opencode=$(sed -n "/name: \"opencode\"/,/^  - name:/p" "$PWD/$file")
+  printf "%s\n" "$opencode" | grep -A2 "status: 401" | grep -Fq "action: \"continue-and-cooldown\"" || exit 1
+done'
+The status should be success
+End
+
 It 'serves gemma-4-31b-it from NVIDIA and OpenRouter'
 When run bash -c "sed -n '/name: \"nvidia\"/,/name: \"opencode\"/p;/name: \"openrouter\"\$/,/name: \"z-ai\"/p' '$PWD/config/cliproxyapi/config.template.yaml' | grep -A1 'name: \"google/gemma-4-31b-it\"'"
 The line 1 of output should equal '      - name: "google/gemma-4-31b-it"'
