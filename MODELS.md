@@ -210,7 +210,7 @@ above it is cooling down or unavailable.
 | `verboo`, `commandcode` | 150 | `deepseek-v4-flash-0731` aliased to `deepseek-v4.1-flash-1017` |
 | `openrouter` | 100 | `deepseek/deepseek-v4.1-flash` aliased to `deepseek-v4.1-flash-1017` |
 | `opencode` | 90 | `deepseek-v4-flash` aliased to `deepseek-v4.1-flash-1017` |
-| `surplus` | 150 | `deepseek-v4.1-flash-uncensored` served under its own alias as a lower-priority fallback |
+| `surplus` | 150 | `deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash-uncensored`, and `deepseek-v4-1-flash-1017-uncensored` as a lower-priority multi-model DeepSeek spillover pool |
 So `deepseek-v4.1-flash-1017` requests use Morph's `morph-dsv41flash-1017` at
 priority 304 first; Surplus revision 1017 at priority 301 is the next eligible
 tier, and lower tiers only serve once the tier above them is unavailable. The
