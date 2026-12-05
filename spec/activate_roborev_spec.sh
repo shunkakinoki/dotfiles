@@ -57,9 +57,9 @@ When run grep -F 'ciEnabled = if inputs.host.isKamino && inputs.host.nodeName ==
 The output should include 'ciEnabled = if inputs.host.isKamino && inputs.host.nodeName == "kamino7" then "true" else "false";'
 End
 
-It 'allocates twelve review workers on kamino7 and two elsewhere'
-When run grep -F 'maxWorkers = if inputs.host.isKamino && inputs.host.nodeName == "kamino7" then "12" else "2";' "$PWD/config/roborev/default.nix"
-The output should include 'maxWorkers = if inputs.host.isKamino && inputs.host.nodeName == "kamino7" then "12" else "2";'
+It 'allocates twenty-four review workers on kamino7 and two elsewhere'
+When run grep -F 'maxWorkers = if inputs.host.isKamino && inputs.host.nodeName == "kamino7" then "24" else "2";' "$PWD/config/roborev/default.nix"
+The output should include 'maxWorkers = if inputs.host.isKamino && inputs.host.nodeName == "kamino7" then "24" else "2";'
 End
 
 It 'runs roborev daemon run'
@@ -115,13 +115,12 @@ The output should include 'MemoryHigh = "24G"'
 The output should include 'MemoryMax = "32G"'
 End
 
-It 'bounds kamino7 review workers while leaving host capacity for other services'
-When run grep -E 'ConditionFileIsExecutable = roborevBin|CPUQuota = "1000%"|MemoryHigh = "36G"|MemoryMax = "42G"|TasksMax = 4096' "$PWD/home-manager/services/roborev/default.nix"
+It 'gives kamino7 dedicated RoboRev host resources without a CPU quota cap'
+When run grep -E 'ConditionFileIsExecutable = roborevBin|MemoryHigh = "42G"|MemoryMax = "45G"|TasksMax = 8192' "$PWD/home-manager/services/roborev/default.nix"
 The output should include 'ConditionFileIsExecutable = roborevBin'
-The output should include 'CPUQuota = "1000%"'
-The output should include 'MemoryHigh = "36G"'
-The output should include 'MemoryMax = "42G"'
-The output should include 'TasksMax = 4096'
+The output should include 'MemoryHigh = "42G"'
+The output should include 'MemoryMax = "45G"'
+The output should include 'TasksMax = 8192'
 End
 
 It 'reclaims the Kyber daemon port from escaped RoboRev processes'

@@ -82,10 +82,9 @@ lib.mkIf enabled {
       RestartSec = 30;
       KillMode = "control-group";
       TimeoutStopSec = 60;
-      TasksMax = 4096;
-      CPUQuota = "1000%";
-      MemoryHigh = "36G";
-      MemoryMax = "42G";
+      TasksMax = 8192;
+      MemoryHigh = "42G";
+      MemoryMax = "45G";
     }
     // lib.optionalAttrs isKyber {
       ExecStartPre = [

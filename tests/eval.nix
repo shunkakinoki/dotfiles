@@ -470,10 +470,10 @@ let
           roborev = cfg.systemd.user.services.roborev;
         in
         assert roborev.Unit.ConditionFileIsExecutable == "/root/.local/bin/roborev";
-        assert roborev.Service.CPUQuota == "1000%";
-        assert roborev.Service.MemoryHigh == "36G";
-        assert roborev.Service.MemoryMax == "42G";
-        assert roborev.Service.TasksMax == 4096;
+        assert !(roborev.Service ? CPUQuota);
+        assert roborev.Service.MemoryHigh == "42G";
+        assert roborev.Service.MemoryMax == "45G";
+        assert roborev.Service.TasksMax == 8192;
         assert !(cfg.age.secrets ? "agents-prd.env");
         mkEvalCheck "home-kamino7" kamino.activationPackage;
       eval-home-kamino4-t3-publish-only =
