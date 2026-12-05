@@ -616,6 +616,11 @@ if [ "$(uname)" = "Linux" ] && command -v docker >/dev/null 2>&1; then
   ) &
   helper_pid=$!
 
+  # Prefer IPv4 inside the --network host container so Cloudflare-fronted
+  # upstreams avoid intermittent IPv6 mid-stream drops ("read: no route to host").
+  GAI_CONF="$CONFIG_DIR/gai.conf"
+  printf 'precedence ::ffff:0:0/96  100\n' >"$GAI_CONF"
+
   # Detached: an attached client dies with dockerd, and the restart that
   # follows would replace a server that live-restore kept running.
   docker run -d --rm \
@@ -625,8 +630,10 @@ if [ "$(uname)" = "Linux" ] && command -v docker >/dev/null 2>&1; then
     --blkio-weight 1000 \
     --ulimit nofile=65536:65536 \
     -v "$CONFIG:/CLIProxyAPI/config.yaml:ro" \
+    -v "$GAI_CONF:/etc/gai.conf:ro" \
     -v "$CONFIG_DIR:/root/.cli-proxy-api" \
     -v "$CONFIG_DIR/logs:/CLIProxyAPI/logs" \
+    -e GODEBUG=netdns=cgo \
     -e MANAGEMENT_PASSWORD="${MANAGEMENT_PASSWORD:-}" \
     "$docker_image" >/dev/null
   supervise_container cliproxyapi &
