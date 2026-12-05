@@ -105,6 +105,10 @@ It 'has spec file for home-manager/services/cliproxyapi/scripts/start.sh'
 The path "spec/cliproxyapi_spec.sh" should be exist
 End
 
+It 'has spec file for home-manager/services/cliproxyapi/scripts/ingress.sh'
+The path "spec/cliproxyapi_spec.sh" should be exist
+End
+
 It 'has spec file for home-manager/services/cliproxyapi/scripts/backup-and-recover.sh'
 The path "spec/cliproxyapi_backup_spec.sh" should be exist
 End
@@ -770,6 +774,7 @@ home-manager/services/cliproxyapi/scripts/backup-check.sh
 home-manager/services/cliproxyapi/scripts/common.sh
 home-manager/services/cliproxyapi/scripts/docker-start.sh
 home-manager/services/cliproxyapi/scripts/hydrate.sh
+home-manager/services/cliproxyapi/scripts/ingress.sh
 home-manager/services/cliproxyapi/scripts/start.sh
 home-manager/services/cliproxyapi/scripts/swap.sh
 home-manager/services/cliproxyapi/scripts/wrapper.sh
@@ -805,6 +810,7 @@ hosts/linux/activate-backup-files.sh
 install.sh
 named-hosts/beskar/activate-sshd.sh
 named-hosts/beskar/activate-t3-runtime-libs.sh
+named-hosts/beskar/guard-root-permissions.sh
 named-hosts/kamino/activate.sh
 named-hosts/kamino/fleet.sh
 named-hosts/kamino/kamino-tailnet-socks.sh
