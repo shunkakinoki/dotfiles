@@ -12,9 +12,13 @@
 
   # programs.neovim / devenv use pkgs.neovim, which neovim-nightly keeps distinct
   # from neovim-unwrapped. Both must skip flaky functional tests on cache miss.
+  # Linux uses unmodified stable neovim so it stays a binary cache hit.
   overlay-neovim-nocheck = pkgs.runCommand "overlay-neovim-nocheck" { } ''
     ${
-      if !(pkgs.neovim.doCheck or true) && !(pkgs.neovim-unwrapped.doCheck or true) then
+      if
+        !pkgs.stdenv.hostPlatform.isDarwin
+        || (!(pkgs.neovim.doCheck or true) && !(pkgs.neovim-unwrapped.doCheck or true))
+      then
         ''echo "neovim and neovim-unwrapped have doCheck=false"''
       else
         ''echo "FAIL: expected doCheck=false on neovim and neovim-unwrapped" && exit 1''
