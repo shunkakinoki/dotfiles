@@ -24,7 +24,7 @@ in
 {
   programs.neovim = {
     enable = true;
-    package = pkgs.neovim;
+    package = pkgs.neovim-unwrapped;
     defaultEditor = true;
     vimAlias = true;
     vimdiffAlias = true;
