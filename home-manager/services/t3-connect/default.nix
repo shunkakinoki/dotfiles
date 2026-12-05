@@ -215,6 +215,13 @@ in
       # the T3 home during the next update handoff. Tailscale Serve proxies
       # loopback, so nothing needs the wider bind.
       Environment=T3CODE_HOST=127.0.0.1
+      # The server reaches its process launcher through a socket under
+      # os.tmpdir(). On kamino hosts that socket vanished from /tmp while the
+      # launcher kept running, and every spawn (tar, git, agents) then failed
+      # with NotFound until a restart. A private directory keeps it out of
+      # reach of shared /tmp cleanup.
+      Environment=TMPDIR=%h/.t3/tmp
+      ExecStartPre=${pkgs.coreutils}/bin/install -d -m 0700 %h/.t3/tmp
       ${lib.optionalString (t3ServeRoute != null) ''
         Environment=T3CODE_TAILSCALE_SERVE=true
         Environment=T3CODE_TAILSCALE_SERVE_PORT=${toString t3ServeRoute.httpsPort}

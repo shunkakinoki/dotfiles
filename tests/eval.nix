@@ -296,6 +296,8 @@ let
         assert !(cfg.home.activation ? tailscaleServeRoutes);
         assert lib.hasInfix "Environment=T3CODE_HOST=127.0.0.1"
           cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
+        assert lib.hasInfix "Environment=TMPDIR=%h/.t3/tmp"
+          cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
         mkEvalCheck "home-linux-rust-linker" linux.activationPackage;
     }
     // lib.optionalAttrs (system == "x86_64-linux") {
