@@ -165,9 +165,7 @@ with pkgs;
   binutils
   blueman
   bubblewrap
-  claude-code
   cmake
-  codex
   crabbox
   moshi-hook
   collectd
