@@ -1,24 +1,13 @@
 { inputs }:
-let
-  awsLcPrefix =
-    pkgs:
-    pkgs.symlinkJoin {
-      name = "aws-lc-rust";
-      paths = [
-        pkgs.aws-lc.out
-        pkgs.aws-lc.dev
-      ];
-      # aws-lc-sys 0.45 requires this layout for an explicit system prefix.
-      postBuild = ''
-        if [ ! -e "$out/include/openssl" ]; then
-          ln -s aws-lc/openssl "$out/include/openssl"
-        fi
-      '';
-    };
-in
 [
   inputs.nur.overlays.default
-  inputs.neovim-nightly-overlay.overlays.default
+  # Nightly neovim is a source build on Linux cache misses; headless hosts use cached stable.
+  (
+    final: prev:
+    prev.lib.optionalAttrs prev.stdenv.hostPlatform.isDarwin (
+      inputs.neovim-nightly-overlay.overlays.default final prev
+    )
+  )
   inputs.foundry.overlay
   (_: prev: {
     # Current Foundry nightlies link forge and cast against libudev, which the
@@ -39,27 +28,30 @@ in
         (old.buildInputs or [ ]) ++ prev.lib.optionals prev.stdenv.hostPlatform.isLinux [ prev.udev ];
     });
   })
-  (_: prev: {
-    # Ensure neovim-unwrapped exposes a lua attribute for wrapper consumers (e.g., home-manager)
-    # Also disable checks on both neovim and neovim-unwrapped: neovim-nightly-overlay
-    # sets them to distinct derivations, and programs.neovim / devenv use pkgs.neovim.
-    # The nightly functionaltest suite (e.g. treesitter) is flaky on cache miss.
-    neovim-unwrapped =
-      (prev.neovim-unwrapped.overrideAttrs (oldAttrs: {
-        passthru = (oldAttrs.passthru or { }) // {
+  (
+    _: prev:
+    prev.lib.optionalAttrs prev.stdenv.hostPlatform.isDarwin {
+      # Ensure neovim-unwrapped exposes a lua attribute for wrapper consumers (e.g., home-manager)
+      # Also disable checks on both neovim and neovim-unwrapped: neovim-nightly-overlay
+      # sets them to distinct derivations, and programs.neovim / devenv use pkgs.neovim.
+      # The nightly functionaltest suite (e.g. treesitter) is flaky on cache miss.
+      neovim-unwrapped =
+        (prev.neovim-unwrapped.overrideAttrs (oldAttrs: {
+          passthru = (oldAttrs.passthru or { }) // {
+            lua = prev.lua5_4;
+          };
+          doCheck = false;
+          doInstallCheck = false;
+        }))
+        // {
           lua = prev.lua5_4;
         };
+      neovim = prev.neovim.overrideAttrs (_: {
         doCheck = false;
         doInstallCheck = false;
-      }))
-      // {
-        lua = prev.lua5_4;
-      };
-    neovim = prev.neovim.overrideAttrs (_: {
-      doCheck = false;
-      doInstallCheck = false;
-    });
-  })
+      });
+    }
+  )
   (
     _: prev:
     let
@@ -395,16 +387,6 @@ in
     };
     # deno 2.6.10 on nixpkgs-unstable has broken check phase (integration_tests vs integration_test)
     # Use nightly (master) which has the fix and is in the binary cache
-    inherit (final.nightlyPkgs) deno claude-code;
-    codex = final.nightlyPkgs.codex.overrideAttrs (old: {
-      nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ final.pkg-config ];
-      buildInputs = (old.buildInputs or [ ]) ++ [ final.openssl ];
-      env = (old.env or { }) // {
-        AWS_LC_SYS_SYSTEM_DIR = "${awsLcPrefix final}";
-        OPENSSL_DIR = "${final.openssl.dev}";
-        OPENSSL_LIB_DIR = "${final.openssl.out}/lib";
-        OPENSSL_INCLUDE_DIR = "${final.openssl.dev}/include";
-      };
-    });
+    inherit (final.nightlyPkgs) deno;
   })
 ]
