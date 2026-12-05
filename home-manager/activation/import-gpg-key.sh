@@ -23,5 +23,16 @@ if [[ ! -f $IDENTITY_KEY || ! -r $IDENTITY_KEY ]]; then
 fi
 
 echo "Importing GPG key from agenix..."
-"$RAGE_BIN" -d -i "$IDENTITY_KEY" "$GPG_SECRET_FILE" | "$GPG_BIN" --batch --import
+rage_err=$(mktemp)
+trap 'rm -f "$rage_err"' EXIT
+if ! key=$("$RAGE_BIN" -d -i "$IDENTITY_KEY" "$GPG_SECRET_FILE" 2>"$rage_err"); then
+  # New hosts (e.g. CI boxes) are not recipients of the secret until their key is added.
+  if grep -q "No matching keys found" "$rage_err"; then
+    echo "Warning: $IDENTITY_KEY is not a recipient of $GPG_SECRET_FILE; skipping optional GPG key import" >&2
+    exit 0
+  fi
+  cat "$rage_err" >&2
+  exit 1
+fi
+printf '%s\n' "$key" | "$GPG_BIN" --batch --import
 echo "GPG key imported successfully"

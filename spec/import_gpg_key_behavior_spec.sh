@@ -20,6 +20,10 @@ EOF
 #!/usr/bin/env bash
 printf 'rage %s\n' "$*" >>"$MOCK_LOG"
 if [ "${MOCK_DECRYPT_FAILURE:-false}" = true ]; then exit 7; fi
+if [ "${MOCK_NOT_RECIPIENT:-false}" = true ]; then
+  echo 'Error: No matching keys found' >&2
+  exit 1
+fi
 printf '%s\n' test-key-material
 EOF
 }
@@ -54,6 +58,14 @@ It 'continues to report a decryption failure for an existing identity'
 When run env MOCK_DECRYPT_FAILURE=true bash "$SCRIPT" "$MOCK_BIN/gpg.age" "$MOCK_BIN/identity" rage gpg TEST_FINGERPRINT
 The status should be failure
 The output should include 'Importing GPG key from agenix'
+The output should not include 'GPG key imported successfully'
+End
+
+It 'skips the optional import when the identity is not a recipient'
+When run bash -c 'MOCK_NOT_RECIPIENT=true bash "$1" "$MOCK_BIN/gpg.age" "$MOCK_BIN/identity" rage gpg TEST_FINGERPRINT && cat "$MOCK_LOG"' _ "$SCRIPT"
+The status should be success
+The stderr should include 'is not a recipient'
+The output should not include 'gpg --batch --import'
 The output should not include 'GPG key imported successfully'
 End
 
