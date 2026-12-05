@@ -276,4 +276,31 @@ in
       WantedBy = [ "timers.target" ];
     };
   };
+
+  systemd.user.services.t3-tmp-sweep = lib.mkIf t3Enabled {
+    Unit = {
+      Description = "Remove stale entries from the T3 server's private TMPDIR";
+    };
+    Service = {
+      Type = "oneshot";
+      Environment = [ "PATH=${toolchain}:${pkgs.procps}/bin" ];
+      Nice = 19;
+      IOSchedulingPriority = 7;
+      ExecStart = "${pkgs.bash}/bin/bash ${./sweep-tmp.sh}";
+    };
+  };
+
+  systemd.user.timers.t3-tmp-sweep = lib.mkIf t3Enabled {
+    Unit = {
+      Description = "Timer to remove stale entries from the T3 server's private TMPDIR";
+    };
+    Timer = {
+      OnBootSec = "15m";
+      OnUnitActiveSec = "6h";
+      Persistent = true;
+    };
+    Install = {
+      WantedBy = [ "timers.target" ];
+    };
+  };
 }
