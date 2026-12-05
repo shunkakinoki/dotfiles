@@ -6,35 +6,21 @@ max_workers = 2
 # usable here, so pin the default to opencode.
 default_agent = 'opencode'
 
-# Pi review subagents: union-alpha via OpenRouter first, cliproxy free as fallback.
-# Both are allow-failure; panels list pi-unionalpha before pi so union-alpha runs first.
-[review.subagents.pi-unionalpha]
-agent = 'pi'
-provider = 'openrouter'
-model = 'stealth/union-alpha'
-review_type = 'default'
-allow_failure = true
-
 [review.subagents.pi]
 agent = 'pi'
 provider = 'cliproxyapi'
-model = 'free'
+model = 'deepseek-v4.1-flash'
 review_type = 'default'
 allow_failure = true
 
 [review.subagents.opencode]
 agent = 'opencode'
-review_type = 'default'
-allow_failure = true
-
-[review.subagents.droid]
-agent = 'droid'
+model = 'shunkakinoki/deepseek-v4.1-flash'
 review_type = 'default'
 allow_failure = true
 
 [review.panels.full]
-# Droid is useful when available, but its Kyber launcher is currently flaky.
-members = ['opencode', 'droid', 'pi-unionalpha', 'pi']
+members = ['opencode', 'pi']
 synthesis_agent = 'opencode'
 
 [ci]
