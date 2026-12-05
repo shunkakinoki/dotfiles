@@ -571,6 +571,10 @@ openai-compatibility:
     prefix: "surplus"
     base-url: "https://api.surplusintelligence.ai/v1"
     support-prompt-cache-key: true
+    # Marketplace discount/seller dips (404 minimum_discount_not_met / no_healthy_sellers)
+    # are transient per-request conditions; never cool down this dedicated DeepSeek tier
+    # for 30m while morph-deepseek hits its 10M TPM 429 burst ceiling.
+    disable-cooling: true
     # A provider can report temporary model capacity as HTTP 400. Treat only
     # this known response as provider failure; malformed client requests stay
     # terminal 400s. Continue and cool down so the next DeepSeek provider is tried.
