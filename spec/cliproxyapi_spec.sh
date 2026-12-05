@@ -907,6 +907,14 @@ done'
 The status should be success
 End
 
+It 'disables provider cooldown blackouts on surplus-deepseek'
+When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
+  section=$(sed -n "/name: \"surplus-deepseek\"/,/^  - name:/p" "$PWD/$file")
+  printf "%s\n" "$section" | grep -Fq "disable-cooling: true" || exit 1
+done'
+The status should be success
+End
+
 It 'spills DeepSeek aliases into surplus multi-model pool and fails over dead 401/402/403 tiers'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
   surplus=$(sed -n "/name: \"surplus\"/,/^  - name:/p" "$PWD/$file")
