@@ -15,13 +15,13 @@ This directory contains the Nix-based configuration for the cliproxyapi service 
 
 OAuth refresh tokens rotate on every refresh, so a copy refreshed on one host
 invalidates the copies on every other host. kyber and beskar each hold a
-disjoint set of OAuth auth files. Each mirrors its own bucket, pinned by Nix
-rather than read from `.env`: `cliproxyapi` on kyber, `cliproxyapi-beskar` on
-beskar. `common.sh` ignores `OBJECTSTORE_*` on every other host, so their
+disjoint set of OAuth auth files and mirrors them under its own key prefix in
+the shared bucket, pinned by Nix: the bucket root on kyber, `beskar/` on beskar.
+The Linux container gets no `OBJECTSTORE_*`, so these scripts do all S3 sync. `common.sh` ignores `OBJECTSTORE_*` on every other host, so their
 CLIProxyAPI instances never hydrate, push, or refresh auths.
 
 To move a credential to beskar, delete it on kyber through the management API
-(so it also leaves the `cliproxyapi` bucket), then drop the file into
+(so it also leaves `auths/` in the bucket), then drop the file into
 `~/.cli-proxy-api/objectstore/auths/` on beskar. Clients reach beskar at
 `http://beskar.tail950b36.ts.net:8317/v1`.
 

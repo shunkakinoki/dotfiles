@@ -28,12 +28,13 @@ cliproxy_init_objectstore_env() {
     OBJECTSTORE_SECRET_KEY=""
   fi
   OBJECTSTORE_ENDPOINT="$(cliproxy_strip_quotes "${OBJECTSTORE_ENDPOINT:-}")"
+  OBJECTSTORE_BUCKET="$(cliproxy_strip_quotes "${OBJECTSTORE_BUCKET:-cliproxyapi}")"
   # Pinned per host rather than read from the shared dotenv, so two custody
-  # hosts can never mirror the same bucket.
-  OBJECTSTORE_BUCKET="@objectstore_bucket@"
+  # hosts sharing the bucket never mirror each other's keys.
+  OBJECTSTORE_PREFIX="@objectstore_prefix@"
   OBJECTSTORE_ACCESS_KEY="$(cliproxy_strip_quotes "${OBJECTSTORE_ACCESS_KEY:-}")"
   OBJECTSTORE_SECRET_KEY="$(cliproxy_strip_quotes "${OBJECTSTORE_SECRET_KEY:-}")"
-  export OBJECTSTORE_ENDPOINT OBJECTSTORE_BUCKET OBJECTSTORE_ACCESS_KEY OBJECTSTORE_SECRET_KEY
+  export OBJECTSTORE_ENDPOINT OBJECTSTORE_BUCKET OBJECTSTORE_PREFIX OBJECTSTORE_ACCESS_KEY OBJECTSTORE_SECRET_KEY
 }
 
 cliproxy_has_objectstore_credentials() {
@@ -43,7 +44,7 @@ cliproxy_has_objectstore_credentials() {
 }
 
 cliproxy_auth_s3_uri() {
-  printf 's3://%s/auths/' "${OBJECTSTORE_BUCKET:?OBJECTSTORE_BUCKET is required}"
+  printf 's3://%s/%sauths/' "${OBJECTSTORE_BUCKET:?OBJECTSTORE_BUCKET is required}" "${OBJECTSTORE_PREFIX:-}"
 }
 
 cliproxy_s3_sync() {
@@ -81,7 +82,7 @@ cliproxy_read_auth_from_s3() {
 }
 
 cliproxy_usage_s3_uri() {
-  printf 's3://%s/usage-export.json' "${OBJECTSTORE_BUCKET:?OBJECTSTORE_BUCKET is required}"
+  printf 's3://%s/%susage-export.json' "${OBJECTSTORE_BUCKET:?OBJECTSTORE_BUCKET is required}" "${OBJECTSTORE_PREFIX:-}"
 }
 
 cliproxy_upload_usage_to_s3() {
@@ -112,7 +113,7 @@ cliproxy_download_usage_from_s3() {
 
 cliproxy_manager_backup_s3_uri() {
   local object_name="${1:-analytics-backup.tar.gz}"
-  printf 's3://%s/cpa-manager-plus/%s' "${OBJECTSTORE_BUCKET:?OBJECTSTORE_BUCKET is required}" "$object_name"
+  printf 's3://%s/%scpa-manager-plus/%s' "${OBJECTSTORE_BUCKET:?OBJECTSTORE_BUCKET is required}" "${OBJECTSTORE_PREFIX:-}" "$object_name"
 }
 
 cliproxy_promote_manager_backup() {
@@ -123,15 +124,15 @@ cliproxy_promote_manager_backup() {
     @aws@ s3api copy-object \
     --endpoint-url="$OBJECTSTORE_ENDPOINT" \
     --bucket="$OBJECTSTORE_BUCKET" \
-    --key="cpa-manager-plus/${destination_object}" \
-    --copy-source="${OBJECTSTORE_BUCKET}/cpa-manager-plus/${source_object}" \
+    --key="${OBJECTSTORE_PREFIX:-}cpa-manager-plus/${destination_object}" \
+    --copy-source="${OBJECTSTORE_BUCKET}/${OBJECTSTORE_PREFIX:-}cpa-manager-plus/${source_object}" \
     --no-cli-pager \
     >/dev/null
 }
 
 cliproxy_manager_archive_s3_uri() {
   local relative_path="$1"
-  printf 's3://%s/cpa-manager-plus/usage-archives/%s' "${OBJECTSTORE_BUCKET:?OBJECTSTORE_BUCKET is required}" "$relative_path"
+  printf 's3://%s/%scpa-manager-plus/usage-archives/%s' "${OBJECTSTORE_BUCKET:?OBJECTSTORE_BUCKET is required}" "${OBJECTSTORE_PREFIX:-}" "$relative_path"
 }
 
 cliproxy_sync_manager_archives() {

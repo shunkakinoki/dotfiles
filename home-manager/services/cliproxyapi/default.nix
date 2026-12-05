@@ -10,10 +10,10 @@ let
 
   # OAuth refresh tokens rotate on every refresh, so a copy refreshed on one
   # host invalidates the copies on every other host. kyber and beskar each hold
-  # a disjoint set of OAuth auth files, and each mirrors only its own bucket so
-  # neither host can pull the other's credentials back.
+  # a disjoint set of OAuth auth files and mirrors them under its own key prefix
+  # of the shared bucket, so neither host pulls the other's credentials back.
   objectstoreEnabled = pkgs.stdenv.hostPlatform.isLinux && (host.isKyber || host.isBeskar);
-  objectstoreBucket = if host.isBeskar then "cliproxyapi-beskar" else "cliproxyapi";
+  objectstorePrefix = if host.isBeskar then "beskar/" else "";
 
   commonScript = pkgs.replaceVars ./scripts/common.sh {
     aws = "${pkgs.awscli2}/bin/aws";
@@ -21,7 +21,7 @@ let
     tar = "${pkgs.gnutar}/bin/tar";
     pigz = "${pkgs.pigz}/bin/pigz";
     objectstore_enabled = lib.boolToString objectstoreEnabled;
-    objectstore_bucket = objectstoreBucket;
+    objectstore_prefix = objectstorePrefix;
   };
 
   hydrateScript = pkgs.replaceVars ./scripts/hydrate.sh {

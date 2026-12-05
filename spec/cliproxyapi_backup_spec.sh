@@ -18,7 +18,7 @@ sed \
   -e 's|@tar@|tar|g' \
   -e 's|@pigz@|gzip|g' \
   -e 's|@objectstore_enabled@|true|g' \
-  -e 's|@objectstore_bucket@|cliproxyapi|g' \
+  -e 's|@objectstore_prefix@||g' \
   "$SCRIPTS_DIR/common.sh" >"$__COMMON_SCRIPT"
 chmod +x "$__COMMON_SCRIPT"
 
@@ -74,7 +74,7 @@ The status should be success
 The output should include 's3://cliproxyapi/auths/'
 End
 
-It 'ignores a dotenv OBJECTSTORE_BUCKET in favor of the pinned bucket'
+It 'uses OBJECTSTORE_BUCKET for hydrate paths'
 cat >"$TEMP_HOME/dotfiles/.env" <<'ENV'
 OBJECTSTORE_ACCESS_KEY=test_key
 OBJECTSTORE_SECRET_KEY=test_secret
@@ -83,8 +83,16 @@ OBJECTSTORE_BUCKET=custom-bucket
 ENV
 When run bash -c 'HOME="'"$TEMP_HOME"'" bash "'"$__HYDRATE_SCRIPT"'" 2>&1; status=$?; cat "$MOCK_LOG" 2>/dev/null || true; exit "$status"'
 The status should be success
-The output should include 's3://cliproxyapi/auths/'
-The output should not include 'custom-bucket'
+The output should include 's3://custom-bucket/auths/'
+End
+
+It 'mirrors under the host key prefix'
+sed -e 's|@aws@|aws|g' -e 's|@objectstore_enabled@|true|g' -e 's|@objectstore_prefix@|beskar/|g' \
+  "$SCRIPTS_DIR/common.sh" >"$TEMP_HOME/common-prefixed.sh"
+sed -e 's|'"$__COMMON_SCRIPT"'|'"$TEMP_HOME/common-prefixed.sh"'|g' "$__HYDRATE_SCRIPT" >"$TEMP_HOME/hydrate-prefixed.sh"
+When run bash -c 'HOME="'"$TEMP_HOME"'" bash "'"$TEMP_HOME/hydrate-prefixed.sh"'" 2>&1; status=$?; cat "$MOCK_LOG" 2>/dev/null || true; exit "$status"'
+The status should be success
+The output should include 's3://cliproxyapi/beskar/auths/'
 End
 
 It 'leaves a populated auth cache untouched'
@@ -190,6 +198,19 @@ The status should be success
 The output should include 'docker exec cliproxyapi find /root/.cli-proxy-api/objectstore/auths'
 The output should include "! -uid $(id -u)"
 The output should include "-exec chown $(id -u):$(id -g)"
+End
+
+It 'uses OBJECTSTORE_BUCKET for backup paths'
+cat >"$TEMP_HOME/dotfiles/.env" <<'ENV'
+OBJECTSTORE_ACCESS_KEY=test_key
+OBJECTSTORE_SECRET_KEY=test_secret
+OBJECTSTORE_ENDPOINT=https://test.endpoint.com
+OBJECTSTORE_BUCKET=custom-bucket
+ENV
+touch "$TEMP_HOME/.cli-proxy-api/objectstore/auths/test-auth.json"
+When run bash -c 'HOME="'"$TEMP_HOME"'" bash "'"$__BACKUP_SCRIPT"'" auth 2>&1; status=$?; cat "$MOCK_LOG" 2>/dev/null || true; exit "$status"'
+The status should be success
+The output should include 's3://custom-bucket/auths/'
 End
 
 It 'leaves the analytics database alone in auth mode'
@@ -550,7 +571,7 @@ ENV
     -e 's|@tar@|tar|g' \
     -e 's|@pigz@|gzip|g' \
     -e 's|@objectstore_enabled@|false|g' \
-    -e 's|@objectstore_bucket@|cliproxyapi|g' \
+    -e 's|@objectstore_prefix@||g' \
     "$SCRIPTS_DIR/common.sh" >"$DISABLED_DIR/common.sh"
   sed -e 's|@common@|'"$DISABLED_DIR/common.sh"'|g' "$SCRIPTS_DIR/hydrate.sh" >"$DISABLED_DIR/hydrate.sh"
   sed -e 's|@common@|'"$DISABLED_DIR/common.sh"'|g' "$SCRIPTS_DIR/backup.sh" >"$DISABLED_DIR/backup.sh"

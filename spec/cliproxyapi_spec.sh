@@ -798,7 +798,7 @@ setup_render() {
     'deepseek: __SURPLUS_DEEPSEEK_API_KEY__' \
     'surplus: __SURPLUS_API_KEY__' >"$TEMP_HOME/.cli-proxy-api/config.template.yaml"
   printf 'VERBOO_API_KEY=DUMMY_ONE\n' >"$TEMP_HOME/dotfiles/.env"
-  sed -e 's|@objectstore_enabled@|false|' -e 's|@objectstore_bucket@|cliproxyapi|' -e 's|@aws@|false|g' \
+  sed -e 's|@objectstore_enabled@|false|' -e 's|@objectstore_prefix@||' -e 's|@aws@|false|g' \
     "$PWD/home-manager/services/cliproxyapi/scripts/common.sh" >"$TEMP_HOME/common.sh"
   sed -e "s|@common@|$TEMP_HOME/common.sh|" -e 's|@sed@|sed|g' -e 's|@jq@|jq|g' \
     -e 's|@flock@|flock|g' -e 's|@aws@|false|g' "$SCRIPT" >"$TEMP_HOME/start.sh"
@@ -1387,7 +1387,7 @@ When run bash -c '
   cp "$3/config.yaml" "$home/.cli-proxy-api/config.template.yaml"
   : >"$home/dotfiles/.env"
   printf "%s\r\n" "aliyun deepseek-v4-flash-0731" "openrouter gpt-6-luna" >"$home/.config/cliproxyapi/removed-models"
-  sed -e "s|@objectstore_enabled@|false|" -e "s|@objectstore_bucket@|cliproxyapi|" -e "s|@aws@|false|g" \
+  sed -e "s|@objectstore_enabled@|false|" -e "s|@objectstore_prefix@||" -e "s|@aws@|false|g" \
     "$PWD/home-manager/services/cliproxyapi/scripts/common.sh" >"$home/common.sh"
   sed -e "s|@common@|$home/common.sh|" -e "s|@sed@|sed|g" -e "s|@jq@|jq|g" -e "s|@awk@|awk|g" \
     -e "s|@flock@|flock|g" -e "s|@aws@|false|g" "$script" >"$home/start.sh"
