@@ -432,7 +432,7 @@ push_to_objectstore() {
     --endpoint-url="$OBJECTSTORE_ENDPOINT" \
     --no-progress \
     "$OBJECTSTORE_CONFIG_DIR/" \
-    "s3://${OBJECTSTORE_BUCKET}/config/" || true
+    "s3://${OBJECTSTORE_BUCKET}/${OBJECTSTORE_PREFIX:-}config/" || true
 
   AWS_ACCESS_KEY_ID="$OBJECTSTORE_ACCESS_KEY" \
     AWS_SECRET_ACCESS_KEY="$OBJECTSTORE_SECRET_KEY" \
@@ -440,7 +440,7 @@ push_to_objectstore() {
     --endpoint-url="$OBJECTSTORE_ENDPOINT" \
     --no-progress \
     "$BACKUP_CONFIG_DIR/" \
-    "s3://${OBJECTSTORE_BUCKET}/backup/config/" || true
+    "s3://${OBJECTSTORE_BUCKET}/${OBJECTSTORE_PREFIX:-}backup/config/" || true
 }
 
 # systemd ExecReload: the running server hot-reloads the re-rendered config and

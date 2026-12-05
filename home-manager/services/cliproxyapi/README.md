@@ -7,16 +7,23 @@ This directory contains the Nix-based configuration for the cliproxyapi service 
 ### Services
 
 1. **cliproxyapi** - Main proxy server on port 8317 (every host)
-2. **cliproxyapi-backup-auth** - File watcher that syncs only the auth cache to S3 (kyber)
-3. **cliproxyapi-backup** - Wall-clock hourly job that syncs auth files and CPA Manager Plus analytics to S3 (kyber)
+2. **cliproxyapi-backup-auth** - File watcher that syncs only the auth cache to S3 (kyber, beskar)
+3. **cliproxyapi-backup** - Wall-clock hourly job that syncs auth files and CPA Manager Plus analytics to S3 (kyber, beskar)
 4. **cliproxyapi-env-reload** - Path unit that re-renders and hot-reloads the config when `~/.cli-proxy-api/config.template.yaml`, `~/dotfiles/.env`, or `~/.config/cliproxyapi/removed-models` changes (every Linux host)
 
-### Kyber-only OAuth
+### OAuth custody (kyber, beskar)
 
 OAuth refresh tokens rotate on every refresh, so a copy refreshed on one host
-invalidates the copies on every other host. OAuth auth files and the S3 store
-live on kyber only. `common.sh` ignores `OBJECTSTORE_*` on every other host, so
-their CLIProxyAPI instances never hydrate, push, or refresh the shared auths.
+invalidates the copies on every other host. kyber and beskar each hold a
+disjoint set of OAuth auth files and mirrors them under its own key prefix in
+the shared bucket, pinned by Nix: the bucket root on kyber, `beskar/` on beskar.
+The Linux container gets no `OBJECTSTORE_*`, so these scripts do all S3 sync. `common.sh` ignores `OBJECTSTORE_*` on every other host, so their
+CLIProxyAPI instances never hydrate, push, or refresh auths.
+
+To move a credential to beskar, delete it on kyber through the management API
+(so it also leaves `auths/` in the bucket), then drop the file into
+`~/.cli-proxy-api/objectstore/auths/` on beskar. Clients reach beskar at
+`http://beskar.tail950b36.ts.net:8317/v1`.
 
 ### Scripts
 
@@ -208,9 +215,10 @@ other API key entry sets `proxy-url: "direct"`, and on each start every
 auth file not mapped to a tunnel gets `proxy_url: "direct"`. Auth files set to
 `none` are left alone.
 
-On kyber, `kamino-tunnel-<N>` opens a SOCKS tunnel to `kamino<N>` on
+On kyber and beskar, `kamino-tunnel-<N>` opens a SOCKS tunnel to `kamino<N>` on
 `127.0.0.1:<1080+N>`. `kamino-tunnels.json` at the repository root maps
-credentials to them and is installed to `~/.config/cliproxyapi/` on kyber only.
+credentials to them and is installed to `~/.config/cliproxyapi/` on both. Each host stamps `proxy_url` only
+into the mapped files it holds.
 One tunnel unit exists per distinct `kamino<N>` host in the mapping, so adding
 an entry for a new host adds its tunnel. Evaluation fails if an entry's `port`
 is not `1080+N`.
@@ -323,9 +331,9 @@ cliproxyapi --claude-login
 ## Quota, resets, and credits
 
 `cliproxy-quota` is installed on every host (fish abbreviation `clq`, through
-`_cliproxyapi_quota_function`) and reads kyber's management API:
-`http://127.0.0.1:8317` on kyber and `http://kyber.tail950b36.ts.net:8317` over
-the tailnet elsewhere, overridable with `CLIPROXY_QUOTA_URL`. The public hostname is not used because it routes
+`_cliproxyapi_quota_function`) and reads the local management API on kyber and beskar, covering only that
+host's auth files, and `http://kyber.tail950b36.ts.net:8317` over the tailnet
+elsewhere, overridable with `CLIPROXY_QUOTA_URL`. The public hostname is not used because it routes
 `/v0/management` through CPA Manager Plus, which takes its own admin key. It
 needs `CLIPROXY_MANAGEMENT_PASSWORD` in `~/dotfiles/.env`.
 

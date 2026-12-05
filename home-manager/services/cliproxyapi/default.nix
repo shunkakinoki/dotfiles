@@ -9,9 +9,11 @@ let
   inherit (inputs) host;
 
   # OAuth refresh tokens rotate on every refresh, so a copy refreshed on one
-  # host invalidates the copies on every other host. Only kyber holds the OAuth
-  # auth files and the S3 store they are backed up to.
-  objectstoreEnabled = pkgs.stdenv.hostPlatform.isLinux && host.isKyber;
+  # host invalidates the copies on every other host. kyber and beskar each hold
+  # a disjoint set of OAuth auth files and mirrors them under its own key prefix
+  # of the shared bucket, so neither host pulls the other's credentials back.
+  objectstoreEnabled = pkgs.stdenv.hostPlatform.isLinux && (host.isKyber || host.isBeskar);
+  objectstorePrefix = if host.isBeskar then "beskar/" else "";
 
   commonScript = pkgs.replaceVars ./scripts/common.sh {
     aws = "${pkgs.awscli2}/bin/aws";
@@ -19,6 +21,7 @@ let
     tar = "${pkgs.gnutar}/bin/tar";
     pigz = "${pkgs.pigz}/bin/pigz";
     objectstore_enabled = lib.boolToString objectstoreEnabled;
+    objectstore_prefix = objectstorePrefix;
   };
 
   hydrateScript = pkgs.replaceVars ./scripts/hydrate.sh {
@@ -81,8 +84,8 @@ let
     ) (lib.importJSON kaminoMapping)
   );
 
-  # Every host reads quota from kyber, the only host with OAuth auth files, over
-  # the tailnet with the CLIProxyAPI management password. The public hostname
+  # Custody hosts read quota for their own auth files locally; other hosts read
+  # kyber's over the tailnet with the CLIProxyAPI management password. The public hostname
   # routes /v0/management to CPA Manager Plus, which takes a different key.
   quotaScript = pkgs.replaceVars ./scripts/quota.sh {
     jq = "${pkgs.jq}/bin/jq";

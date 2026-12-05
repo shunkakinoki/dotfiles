@@ -18,6 +18,7 @@ sed \
   -e 's|@tar@|tar|g' \
   -e 's|@pigz@|gzip|g' \
   -e 's|@objectstore_enabled@|true|g' \
+  -e 's|@objectstore_prefix@||g' \
   "$SCRIPTS_DIR/common.sh" >"$__COMMON_SCRIPT"
 chmod +x "$__COMMON_SCRIPT"
 
@@ -83,6 +84,15 @@ ENV
 When run bash -c 'HOME="'"$TEMP_HOME"'" bash "'"$__HYDRATE_SCRIPT"'" 2>&1; status=$?; cat "$MOCK_LOG" 2>/dev/null || true; exit "$status"'
 The status should be success
 The output should include 's3://custom-bucket/auths/'
+End
+
+It 'mirrors under the host key prefix'
+sed -e 's|@aws@|aws|g' -e 's|@objectstore_enabled@|true|g' -e 's|@objectstore_prefix@|beskar/|g' \
+  "$SCRIPTS_DIR/common.sh" >"$TEMP_HOME/common-prefixed.sh"
+sed -e 's|'"$__COMMON_SCRIPT"'|'"$TEMP_HOME/common-prefixed.sh"'|g' "$__HYDRATE_SCRIPT" >"$TEMP_HOME/hydrate-prefixed.sh"
+When run bash -c 'HOME="'"$TEMP_HOME"'" bash "'"$TEMP_HOME/hydrate-prefixed.sh"'" 2>&1; status=$?; cat "$MOCK_LOG" 2>/dev/null || true; exit "$status"'
+The status should be success
+The output should include 's3://cliproxyapi/beskar/auths/'
 End
 
 It 'leaves a populated auth cache untouched'
@@ -528,10 +538,10 @@ The output should not include 'IOReadIOPSMax'
 The output should include ':/usr/bin:/usr/sbin'
 End
 
-It 'keeps OAuth auth sync and backups on kyber only'
+It 'keeps OAuth auth sync and backups on kyber and beskar only'
 When run bash -c "grep -E 'objectstoreEnabled =|lib.mkIf objectstoreEnabled|launchd.agents' '$NIX_MODULE'"
 The status should be success
-The output should include 'objectstoreEnabled = pkgs.stdenv.hostPlatform.isLinux && host.isKyber;'
+The output should include 'objectstoreEnabled = pkgs.stdenv.hostPlatform.isLinux && (host.isKyber || host.isBeskar);'
 The output should include 'home.activation.hydrateCliproxyAuths = lib.mkIf objectstoreEnabled'
 The output should include 'systemd.user.paths.cliproxyapi-backup-auth = lib.mkIf objectstoreEnabled'
 The output should include 'systemd.user.services.cliproxyapi-backup-auth = lib.mkIf objectstoreEnabled'
@@ -561,6 +571,7 @@ ENV
     -e 's|@tar@|tar|g' \
     -e 's|@pigz@|gzip|g' \
     -e 's|@objectstore_enabled@|false|g' \
+    -e 's|@objectstore_prefix@||g' \
     "$SCRIPTS_DIR/common.sh" >"$DISABLED_DIR/common.sh"
   sed -e 's|@common@|'"$DISABLED_DIR/common.sh"'|g' "$SCRIPTS_DIR/hydrate.sh" >"$DISABLED_DIR/hydrate.sh"
   sed -e 's|@common@|'"$DISABLED_DIR/common.sh"'|g' "$SCRIPTS_DIR/backup.sh" >"$DISABLED_DIR/backup.sh"
