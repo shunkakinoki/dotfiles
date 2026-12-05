@@ -21,7 +21,7 @@ PROXY_URL="socks5://127.0.0.1:${PORT}"
 
 # JSON array of {credential, host, port} and
 # {provider, key_index, host, port}, installed from the repository root on
-# beskar. start.sh renders the API key entries into its config.
+# kyber. start.sh renders the API key entries into its config.
 MAPPING_FILE="${HOME}/.config/cliproxyapi/kamino-tunnels.json"
 AUTH_DIR="${HOME}/.cli-proxy-api/objectstore/auths"
 # Shared with start.sh, which rewrites proxy_url on every service start.

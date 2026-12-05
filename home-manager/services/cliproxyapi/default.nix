@@ -9,9 +9,11 @@ let
   inherit (inputs) host;
 
   # OAuth refresh tokens rotate on every refresh, so a copy refreshed on one
-  # host invalidates the copies on every other host. Only beskar holds the OAuth
-  # auth files and the S3 store they are backed up to.
-  objectstoreEnabled = pkgs.stdenv.hostPlatform.isLinux && host.isBeskar;
+  # host invalidates the copies on every other host. kyber and beskar each hold
+  # a disjoint set of OAuth auth files, and each mirrors only its own bucket so
+  # neither host can pull the other's credentials back.
+  objectstoreEnabled = pkgs.stdenv.hostPlatform.isLinux && (host.isKyber || host.isBeskar);
+  objectstoreBucket = if host.isBeskar then "cliproxyapi-beskar" else "cliproxyapi";
 
   commonScript = pkgs.replaceVars ./scripts/common.sh {
     aws = "${pkgs.awscli2}/bin/aws";
@@ -19,6 +21,7 @@ let
     tar = "${pkgs.gnutar}/bin/tar";
     pigz = "${pkgs.pigz}/bin/pigz";
     objectstore_enabled = lib.boolToString objectstoreEnabled;
+    objectstore_bucket = objectstoreBucket;
   };
 
   hydrateScript = pkgs.replaceVars ./scripts/hydrate.sh {
@@ -81,8 +84,8 @@ let
     ) (lib.importJSON kaminoMapping)
   );
 
-  # Every host reads quota from beskar, the only host with OAuth auth files, over
-  # the tailnet with the CLIProxyAPI management password. The public hostname
+  # Custody hosts read quota for their own auth files locally; other hosts read
+  # kyber's over the tailnet with the CLIProxyAPI management password. The public hostname
   # routes /v0/management to CPA Manager Plus, which takes a different key.
   quotaScript = pkgs.replaceVars ./scripts/quota.sh {
     jq = "${pkgs.jq}/bin/jq";
@@ -92,7 +95,7 @@ let
       if objectstoreEnabled then
         "http://127.0.0.1:8317/v0/management"
       else
-        "http://beskar.tail950b36.ts.net:8317/v0/management";
+        "http://kyber.tail950b36.ts.net:8317/v0/management";
   };
 
   quotaCli = pkgs.writeShellScriptBin "cliproxy-quota" (builtins.readFile quotaScript);
@@ -280,7 +283,7 @@ in
       # timer without ever failing, so the drift check cannot see it.
       TimeoutStartSec = "2h";
       ExecStart = "${pkgs.bash}/bin/bash ${backupScript} full";
-      # beskar's /tmp is a 32 GB tmpfs shared with everything else, too small
+      # kyber's /tmp is a 32 GB tmpfs shared with everything else, too small
       # for the archive, so stage on the root disk.
       Environment = [
         "PATH=${
@@ -325,7 +328,7 @@ in
     Install.WantedBy = [ "timers.target" ];
   };
 
-  # systemctl comes from the host: a newer Nix client cannot reach the host's
+  # systemctl comes from the host: a newer Nix client cannot reach kyber's
   # older user manager, and its failed queries read as "unit not failed".
   systemd.user.services.cliproxyapi-backup-check = lib.mkIf objectstoreEnabled {
     Unit.Description = "Alert when the CLIProxyAPI S3 auth backup is stale";
@@ -357,7 +360,7 @@ in
     Install.WantedBy = [ "timers.target" ];
   };
 
-  # The tunnels only run on beskar, so other hosts must not route keys to them.
+  # The tunnels only run on kyber, so other hosts must not route keys to them.
   xdg.configFile."cliproxyapi/kamino-tunnels.json" = lib.mkIf objectstoreEnabled {
     source = kaminoMapping;
   };

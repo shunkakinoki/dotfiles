@@ -132,27 +132,6 @@ home-manager.lib.homeManagerConfiguration {
           };
           Install.WantedBy = [ "timers.target" ];
         };
-
-        # Remote-managed Cloudflare Tunnel that publishes cliproxy.shunkakinoki.com;
-        # its path routes to cliproxyapi (:8317) and cpa-manager-plus (:18317)
-        # live in the tunnel's dashboard config.
-        systemd.user.services.cliproxy-tunnel = {
-          Unit = {
-            Description = "Cloudflare Tunnel for cliproxy.shunkakinoki.com";
-            After = [ "network-online.target" ];
-            Wants = [ "network-online.target" ];
-          };
-          Service = {
-            Type = "simple";
-            # A dedicated name keeps TUNNEL_TOKEN out of every other unit that
-            # loads the shared dotenv.
-            ExecStart = "${pkgs.bash}/bin/bash -c 'TUNNEL_TOKEN=\"$CLIPROXY_TUNNEL_TOKEN\" exec ${pkgs.cloudflared}/bin/cloudflared tunnel --no-autoupdate run'";
-            EnvironmentFile = [ "${config.home.homeDirectory}/dotfiles/.env" ];
-            Restart = "always";
-            RestartSec = "5s";
-          };
-          Install.WantedBy = [ "default.target" ];
-        };
       }
     )
   ];

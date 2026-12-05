@@ -28,7 +28,9 @@ cliproxy_init_objectstore_env() {
     OBJECTSTORE_SECRET_KEY=""
   fi
   OBJECTSTORE_ENDPOINT="$(cliproxy_strip_quotes "${OBJECTSTORE_ENDPOINT:-}")"
-  OBJECTSTORE_BUCKET="$(cliproxy_strip_quotes "${OBJECTSTORE_BUCKET:-cliproxyapi}")"
+  # Pinned per host rather than read from the shared dotenv, so two custody
+  # hosts can never mirror the same bucket.
+  OBJECTSTORE_BUCKET="@objectstore_bucket@"
   OBJECTSTORE_ACCESS_KEY="$(cliproxy_strip_quotes "${OBJECTSTORE_ACCESS_KEY:-}")"
   OBJECTSTORE_SECRET_KEY="$(cliproxy_strip_quotes "${OBJECTSTORE_SECRET_KEY:-}")"
   export OBJECTSTORE_ENDPOINT OBJECTSTORE_BUCKET OBJECTSTORE_ACCESS_KEY OBJECTSTORE_SECRET_KEY

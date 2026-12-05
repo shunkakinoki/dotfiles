@@ -18,6 +18,7 @@ sed \
   -e 's|@tar@|tar|g' \
   -e 's|@pigz@|gzip|g' \
   -e 's|@objectstore_enabled@|true|g' \
+  -e 's|@objectstore_bucket@|cliproxyapi|g' \
   "$SCRIPTS_DIR/common.sh" >"$__COMMON_SCRIPT"
 chmod +x "$__COMMON_SCRIPT"
 
@@ -73,7 +74,7 @@ The status should be success
 The output should include 's3://cliproxyapi/auths/'
 End
 
-It 'uses OBJECTSTORE_BUCKET for hydrate paths'
+It 'ignores a dotenv OBJECTSTORE_BUCKET in favor of the pinned bucket'
 cat >"$TEMP_HOME/dotfiles/.env" <<'ENV'
 OBJECTSTORE_ACCESS_KEY=test_key
 OBJECTSTORE_SECRET_KEY=test_secret
@@ -82,7 +83,8 @@ OBJECTSTORE_BUCKET=custom-bucket
 ENV
 When run bash -c 'HOME="'"$TEMP_HOME"'" bash "'"$__HYDRATE_SCRIPT"'" 2>&1; status=$?; cat "$MOCK_LOG" 2>/dev/null || true; exit "$status"'
 The status should be success
-The output should include 's3://custom-bucket/auths/'
+The output should include 's3://cliproxyapi/auths/'
+The output should not include 'custom-bucket'
 End
 
 It 'leaves a populated auth cache untouched'
@@ -188,19 +190,6 @@ The status should be success
 The output should include 'docker exec cliproxyapi find /root/.cli-proxy-api/objectstore/auths'
 The output should include "! -uid $(id -u)"
 The output should include "-exec chown $(id -u):$(id -g)"
-End
-
-It 'uses OBJECTSTORE_BUCKET for backup paths'
-cat >"$TEMP_HOME/dotfiles/.env" <<'ENV'
-OBJECTSTORE_ACCESS_KEY=test_key
-OBJECTSTORE_SECRET_KEY=test_secret
-OBJECTSTORE_ENDPOINT=https://test.endpoint.com
-OBJECTSTORE_BUCKET=custom-bucket
-ENV
-touch "$TEMP_HOME/.cli-proxy-api/objectstore/auths/test-auth.json"
-When run bash -c 'HOME="'"$TEMP_HOME"'" bash "'"$__BACKUP_SCRIPT"'" auth 2>&1; status=$?; cat "$MOCK_LOG" 2>/dev/null || true; exit "$status"'
-The status should be success
-The output should include 's3://custom-bucket/auths/'
 End
 
 It 'leaves the analytics database alone in auth mode'
@@ -528,10 +517,10 @@ The output should not include 'IOReadIOPSMax'
 The output should include ':/usr/bin:/usr/sbin'
 End
 
-It 'keeps OAuth auth sync and backups on kyber only'
+It 'keeps OAuth auth sync and backups on kyber and beskar only'
 When run bash -c "grep -E 'objectstoreEnabled =|lib.mkIf objectstoreEnabled|launchd.agents' '$NIX_MODULE'"
 The status should be success
-The output should include 'objectstoreEnabled = pkgs.stdenv.hostPlatform.isLinux && host.isKyber;'
+The output should include 'objectstoreEnabled = pkgs.stdenv.hostPlatform.isLinux && (host.isKyber || host.isBeskar);'
 The output should include 'home.activation.hydrateCliproxyAuths = lib.mkIf objectstoreEnabled'
 The output should include 'systemd.user.paths.cliproxyapi-backup-auth = lib.mkIf objectstoreEnabled'
 The output should include 'systemd.user.services.cliproxyapi-backup-auth = lib.mkIf objectstoreEnabled'
@@ -561,6 +550,7 @@ ENV
     -e 's|@tar@|tar|g' \
     -e 's|@pigz@|gzip|g' \
     -e 's|@objectstore_enabled@|false|g' \
+    -e 's|@objectstore_bucket@|cliproxyapi|g' \
     "$SCRIPTS_DIR/common.sh" >"$DISABLED_DIR/common.sh"
   sed -e 's|@common@|'"$DISABLED_DIR/common.sh"'|g' "$SCRIPTS_DIR/hydrate.sh" >"$DISABLED_DIR/hydrate.sh"
   sed -e 's|@common@|'"$DISABLED_DIR/common.sh"'|g' "$SCRIPTS_DIR/backup.sh" >"$DISABLED_DIR/backup.sh"

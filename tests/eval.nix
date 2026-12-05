@@ -694,16 +694,9 @@ let
         assert lib.hasInfix "-start.sh " (lib.head herdr.Service.ExecStart);
         assert lib.hasSuffix "/bin/herdr" (lib.head herdr.Service.ExecStart);
         assert herdr.Install.WantedBy == [ "default.target" ];
-        assert cfg.systemd.user.services.cliproxyapi-backup.Service.IOAccounting;
-        assert cfg.systemd.user.services.cliproxyapi-backup.Service.IOWeight == 10;
-        assert !(cfg.systemd.user.services.cliproxyapi-backup.Service ? IOReadBandwidthMax);
-        assert !(cfg.systemd.user.services.cliproxyapi-backup.Service ? IOReadIOPSMax);
-        assert cfg.systemd.user.services ? cpa-manager-plus;
+        assert cfg.systemd.user.services ? cliproxyapi-backup-auth;
         assert cfg.systemd.user.services ? kamino-tunnel-1;
-        assert cfg.xdg.configFile ? "cliproxyapi/kamino-tunnels.json";
-        assert lib.hasInfix "CLIPROXY_TUNNEL_TOKEN" (
-          lib.head cfg.systemd.user.services.cliproxy-tunnel.Service.ExecStart
-        );
+        assert !(cfg.systemd.user.services ? cpa-manager-plus);
         mkEvalCheck "home-beskar" beskar.activationPackage;
       eval-home-kyber =
         let
@@ -781,8 +774,10 @@ let
         assert cfg.systemd.user.services.cass-daily.Service.IOWriteBandwidthMax == "/ 10M";
         assert cfg.systemd.user.services.cass-daily.Service.IOReadIOPSMax == "/ 50";
         assert cfg.systemd.user.services.cass-daily.Service.IOWriteIOPSMax == "/ 25";
-        assert !(cfg.systemd.user.services ? cliproxyapi-backup);
-        assert !(cfg.systemd.user.services ? cpa-manager-plus);
+        assert cfg.systemd.user.services.cliproxyapi-backup.Service.IOAccounting;
+        assert cfg.systemd.user.services.cliproxyapi-backup.Service.IOWeight == 10;
+        assert !(cfg.systemd.user.services.cliproxyapi-backup.Service ? IOReadBandwidthMax);
+        assert !(cfg.systemd.user.services.cliproxyapi-backup.Service ? IOReadIOPSMax);
         assert
           cfg.systemd.user.paths.cliproxyapi-env-reload.Path.PathChanged == [
             "%h/.cli-proxy-api/config.template.yaml"
