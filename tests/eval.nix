@@ -298,6 +298,10 @@ let
           cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
         assert lib.hasInfix "Environment=TMPDIR=%h/.t3/tmp"
           cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
+        assert lib.hasInfix "sweep-tmp.sh" (
+          toString cfg.systemd.user.services.t3-tmp-sweep.Service.ExecStart
+        );
+        assert cfg.systemd.user.timers.t3-tmp-sweep.Install.WantedBy == [ "timers.target" ];
         mkEvalCheck "home-linux-rust-linker" linux.activationPackage;
     }
     // lib.optionalAttrs (system == "x86_64-linux") {
