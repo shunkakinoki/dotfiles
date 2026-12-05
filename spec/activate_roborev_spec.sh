@@ -44,6 +44,22 @@ The status should be success
 The line 1 of output should equal 'test-key'
 The line 2 of output should equal 'daemon run --addr 127.0.0.1:7373'
 End
+
+It 'prunes dead locked roborev-ci worktree metadata while keeping live checkouts'
+wt_root="$TEMP_HOME/ghq/github.com/org/repo/.git/worktrees"
+mkdir -p "$wt_root/roborev-ci-dead-1" "$wt_root/roborev-ci-live-2" "$wt_root/other-worktree" "$TEMP_HOME/live-wt"
+printf '%s\n' "$TEMP_HOME/missing-wt/.git" >"$wt_root/roborev-ci-dead-1/gitdir"
+printf 'locked\n' >"$wt_root/roborev-ci-dead-1/locked"
+printf '%s\n' "$TEMP_HOME/live-wt/.git" >"$wt_root/roborev-ci-live-2/gitdir"
+printf 'gitdir: %s\n' "$wt_root/roborev-ci-live-2" >"$TEMP_HOME/live-wt/.git"
+printf '%s\n' "$TEMP_HOME/other-missing/.git" >"$wt_root/other-worktree/gitdir"
+When run env -u CLIPROXY_API_KEY HOME="$TEMP_HOME" bash "$SCRIPT" "$TEMP_HOME/roborev" '127.0.0.1:7373'
+The status should be success
+The line 1 of output should equal 'test-key'
+The directory "$wt_root/roborev-ci-dead-1" should not be exist
+The directory "$wt_root/roborev-ci-live-2" should be exist
+The directory "$wt_root/other-worktree" should be exist
+End
 End
 
 Describe 'home-manager/services/roborev/default.nix'

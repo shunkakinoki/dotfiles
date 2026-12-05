@@ -462,6 +462,26 @@ The file "$HOME/make-called" should not be exist
 The file "$XDG_STATE_HOME/dotfiles-updater/installed-commit" should not be exist
 End
 End
+
+Describe 'automated kamino7 Nix build cap'
+It 'caps local Nix build parallelism on kamino7 while keeping headroom for RoboRev'
+printf '#!/usr/bin/env bash\necho "Filesystem 1024-blocks Used Available Capacity Mounted on"\necho "/dev/sda1 400000000 280000000 120000000 70%% /"\n' >"$WORK/stub/df"
+cat >"$WORK/stub/make" <<'MAKE'
+#!/usr/bin/env bash
+if [ "$1" = "install" ]; then
+  printf '%s\n' "${NIX_CONFIG:-}" >"$HOME/make-nix-config"
+fi
+MAKE
+chmod +x "$WORK/stub/df" "$WORK/stub/make"
+When run env PATH="$WORK/stub:$PATH" AUTOMATED_UPDATE=true HOST=kamino7 bash "$SCRIPT"
+The status should be success
+The output should include 'Changes detected'
+The error should be present
+The contents of file "$HOME/make-nix-config" should include 'max-jobs = 1'
+The contents of file "$HOME/make-nix-config" should include 'cores = 2'
+The file "$XDG_STATE_HOME/dotfiles-updater/installed-commit" should be exist
+End
+End
 End
 
 Describe 'cliproxy service PATH'

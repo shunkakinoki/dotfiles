@@ -164,6 +164,18 @@ if [ "${AUTOMATED_UPDATE:-}" = true ] && { [[ "$HOST" =~ ^kamino[0-9]+$ ]] || [ 
   fi
 fi
 
+# Kamino7 is the dedicated RoboRev review host. Cap nix-daemon local build
+# parallelism during automated updates so cache-miss Rust builds cannot starve
+# RoboRev's serialized git worktree operations across all host cores.
+if [ "${AUTOMATED_UPDATE:-}" = true ] && [ "${HOST:-}" = "kamino7" ] && [[ "${NIX_CONFIG:-}" != *"max-jobs = 0"* ]]; then
+  NIX_CONFIG="${NIX_CONFIG:-}"
+  if [ -n "$NIX_CONFIG" ]; then
+    NIX_CONFIG+=$'\n'
+  fi
+  NIX_CONFIG+=$'max-jobs = 1\ncores = 2'
+  export NIX_CONFIG
+fi
+
 # Bootstrap's install.sh fetches again; install the revision already checked above.
 make install
 
