@@ -392,7 +392,7 @@ let
         assert cfg.programs.ssh.settings.kamino10.data.HostName == "kamino10.tail950b36.ts.net";
         assert
           cfg.programs.ssh.settings.kamino-ci-boxes.data.header
-          == "Host kamino8 kamino8.tail950b36.ts.net kamino9 kamino9.tail950b36.ts.net kamino10 kamino10.tail950b36.ts.net";
+          == "Host kamino8 kamino8.tail950b36.ts.net kamino9 kamino9.tail950b36.ts.net kamino10 kamino10.tail950b36.ts.net kamino11 kamino11.tail950b36.ts.net kamino12 kamino12.tail950b36.ts.net kamino13 kamino13.tail950b36.ts.net kamino14 kamino14.tail950b36.ts.net kamino15 kamino15.tail950b36.ts.net";
         assert
           cfg.programs.ssh.settings.kamino-ci-boxes.data.IdentityFile == [
             "/etc/ssh/ssh_host_ed25519_key"
@@ -525,6 +525,11 @@ let
               [
                 "kamino9"
                 "kamino10"
+                "kamino11"
+                "kamino12"
+                "kamino13"
+                "kamino14"
+                "kamino15"
               ];
         in
         assert warmService.Unit.Description == "Warm the CI box Turbo cache from origin/main";

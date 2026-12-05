@@ -31,6 +31,11 @@ let
     "kamino8"
     "kamino9"
     "kamino10"
+    "kamino11"
+    "kamino12"
+    "kamino13"
+    "kamino14"
+    "kamino15"
   ];
   isCiBox = builtins.elem name ciBoxHosts;
   tailscaleUpArgs = [
@@ -46,6 +51,11 @@ let
     "kamino8"
     "kamino9"
     "kamino10"
+    "kamino11"
+    "kamino12"
+    "kamino13"
+    "kamino14"
+    "kamino15"
   ];
   t3ConnectMode = if host.t3ConnectDisabled then "disabled" else "publish-only";
   isEgressHost = builtins.any (entry: entry.host == name) (
