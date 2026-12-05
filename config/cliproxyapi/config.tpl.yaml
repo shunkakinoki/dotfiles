@@ -582,7 +582,7 @@ openai-compatibility:
       - status: 400
         match:
           - "Model is unavailable"
-        action: "retry-and-cooldown"
+        action: "continue"
       - status: 402
         action: "continue-and-cooldown"
       - status: 404
@@ -595,9 +595,9 @@ openai-compatibility:
           - "secret_masking_failed"
         action: "stop"
       - status: 502
-        action: "retry-and-cooldown"
+        action: "continue"
       - status: 503
-        action: "retry-and-cooldown"
+        action: "continue"
     api-key-entries:
       - api-key: "__SURPLUS_DEEPSEEK_API_KEY__"
         proxy-url: "direct"
@@ -718,6 +718,8 @@ openai-compatibility:
       - status: 400
         match: ["Model is unavailable"]
         action: "continue-and-cooldown"
+      - status: 401
+        action: "continue-and-cooldown"
     api-key-entries:
       - api-key: "__VERBOO_API_KEY__"
         proxy-url: "direct"
@@ -735,6 +737,8 @@ openai-compatibility:
     request-scoped-errors:
       - status: 400
         match: ["Model is unavailable"]
+        action: "continue-and-cooldown"
+      - status: 401
         action: "continue-and-cooldown"
     api-key-entries:
       - api-key: "__COMMANDCODE_API_KEY__"
@@ -754,7 +758,7 @@ openai-compatibility:
       - status: 400
         match:
           - "Model is unavailable"
-        action: "retry-and-cooldown"
+        action: "continue"
       - status: 402
         action: "continue-and-cooldown"
       - status: 404
@@ -767,9 +771,9 @@ openai-compatibility:
           - "secret_masking_failed"
         action: "stop"
       - status: 502
-        action: "retry-and-cooldown"
+        action: "continue"
       - status: 503
-        action: "retry-and-cooldown"
+        action: "continue"
     api-key-entries:
       - api-key: "__SURPLUS_API_KEY__"
         proxy-url: "direct"

@@ -723,7 +723,7 @@ When run bash -c 'for provider in morph-deepseek surplus-deepseek opencode ollam
   printf "%s\n" "$section" | grep -Fq "status: 400" || exit 1
   printf "%s\n" "$section" | grep -Fq "Model is unavailable" || exit 1
   action=continue-and-cooldown
-  [ "$provider" != surplus-deepseek ] || action=retry-and-cooldown
+  [ "$provider" != surplus-deepseek ] || action=continue
   printf "%s\n" "$section" | grep -Fq "action: \"$action\"" || exit 1
 done
 ! grep -E "^[[:space:]]*retry_on_errors:.*400" "$PWD/config/opencode/opencode-fallback.jsonc"'
@@ -912,7 +912,21 @@ It 'disables provider cooldown blackouts on surplus-deepseek'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
   section=$(sed -n "/name: \"surplus-deepseek\"/,/^  - name:/p" "$PWD/$file")
   printf "%s\n" "$section" | grep -Fq "disable-cooling: true" || exit 1
+  printf "%s\n" "$section" | grep -A1 "status: 502" | grep -Fq "action: \"continue\"" || exit 1
+  printf "%s\n" "$section" | grep -A1 "status: 503" | grep -Fq "action: \"continue\"" || exit 1
 done'
+The status should be success
+End
+
+It 'fails over dead 401 tiers on verboo and commandcode and prefers IPv4 in cliproxyapi container'
+When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
+  for provider in verboo commandcode; do
+    section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
+    printf "%s\n" "$section" | grep -A1 "status: 401" | grep -Fq "action: \"continue-and-cooldown\"" || exit 1
+  done
+done
+grep -Fq "GODEBUG=netdns=cgo" "$PWD/home-manager/services/cliproxyapi/scripts/start.sh"
+grep -Fq "precedence ::ffff:0:0/96  100" "$PWD/home-manager/services/cliproxyapi/scripts/start.sh"'
 The status should be success
 End
 
