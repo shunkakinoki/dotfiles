@@ -15,11 +15,7 @@ setup() {
     "$ROOT/fresh-inside/nested" "$ROOT/fresh-inside" "$ROOT/busy-cwd" "$ROOT/busy-fd/log" \
     "$ROOT/busy-fd" "$ROOT/busy-argv"
 }
-cleanup() {
-  [ "${#HOLDERS[@]}" -gt 0 ] && kill "${HOLDERS[@]}" 2>/dev/null
-  rm -rf "$TEMP_DIR"
-}
-HOLDERS=()
+cleanup() { rm -rf "$TEMP_DIR"; }
 BeforeEach 'setup'
 AfterEach 'cleanup'
 
@@ -31,7 +27,12 @@ sweep() {
   bash -c 'exec -a "holder $1" sleep 30' _ "$ROOT/busy-argv/x" &
   HOLDERS+=("$!")
   sleep 0.5
-  T3_TMP_DIR="$ROOT" bash "$SCRIPT" && ls -1 "$ROOT"
+  T3_TMP_DIR="$ROOT" bash "$SCRIPT"
+  rc=$?
+  # shellspec runs this in a subshell, so AfterEach cannot see the holders.
+  kill "${HOLDERS[@]}" 2>/dev/null
+  wait 2>/dev/null
+  [ "$rc" -eq 0 ] && ls -1 "$ROOT"
 }
 
 It 'passes bash syntax check'
