@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Merge managed T3 Code client preferences (load balancing, favorites) into the
+# Merge managed T3 Code client preferences (load balancing, favorites, sidebar
+# project grouping) into the
 # device-local client settings file. T3 owns this file and rewrites it as the
 # app evolves, so merge only the managed keys.
 #
@@ -47,6 +48,11 @@ if [ -f "$SETTINGS" ]; then
     | .loadBalancingWeights =
         ((.loadBalancingWeights // {})
          * ($managed_settings.loadBalancingWeights // {}))
+    # Replace, not merge: a stale per-project "separate" override splits a
+    # repository out of its fleet-wide group.
+    | . + ($managed_settings
+           | with_entries(select(.key == "sidebarProjectGroupingMode"
+                                 or .key == "sidebarProjectGroupingOverrides")))
   ' "$SETTINGS" >"$TEMP_SETTINGS"
 else
   # shellcheck disable=SC2016
