@@ -10,6 +10,7 @@ This directory contains the Nix-based configuration for the cliproxyapi service 
 2. **cliproxyapi-backup-auth** - File watcher that syncs only the auth cache to S3 (kyber, beskar)
 3. **cliproxyapi-backup** - Wall-clock hourly job that syncs auth files and CPA Manager Plus analytics to S3 (kyber, beskar)
 4. **cliproxyapi-env-reload** - Path unit that re-renders and hot-reloads the config when `~/.cli-proxy-api/config.template.yaml`, `~/dotfiles/.env`, or `~/.config/cliproxyapi/removed-models` changes (every Linux host)
+5. **cliproxyapi-ingress** - Public HTTPS reverse proxy (Caddy) for `cliproxy.shunkakinoki.com` bound to the host's public IPv4 (beskar)
 
 ### OAuth custody (kyber, beskar)
 
@@ -33,6 +34,7 @@ To move a credential to beskar, delete it on kyber through the management API
 | `backup.sh auth` | Push auth cache local → S3 (triggered by WatchPaths) |
 | `backup.sh full` | Auth cache plus the CPA Manager Plus analytics snapshot (hourly) |
 | `start.sh` | Load .env, hydrate auth cache if needed, generate config, start service |
+| `ingress.sh` | Render Caddyfile bound to beskar's public IPv4 and proxy `cliproxy.shunkakinoki.com` to `127.0.0.1:8317` |
 | `wrapper.sh` | Load .env, sync auth cache, exec binary (for CLI usage) |
 
 ### Directory Structure

@@ -215,6 +215,18 @@ The output should include 'No changes detected'
 The error should include 'cliproxy-update failed'
 End
 
+It 'updates cliproxy images on beskar in the 18:00 UTC run even when nothing changed'
+mkdir -p "$WORK/bin"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$WORK/bin/docker"
+printf '#!/usr/bin/env bash\necho "make $*"\nexit 1\n' >"$WORK/bin/make"
+printf '#!/usr/bin/env bash\necho 18\n' >"$WORK/bin/date"
+chmod +x "$WORK/bin/docker" "$WORK/bin/make" "$WORK/bin/date"
+When run bash -c "bash '$SCRIPT' >/dev/null 2>&1; PATH='$WORK/bin':\$PATH HOST=beskar bash '$SCRIPT'"
+The output should include 'make cliproxy-update'
+The output should include 'No changes detected'
+The error should include 'cliproxy-update failed'
+End
+
 It 'leaves the cliproxy container running outside the 18:00 UTC run'
 mkdir -p "$WORK/bin"
 printf '#!/usr/bin/env bash\nexit 0\n' >"$WORK/bin/docker"

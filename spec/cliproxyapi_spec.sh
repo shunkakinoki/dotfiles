@@ -1468,4 +1468,53 @@ The status should be success
 End
 End
 
+Describe 'cliproxyapi-ingress'
+setup_ingress() {
+  TEMP_INGRESS=$(mktemp -d)
+  mkdir -p "$TEMP_INGRESS/bin"
+  cat >"$TEMP_INGRESS/bin/ip" <<'EOF'
+#!/usr/bin/env bash
+printf '1.1.1.1 via 203.0.113.1 dev eth0 src 203.0.113.10 uid 0\n'
+EOF
+  cat >"$TEMP_INGRESS/bin/caddy" <<'EOF'
+#!/usr/bin/env bash
+printf 'caddy %s\n' "$*"
+EOF
+  chmod +x "$TEMP_INGRESS/bin/ip" "$TEMP_INGRESS/bin/caddy"
+  sed \
+    -e "s|@ip@|$TEMP_INGRESS/bin/ip|g" \
+    -e 's|@awk@|awk|g' \
+    -e "s|@caddy@|$TEMP_INGRESS/bin/caddy|g" \
+    "$PWD/home-manager/services/cliproxyapi/scripts/ingress.sh" >"$TEMP_INGRESS/ingress.sh"
+  chmod +x "$TEMP_INGRESS/ingress.sh"
+}
+cleanup_ingress() {
+  rm -rf "$TEMP_INGRESS"
+}
+Before 'setup_ingress'
+After 'cleanup_ingress'
+
+It 'binds Caddy to the host public IPv4 and proxies with 600s streaming timeouts'
+When run bash -c '
+  CLIPROXY_INGRESS_STATE_DIR="'"$TEMP_INGRESS"'/state" bash "'"$TEMP_INGRESS"'/ingress.sh"
+  cat "'"$TEMP_INGRESS"'/state/Caddyfile"
+'
+The output should include "caddy run --config $TEMP_INGRESS/state/Caddyfile --adapter caddyfile"
+The output should include 'default_bind 203.0.113.10'
+The output should include 'bind 203.0.113.10'
+The output should include 'cliproxy.shunkakinoki.com'
+The output should include 'reverse_proxy http://127.0.0.1:8317'
+The output should include 'flush_interval -1'
+The output should include 'read_timeout 600s'
+The status should be success
+End
+
+It 'fails cleanly when no bind IP can be determined'
+printf '#!/usr/bin/env bash\nexit 0\n' >"$TEMP_INGRESS/bin/ip"
+When run bash -c 'CLIPROXY_INGRESS_STATE_DIR="'"$TEMP_INGRESS"'/state" bash "'"$TEMP_INGRESS"'/ingress.sh"'
+The status should be failure
+The error should include 'could not determine public IPv4 bind address'
+End
+End
+
 End

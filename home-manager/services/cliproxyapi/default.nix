@@ -14,6 +14,7 @@ let
   # of the shared bucket, so neither host pulls the other's credentials back.
   objectstoreEnabled = pkgs.stdenv.hostPlatform.isLinux && (host.isKyber || host.isBeskar);
   objectstorePrefix = if host.isBeskar then "beskar/" else "";
+  ingressEnabled = pkgs.stdenv.hostPlatform.isLinux && host.isBeskar;
 
   commonScript = pkgs.replaceVars ./scripts/common.sh {
     aws = "${pkgs.awscli2}/bin/aws";
@@ -34,6 +35,12 @@ let
 
   backupCheckScript = pkgs.replaceVars ./scripts/backup-check.sh {
     common = commonScript;
+  };
+
+  ingressScript = pkgs.replaceVars ./scripts/ingress.sh {
+    awk = "${pkgs.gawk}/bin/awk";
+    caddy = "${pkgs.caddy}/bin/caddy";
+    ip = "${pkgs.iproute2}/bin/ip";
   };
 
   startScript = pkgs.replaceVars ./scripts/start.sh {
@@ -196,6 +203,30 @@ in
       TimeoutStopSec = 45;
       Restart = "always";
       RestartSec = 3;
+    };
+    Install.WantedBy = [ "default.target" ];
+  };
+
+  # Public HTTPS ingress for cliproxy.shunkakinoki.com on beskar.
+  systemd.user.services.cliproxyapi-ingress = lib.mkIf ingressEnabled {
+    Unit = {
+      Description = "CLI Proxy API public HTTPS ingress (Caddy)";
+      After = [
+        "network-online.target"
+        "cliproxyapi.service"
+      ];
+      Wants = [
+        "network-online.target"
+        "cliproxyapi.service"
+      ];
+      X-SwitchMethod = "restart";
+      X-Restart-Triggers = [ "${ingressScript}" ];
+    };
+    Service = {
+      Type = "simple";
+      ExecStart = "${pkgs.bash}/bin/bash ${ingressScript}";
+      Restart = "always";
+      RestartSec = 5;
     };
     Install.WantedBy = [ "default.target" ];
   };
