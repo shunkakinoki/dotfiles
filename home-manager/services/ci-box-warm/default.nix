@@ -14,6 +14,11 @@ let
       "kamino8"
       "kamino9"
       "kamino10"
+      "kamino11"
+      "kamino12"
+      "kamino13"
+      "kamino14"
+      "kamino15"
     ];
   runWarm = pkgs.replaceVars ./run.sh {
     inherit (pkgs) findutils jq;
