@@ -1412,9 +1412,11 @@ systemctl-cpa-manager-plus: ## Restart CPA Manager Plus systemd user service.
 # it restarts, falling back to an in-place restart without passwordless
 # iptables. CPA Manager Plus reads from CLIProxyAPI, so it goes second.
 .PHONY: cliproxy-update
-cliproxy-update: ## Pull CLIProxyAPI and CPA Manager Plus images and restart whichever changed (kyber).
-	@if [ "$(DETECTED_HOST)" != "kyber" ] && [ "$(HOST)" != "kyber" ]; then \
-		echo "⏭️ Skipping cliproxy-update (host not kyber)"; \
+cliproxy-update: ## Pull CLIProxyAPI (and CPA Manager Plus on kyber) images and restart whichever changed.
+	@target_host="$(HOST)"; \
+	if [ -z "$$target_host" ]; then target_host="$(DETECTED_HOST)"; fi; \
+	if [ "$$target_host" != "kyber" ] && [ "$$target_host" != "beskar" ]; then \
+		echo "⏭️ Skipping cliproxy-update (host not kyber or beskar)"; \
 		exit 0; \
 	fi; \
 	if [ -f "$$HOME/dotfiles/.env" ]; then set -a; . "$$HOME/dotfiles/.env"; set +a; fi; \
@@ -1443,7 +1445,9 @@ cliproxy-update: ## Pull CLIProxyAPI and CPA Manager Plus images and restart whi
 		return 1; \
 	}; \
 	restart_if_changed cliproxyapi "$${CLIPROXYAPI_IMAGE:-eceasy/cli-proxy-api:latest}" 8317 && \
-	restart_if_changed cpa-manager-plus "$${CPA_MANAGER_PLUS_IMAGE:-seakee/cpa-manager-plus:latest}" 18317
+	if [ "$$target_host" = "kyber" ]; then \
+		restart_if_changed cpa-manager-plus "$${CPA_MANAGER_PLUS_IMAGE:-seakee/cpa-manager-plus:latest}" 18317; \
+	fi
 
 .PHONY: systemctl-crabbox
 systemctl-crabbox: ## Restart Crabbox PostgreSQL and coordinator systemd user services.
