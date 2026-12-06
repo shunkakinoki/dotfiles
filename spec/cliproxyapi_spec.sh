@@ -348,7 +348,7 @@ End
 
 It 'declares the OpenAI-compatible primary DeepSeek upstream with /min95 and /min90 floors'
 When run bash -c '
-  min95=$(sed -n '\''/name: "surplus-deepseek-min95"/,/name: "surplus-bulk-min95"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
+  min95=$(sed -n '\''/name: "surplus-deepseek-min95"/,/name: "surplus-deepseek"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
   min90=$(sed -n '\''/name: "surplus-deepseek"/,/name: "nvidia"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
   printf "%s\n" "$min95" | grep -Fq "priority: 302" &&
   printf "%s\n" "$min95" | grep -Fq "prefix: \"surplus\"" &&
@@ -368,21 +368,17 @@ When run bash -c '
 The status should be success
 End
 
-It 'declares the Surplus /min99 and /min95 8-model bulk pools without unfloored spillover'
+It 'declares the Surplus /min99 8-model bulk pool without unfloored spillover'
 When run bash -c '
   bulk99=$(sed -n '\''/name: "surplus-bulk"/,/name: "surplus-deepseek-min95"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
-  bulk95=$(sed -n '\''/name: "surplus-bulk-min95"/,/name: "surplus-deepseek"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
   surplus=$(sed -n '\''/name: "surplus"/,/name: "openrouter-campaign"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
   printf "%s\n" "$bulk99" | grep -Fq "priority: 302" &&
   printf "%s\n" "$bulk99" | grep -Fq "base-url: \"https://api.surplusintelligence.ai/min99/v1\"" &&
   printf "%s\n" "$bulk99" | grep -Fq "disable-cooling: true" &&
   printf "%s\n" "$bulk99" | grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" &&
-  printf "%s\n" "$bulk95" | grep -Fq "priority: 301" &&
-  printf "%s\n" "$bulk95" | grep -Fq "base-url: \"https://api.surplusintelligence.ai/min95/v1\"" &&
-  printf "%s\n" "$bulk95" | grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" &&
+  ! grep -Fq '\''name: "surplus-bulk-min95"'\'' "$PWD/config/cliproxyapi/config.template.yaml" &&
   for model in qwen-3-8-27b openai-gpt-oss-120b gemini-3.1-flash-lite gemma-4-26b-a4b-it gemini-3-flash-preview gemini-3.8-flash glm-5.3 glm-5.3-flash; do
     printf "%s\n" "$bulk99" | grep -A 1 "name: \"$model\"" | grep -Fq "alias: \"surplus-bulk\"" || exit 1
-    printf "%s\n" "$bulk95" | grep -A 1 "name: \"$model\"" | grep -Fq "alias: \"surplus-bulk\"" || exit 1
   done &&
   ! printf "%s\n" "$surplus" | grep -Fq "alias: \"surplus-bulk\""
 '
@@ -701,7 +697,6 @@ openrouter-priority-free
 opencode-campaign
 surplus-bulk
 surplus-deepseek-min95
-surplus-bulk-min95
 surplus-deepseek
 nvidia
 opencode
@@ -770,7 +765,7 @@ End
 
 It 'stops Surplus secret_masking_failed 500s without cooling down Surplus'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
-  for provider in surplus-bulk surplus-deepseek-min95 surplus-bulk-min95 surplus-deepseek surplus; do
+  for provider in surplus-bulk surplus-deepseek-min95 surplus-deepseek surplus; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     printf "%s\n" "$section" | grep -Fq "status: 500" || exit 1
     printf "%s\n" "$section" | grep -Fq "secret_masking_failed" || exit 1
@@ -967,7 +962,7 @@ End
 
 It 'fails over Surplus 404 minimum_discount_not_met and no_healthy_sellers without cooling down'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
-  for provider in surplus-bulk surplus-deepseek-min95 surplus-bulk-min95 surplus-deepseek surplus; do
+  for provider in surplus-bulk surplus-deepseek-min95 surplus-deepseek surplus; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     printf "%s\n" "$section" | grep -A4 "status: 404" | grep -Fq "action: \"continue\"" || exit 1
     printf "%s\n" "$section" | grep -A1 "status: 402" | grep -Fq "action: \"continue-and-cooldown\"" || exit 1
@@ -978,7 +973,7 @@ End
 
 It 'disables provider cooldown blackouts on Surplus discount-floored tiers'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
-  for provider in surplus-bulk surplus-deepseek-min95 surplus-bulk-min95 surplus-deepseek; do
+  for provider in surplus-bulk surplus-deepseek-min95 surplus-deepseek; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     printf "%s\n" "$section" | grep -Fq "disable-cooling: true" || exit 1
     printf "%s\n" "$section" | grep -A1 "status: 502" | grep -Fq "action: \"continue\"" || exit 1

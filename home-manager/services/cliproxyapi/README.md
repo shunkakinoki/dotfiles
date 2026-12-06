@@ -150,8 +150,7 @@ NVIDIA_API_KEY="..."
 ```
 
 `SURPLUS_BULK_API_KEYS` (or singular `SURPLUS_BULK_API_KEY`) is optional and
-feeds the priority-302 `surplus-bulk` `/min99/v1` and priority-301
-`surplus-bulk-min95` `/min95/v1` 8-model pools (`qwen-3-8-27b`,
+feeds the priority-302 `surplus-bulk` `/min99/v1` 8-model pool (`qwen-3-8-27b`,
 `openai-gpt-oss-120b`, `gemini-3.1-flash-lite`, `gemma-4-26b-a4b-it`,
 `gemini-3-flash-preview`, `gemini-3.8-flash`, `glm-5.3`, `glm-5.3-flash`) so
 multiple keys shard past the 1,200 RPM per-key ceiling.
