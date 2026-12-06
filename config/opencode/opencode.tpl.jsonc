@@ -89,6 +89,21 @@
         "__GLM_5_3_FLASH__": {
           "name": "__GLM_5_3_FLASH_PRETTY__ (via shunkakinoki's CLIProxy)"
         },
+        "__QWEN_235B__": {
+          "name": "__QWEN_235B_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
+        "__KIMI_K2_THINKING__": {
+          "name": "__KIMI_K2_THINKING_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
+        "__QWEN_3_5_FLASH__": {
+          "name": "__QWEN_3_5_FLASH_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
+        "__NEMOTRON_30B__": {
+          "name": "__NEMOTRON_30B_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
+        "__GEMMA_31B__": {
+          "name": "__GEMMA_31B_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
         "__FREE_MINIMAX_FLASH__": {
           "name": "MiniMax M3.1 Flash Free (via CLIProxy)"
         }
@@ -162,6 +177,21 @@
         },
         "__GLM_5_3_FLASH__": {
           "name": "__GLM_5_3_FLASH_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__QWEN_235B__": {
+          "name": "__QWEN_235B_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__KIMI_K2_THINKING__": {
+          "name": "__KIMI_K2_THINKING_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__QWEN_3_5_FLASH__": {
+          "name": "__QWEN_3_5_FLASH_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__NEMOTRON_30B__": {
+          "name": "__NEMOTRON_30B_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__GEMMA_31B__": {
+          "name": "__GEMMA_31B_PRETTY__ (via local CLIProxyAPI)"
         },
         "__FREE_MINIMAX_FLASH__": {
           "name": "MiniMax M3.1 Flash Free (via local CLIProxyAPI)"
