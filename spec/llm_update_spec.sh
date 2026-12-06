@@ -435,7 +435,7 @@ The status should be success
 End
 
 It 'only exposes the routed models through the compatibility aliases'
-When run bash -c "allowed=\$(jq -r '.[\"gpt-luna\"], .[\"gpt-oss-120b\"], .[\"qwen-27b\"], .[\"gemini-flash-lite\"], .[\"gemma-26b\"], .[\"deepseek-flash\"], .[\"deepseek-flash-uncensored\"], .[\"gemini-neon\"], (.[\"gemini-neon\"] + (\"-low\", \"-medium\", \"-high\", \"-xhigh\"))' models.json; jq -r '.[]' models.free.json; printf '%s\n' surplus-bulk deepseek-v4-flash deepseek-v4.1-flash gemma-4-31b-it priority:free claude-haiku claude-haiku-5-5); while IFS= read -r alias; do [ \"\$alias\" = free ] || printf '%s\n' \"\$allowed\" | grep -Fxq \"\$alias\" || { echo \"unexpected alias: \$alias\"; exit 1; }; done < <(sed -n 's/^[[:space:]]*alias: \"\\(.*\\)\"/\\1/p' config/cliproxyapi/config.template.yaml)"
+When run bash -c "allowed=\$(jq -r '.[\"gpt-luna\"], .[\"gpt-oss-120b\"], .[\"qwen-27b\"], .[\"gemini-flash\"], .[\"gemini-flash-lite\"], .[\"gemini-flash-preview\"], .[\"gemma-26b\"], .[\"glm-5-3\"], .[\"glm-5-3-flash\"], .[\"deepseek-flash\"], .[\"deepseek-flash-uncensored\"], .[\"gemini-neon\"], (.[\"gemini-neon\"] + (\"-low\", \"-medium\", \"-high\", \"-xhigh\"))' models.json; jq -r '.[]' models.free.json; printf '%s\n' surplus-bulk deepseek-v4-flash deepseek-v4.1-flash gemma-4-31b-it priority:free claude-haiku claude-haiku-5-5); while IFS= read -r alias; do [ \"\$alias\" = free ] || printf '%s\n' \"\$allowed\" | grep -Fxq \"\$alias\" || { echo \"unexpected alias: \$alias\"; exit 1; }; done < <(sed -n 's/^[[:space:]]*alias: \"\\(.*\\)\"/\\1/p' config/cliproxyapi/config.template.yaml)"
 The status should be success
 End
 End
