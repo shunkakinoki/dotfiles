@@ -385,6 +385,19 @@ When run bash -c '
 The status should be success
 End
 
+It 'strips prompt_cache_key on Surplus /min99 bulk models to prevent multi-seller 400 crashes'
+When run bash -c '
+  bulk99=$(sed -n '\''/name: "surplus-bulk"/,/name: "surplus-deepseek-min95"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
+  filter=$(sed -n '\''/^  filter:/,/^# Optional payload configuration/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
+  printf "%s\n" "$bulk99" | grep -Fq "support-prompt-cache-key: false" &&
+  printf "%s\n" "$filter" | grep -Fq "\"prompt_cache_key\"" &&
+  for model in qwen-3-8-27b openai-gpt-oss-120b gemini-3.1-flash-lite gemma-4-26b-a4b-it gemini-3-flash-preview gemini-3.8-flash glm-5.3 glm-5.3-flash; do
+    printf "%s\n" "$filter" | grep -Fq "name: \"$model\"" || exit 1
+  done
+'
+The status should be success
+End
+
 It 'keeps the shunkakinoki client namespace out of CLIProxy provider routing'
 When run bash -c "if grep -q 'name: \"shunkakinoki-deepseek-alias\"' '$PWD/config/cliproxyapi/config.template.yaml'; then exit 1; fi"
 The status should be success

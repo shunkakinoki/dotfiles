@@ -572,7 +572,7 @@ openai-compatibility:
     priority: 302
     prefix: "surplus-bulk"
     base-url: "https://api.surplusintelligence.ai/min99/v1"
-    support-prompt-cache-key: true
+    support-prompt-cache-key: false
     disable-cooling: true
     request-scoped-errors:
       - status: 400
@@ -1179,6 +1179,28 @@ payload:
       params:
         - "models"
         - "plugins"
+    # Multi-seller Surplus bulk markets (Groq/Fireworks/Cerebras sellers) reject
+    # prompt_cache_key with HTTP 400 ("property 'prompt_cache_key' is unsupported"),
+    # killing long-running pi sessions mid-run on seller rotation.
+    - models:
+        - name: "qwen-3-8-27b"
+          protocol: "openai"
+        - name: "openai-gpt-oss-120b"
+          protocol: "openai"
+        - name: "gemini-3.1-flash-lite"
+          protocol: "openai"
+        - name: "gemma-4-26b-a4b-it"
+          protocol: "openai"
+        - name: "gemini-3-flash-preview"
+          protocol: "openai"
+        - name: "gemini-3.8-flash"
+          protocol: "openai"
+        - name: "glm-5.3"
+          protocol: "openai"
+        - name: "glm-5.3-flash"
+          protocol: "openai"
+      params:
+        - "prompt_cache_key"
 
 # Optional payload configuration
 # payload:
