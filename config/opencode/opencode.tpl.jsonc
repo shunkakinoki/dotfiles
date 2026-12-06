@@ -1,6 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "model": "shunkakinoki/__DEEPSEEK_FLASH__",
+  "model": "shunkakinoki/__GPT_OSS_120B__",
   "small_model": "shunkakinoki/__DEEPSEEK_FLASH__",
   "autoupdate": false,
   // Snapshots re-hash the whole worktree with git after every step, which on a
@@ -56,6 +56,10 @@
         "__GPT_LUNA__": {
           "name": "__GPT_LUNA_PRETTY__ (via shunkakinoki's CLIProxy)"
         },
+        "__GPT_OSS_120B__": {
+          "name": "GPT-OSS 120B (via shunkakinoki's CLIProxy)",
+          "limit": { "context": 128000, "output": 16384 }
+        },
         "__MINIMAX__": {
           "name": "__MINIMAX_PRETTY__ (via shunkakinoki's CLIProxy)"
         },
@@ -108,6 +112,10 @@
         },
         "__GPT_LUNA__": {
           "name": "__GPT_LUNA_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__GPT_OSS_120B__": {
+          "name": "GPT-OSS 120B (via local CLIProxyAPI)",
+          "limit": { "context": 128000, "output": 16384 }
         },
         "__MINIMAX__": {
           "name": "__MINIMAX_PRETTY__ (via local CLIProxyAPI)"

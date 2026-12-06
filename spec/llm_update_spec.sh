@@ -259,9 +259,9 @@ End
 End
 
 Describe 'OpenCode runtime fallback'
-It 'keeps DeepSeek Flash as the explicit default model'
-When run bash -c "grep '\"model\": \"shunkakinoki/deepseek-v4.1-flash-1017\"' config/opencode/opencode.jsonc"
-The output should include 'shunkakinoki/deepseek-v4.1-flash-1017'
+It 'uses GPT-OSS 120B as the OpenCode default model'
+When run bash -c "grep '\"model\": \"shunkakinoki/openai-gpt-oss-120b\"' config/opencode/opencode.jsonc"
+The output should include 'shunkakinoki/openai-gpt-oss-120b'
 End
 
 It 'omits unsupported prompt cache keys for both CLIProxy providers'
@@ -279,8 +279,13 @@ When run bash -c "grep -q '\"opencode-runtime-fallback@0.2.3\"' config/opencode/
 The status should be success
 End
 
-It 'generates the Flash OpenCode fallback convention'
-When run bash -c "jq -e '.model == null and .retry_on_errors == [401,404,429,500,502,503,504,524] and .retryable_error_patterns == [\"unknown provider for model\",\"Model is unavailable\"] and .max_fallback_attempts == 5 and .fallback_models == [\"shunkakinoki/free\",\"cliproxyapi/free\"]' config/opencode/opencode-fallback.jsonc >/dev/null"
+It 'tries Flash and then Luna before the existing emergency pool'
+When run bash -c "jq -e '.model == null and .retry_on_errors == [401,404,429,500,502,503,504,524] and .retryable_error_patterns == [\"unknown provider for model\",\"Model is unavailable\"] and .max_fallback_attempts == 5 and .fallback_models == [\"shunkakinoki/deepseek-v4.1-flash-1017\",\"shunkakinoki/gpt-6-luna\",\"shunkakinoki/free\",\"cliproxyapi/free\"]' config/opencode/opencode-fallback.jsonc >/dev/null"
+The status should be success
+End
+
+It 'registers GPT-OSS 120B through the existing Surplus route'
+When run bash -c "jq -e '.[\"gpt-oss-120b\"] == \"openai-gpt-oss-120b\" and .[\"deepseek-flash\"] == \"deepseek-v4.1-flash-1017\"' models.json >/dev/null && sed -n '/name: \"surplus\"/,/name: \"stealth\"/p' config/cliproxyapi/config.template.yaml | grep -A 1 'name: \"openai-gpt-oss-120b\"' | grep -q 'alias: \"openai-gpt-oss-120b\"'"
 The status should be success
 End
 
@@ -430,7 +435,7 @@ The status should be success
 End
 
 It 'only exposes the routed models through the compatibility aliases'
-When run bash -c "allowed=\$(jq -r '.[\"gpt-luna\"], .[\"deepseek-flash\"], .[\"deepseek-flash-uncensored\"], .[\"gemini-neon\"], (.[\"gemini-neon\"] + (\"-low\", \"-medium\", \"-high\", \"-xhigh\"))' models.json; jq -r '.[]' models.free.json; printf '%s\n' deepseek-v4-flash deepseek-v4.1-flash gemma-4-31b-it priority:free claude-haiku claude-haiku-5-5); while IFS= read -r alias; do [ \"\$alias\" = free ] || printf '%s\n' \"\$allowed\" | grep -Fxq \"\$alias\" || { echo \"unexpected alias: \$alias\"; exit 1; }; done < <(sed -n 's/^[[:space:]]*alias: \"\\(.*\\)\"/\\1/p' config/cliproxyapi/config.template.yaml)"
+When run bash -c "allowed=\$(jq -r '.[\"gpt-luna\"], .[\"gpt-oss-120b\"], .[\"deepseek-flash\"], .[\"deepseek-flash-uncensored\"], .[\"gemini-neon\"], (.[\"gemini-neon\"] + (\"-low\", \"-medium\", \"-high\", \"-xhigh\"))' models.json; jq -r '.[]' models.free.json; printf '%s\n' deepseek-v4-flash deepseek-v4.1-flash gemma-4-31b-it priority:free claude-haiku claude-haiku-5-5); while IFS= read -r alias; do [ \"\$alias\" = free ] || printf '%s\n' \"\$allowed\" | grep -Fxq \"\$alias\" || { echo \"unexpected alias: \$alias\"; exit 1; }; done < <(sed -n 's/^[[:space:]]*alias: \"\\(.*\\)\"/\\1/p' config/cliproxyapi/config.template.yaml)"
 The status should be success
 End
 End
