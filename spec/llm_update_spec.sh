@@ -284,6 +284,11 @@ When run bash -c "jq -e '.model == null and .retry_on_errors == [401,404,429,500
 The status should be success
 End
 
+It 'registers the Surplus /min99 bulk pool and GPT-OSS 120B routes'
+When run bash -c "jq -e '.[\"gpt-oss-120b\"] == \"openai-gpt-oss-120b\" and .[\"qwen-27b\"] == \"qwen-3-8-27b\" and .[\"gemini-flash-lite\"] == \"gemini-3.1-flash-lite\" and .[\"gemma-26b\"] == \"gemma-4-26b-a4b-it\"' models.json >/dev/null && bulk=\$(sed -n '/name: \"surplus-bulk\"/,/name: \"surplus-deepseek-min95\"/p' config/cliproxyapi/config.template.yaml) && printf '%s\n' \"\$bulk\" | grep -Fq 'base-url: \"https://api.surplusintelligence.ai/min99/v1\"' && for id in qwen-3-8-27b openai-gpt-oss-120b gemini-3.1-flash-lite gemma-4-26b-a4b-it; do printf '%s\n' \"\$bulk\" | grep -A 1 \"name: \\\"\$id\\\"\" | grep -Fq 'alias: \"surplus-bulk\"' || exit 1; printf '%s\n' \"\$bulk\" | grep -A 1 \"name: \\\"\$id\\\"\" | grep -Fq \"alias: \\\"\$id\\\"\" || exit 1; done && sed -n '/name: \"surplus\"/,/name: \"openrouter-campaign\"/p' config/cliproxyapi/config.template.yaml | grep -A 1 'name: \"openai-gpt-oss-120b\"' | grep -Fq 'alias: \"openai-gpt-oss-120b\"'"
+The status should be success
+End
+
 It 'generates the CLIProxyAPI DeepSeek Flash model'
 When run bash -c "sed -n '/\"cliproxyapi\"/,/\"lmstudio\"/p' config/opencode/opencode.jsonc | grep -q 'deepseek-v4.1-flash'"
 The status should be success
@@ -420,7 +425,7 @@ The status should be success
 End
 
 It 'keeps Morph first and OpenCode last in the DeepSeek provider chain'
-When run bash -c "grep -A 2 'name: \"morph-deepseek\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 304' && grep -A 2 'name: \"surplus-deepseek\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 301' && grep -A 2 'name: \"opencode\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 90' && grep -A 2 'name: \"aliyun\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 200' && grep -A 2 'name: \"verboo\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 150' && grep -A 2 'name: \"openrouter\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 100' && grep -A 2 'name: \"surplus\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 150'"
+When run bash -c "grep -A 2 'name: \"morph-deepseek\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 304' && grep -A 2 'name: \"surplus-bulk\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 302' && grep -A 2 'name: \"surplus-deepseek-min95\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 302' && grep -A 2 'name: \"surplus-deepseek\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 301' && grep -A 2 'name: \"opencode\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 90' && grep -A 2 'name: \"aliyun\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 200' && grep -A 2 'name: \"verboo\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 150' && grep -A 2 'name: \"openrouter\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 100' && grep -A 2 'name: \"surplus\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 150'"
 The status should be success
 End
 
@@ -430,7 +435,7 @@ The status should be success
 End
 
 It 'only exposes the routed models through the compatibility aliases'
-When run bash -c "allowed=\$(jq -r '.[\"gpt-luna\"], .[\"deepseek-flash\"], .[\"deepseek-flash-uncensored\"], .[\"gemini-neon\"], (.[\"gemini-neon\"] + (\"-low\", \"-medium\", \"-high\", \"-xhigh\"))' models.json; jq -r '.[]' models.free.json; printf '%s\n' deepseek-v4-flash deepseek-v4.1-flash gemma-4-31b-it priority:free claude-haiku claude-haiku-5-5); while IFS= read -r alias; do [ \"\$alias\" = free ] || printf '%s\n' \"\$allowed\" | grep -Fxq \"\$alias\" || { echo \"unexpected alias: \$alias\"; exit 1; }; done < <(sed -n 's/^[[:space:]]*alias: \"\\(.*\\)\"/\\1/p' config/cliproxyapi/config.template.yaml)"
+When run bash -c "allowed=\$(jq -r '.[\"gpt-luna\"], .[\"gpt-oss-120b\"], .[\"qwen-27b\"], .[\"gemini-flash-lite\"], .[\"gemma-26b\"], .[\"deepseek-flash\"], .[\"deepseek-flash-uncensored\"], .[\"gemini-neon\"], (.[\"gemini-neon\"] + (\"-low\", \"-medium\", \"-high\", \"-xhigh\"))' models.json; jq -r '.[]' models.free.json; printf '%s\n' surplus-bulk deepseek-v4-flash deepseek-v4.1-flash gemma-4-31b-it priority:free claude-haiku claude-haiku-5-5); while IFS= read -r alias; do [ \"\$alias\" = free ] || printf '%s\n' \"\$allowed\" | grep -Fxq \"\$alias\" || { echo \"unexpected alias: \$alias\"; exit 1; }; done < <(sed -n 's/^[[:space:]]*alias: \"\\(.*\\)\"/\\1/p' config/cliproxyapi/config.template.yaml)"
 The status should be success
 End
 End

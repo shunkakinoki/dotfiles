@@ -344,13 +344,42 @@ The output should equal 'api-key: "ab|c&d\\e"'
 The status should be success
 End
 
-It 'declares the OpenAI-compatible primary DeepSeek upstream'
-When run bash -c "sed -n '/name: \"surplus-deepseek\"/,/name: \"nvidia\"/p' '$PWD/config/cliproxyapi/config.template.yaml'"
-The output should include 'priority: 301'
-The output should include 'base-url: "https://api.surplusintelligence.ai/v1"'
-The output should include 'api-key: "__SURPLUS_DEEPSEEK_API_KEY__"'
-The output should include 'name: "deepseek-v4.1-flash-1017"'
-The output should include 'alias: "deepseek-v4.1-flash"'
+It 'declares the OpenAI-compatible primary DeepSeek upstream with /min95 and /min90 floors'
+When run bash -c '
+  min95=$(sed -n '\''/name: "surplus-deepseek-min95"/,/name: "surplus-deepseek"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
+  min90=$(sed -n '\''/name: "surplus-deepseek"/,/name: "nvidia"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
+  printf "%s\n" "$min95" | grep -Fq "priority: 302" &&
+  printf "%s\n" "$min95" | grep -Fq "prefix: \"surplus\"" &&
+  printf "%s\n" "$min95" | grep -Fq "base-url: \"https://api.surplusintelligence.ai/min95/v1\"" &&
+  printf "%s\n" "$min95" | grep -Fq "api-key: \"__SURPLUS_DEEPSEEK_API_KEY__\"" &&
+  printf "%s\n" "$min95" | grep -Fq "name: \"deepseek-v4.1-flash\"" &&
+  printf "%s\n" "$min95" | grep -Fq "name: \"deepseek-v4.1-flash-1017\"" &&
+  printf "%s\n" "$min90" | grep -Fq "priority: 301" &&
+  printf "%s\n" "$min90" | grep -Fq "prefix: \"surplus\"" &&
+  printf "%s\n" "$min90" | grep -Fq "base-url: \"https://api.surplusintelligence.ai/min90/v1\"" &&
+  printf "%s\n" "$min90" | grep -Fq "api-key: \"__SURPLUS_DEEPSEEK_API_KEY__\"" &&
+  printf "%s\n" "$min90" | grep -Fq "name: \"deepseek-v4.1-flash\"" &&
+  printf "%s\n" "$min90" | grep -Fq "name: \"deepseek-v4.1-flash-1017\"" &&
+  printf "%s\n" "$min90" | grep -Fq "alias: \"deepseek-v4.1-flash\""
+'
+The status should be success
+End
+
+It 'declares the Surplus /min99 bulk pool without unfloored spillover'
+When run bash -c '
+  bulk=$(sed -n '\''/name: "surplus-bulk"/,/name: "surplus-deepseek-min95"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
+  surplus=$(sed -n '\''/name: "surplus"/,/name: "openrouter-campaign"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
+  printf "%s\n" "$bulk" | grep -Fq "priority: 302" &&
+  printf "%s\n" "$bulk" | grep -Fq "base-url: \"https://api.surplusintelligence.ai/min99/v1\"" &&
+  printf "%s\n" "$bulk" | grep -Fq "disable-cooling: true" &&
+  printf "%s\n" "$bulk" | grep -Fq "api-key: \"__SURPLUS_BULK_API_KEY__\"" &&
+  printf "%s\n" "$bulk" | grep -Fq "name: \"qwen-3-8-27b\"" &&
+  printf "%s\n" "$bulk" | grep -Fq "name: \"openai-gpt-oss-120b\"" &&
+  printf "%s\n" "$bulk" | grep -Fq "name: \"gemini-3.1-flash-lite\"" &&
+  printf "%s\n" "$bulk" | grep -Fq "name: \"gemma-4-26b-a4b-it\"" &&
+  printf "%s\n" "$bulk" | grep -Fq "alias: \"surplus-bulk\"" &&
+  ! printf "%s\n" "$surplus" | grep -Fq "alias: \"surplus-bulk\""
+'
 The status should be success
 End
 
@@ -664,6 +693,8 @@ When run bash -c "awk '/^openai-compatibility:/{p=1; next} p && /^# Official/{ex
 The output should equal 'morph-deepseek
 openrouter-priority-free
 opencode-campaign
+surplus-bulk
+surplus-deepseek-min95
 surplus-deepseek
 nvidia
 opencode
@@ -732,7 +763,7 @@ End
 
 It 'stops Surplus secret_masking_failed 500s without cooling down Surplus'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
-  for provider in surplus-deepseek surplus; do
+  for provider in surplus-bulk surplus-deepseek-min95 surplus-deepseek surplus; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     printf "%s\n" "$section" | grep -Fq "status: 500" || exit 1
     printf "%s\n" "$section" | grep -Fq "secret_masking_failed" || exit 1
@@ -795,6 +826,7 @@ setup_render() {
   mkdir -p "$TEMP_HOME/.cli-proxy-api" "$TEMP_HOME/dotfiles"
   printf '%s\n' \
     'marker: __VERBOO_API_KEY__' \
+    'bulk: __SURPLUS_BULK_API_KEY__' \
     'deepseek: __SURPLUS_DEEPSEEK_API_KEY__' \
     'surplus: __SURPLUS_API_KEY__' >"$TEMP_HOME/.cli-proxy-api/config.template.yaml"
   printf 'VERBOO_API_KEY=DUMMY_ONE\n' >"$TEMP_HOME/dotfiles/.env"
@@ -829,21 +861,23 @@ End
 
 It 'hydrates dedicated and shared Surplus keys'
 When run bash -c '
-  printf "%s\\n" "SURPLUS_DEEPSEEK_API_KEY=DEDICATED" "SURPLUS_API_KEY=SHARED" >"$1/dotfiles/.env"
-  env -u SURPLUS_DEEPSEEK_API_KEY -u SURPLUS_API_KEY HOME="$1" bash "$1/start.sh" render
+  printf "%s\\n" "SURPLUS_BULK_API_KEY=BULK_DEDICATED" "SURPLUS_DEEPSEEK_API_KEY=DEDICATED" "SURPLUS_API_KEY=SHARED" >"$1/dotfiles/.env"
+  env -u SURPLUS_BULK_API_KEY -u SURPLUS_DEEPSEEK_API_KEY -u SURPLUS_API_KEY HOME="$1" bash "$1/start.sh" render
   cat "$1/.cli-proxy-api/config.yaml"
 ' _ "$TEMP_HOME"
+The output should include 'bulk: BULK_DEDICATED'
 The output should include 'deepseek: DEDICATED'
 The output should include 'surplus: SHARED'
 The status should be success
 End
 
-It 'falls back to the shared Surplus key when the dedicated key is absent'
+It 'falls back to the shared Surplus key when dedicated keys are absent'
 When run bash -c '
   printf "%s\\n" "SURPLUS_API_KEY=SHARED" >"$1/dotfiles/.env"
-  env -u SURPLUS_DEEPSEEK_API_KEY -u SURPLUS_API_KEY HOME="$1" bash "$1/start.sh" render
+  env -u SURPLUS_BULK_API_KEY -u SURPLUS_DEEPSEEK_API_KEY -u SURPLUS_API_KEY HOME="$1" bash "$1/start.sh" render
   cat "$1/.cli-proxy-api/config.yaml"
 ' _ "$TEMP_HOME"
+The output should include 'bulk: SHARED'
 The output should include 'deepseek: SHARED'
 The status should be success
 End
@@ -899,7 +933,7 @@ End
 
 It 'fails over Surplus 404 minimum_discount_not_met and no_healthy_sellers without cooling down'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
-  for provider in surplus-deepseek surplus; do
+  for provider in surplus-bulk surplus-deepseek-min95 surplus-deepseek surplus; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     printf "%s\n" "$section" | grep -A4 "status: 404" | grep -Fq "action: \"continue\"" || exit 1
     printf "%s\n" "$section" | grep -A1 "status: 402" | grep -Fq "action: \"continue-and-cooldown\"" || exit 1
@@ -908,12 +942,14 @@ done'
 The status should be success
 End
 
-It 'disables provider cooldown blackouts on surplus-deepseek'
+It 'disables provider cooldown blackouts on Surplus discount-floored tiers'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
-  section=$(sed -n "/name: \"surplus-deepseek\"/,/^  - name:/p" "$PWD/$file")
-  printf "%s\n" "$section" | grep -Fq "disable-cooling: true" || exit 1
-  printf "%s\n" "$section" | grep -A1 "status: 502" | grep -Fq "action: \"continue\"" || exit 1
-  printf "%s\n" "$section" | grep -A1 "status: 503" | grep -Fq "action: \"continue\"" || exit 1
+  for provider in surplus-bulk surplus-deepseek-min95 surplus-deepseek; do
+    section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
+    printf "%s\n" "$section" | grep -Fq "disable-cooling: true" || exit 1
+    printf "%s\n" "$section" | grep -A1 "status: 502" | grep -Fq "action: \"continue\"" || exit 1
+    printf "%s\n" "$section" | grep -A1 "status: 503" | grep -Fq "action: \"continue\"" || exit 1
+  done
 done'
 The status should be success
 End
@@ -930,10 +966,11 @@ grep -Fq "precedence ::ffff:0:0/96  100" "$PWD/home-manager/services/cliproxyapi
 The status should be success
 End
 
-It 'spills DeepSeek aliases into surplus multi-model pool and fails over dead 401/402/403 tiers'
+It 'spills DeepSeek aliases into standard Surplus variants without uncensored spillover and fails over dead 401/402/403 tiers'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
   surplus=$(sed -n "/name: \"surplus\"/,/^  - name:/p" "$PWD/$file")
   printf "%s\n" "$surplus" | grep -Fq "alias: \"deepseek-v4.1-flash\"" || exit 1
+  if printf "%s\n" "$surplus" | grep -A1 -E "name: \"(__DEEPSEEK_FLASH_UNCENSORED__|__DEEPSEEK_FLASH_UNCENSORED_SURPLUS__|deepseek-v4\\.1-flash-uncensored|deepseek-v4-1-flash-1017-uncensored)\"" | grep -Eq "alias: \"(__DEEPSEEK_FLASH__|deepseek-v4\\.1-flash-1017|deepseek-v4\\.1-flash|deepseek-v4-flash)\""; then exit 1; fi
   ollama=$(sed -n "/name: \"ollama-cloud\"/,/^  - name:/p" "$PWD/$file")
   printf "%s\n" "$ollama" | grep -A1 "status: 402" | grep -Fq "action: \"continue-and-cooldown\"" || exit 1
   aliyun=$(sed -n "/name: \"aliyun\"/,/^  - name:/p" "$PWD/$file")
@@ -1118,7 +1155,7 @@ The status should be success
 End
 
 It 'declares a keyless OpenCode Zen campaign over the global proxy'
-When run bash -c "sed -n '/name: \"opencode-campaign\"/,/name: \"surplus-deepseek\"/p' '$PWD/config/cliproxyapi/config.template.yaml'"
+When run bash -c "sed -n '/name: \"opencode-campaign\"/,/name: \"surplus-bulk\"/p' '$PWD/config/cliproxyapi/config.template.yaml'"
 The output should include 'base-url: "https://opencode.ai/zen/v1"'
 The output should include 'priority: 302'
 The output should include 'name: "mimo-v2.5-free"'
