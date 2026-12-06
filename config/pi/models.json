@@ -168,6 +168,29 @@
             "supportsStore": false,
             "maxTokensField": "max_tokens"
           }
+        },
+        {
+          "id": "surplus-bulk",
+          "name": "Surplus Bulk Pool",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.002,
+            "output": 0.006,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 131072,
+          "maxTokens": 32768,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
         }
       ]
     },

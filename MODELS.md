@@ -29,9 +29,12 @@ Never hand-edit a generated config. Edit the `.tpl.*` file, regenerate, and comm
 | `__GPT_IMAGE__` | `gpt-image-2` |
 | `__GEMINI_FLASH__` | `gemini-3.8-flash` |
 | `__GEMINI_FLASH_LITE__` | `gemini-3.1-flash-lite` |
+| `__GEMINI_FLASH_PREVIEW__` | `gemini-3-flash-preview` |
 | `__GEMINI_NEON__` | `gemini-4-neon` |
 | `__DEEPSEEK_FLASH__` | `deepseek-v4.1-flash-1017` |
 | `__DEEPSEEK_FLASH_UNCENSORED__` | `deepseek-v4.1-flash-uncensored` |
+| `__GLM_5_3__` | `glm-5.3` |
+| `__GLM_5_3_FLASH__` | `glm-5.3-flash` |
 | `__GEMMA_LOCAL__` | `gemma3:4b` |
 | `__GEMMA_26B__` | `gemma-4-26b-a4b-it` |
 | `__MINIMAX__` | `minimax-m3` |
@@ -208,8 +211,9 @@ above it is cooling down or unavailable.
 | Provider | Priority | DeepSeek / Surplus models served |
 | --- | --- | --- |
 | `morph-deepseek` | 304 | `morph-dsv41flash-1017` -> `deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash`, `deepseek-v4-flash`; `morph-dsv41flash` -> `deepseek-v4.1-flash`, `deepseek-v4-flash`; `morph-dsv41flash-abliterated` -> `deepseek-v4.1-flash-uncensored` |
-| `surplus-bulk` | 302 | `/min99/v1` 4-model pool (`qwen-3-8-27b`, `openai-gpt-oss-120b`, `gemini-3.1-flash-lite`, `gemma-4-26b-a4b-it`) under `surplus-bulk` and each exact model ID |
+| `surplus-bulk` | 302 | `/min99/v1` 8-model pool (`qwen-3-8-27b`, `openai-gpt-oss-120b`, `gemini-3.1-flash-lite`, `gemma-4-26b-a4b-it`, `gemini-3-flash-preview`, `gemini-3.8-flash`, `glm-5.3`, `glm-5.3-flash`) under `surplus-bulk` plus exact IDs for the first 4 |
 | `surplus-deepseek-min95` | 302 | `/min95/v1` `deepseek-v4.1-flash` and `deepseek-v4.1-flash-1017` aliased to `deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash`, `deepseek-v4-flash` |
+| `surplus-bulk-min95` | 301 | `/min95/v1` cascade for the same 8-model `surplus-bulk` pool when `/min99/v1` clears out |
 | `surplus-deepseek` | 301 | `/min90/v1` `deepseek-v4.1-flash` and `deepseek-v4.1-flash-1017` aliased to `deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash`, `deepseek-v4-flash` |
 | `ollama-cloud` | 300 | `deepseek-v4.1-flash` aliased to `deepseek-v4.1-flash-1017` |
 | `aliyun` | 200 | `deepseek-v4-flash-0731` aliased to `deepseek-v4.1-flash-1017` |
@@ -239,6 +243,7 @@ terminal client errors.
 | --- | --- | --- | --- |
 | `morph-deepseek` | HTTP 400, `Model is unavailable` | provider rate limit | continue and cool down |
 | `surplus-bulk` | HTTP 400, `Model is unavailable` | provider rate limit | continue (no cooldown) |
+| `surplus-bulk-min95` | HTTP 400, `Model is unavailable` | provider rate limit | continue (no cooldown) |
 | `surplus-deepseek-min95` | HTTP 400, `Model is unavailable` | provider rate limit | continue (no cooldown) |
 | `surplus-deepseek` | HTTP 400, `Model is unavailable` | provider rate limit | continue (no cooldown) |
 | `nvidia` | HTTP 400, `Model is unavailable` | provider rate limit | continue and cool down |
