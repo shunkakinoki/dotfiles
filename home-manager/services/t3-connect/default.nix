@@ -130,6 +130,9 @@ let
     + "export T3_CHECK_SERVICE=${./check-service.cjs}\n"
     + builtins.readFile ./ensure-service.sh
   );
+  ensureServeScript = pkgs.replaceVars ../../activation/ensure-tailscale-serve.sh {
+    awk = "${pkgs.gawk}/bin/awk";
+  };
   connectService = pkgs.writeShellScript "t3-connect-service" (
     setLibraryPath + builtins.readFile ./connect.sh
   );
@@ -256,6 +259,11 @@ in
         "T3_SERVICE_CLI=${runtimeCli}"
         "XDG_RUNTIME_DIR=%t"
         "DBUS_SESSION_BUS_ADDRESS=unix:path=%t/bus"
+      ]
+      ++ lib.optionals (t3ServeRoute != null) [
+        "T3_ENSURE_SERVE=${ensureServeScript}"
+        "T3_SERVE_HTTPS_PORT=${toString t3ServeRoute.httpsPort}"
+        "T3_SERVE_LOCAL_PORT=${toString t3ServeRoute.localPort}"
       ];
       Nice = 19;
       IOSchedulingPriority = 7;
@@ -267,9 +275,12 @@ in
     Unit = {
       Description = "Timer to keep the T3 remote server ready to accept connections";
     };
+    # OnUnitActiveSec never arms when the timer starts after OnBootSec has
+    # passed and the service has not yet run, leaving the timer `elapsed` for
+    # good. A wall-clock schedule always re-arms.
     Timer = {
       OnBootSec = "2m";
-      OnUnitActiveSec = "30m";
+      OnCalendar = "*:0/30";
       Persistent = true;
     };
     Install = {

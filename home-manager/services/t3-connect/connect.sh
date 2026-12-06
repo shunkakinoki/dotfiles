@@ -82,6 +82,13 @@ if "${T3_SYSTEMCTL:-systemctl}" --user cat t3code.service >/dev/null 2>&1; then
   node "${T3_CHECK_SERVICE:?}"
 fi
 
+# T3 owns its Serve route, but during an update handoff the outgoing server
+# removes it and the incoming one leaves it off when `tailscale serve status`
+# times out under load. Nothing retries, so the host stays unreachable.
+if [ -n "${T3_ENSURE_SERVE:-}" ]; then
+  "${T3_ENSURE_SERVE}" "${T3_SERVE_HTTPS_PORT:?}" "${T3_SERVE_LOCAL_PORT:?}" || true
+fi
+
 # Register projects only after the managed server is ready; CLI discovery must
 # not race the background launcher during provisioning.
 # The desktop's per-project "Run on" list only offers environments that hold
