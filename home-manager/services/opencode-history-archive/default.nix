@@ -1,0 +1,74 @@
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+let
+  servicePath =
+    lib.makeBinPath (
+      [
+        pkgs.awscli2
+        pkgs.coreutils
+        pkgs.findutils
+        pkgs.gnugrep
+        pkgs.gnused
+        pkgs.sqlite
+        pkgs.zstd
+      ]
+      ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.procps ]
+    )
+    + ":/usr/bin:/bin:/usr/sbin:/sbin";
+in
+{
+  systemd.user.services.opencode-history-archive = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
+    Unit = {
+      Description = "Archive OpenCode SQLite history to R2 traces bucket and prune verified pass DBs";
+      Wants = [ "network-online.target" ];
+      After = [ "network-online.target" ];
+      X-SwitchMethod = "keep-old";
+    };
+    Service = {
+      Type = "oneshot";
+      Environment = [
+        "HOME=${config.home.homeDirectory}"
+        "PATH=${servicePath}"
+      ];
+      Nice = 15;
+      IOSchedulingClass = "best-effort";
+      IOSchedulingPriority = 7;
+      TimeoutStartSec = "20m";
+      ExecStart = "${pkgs.bash}/bin/bash ${./archive.sh}";
+    };
+  };
+
+  systemd.user.timers.opencode-history-archive = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
+    Unit.Description = "Hourly archive of OpenCode history to R2 traces bucket";
+    Timer = {
+      OnCalendar = "hourly";
+      Persistent = true;
+      RandomizedDelaySec = "5m";
+    };
+    Install.WantedBy = [ "timers.target" ];
+  };
+
+  launchd.agents.opencode-history-archive = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
+    enable = true;
+    config = {
+      ProgramArguments = [
+        "${pkgs.bash}/bin/bash"
+        "${./archive.sh}"
+      ];
+      EnvironmentVariables = {
+        HOME = config.home.homeDirectory;
+        PATH = servicePath;
+      };
+      RunAtLoad = false;
+      StartInterval = 3600;
+      LowPriorityIO = true;
+      Nice = 15;
+      StandardOutPath = "${config.home.homeDirectory}/Library/Logs/opencode-history-archive.log";
+      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/opencode-history-archive.error.log";
+    };
+  };
+}
