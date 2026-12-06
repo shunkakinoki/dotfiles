@@ -776,6 +776,17 @@ done
 The status should be success
 End
 
+It 'retries Surplus deprecated-seller 400s without cooling down Surplus'
+When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
+  for provider in surplus-bulk surplus-deepseek-min95 surplus-deepseek surplus; do
+    section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
+    printf "%s\n" "$section" | grep -A4 "status: 400" | grep -Fq "is deprecated and no longer available" || exit 1
+    printf "%s\n" "$section" | grep -A4 "status: 400" | grep -Fq "action: \"continue\"" || exit 1
+  done
+done'
+The status should be success
+End
+
 It 'stops Surplus secret_masking_failed 500s without cooling down Surplus'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
   for provider in surplus-bulk surplus-deepseek-min95 surplus-deepseek surplus; do

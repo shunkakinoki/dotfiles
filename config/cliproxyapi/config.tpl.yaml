@@ -578,6 +578,7 @@ openai-compatibility:
       - status: 400
         match:
           - "Model is unavailable"
+          - "is deprecated and no longer available"
         action: "continue"
       - status: 402
         action: "continue-and-cooldown"
@@ -641,6 +642,7 @@ openai-compatibility:
       - status: 400
         match:
           - "Model is unavailable"
+          - "is deprecated and no longer available"
         action: "continue"
       - status: 402
         action: "continue-and-cooldown"
@@ -690,6 +692,7 @@ openai-compatibility:
       - status: 400
         match:
           - "Model is unavailable"
+          - "is deprecated and no longer available"
         action: "continue"
       - status: 402
         action: "continue-and-cooldown"
@@ -870,6 +873,7 @@ openai-compatibility:
       - status: 400
         match:
           - "Model is unavailable"
+          - "is deprecated and no longer available"
         action: "continue"
       - status: 402
         action: "continue-and-cooldown"
