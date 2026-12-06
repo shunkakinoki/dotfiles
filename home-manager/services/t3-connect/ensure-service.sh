@@ -3,6 +3,10 @@
 set -euo pipefail
 
 systemctl="${T3_SYSTEMCTL:-systemctl}"
+# A hand-written repair drop-in pinned its ExecStartPost to Nix store paths.
+# Once garbage collected, systemd kills every start with 203/EXEC. The
+# native-runtime drop-in already runs the same ownership check.
+rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/t3code.service.d/ownership-readiness.conf"
 "$systemctl" --user daemon-reload
 if ! "$systemctl" --user cat t3code.service >/dev/null 2>&1; then
   "${T3_SERVICE_CLI:?}" service install
