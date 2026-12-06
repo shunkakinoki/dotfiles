@@ -1,8 +1,22 @@
 #!/usr/bin/env bash
 # Usage: hosts.sh REX JQ LABEL ENDPOINT [LABEL ENDPOINT ...]
+# Adds every listed host except this machine; machines outside the list are left alone.
 rex="$1"
 jq="$2"
 shift 2
+
+self=$(printf '%s' "${REX_SELF:-$(hostname -s)}" | tr '[:upper:]' '[:lower:]')
+
+member=false
+for arg in "$@"; do
+  if [ "$(printf '%s' "$arg" | tr '[:upper:]' '[:lower:]')" = "$self" ]; then
+    member=true
+    break
+  fi
+done
+if [ "$member" != true ]; then
+  exit 0
+fi
 
 if [ ! -x "$rex" ]; then
   echo "rex not found at $rex; skipping Rex host setup"
@@ -18,6 +32,9 @@ while [ "$#" -ge 2 ]; do
   label="$1"
   endpoint="$2"
   shift 2
+  if [ "$(printf '%s' "$label" | tr '[:upper:]' '[:lower:]')" = "$self" ]; then
+    continue
+  fi
   # shellcheck disable=SC2016
   if printf '%s' "$existing" | "$jq" -e --arg l "$label" \
     'any(.hosts[]; (.host.label | ascii_downcase) == ($l | ascii_downcase))' >/dev/null; then
