@@ -21,20 +21,27 @@ Before setup
 After cleanup
 
 It 'adds only labels that are not already hosts, ignoring case'
-When run bash -c 'bash "$1" "$MOCK_BIN/rex" jq matic ssh://matic kyber ssh://kyber && cat "$MOCK_LOG"' _ "$SCRIPT"
+When run bash -c 'REX_SELF=galactica bash "$1" "$MOCK_BIN/rex" jq galactica ssh://galactica matic ssh://matic kyber ssh://kyber && cat "$MOCK_LOG"' _ "$SCRIPT"
 The status should be success
 The output should include 'rex hosts add kyber ssh://kyber'
 The output should not include 'rex hosts add matic'
+The output should not include 'rex hosts add galactica'
+End
+
+It 'does nothing on machines outside the host list'
+When run bash -c 'REX_SELF=kamino1 bash "$1" "$MOCK_BIN/rex" jq kyber ssh://kyber; cat "$MOCK_LOG" 2>/dev/null' _ "$SCRIPT"
+The status should be success
+The output should eq ''
 End
 
 It 'skips when rex is not installed'
-When run bash "$SCRIPT" "$MOCK_BIN/missing-rex" jq kyber ssh://kyber
+When run env REX_SELF=galactica bash "$SCRIPT" "$MOCK_BIN/missing-rex" jq galactica ssh://galactica kyber ssh://kyber
 The status should be success
 The output should include 'skipping Rex host setup'
 End
 
 It 'warns without failing activation when the host list is unavailable'
-When run bash -c 'MOCK_LIST_FAILURE=true bash "$1" "$MOCK_BIN/rex" jq kyber ssh://kyber; rc=$?; cat "$MOCK_LOG"; exit $rc' _ "$SCRIPT"
+When run bash -c 'MOCK_LIST_FAILURE=true REX_SELF=galactica bash "$1" "$MOCK_BIN/rex" jq galactica ssh://galactica kyber ssh://kyber; rc=$?; cat "$MOCK_LOG"; exit $rc' _ "$SCRIPT"
 The status should be success
 The stderr should include 'rex hosts list failed'
 The output should not include 'rex hosts add'
