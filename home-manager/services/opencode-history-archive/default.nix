@@ -10,9 +10,11 @@ let
       [
         pkgs.awscli2
         pkgs.coreutils
+        pkgs.doppler
         pkgs.findutils
         pkgs.gnugrep
         pkgs.gnused
+        pkgs.jq
         pkgs.sqlite
         pkgs.zstd
       ]
@@ -23,7 +25,7 @@ in
 {
   systemd.user.services.opencode-history-archive = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
     Unit = {
-      Description = "Archive OpenCode SQLite history to R2 traces bucket and prune verified pass DBs";
+      Description = "Archive agent harness histories (OpenCode, Pi, Codex, Claude) to R2 traces bucket";
       Wants = [ "network-online.target" ];
       After = [ "network-online.target" ];
       X-SwitchMethod = "keep-old";
@@ -43,7 +45,7 @@ in
   };
 
   systemd.user.timers.opencode-history-archive = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
-    Unit.Description = "Hourly archive of OpenCode history to R2 traces bucket";
+    Unit.Description = "Hourly archive of agent harness histories to R2 traces bucket";
     Timer = {
       OnCalendar = "hourly";
       Persistent = true;

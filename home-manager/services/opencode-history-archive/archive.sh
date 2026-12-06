@@ -1,14 +1,21 @@
 #!/usr/bin/env bash
-# Archive OpenCode SQLite history to Cloudflare R2 (default bucket: `traces`)
-# and prune archived per-pass databases (`opencode-pass-*.db`) once verified.
+# Archive all coding-agent harness histories (OpenCode, Pi, Codex, Claude) to
+# Cloudflare R2 (default bucket: `traces`) using Doppler `agents/prd`
+# credentials (`~/.config/agenix/agents-prd.env`), and safely prune verified
+# expired artifacts locally.
 #
 # Safety invariants:
-# - Never touches main channel databases (`opencode.db`, `opencode-v2.db`,
-#   `opencode-stable.db`) locally — only uploads daily online `.backup` copies.
-# - Never archives or deletes any pass DB currently held open by a live process.
-# - Ignores SQLite's ephemeral `.db-shm` mtime when checking pass DB age.
-# - Prunes a local pass DB ONLY after `s3 cp` AND `s3api head-object` confirm
-#   exact byte-length parity in R2 and a post-upload holder check passes.
+# - Main OpenCode channel DBs (`opencode.db`, `opencode-v2.db`,
+#   `opencode-stable.db`) are snapshotted daily via online `sqlite3 .backup`
+#   and NEVER pruned locally.
+# - Per-pass OpenCode DBs (`opencode-pass-*.db`) ignore SQLite's ephemeral
+#   `.db-shm` mtime, skip live-held DBs, and prune locally ONLY after `s3 cp`,
+#   `s3api head-object` byte-length parity, and a post-upload holder re-check.
+# - JSONL session histories (`pi`, `codex`, `codex-t3`, `claude`, `claude-t3`,
+#   `claude-cliproxy`) are archived once idle >= 24h (with a local manifest so
+#   unchanged files are not re-uploaded) and pruned locally ONLY once older
+#   than `HARNESS_PRUNE_MIN_AGE_DAYS` (default 14d), verified in R2 via
+#   `head-object`, and confirmed unheld.
 # - Always cleans its temporary staging directory on exit or signal.
 set -euo pipefail
 
@@ -38,8 +45,56 @@ strip_quotes() {
   printf '%s' "$value"
 }
 
+load_agents_prd_secrets() {
+  # Skip Doppler when explicit R2 credentials are already supplied.
+  if [ -n "${TRACES_R2_ACCESS_KEY_ID:-}" ] && [ -n "${TRACES_R2_SECRET_ACCESS_KEY:-}" ]; then
+    return 0
+  fi
+
+  local agenix_env="${AGENTS_PRD_ENV_FILE:-${HOME}/.config/agenix/agents-prd.env}"
+  local doppler_token="${DOPPLER_TOKEN:-}"
+  if [ -z "$doppler_token" ] && [ -r "$agenix_env" ]; then
+    doppler_token="$(
+      sed -n 's/^DOPPLER_TOKEN=//p' "$agenix_env" | head -n 1
+    )"
+    doppler_token="$(strip_quotes "$doppler_token")"
+  fi
+
+  if [ -z "$doppler_token" ] || ! command -v doppler >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
+    return 0
+  fi
+
+  local project="${TRACES_DOPPLER_PROJECT:-agents}"
+  local config="${TRACES_DOPPLER_CONFIG:-prd}"
+  local payload
+  payload="$(
+    DOPPLER_TOKEN="$doppler_token" doppler secrets download \
+      --no-file \
+      --format json \
+      --project "$project" \
+      --config "$config" 2>/dev/null || true
+  )"
+  if [ -z "$payload" ]; then
+    return 0
+  fi
+
+  local key val
+  for key in TRACES_R2_ACCESS_KEY_ID TRACES_R2_SECRET_ACCESS_KEY TRACES_R2_ENDPOINT TRACES_R2_BUCKET CLOUDFLARE_ACCOUNT_ID R2_ACCOUNT_ID; do
+    if [ -n "${!key:-}" ]; then
+      continue
+    fi
+    val="$(printf '%s' "$payload" | jq -r --arg k "$key" '.[$k] // empty' 2>/dev/null || true)"
+    if [ -n "$val" ]; then
+      printf -v "$key" '%s' "$val"
+    fi
+  done
+}
+
 resolve_endpoint() {
   local ep="${TRACES_R2_ENDPOINT:-}"
+  if [ -z "$ep" ] && [ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+    ep="https://$(strip_quotes "$CLOUDFLARE_ACCOUNT_ID").r2.cloudflarestorage.com"
+  fi
   if [ -z "$ep" ] && [ -n "${R2_ACCOUNT_ID:-}" ]; then
     ep="https://$(strip_quotes "$R2_ACCOUNT_ID").r2.cloudflarestorage.com"
   fi
@@ -74,25 +129,42 @@ epoch_to_date_path() {
 }
 
 build_open_paths_snapshot() {
-  local out_file="$1"
+  local root_dir="$1"
+  local out_file="$2"
   : >"$out_file"
+  [ -d "$root_dir" ] || return 0
   if [ -d /proc ]; then
     # Read /proc/*/fd symlinks directly to avoid expensive lsof directory walks.
     find /proc -maxdepth 3 -path '/proc/[0-9]*/fd/*' -type l -printf '%l\n' 2>/dev/null \
-      | grep -F "$OPENCODE_DATA_DIR/" >>"$out_file" || true
+      | grep -F "${root_dir}/" >>"$out_file" || true
   elif command -v lsof >/dev/null 2>&1; then
-    lsof -Fn -- "$OPENCODE_DATA_DIR" 2>/dev/null \
+    lsof -Fn -- "$root_dir" 2>/dev/null \
       | sed -n 's/^n//p' >>"$out_file" || true
   fi
+}
+
+is_path_held() {
+  local target="$1"
+  local snapshot="$2"
+  [ -s "$snapshot" ] || return 1
+  grep -Fxq "$target" "$snapshot"
 }
 
 is_db_held() {
   local db="$1"
   local snapshot="$2"
-  [ -s "$snapshot" ] || return 1
-  grep -Fxq "$db" "$snapshot" \
-    || grep -Fxq "${db}-wal" "$snapshot" \
-    || grep -Fxq "${db}-shm" "$snapshot"
+  is_path_held "$db" "$snapshot" \
+    || is_path_held "${db}-wal" "$snapshot" \
+    || is_path_held "${db}-shm" "$snapshot"
+}
+
+s3_head_size() {
+  local s3_key="$1"
+  aws --endpoint-url "$ENDPOINT" s3api head-object \
+    --bucket "$BUCKET" \
+    --key "$s3_key" \
+    --query 'ContentLength' \
+    --output text 2>/dev/null || true
 }
 
 s3_upload_and_verify() {
@@ -106,18 +178,11 @@ s3_upload_and_verify() {
     return 1
   fi
 
-  remote_bytes="$(
-    aws --endpoint-url "$ENDPOINT" s3api head-object \
-      --bucket "$BUCKET" \
-      --key "$s3_key" \
-      --query 'ContentLength' \
-      --output text 2>/dev/null || true
-  )"
-
+  remote_bytes="$(s3_head_size "$s3_key")"
   [ -n "$remote_bytes" ] && [ "$remote_bytes" = "$expected_bytes" ]
 }
 
-snapshot_and_compress() {
+snapshot_and_compress_sqlite() {
   local src_db="$1"
   local dst_zst="$2"
   local stage_db="${STAGE_DIR}/snapshot.db"
@@ -144,6 +209,7 @@ snapshot_and_compress() {
 }
 
 archive_main_databases() {
+  [ -d "$OPENCODE_DATA_DIR" ] || return 0
   local today marker
   today="$(date -u '+%Y-%m-%d')"
   marker="${STATE_DIR}/main-last-${today}"
@@ -158,8 +224,8 @@ archive_main_databases() {
     [ -s "$db" ] || continue
     any_present=1
     dst_zst="${STAGE_DIR}/${name}.zst"
-    s3_key="${PREFIX}/${HOST_NAME}/main/${today}/${name}.zst"
-    if snapshot_and_compress "$db" "$dst_zst" && s3_upload_and_verify "$dst_zst" "$s3_key"; then
+    s3_key="${OPENCODE_PREFIX}/${HOST_NAME}/main/${today}/${name}.zst"
+    if snapshot_and_compress_sqlite "$db" "$dst_zst" && s3_upload_and_verify "$dst_zst" "$s3_key"; then
       echo "archived main db ${name} -> s3://${BUCKET}/${s3_key}" >&2
     else
       echo "warn: failed to archive main db ${name}; will retry next run" >&2
@@ -176,20 +242,21 @@ archive_main_databases() {
 }
 
 archive_pass_databases() {
+  [ -d "$OPENCODE_DATA_DIR" ] || return 0
   local now_epoch cutoff_epoch
   now_epoch="$(date -u '+%s')"
   cutoff_epoch=$((now_epoch - PASS_MIN_AGE_HOURS * 3600))
 
-  local open_before="${STAGE_DIR}/open-before.txt"
-  local open_after="${STAGE_DIR}/open-after.txt"
-  build_open_paths_snapshot "$open_before"
+  local open_before="${STAGE_DIR}/opencode-open-before.txt"
+  local open_after="${STAGE_DIR}/opencode-open-after.txt"
+  build_open_paths_snapshot "$OPENCODE_DATA_DIR" "$open_before"
 
   local archived=0 pruned=0 skipped_recent=0 skipped_held=0 failed=0
   local db base mtime wal_mtime effective_mtime date_path dst_zst s3_key
 
   shopt -s nullglob
   for db in "${OPENCODE_DATA_DIR}"/opencode-pass-*.db; do
-    if [ "$archived" -ge "$MAX_FILES" ]; then
+    if [ "$archived" -ge "$OPENCODE_MAX_FILES" ]; then
       break
     fi
 
@@ -221,9 +288,9 @@ archive_pass_databases() {
     base="$(basename "$db")"
     date_path="$(epoch_to_date_path "$effective_mtime")"
     dst_zst="${STAGE_DIR}/${base}.zst"
-    s3_key="${PREFIX}/${HOST_NAME}/pass/${date_path}/${base}.zst"
+    s3_key="${OPENCODE_PREFIX}/${HOST_NAME}/pass/${date_path}/${base}.zst"
 
-    if ! snapshot_and_compress "$db" "$dst_zst"; then
+    if ! snapshot_and_compress_sqlite "$db" "$dst_zst"; then
       failed=$((failed + 1))
       rm -f "$dst_zst"
       continue
@@ -239,8 +306,8 @@ archive_pass_databases() {
     rm -f "$dst_zst"
     archived=$((archived + 1))
 
-    if [ "$PRUNE_LOCAL" = "1" ]; then
-      build_open_paths_snapshot "$open_after"
+    if [ "$OPENCODE_PRUNE_LOCAL" = "1" ]; then
+      build_open_paths_snapshot "$OPENCODE_DATA_DIR" "$open_after"
       if is_db_held "$db" "$open_after"; then
         skipped_held=$((skipped_held + 1))
       else
@@ -254,30 +321,156 @@ archive_pass_databases() {
   echo "opencode-history-archive: host=${HOST_NAME} bucket=${BUCKET} archived=${archived} pruned=${pruned} skipped_recent=${skipped_recent} skipped_held=${skipped_held} failed=${failed}" >&2
 }
 
+manifest_has_entry() {
+  local manifest="$1"
+  local record="$2"
+  [ -f "$manifest" ] && grep -Fxq "$record" "$manifest"
+}
+
+record_manifest_entry() {
+  local manifest="$1"
+  local record="$2"
+  mkdir -p "$(dirname "$manifest")"
+  printf '%s\n' "$record" >>"$manifest"
+}
+
+remove_empty_parents() {
+  local dir="$1"
+  local stop_root="$2"
+  while [ "$dir" != "$stop_root" ] && [ "$dir" != "/" ] && [ "$dir" != "." ]; do
+    rmdir "$dir" 2>/dev/null || break
+    dir="$(dirname "$dir")"
+  done
+}
+
+archive_jsonl_harnesses() {
+  local now_epoch archive_cutoff prune_cutoff
+  now_epoch="$(date -u '+%s')"
+  archive_cutoff=$((now_epoch - HARNESS_SESSION_MIN_AGE_HOURS * 3600))
+  prune_cutoff=$((now_epoch - HARNESS_PRUNE_MIN_AGE_DAYS * 86400))
+
+  local manifest="${STATE_DIR}/jsonl-uploaded.tsv"
+  local archived=0 pruned=0 skipped_cached=0 skipped_recent=0 skipped_held=0 failed=0
+
+  local spec harness root_dir
+  local -a specs=()
+  IFS=';' read -r -a specs <<<"$HARNESS_HISTORY_SPECS"
+
+  for spec in "${specs[@]}"; do
+    [ -n "$spec" ] || continue
+    harness="${spec%%:*}"
+    root_dir="${spec#*:}"
+    root_dir="${root_dir%/}"
+    [ -n "$harness" ] && [ -d "$root_dir" ] || continue
+
+    local open_before="${STAGE_DIR}/harness-${harness}-open-before.txt"
+    local open_after="${STAGE_DIR}/harness-${harness}-open-after.txt"
+    build_open_paths_snapshot "$root_dir" "$open_before"
+
+    local file rel mtime size record s3_key dst_zst remote_size
+    while IFS= read -r -d '' file; do
+      if [ "$archived" -ge "$HARNESS_MAX_FILES" ]; then
+        break 2
+      fi
+
+      if [ ! -f "$file" ] || [ -L "$file" ]; then
+        continue
+      fi
+
+      if is_path_held "$file" "$open_before"; then
+        skipped_held=$((skipped_held + 1))
+        continue
+      fi
+
+      mtime="$(file_mtime_epoch "$file" 2>/dev/null || echo "$now_epoch")"
+      if [ "$mtime" -gt "$archive_cutoff" ]; then
+        skipped_recent=$((skipped_recent + 1))
+        continue
+      fi
+
+      size="$(file_size_bytes "$file" 2>/dev/null || echo 0)"
+      rel="${file#"${root_dir}/"}"
+      s3_key="${HARNESS_PREFIX}/${HOST_NAME}/${harness}/${rel}.zst"
+      record="${harness}/${rel}"$'\t'"${mtime}"$'\t'"${size}"
+
+      local verified_remote=0
+      if manifest_has_entry "$manifest" "$record"; then
+        skipped_cached=$((skipped_cached + 1))
+        if [ "$HARNESS_PRUNE_LOCAL" = "1" ] && [ "$mtime" -le "$prune_cutoff" ]; then
+          remote_size="$(s3_head_size "$s3_key")"
+          if [ -n "$remote_size" ] && [ "$remote_size" != "0" ] && [ "$remote_size" != "None" ]; then
+            verified_remote=1
+          fi
+        fi
+      else
+        dst_zst="${STAGE_DIR}/session.jsonl.zst"
+        rm -f "$dst_zst"
+        if ! zstd -q -3 -o "$dst_zst" "$file" 2>/dev/null; then
+          failed=$((failed + 1))
+          rm -f "$dst_zst"
+          continue
+        fi
+        if ! s3_upload_and_verify "$dst_zst" "$s3_key"; then
+          echo "warn: upload/verify failed for ${harness}/${rel}; keeping local copy" >&2
+          failed=$((failed + 1))
+          rm -f "$dst_zst"
+          continue
+        fi
+        rm -f "$dst_zst"
+        record_manifest_entry "$manifest" "$record"
+        archived=$((archived + 1))
+        verified_remote=1
+      fi
+
+      if [ "$HARNESS_PRUNE_LOCAL" = "1" ] && [ "$verified_remote" -eq 1 ] && [ "$mtime" -le "$prune_cutoff" ]; then
+        build_open_paths_snapshot "$root_dir" "$open_after"
+        if is_path_held "$file" "$open_after"; then
+          skipped_held=$((skipped_held + 1))
+        else
+          rm -f "$file"
+          remove_empty_parents "$(dirname "$file")" "$root_dir"
+          pruned=$((pruned + 1))
+        fi
+      fi
+    done < <(find "$root_dir" -type f -name '*.jsonl' -print0 2>/dev/null | sort -z)
+  done
+
+  echo "harness-history-archive: host=${HOST_NAME} bucket=${BUCKET} archived=${archived} pruned=${pruned} cached=${skipped_cached} skipped_recent=${skipped_recent} skipped_held=${skipped_held} failed=${failed}" >&2
+}
+
 main() {
   load_env_file
+  load_agents_prd_secrets
 
   ACCESS_KEY="$(strip_quotes "${TRACES_R2_ACCESS_KEY_ID:-}")"
   SECRET_KEY="$(strip_quotes "${TRACES_R2_SECRET_ACCESS_KEY:-}")"
   ENDPOINT="$(resolve_endpoint)"
   BUCKET="$(strip_quotes "${TRACES_R2_BUCKET:-traces}")"
-  PREFIX="$(strip_quotes "${OPENCODE_ARCHIVE_PREFIX:-opencode-history}")"
-  PREFIX="${PREFIX#/}"
-  PREFIX="${PREFIX%/}"
+  OPENCODE_PREFIX="$(strip_quotes "${OPENCODE_ARCHIVE_PREFIX:-opencode-history}")"
+  OPENCODE_PREFIX="${OPENCODE_PREFIX#/}"
+  OPENCODE_PREFIX="${OPENCODE_PREFIX%/}"
+  HARNESS_PREFIX="$(strip_quotes "${HARNESS_ARCHIVE_PREFIX:-harness-history}")"
+  HARNESS_PREFIX="${HARNESS_PREFIX#/}"
+  HARNESS_PREFIX="${HARNESS_PREFIX%/}"
+
   OPENCODE_DATA_DIR="${OPENCODE_DATA_DIR:-${XDG_DATA_HOME:-${HOME}/.local/share}/opencode}"
   OPENCODE_DATA_DIR="${OPENCODE_DATA_DIR%/}"
   STATE_DIR="${OPENCODE_ARCHIVE_STATE_DIR:-${XDG_STATE_HOME:-${HOME}/.local/state}/opencode-history-archive}"
+
   PASS_MIN_AGE_HOURS="${OPENCODE_PASS_MIN_AGE_HOURS:-24}"
-  MAX_FILES="${OPENCODE_ARCHIVE_MAX_FILES:-200}"
-  PRUNE_LOCAL="${OPENCODE_ARCHIVE_PRUNE_LOCAL:-1}"
+  OPENCODE_MAX_FILES="${OPENCODE_ARCHIVE_MAX_FILES:-200}"
+  OPENCODE_PRUNE_LOCAL="${OPENCODE_ARCHIVE_PRUNE_LOCAL:-1}"
+
+  HARNESS_SESSION_MIN_AGE_HOURS="${HARNESS_SESSION_MIN_AGE_HOURS:-24}"
+  HARNESS_PRUNE_MIN_AGE_DAYS="${HARNESS_PRUNE_MIN_AGE_DAYS:-14}"
+  HARNESS_MAX_FILES="${HARNESS_ARCHIVE_MAX_FILES:-500}"
+  HARNESS_PRUNE_LOCAL="${HARNESS_ARCHIVE_PRUNE_LOCAL:-1}"
+  HARNESS_HISTORY_SPECS="${HARNESS_HISTORY_SPECS:-pi:${HOME}/.pi/agent/sessions;codex:${HOME}/.codex/sessions;codex-t3:${HOME}/.codex-t3/sessions;claude:${HOME}/.claude/projects;claude-t3:${HOME}/.claude-t3/projects;claude-cliproxy:${HOME}/.claude-cliproxy/projects}"
+
   HOST_NAME="${OPENCODE_ARCHIVE_HOST:-$(hostname -s 2>/dev/null || hostname)}"
 
   if [ -z "$ACCESS_KEY" ] || [ -z "$SECRET_KEY" ] || [ -z "$ENDPOINT" ]; then
     echo "opencode-history-archive: missing TRACES_R2_ACCESS_KEY_ID/TRACES_R2_SECRET_ACCESS_KEY/endpoint; skipping" >&2
-    exit 0
-  fi
-
-  if [ ! -d "$OPENCODE_DATA_DIR" ]; then
     exit 0
   fi
 
@@ -290,6 +483,7 @@ main() {
 
   archive_main_databases
   archive_pass_databases
+  archive_jsonl_harnesses
 }
 
 main "$@"
