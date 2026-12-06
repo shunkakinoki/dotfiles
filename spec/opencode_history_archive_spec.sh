@@ -1,0 +1,201 @@
+#shellcheck shell=bash
+
+Describe 'home-manager/services/opencode-history-archive/archive.sh'
+SCRIPT="$PWD/home-manager/services/opencode-history-archive/archive.sh"
+
+setup() {
+  TEST_ROOT="$(mktemp -d)"
+  MOCK_BIN="${TEST_ROOT}/bin"
+  MOCK_R2="${TEST_ROOT}/r2"
+  OPENCODE_DATA_DIR="${TEST_ROOT}/opencode"
+  STATE_DIR="${TEST_ROOT}/state"
+  ENV_FILE="${TEST_ROOT}/dotenv"
+  TMP_STAGE_ROOT="${TEST_ROOT}/tmp"
+  mkdir -p "$MOCK_BIN" "$MOCK_R2" "$OPENCODE_DATA_DIR" "$STATE_DIR" "$TMP_STAGE_ROOT"
+
+  cat >"$MOCK_BIN/aws" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+store="${MOCK_R2_STORE:?}"
+endpoint=""
+args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --endpoint-url)
+      endpoint="$2"
+      shift 2
+      ;;
+    --endpoint-url=*)
+      endpoint="${1#--endpoint-url=}"
+      shift
+      ;;
+    *)
+      args+=("$1")
+      shift
+      ;;
+  esac
+done
+printf '%s %s\n' "$endpoint" "${args[*]}" >>"${store}/aws.log"
+
+if [ "${args[0]:-}" = "s3" ] && [ "${args[1]:-}" = "cp" ]; then
+  local_file=""
+  s3_uri=""
+  for item in "${args[@]:2}"; do
+    case "$item" in
+      --*) ;;
+      s3://*) s3_uri="$item" ;;
+      *) local_file="$item" ;;
+    esac
+  done
+  if [ "${MOCK_FAIL_UPLOAD:-0}" = "1" ]; then
+    exit 1
+  fi
+  rel="${s3_uri#s3://}"
+  mkdir -p "$(dirname "${store}/objects/${rel}")"
+  cp -f "$local_file" "${store}/objects/${rel}"
+  exit 0
+fi
+
+if [ "${args[0]:-}" = "s3api" ] && [ "${args[1]:-}" = "head-object" ]; then
+  bucket=""
+  key=""
+  i=2
+  while [ $i -lt ${#args[@]} ]; do
+    case "${args[$i]}" in
+      --bucket) bucket="${args[$((i + 1))]}"; i=$((i + 2)) ;;
+      --key) key="${args[$((i + 1))]}"; i=$((i + 2)) ;;
+      *) i=$((i + 1)) ;;
+    esac
+  done
+  if [ "${MOCK_FAIL_HEAD:-0}" = "1" ]; then
+    exit 1
+  fi
+  if [ "${MOCK_MISMATCH_HEAD:-0}" = "1" ]; then
+    printf '999999999\n'
+    exit 0
+  fi
+  obj="${store}/objects/${bucket}/${key}"
+  [ -f "$obj" ] || exit 1
+  if stat -c '%s' "$obj" 2>/dev/null; then
+    exit 0
+  fi
+  stat -f '%z' "$obj"
+  exit 0
+fi
+
+exit 1
+EOF
+  chmod +x "$MOCK_BIN/aws"
+
+  export MOCK_R2_STORE="$MOCK_R2"
+  export PATH="${MOCK_BIN}:${PATH}"
+  export OPENCODE_DATA_DIR
+  export OPENCODE_ARCHIVE_STATE_DIR="$STATE_DIR"
+  export OPENCODE_ARCHIVE_ENV_FILE="$ENV_FILE"
+  export OPENCODE_ARCHIVE_HOST="testhost"
+  export TMPDIR="$TMP_STAGE_ROOT"
+}
+
+cleanup() {
+  if [ -n "${HOLDER_PID:-}" ]; then
+    kill "$HOLDER_PID" 2>/dev/null || true
+    wait "$HOLDER_PID" 2>/dev/null || true
+    HOLDER_PID=""
+  fi
+  rm -rf "$TEST_ROOT"
+}
+
+BeforeEach 'setup'
+AfterEach 'cleanup'
+
+make_sqlite_db() {
+  local path="$1"
+  sqlite3 "$path" "PRAGMA journal_mode=WAL; CREATE TABLE session(id TEXT, body TEXT); INSERT INTO session VALUES ('s1', 'hello world');" >/dev/null
+}
+
+It 'skips cleanly without deleting anything when TRACES_R2 credentials are absent'
+  : >"$ENV_FILE"
+  make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-1111.db"
+  touch -t 202401010000 "${OPENCODE_DATA_DIR}/opencode-pass-1111.db"
+  When run bash "$SCRIPT"
+  The status should be success
+  The stderr should include 'missing TRACES_R2_ACCESS_KEY_ID'
+  The path "${OPENCODE_DATA_DIR}/opencode-pass-1111.db" should be file
+End
+
+It 'archives and prunes aged pass DBs even with fresh .db-shm, keeps recent and held DBs, and backs up main DB without deleting it'
+  cat >"$ENV_FILE" <<'EOF'
+TRACES_R2_ACCESS_KEY_ID="test-key"
+TRACES_R2_SECRET_ACCESS_KEY="test-secret"
+R2_ACCOUNT_ID="acct123"
+EOF
+
+  make_sqlite_db "${OPENCODE_DATA_DIR}/opencode.db"
+  make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-old.db"
+  touch "${OPENCODE_DATA_DIR}/opencode-pass-old.db-wal" "${OPENCODE_DATA_DIR}/opencode-pass-old.db-shm"
+  touch -t 202402030405 "${OPENCODE_DATA_DIR}/opencode-pass-old.db" "${OPENCODE_DATA_DIR}/opencode-pass-old.db-wal"
+  # Simulate a read-only SQLite scan bumping `.db-shm` mtime to now.
+  touch "${OPENCODE_DATA_DIR}/opencode-pass-old.db-shm"
+
+  make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-recent.db"
+
+  make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-held.db"
+  touch -t 202402030405 "${OPENCODE_DATA_DIR}/opencode-pass-held.db"
+  bash -c 'exec 9<"$1"; sleep 30' _ "${OPENCODE_DATA_DIR}/opencode-pass-held.db" &
+  HOLDER_PID=$!
+  # Wait briefly until the subshell opens fd 9.
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    if [ -e "/proc/${HOLDER_PID}/fd/9" ]; then break; fi
+    sleep 0.05
+  done
+
+  When run bash "$SCRIPT"
+  The status should be success
+  The stderr should include 'archived=1 pruned=1 skipped_recent=1 skipped_held=1 failed=0'
+  The path "${OPENCODE_DATA_DIR}/opencode-pass-old.db" should not be exist
+  The path "${OPENCODE_DATA_DIR}/opencode-pass-old.db-wal" should not be exist
+  The path "${OPENCODE_DATA_DIR}/opencode-pass-old.db-shm" should not be exist
+  The path "${OPENCODE_DATA_DIR}/opencode-pass-recent.db" should be file
+  The path "${OPENCODE_DATA_DIR}/opencode-pass-held.db" should be file
+  The path "${OPENCODE_DATA_DIR}/opencode.db" should be file
+  The path "${MOCK_R2}/objects/traces/opencode-history/testhost/pass/2024/02/03/opencode-pass-old.db.zst" should be file
+End
+
+It 'never prunes a pass DB when head-object verification fails or size mismatches'
+  cat >"$ENV_FILE" <<'EOF'
+TRACES_R2_ACCESS_KEY_ID="test-key"
+TRACES_R2_SECRET_ACCESS_KEY="test-secret"
+TRACES_R2_ENDPOINT="https://example.r2.cloudflarestorage.com"
+EOF
+
+  make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-unverified.db"
+  touch -t 202402030405 "${OPENCODE_DATA_DIR}/opencode-pass-unverified.db"
+  export MOCK_MISMATCH_HEAD=1
+
+  When run bash "$SCRIPT"
+  The status should be success
+  The stderr should include 'upload/verify failed for opencode-pass-unverified.db'
+  The stderr should include 'archived=0 pruned=0'
+  The path "${OPENCODE_DATA_DIR}/opencode-pass-unverified.db" should be file
+End
+
+It 'bounds pass DB archives per run with OPENCODE_ARCHIVE_MAX_FILES and leaves no staging residue'
+  cat >"$ENV_FILE" <<'EOF'
+TRACES_R2_ACCESS_KEY_ID="test-key"
+TRACES_R2_SECRET_ACCESS_KEY="test-secret"
+TRACES_R2_ENDPOINT="https://example.r2.cloudflarestorage.com"
+EOF
+
+  make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-a.db"
+  make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-b.db"
+  touch -t 202402030405 "${OPENCODE_DATA_DIR}/opencode-pass-a.db" "${OPENCODE_DATA_DIR}/opencode-pass-b.db"
+  export OPENCODE_ARCHIVE_MAX_FILES=1
+
+  When run bash "$SCRIPT"
+  The status should be success
+  The stderr should include 'archived=1 pruned=1'
+  The path "${OPENCODE_DATA_DIR}/opencode-pass-a.db" should not be exist
+  The path "${OPENCODE_DATA_DIR}/opencode-pass-b.db" should be file
+  Assert [ -z "$(ls -A "$TMP_STAGE_ROOT")" ]
+End
+End
