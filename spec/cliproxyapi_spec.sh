@@ -345,29 +345,41 @@ The status should be success
 End
 
 It 'declares the OpenAI-compatible primary DeepSeek upstream with /min95 and /min90 floors'
-When run bash -c "sed -n '/name: \"surplus-deepseek-min95\"/,/name: \"nvidia\"/p' '$PWD/config/cliproxyapi/config.template.yaml'"
-The output should include 'priority: 302'
-The output should include 'base-url: "https://api.surplusintelligence.ai/min95/v1"'
-The output should include 'priority: 301'
-The output should include 'base-url: "https://api.surplusintelligence.ai/min90/v1"'
-The output should include 'api-key: "__SURPLUS_DEEPSEEK_API_KEY__"'
-The output should include 'name: "deepseek-v4.1-flash"'
-The output should include 'name: "deepseek-v4.1-flash-1017"'
-The output should include 'alias: "deepseek-v4.1-flash"'
+When run bash -c '
+  min95=$(sed -n '\''/name: "surplus-deepseek-min95"/,/name: "surplus-deepseek"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
+  min90=$(sed -n '\''/name: "surplus-deepseek"/,/name: "nvidia"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
+  printf "%s\n" "$min95" | grep -Fq "priority: 302" &&
+  printf "%s\n" "$min95" | grep -Fq "prefix: \"surplus\"" &&
+  printf "%s\n" "$min95" | grep -Fq "base-url: \"https://api.surplusintelligence.ai/min95/v1\"" &&
+  printf "%s\n" "$min95" | grep -Fq "api-key: \"__SURPLUS_DEEPSEEK_API_KEY__\"" &&
+  printf "%s\n" "$min95" | grep -Fq "name: \"deepseek-v4.1-flash\"" &&
+  printf "%s\n" "$min95" | grep -Fq "name: \"deepseek-v4.1-flash-1017\"" &&
+  printf "%s\n" "$min90" | grep -Fq "priority: 301" &&
+  printf "%s\n" "$min90" | grep -Fq "prefix: \"surplus\"" &&
+  printf "%s\n" "$min90" | grep -Fq "base-url: \"https://api.surplusintelligence.ai/min90/v1\"" &&
+  printf "%s\n" "$min90" | grep -Fq "api-key: \"__SURPLUS_DEEPSEEK_API_KEY__\"" &&
+  printf "%s\n" "$min90" | grep -Fq "name: \"deepseek-v4.1-flash\"" &&
+  printf "%s\n" "$min90" | grep -Fq "name: \"deepseek-v4.1-flash-1017\"" &&
+  printf "%s\n" "$min90" | grep -Fq "alias: \"deepseek-v4.1-flash\""
+'
 The status should be success
 End
 
 It 'declares the Surplus /min99 bulk pool without unfloored spillover'
-When run bash -c "sed -n '/name: \"surplus-bulk\"/,/name: \"surplus-deepseek-min95\"/p' '$PWD/config/cliproxyapi/config.template.yaml'"
-The output should include 'priority: 302'
-The output should include 'base-url: "https://api.surplusintelligence.ai/min99/v1"'
-The output should include 'disable-cooling: true'
-The output should include 'api-key: "__SURPLUS_BULK_API_KEY__"'
-The output should include 'name: "qwen-3-8-27b"'
-The output should include 'name: "openai-gpt-oss-120b"'
-The output should include 'name: "gemini-3.1-flash-lite"'
-The output should include 'name: "gemma-4-26b-a4b-it"'
-The output should include 'alias: "surplus-bulk"'
+When run bash -c '
+  bulk=$(sed -n '\''/name: "surplus-bulk"/,/name: "surplus-deepseek-min95"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
+  surplus=$(sed -n '\''/name: "surplus"/,/name: "openrouter-campaign"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
+  printf "%s\n" "$bulk" | grep -Fq "priority: 302" &&
+  printf "%s\n" "$bulk" | grep -Fq "base-url: \"https://api.surplusintelligence.ai/min99/v1\"" &&
+  printf "%s\n" "$bulk" | grep -Fq "disable-cooling: true" &&
+  printf "%s\n" "$bulk" | grep -Fq "api-key: \"__SURPLUS_BULK_API_KEY__\"" &&
+  printf "%s\n" "$bulk" | grep -Fq "name: \"qwen-3-8-27b\"" &&
+  printf "%s\n" "$bulk" | grep -Fq "name: \"openai-gpt-oss-120b\"" &&
+  printf "%s\n" "$bulk" | grep -Fq "name: \"gemini-3.1-flash-lite\"" &&
+  printf "%s\n" "$bulk" | grep -Fq "name: \"gemma-4-26b-a4b-it\"" &&
+  printf "%s\n" "$bulk" | grep -Fq "alias: \"surplus-bulk\"" &&
+  ! printf "%s\n" "$surplus" | grep -Fq "alias: \"surplus-bulk\""
+'
 The status should be success
 End
 

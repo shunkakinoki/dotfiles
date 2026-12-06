@@ -216,7 +216,7 @@ above it is cooling down or unavailable.
 | `verboo`, `commandcode` | 150 | `deepseek-v4-flash-0731` aliased to `deepseek-v4.1-flash-1017` |
 | `openrouter` | 100 | `deepseek/deepseek-v4.1-flash` aliased to `deepseek-v4.1-flash-1017` |
 | `opencode` | 90 | `deepseek-v4-flash` aliased to `deepseek-v4.1-flash-1017` |
-| `surplus` | 150 | `openai-gpt-oss-120b`, `gpt-6-luna`, `deepseek-v4.1-flash-uncensored` (explicit uncensored alias only), and standard `deepseek-v4.1-flash` / `deepseek-v4.1-flash-1017` spillover |
+| `surplus` | 150 | `openai-gpt-oss-120b`, `gpt-6-luna`, `deepseek-v4.1-flash-uncensored` (explicit uncensored alias only), and standard `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1017`, `deepseek-v4-flash` spillover |
 So `deepseek-v4.1-flash-1017` requests use Morph's `morph-dsv41flash-1017` at
 priority 304 first; Surplus `/min95/v1` (`surplus-deepseek-min95`, priority 302)
 and `/min90/v1` (`surplus-deepseek`, priority 301) serve both `deepseek-v4.1-flash`
@@ -238,7 +238,9 @@ terminal client errors.
 | Provider | Known model-unavailable response | 429 behavior | Failover action |
 | --- | --- | --- | --- |
 | `morph-deepseek` | HTTP 400, `Model is unavailable` | provider rate limit | continue and cool down |
-| `surplus-deepseek` | HTTP 400, `Model is unavailable` | provider rate limit | continue and cool down |
+| `surplus-bulk` | HTTP 400, `Model is unavailable` | provider rate limit | continue (no cooldown) |
+| `surplus-deepseek-min95` | HTTP 400, `Model is unavailable` | provider rate limit | continue (no cooldown) |
+| `surplus-deepseek` | HTTP 400, `Model is unavailable` | provider rate limit | continue (no cooldown) |
 | `nvidia` | HTTP 400, `Model is unavailable` | provider rate limit | continue and cool down |
 | `opencode` | HTTP 400, `Upstream request failed: Model is unavailable` | provider rate limit | continue and cool down |
 | `ollama-cloud` | HTTP 400, `Model is unavailable` | provider rate limit | continue and cool down |

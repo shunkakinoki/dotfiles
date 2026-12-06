@@ -618,6 +618,7 @@ openai-compatibility:
   # revision 1017; transient 404s fall straight through to surplus-deepseek (/min90).
   - name: "surplus-deepseek-min95"
     priority: 302
+    prefix: "surplus"
     base-url: "https://api.surplusintelligence.ai/min95/v1"
     support-prompt-cache-key: true
     disable-cooling: true
