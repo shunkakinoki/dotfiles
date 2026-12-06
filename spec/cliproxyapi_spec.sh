@@ -394,7 +394,7 @@ When run bash -c '
   printf "%s\n" "$fallback" | grep -Fq "support-prompt-cache-key: false" &&
   printf "%s\n" "$fallback" | grep -Fq "disable-cooling: true" &&
   printf "%s\n" "$fallback" | grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" &&
-  for model in qwen-3-8-27b openai-gpt-oss-120b gemini-3.1-flash-lite gemma-4-26b-a4b-it gemini-3-flash-preview gemini-3.8-flash glm-5.3 glm-5.3-flash; do
+  for model in qwen-3-8-27b openai-gpt-oss-120b qwen3-235b-a22b-2507 kimi-k2-thinking qwen3.5-flash nvidia-nemotron-3-nano-30b-a3b gemini-3.1-flash-lite gemma-4-26b-a4b-it gemini-3-flash-preview gemini-3.8-flash glm-5.3 glm-5.3-flash; do
     printf "%s\n" "$fallback" | grep -Fq "alias: \"$model\"" || exit 1
     printf "%s\n" "$openrouter" | grep -Fq "alias: \"$model\"" || exit 1
   done &&

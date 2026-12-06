@@ -19,8 +19,13 @@
   "minimax": "minimax-m3",
   "gemma-local": "gemma3:4b",
   "gemma-26b": "gemma-4-26b-a4b-it",
+  "gemma-31b": "gemma-4-31b-it",
   "kimi": "kimi-k3",
+  "kimi-k2-thinking": "kimi-k2-thinking",
+  "nemotron-30b": "nvidia-nemotron-3-nano-30b-a3b",
   "qwen": "qwen3.6-plus",
+  "qwen-235b": "qwen3-235b-a22b-2507",
+  "qwen-3-5-flash": "qwen3.5-flash",
   "qwen-27b": "qwen-3-8-27b",
   "qwen-local": "qwen3.5-0.8b-optiq"
 }
