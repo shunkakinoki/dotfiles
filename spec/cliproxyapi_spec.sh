@@ -385,6 +385,24 @@ When run bash -c '
 The status should be success
 End
 
+It 'instant-fails over Surplus /min99 bulk aliases to live /min99 workhorses and OpenRouter free'
+When run bash -c '
+  fallback=$(sed -n '\''/name: "surplus-bulk-fallback"/,/name: "surplus-deepseek"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
+  openrouter=$(sed -n '\''/name: "openrouter"/,/name: "z-ai"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
+  printf "%s\n" "$fallback" | grep -Fq "priority: 301" &&
+  printf "%s\n" "$fallback" | grep -Fq "base-url: \"https://api.surplusintelligence.ai/min99/v1\"" &&
+  printf "%s\n" "$fallback" | grep -Fq "support-prompt-cache-key: false" &&
+  printf "%s\n" "$fallback" | grep -Fq "disable-cooling: true" &&
+  printf "%s\n" "$fallback" | grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" &&
+  for model in qwen-3-8-27b openai-gpt-oss-120b gemini-3.1-flash-lite gemma-4-26b-a4b-it gemini-3-flash-preview gemini-3.8-flash glm-5.3 glm-5.3-flash; do
+    printf "%s\n" "$fallback" | grep -Fq "alias: \"$model\"" || exit 1
+    printf "%s\n" "$openrouter" | grep -Fq "alias: \"$model\"" || exit 1
+  done &&
+  printf "%s\n" "$openrouter" | grep -Fq "alias: \"surplus-bulk\""
+'
+The status should be success
+End
+
 It 'strips prompt_cache_key on Surplus /min99 bulk models to prevent multi-seller 400 crashes'
 When run bash -c '
   bulk99=$(sed -n '\''/name: "surplus-bulk"/,/name: "surplus-deepseek-min95"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
@@ -710,6 +728,7 @@ openrouter-priority-free
 opencode-campaign
 surplus-bulk
 surplus-deepseek-min95
+surplus-bulk-fallback
 surplus-deepseek
 nvidia
 opencode
