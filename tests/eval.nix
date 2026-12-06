@@ -509,6 +509,8 @@ let
           lib.hasInfix " publish-only " publishOnlyCfg.home.activation.provisionKaminoT3Connect.data
         ) publishOnlyConfigs;
         assert lib.hasInfix "t3-connect" cfg.home.activation.provisionKaminoT3Connect.data;
+        assert lib.elem "T3_SERVE_HTTPS_PORT=443" cfg.systemd.user.services.t3-connect.Service.Environment;
+        assert cfg.systemd.user.timers.t3-connect.Timer.OnCalendar == "*:0/30";
         mkEvalCheck "home-kamino4-t3-publish-only" kamino.activationPackage;
       eval-home-kamino8 =
         let
