@@ -400,6 +400,10 @@ It 'has spec file for home-manager/activation/import-gpg-key.sh'
 The path "spec/activation_shared_spec.sh" should be exist
 End
 
+It 'has spec file for config/rex/hosts.sh'
+The path "spec/rex_hosts_spec.sh" should be exist
+End
+
 It 'has spec file for config/codex/activate.sh'
 The path "spec/activate_config_spec.sh" should be exist
 End
@@ -705,6 +709,7 @@ config/noctalia/quit-all-apps.sh
 config/obsidian/activate.sh
 config/omp/activate.sh
 config/openclaw/hydrate.sh
+config/rex/hosts.sh
 config/roborev/hydrate.sh
 config/serena/activate.sh
 config/t3code/activate-client-settings.sh

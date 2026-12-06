@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2016,SC2329
+
+Describe 'config/rex/hosts.sh'
+SCRIPT="$PWD/config/rex/hosts.sh"
+
+setup() {
+  mock_bin_setup rex
+  cat >"$MOCK_BIN/rex" <<'MOCK'
+#!/usr/bin/env bash
+printf 'rex %s\n' "$*" >>"$MOCK_LOG"
+if [ "$1 $2" = "hosts list" ]; then
+  if [ "${MOCK_LIST_FAILURE:-false}" = true ]; then echo 'no server' >&2; exit 1; fi
+  printf '%s\n' '{"hosts":[{"host":{"label":"Matic","endpoints":["ssh://matic"]},"from":"home"}]}'
+fi
+MOCK
+  chmod +x "$MOCK_BIN/rex"
+}
+cleanup() { mock_bin_cleanup; }
+Before setup
+After cleanup
+
+It 'adds only labels that are not already hosts, ignoring case'
+When run bash -c 'bash "$1" "$MOCK_BIN/rex" jq matic ssh://matic kyber ssh://kyber && cat "$MOCK_LOG"' _ "$SCRIPT"
+The status should be success
+The output should include 'rex hosts add kyber ssh://kyber'
+The output should not include 'rex hosts add matic'
+End
+
+It 'skips when rex is not installed'
+When run bash "$SCRIPT" "$MOCK_BIN/missing-rex" jq kyber ssh://kyber
+The status should be success
+The output should include 'skipping Rex host setup'
+End
+
+It 'warns without failing activation when the host list is unavailable'
+When run bash -c 'MOCK_LIST_FAILURE=true bash "$1" "$MOCK_BIN/rex" jq kyber ssh://kyber; rc=$?; cat "$MOCK_LOG"; exit $rc' _ "$SCRIPT"
+The status should be success
+The stderr should include 'rex hosts list failed'
+The output should not include 'rex hosts add'
+End
+End
