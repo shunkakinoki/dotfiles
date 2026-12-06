@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "notes": "Client-visible CLIProxy DeepSeek aliases",
+  "notes": "Client-visible CLIProxy model aliases",
   "models": {
     "deepseek-v4.1-flash-1017": {
       "input_cost_per_million_tokens": 0.12,
@@ -25,6 +25,51 @@
       "output_cost_per_million_tokens": 0,
       "cache_read_input_token_cost_per_million_tokens": 0,
       "cache_creation_input_token_cost_per_million_tokens": 0,
+      "source": "https://models.dev/api.json"
+    },
+    "qwen-3-8-27b": {
+      "input_cost_per_million_tokens": 0.2,
+      "output_cost_per_million_tokens": 0.6,
+      "source": "https://models.dev/api.json"
+    },
+    "openai-gpt-oss-120b": {
+      "input_cost_per_million_tokens": 0.15,
+      "output_cost_per_million_tokens": 0.6,
+      "source": "https://models.dev/api.json"
+    },
+    "gemini-3.1-flash-lite": {
+      "input_cost_per_million_tokens": 0.25,
+      "output_cost_per_million_tokens": 1.5,
+      "cache_read_input_token_cost_per_million_tokens": 0.025,
+      "source": "https://models.dev/api.json"
+    },
+    "gemma-4-26b-a4b-it": {
+      "input_cost_per_million_tokens": 0.1,
+      "output_cost_per_million_tokens": 0.3,
+      "source": "https://models.dev/api.json"
+    },
+    "gemini-3-flash-preview": {
+      "input_cost_per_million_tokens": 0.5,
+      "output_cost_per_million_tokens": 3,
+      "cache_read_input_token_cost_per_million_tokens": 0.05,
+      "source": "https://models.dev/api.json"
+    },
+    "gemini-3.8-flash": {
+      "input_cost_per_million_tokens": 0.75,
+      "output_cost_per_million_tokens": 3.75,
+      "cache_read_input_token_cost_per_million_tokens": 0.075,
+      "source": "https://models.dev/api.json"
+    },
+    "glm-5.3": {
+      "input_cost_per_million_tokens": 1.4,
+      "output_cost_per_million_tokens": 4.4,
+      "cache_read_input_token_cost_per_million_tokens": 0.26,
+      "source": "https://models.dev/api.json"
+    },
+    "glm-5.3-flash": {
+      "input_cost_per_million_tokens": 0.075,
+      "output_cost_per_million_tokens": 0.25,
+      "cache_read_input_token_cost_per_million_tokens": 0.015,
       "source": "https://models.dev/api.json"
     },
     "free": {

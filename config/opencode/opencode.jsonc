@@ -68,8 +68,26 @@
         "priority:free": {
           "name": "Curated free-only pool (via CLIProxy)"
         },
-        "surplus-bulk": {
-          "name": "Surplus Bulk 99%-off pool (via shunkakinoki's CLIProxy)"
+        "gemini-3-flash-preview": {
+          "name": "Gemini 3 Flash (via shunkakinoki's CLIProxy)"
+        },
+        "gemini-3.1-flash-lite": {
+          "name": "Gemini 3.1 Flash Lite (via shunkakinoki's CLIProxy)"
+        },
+        "openai-gpt-oss-120b": {
+          "name": "Openai GPT Oss 120b (via shunkakinoki's CLIProxy)"
+        },
+        "qwen-3-8-27b": {
+          "name": "Qwen 3.8 27b (via shunkakinoki's CLIProxy)"
+        },
+        "gemma-4-26b-a4b-it": {
+          "name": "Gemma 4 26b A4b It (via shunkakinoki's CLIProxy)"
+        },
+        "glm-5.3": {
+          "name": "Glm 5.3 (via shunkakinoki's CLIProxy)"
+        },
+        "glm-5.3-flash": {
+          "name": "Glm 5.3 Flash (via shunkakinoki's CLIProxy)"
         },
         "minimax-m3.1-flash-free": {
           "name": "MiniMax M3.1 Flash Free (via CLIProxy)"
@@ -124,8 +142,26 @@
         "priority:free": {
           "name": "Curated free-only pool (via local CLIProxyAPI)"
         },
-        "surplus-bulk": {
-          "name": "Surplus Bulk 99%-off pool (via local CLIProxyAPI)"
+        "gemini-3-flash-preview": {
+          "name": "Gemini 3 Flash (via local CLIProxyAPI)"
+        },
+        "gemini-3.1-flash-lite": {
+          "name": "Gemini 3.1 Flash Lite (via local CLIProxyAPI)"
+        },
+        "openai-gpt-oss-120b": {
+          "name": "Openai GPT Oss 120b (via local CLIProxyAPI)"
+        },
+        "qwen-3-8-27b": {
+          "name": "Qwen 3.8 27b (via local CLIProxyAPI)"
+        },
+        "gemma-4-26b-a4b-it": {
+          "name": "Gemma 4 26b A4b It (via local CLIProxyAPI)"
+        },
+        "glm-5.3": {
+          "name": "Glm 5.3 (via local CLIProxyAPI)"
+        },
+        "glm-5.3-flash": {
+          "name": "Glm 5.3 Flash (via local CLIProxyAPI)"
         },
         "minimax-m3.1-flash-free": {
           "name": "MiniMax M3.1 Flash Free (via local CLIProxyAPI)"
