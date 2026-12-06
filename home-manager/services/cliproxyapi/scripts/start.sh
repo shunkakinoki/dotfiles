@@ -362,7 +362,9 @@ if [ -f "$TEMPLATE" ]; then
   fi
   render_api_key_entries __OPENCODE_API_KEY_ENTRIES__ "${OPENCODE_API_KEYS:-${OPENCODE_API_KEY:-}}" <"$TEMPLATE" |
     render_api_key_entries __NVIDIA_API_KEY_ENTRIES__ "${NVIDIA_API_KEYS:-${NVIDIA_API_KEY:-}}" |
-    render_api_key_entries __OLLAMA_API_KEY_ENTRIES__ "${OLLAMA_API_KEYS:-},${OLLAMA_API_KEY:-}" ollama-cloud | @sed@ \
+    render_api_key_entries __OLLAMA_API_KEY_ENTRIES__ "${OLLAMA_API_KEYS:-},${OLLAMA_API_KEY:-}" ollama-cloud |
+    render_api_key_entries __SURPLUS_BULK_API_KEY_ENTRIES__ "${SURPLUS_BULK_API_KEYS:-${SURPLUS_BULK_API_KEY:-${SURPLUS_API_KEY:-}}}" |
+    render_api_key_entries __SURPLUS_DEEPSEEK_API_KEY_ENTRIES__ "${SURPLUS_DEEPSEEK_API_KEYS:-${SURPLUS_DEEPSEEK_API_KEY:-${SURPLUS_API_KEY:-}}}" | @sed@ \
     -e "s|__OPENROUTER_API_KEY__|$(sed_value "${OPENROUTER_API_KEY:-}")|g" \
     -e "s|__OPENROUTER_BYOK_API_KEY__|$(sed_value "${OPENROUTER_BYOK_API_KEY:-}")|g" \
     -e "s|__OPENAI_API_KEY__|$(sed_value "${OPENAI_API_KEY:-}")|g" \
@@ -372,8 +374,6 @@ if [ -f "$TEMPLATE" ]; then
     -e "s|__ALIYUN_TOKEN_PLAN_API_KEY__|$(sed_value "${ALIYUN_TOKEN_PLAN_API_KEY:-}")|g" \
     -e "s|__MORPH_API_KEY__|$(sed_value "${MORPH_API_KEY:-}")|g" \
     -e "s|__VERBOO_API_KEY__|$(sed_value "${VERBOO_API_KEY:-}")|g" \
-    -e "s|__SURPLUS_BULK_API_KEY__|$(sed_value "${SURPLUS_BULK_API_KEY:-${SURPLUS_API_KEY:-}}")|g" \
-    -e "s|__SURPLUS_DEEPSEEK_API_KEY__|$(sed_value "${SURPLUS_DEEPSEEK_API_KEY:-${SURPLUS_API_KEY:-}}")|g" \
     -e "s|__SURPLUS_API_KEY__|$(sed_value "${SURPLUS_API_KEY:-}")|g" \
     -e "s|__COMMANDCODE_API_KEY__|$(sed_value "${COMMANDCODE_API_KEY:-}")|g" \
     -e "s|__AMP_UPSTREAM_API_KEY__|$(sed_value "${AMP_UPSTREAM_API_KEY:-}")|g" \

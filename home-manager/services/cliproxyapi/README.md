@@ -138,20 +138,27 @@ ALIYUN_TOKEN_PLAN_API_KEY="sk-sp-..."
 MORPH_API_KEY="..."
 VERBOO_API_KEY="..."
 SURPLUS_API_KEY="..."
-# Optional dedicated Surplus keys (fall back to SURPLUS_API_KEY when unset)
+# Optional dedicated Surplus keys (comma-separated plural pools take precedence;
+# single keys and pools fall back to SURPLUS_API_KEY when unset)
+# SURPLUS_BULK_API_KEYS="first-bulk-key,second-bulk-key"
 # SURPLUS_BULK_API_KEY="..."
+# SURPLUS_DEEPSEEK_API_KEYS="first-deepseek-key,second-deepseek-key"
 # SURPLUS_DEEPSEEK_API_KEY="..."
 COMMANDCODE_API_KEY="..."
 OLLAMA_API_KEY="..."
 NVIDIA_API_KEY="..."
 ```
 
-`SURPLUS_BULK_API_KEY` is optional and feeds the priority-302 `surplus-bulk`
-`/min99/v1` pool (`qwen-3-8-27b`, `openai-gpt-oss-120b`, `gemini-3.1-flash-lite`,
-`gemma-4-26b-a4b-it`). `SURPLUS_DEEPSEEK_API_KEY` is optional and feeds the
-priority-302 `surplus-deepseek-min95` (`/min95/v1`) and priority-301
-`surplus-deepseek` (`/min90/v1`) routes. When either is unset, it falls back to
-`SURPLUS_API_KEY`.
+`SURPLUS_BULK_API_KEYS` (or singular `SURPLUS_BULK_API_KEY`) is optional and
+feeds the priority-302 `surplus-bulk` `/min99/v1` and priority-301
+`surplus-bulk-min95` `/min95/v1` 8-model pools (`qwen-3-8-27b`,
+`openai-gpt-oss-120b`, `gemini-3.1-flash-lite`, `gemma-4-26b-a4b-it`,
+`gemini-3-flash-preview`, `gemini-3.8-flash`, `glm-5.3`, `glm-5.3-flash`) so
+multiple keys shard past the 1,200 RPM per-key ceiling.
+`SURPLUS_DEEPSEEK_API_KEYS` (or singular `SURPLUS_DEEPSEEK_API_KEY`) is
+optional and feeds the priority-302 `surplus-deepseek-min95` (`/min95/v1`) and
+priority-301 `surplus-deepseek` (`/min90/v1`) routes. When unset, either falls
+back to `SURPLUS_API_KEY`.
 
 NVIDIA serves `deepseek-v4.1-flash`, `deepseek-v4-flash`, and `gemma-4-31b-it`
 at priority 120, after every other DeepSeek provider except OpenRouter. The
