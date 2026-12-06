@@ -39,7 +39,7 @@ in
       Nice = 15;
       IOSchedulingClass = "best-effort";
       IOSchedulingPriority = 7;
-      TimeoutStartSec = "20m";
+      TimeoutStartSec = "30m";
       ExecStart = "${pkgs.bash}/bin/bash ${./archive.sh}";
     };
   };
