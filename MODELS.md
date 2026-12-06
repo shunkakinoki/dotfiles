@@ -29,9 +29,12 @@ Never hand-edit a generated config. Edit the `.tpl.*` file, regenerate, and comm
 | `__GPT_IMAGE__` | `gpt-image-2` |
 | `__GEMINI_FLASH__` | `gemini-3.8-flash` |
 | `__GEMINI_FLASH_LITE__` | `gemini-3.1-flash-lite` |
+| `__GEMINI_FLASH_PREVIEW__` | `gemini-3-flash-preview` |
 | `__GEMINI_NEON__` | `gemini-4-neon` |
 | `__DEEPSEEK_FLASH__` | `deepseek-v4.1-flash-1017` |
 | `__DEEPSEEK_FLASH_UNCENSORED__` | `deepseek-v4.1-flash-uncensored` |
+| `__GLM_5_3__` | `glm-5.3` |
+| `__GLM_5_3_FLASH__` | `glm-5.3-flash` |
 | `__GEMMA_LOCAL__` | `gemma3:4b` |
 | `__GEMMA_26B__` | `gemma-4-26b-a4b-it` |
 | `__MINIMAX__` | `minimax-m3` |

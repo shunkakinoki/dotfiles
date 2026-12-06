@@ -868,16 +868,39 @@ The output should not include 'cliproxyapi not found'
 The status should be success
 End
 
-It 'hydrates dedicated and shared Surplus keys including comma-separated key pools'
+It 'hydrates dedicated singular Surplus bulk and DeepSeek keys'
 When run bash -c '
-  printf "%s\\n" "SURPLUS_BULK_API_KEYS=BULK_ONE,BULK_TWO" "SURPLUS_DEEPSEEK_API_KEY=DEDICATED" "SURPLUS_API_KEY=SHARED" >"$1/dotfiles/.env"
+  printf "%s\\n" "SURPLUS_BULK_API_KEY=BULK_SINGLE" "SURPLUS_DEEPSEEK_API_KEY=DS_SINGLE" "SURPLUS_API_KEY=SHARED" >"$1/dotfiles/.env"
   env -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_DEEPSEEK_API_KEYS -u SURPLUS_DEEPSEEK_API_KEY -u SURPLUS_API_KEY HOME="$1" bash "$1/start.sh" render
-  cat "$1/.cli-proxy-api/config.yaml"
+  bulk=$(sed -n '\''/name: "surplus-bulk"/,/name: "surplus-deepseek"/p'\'' "$1/.cli-proxy-api/config.yaml")
+  deepseek=$(sed -n '\''/name: "surplus-deepseek"/,/surplus:/p'\'' "$1/.cli-proxy-api/config.yaml")
+  printf "%s\n" "$bulk" | grep -Fq -- '\''- api-key: "BULK_SINGLE"'\'' &&
+  ! printf "%s\n" "$bulk" | grep -Fq -- '\''- api-key: "SHARED"'\'' &&
+  printf "%s\n" "$deepseek" | grep -Fq -- '\''- api-key: "DS_SINGLE"'\'' &&
+  ! printf "%s\n" "$deepseek" | grep -Fq -- '\''- api-key: "SHARED"'\'' &&
+  grep -Fq '\''surplus: SHARED'\'' "$1/.cli-proxy-api/config.yaml"
 ' _ "$TEMP_HOME"
-The output should include '- api-key: "BULK_ONE"'
-The output should include '- api-key: "BULK_TWO"'
-The output should include '- api-key: "DEDICATED"'
-The output should include 'surplus: SHARED'
+The status should be success
+End
+
+It 'prefers plural Surplus key pools over singular keys and expands CSV entries'
+When run bash -c '
+  printf "%s\\n" \
+    "SURPLUS_BULK_API_KEYS=BULK_ONE,BULK_TWO" \
+    "SURPLUS_BULK_API_KEY=BULK_IGNORED" \
+    "SURPLUS_DEEPSEEK_API_KEYS=DS_ONE,DS_TWO" \
+    "SURPLUS_DEEPSEEK_API_KEY=DS_IGNORED" \
+    "SURPLUS_API_KEY=SHARED" >"$1/dotfiles/.env"
+  env -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_DEEPSEEK_API_KEYS -u SURPLUS_DEEPSEEK_API_KEY -u SURPLUS_API_KEY HOME="$1" bash "$1/start.sh" render
+  bulk=$(sed -n '\''/name: "surplus-bulk"/,/name: "surplus-deepseek"/p'\'' "$1/.cli-proxy-api/config.yaml")
+  deepseek=$(sed -n '\''/name: "surplus-deepseek"/,/surplus:/p'\'' "$1/.cli-proxy-api/config.yaml")
+  printf "%s\n" "$bulk" | grep -Fq -- '\''- api-key: "BULK_ONE"'\'' &&
+  printf "%s\n" "$bulk" | grep -Fq -- '\''- api-key: "BULK_TWO"'\'' &&
+  ! printf "%s\n" "$bulk" | grep -Fq -- '\''BULK_IGNORED'\'' &&
+  printf "%s\n" "$deepseek" | grep -Fq -- '\''- api-key: "DS_ONE"'\'' &&
+  printf "%s\n" "$deepseek" | grep -Fq -- '\''- api-key: "DS_TWO"'\'' &&
+  ! printf "%s\n" "$deepseek" | grep -Fq -- '\''DS_IGNORED'\''
+' _ "$TEMP_HOME"
 The status should be success
 End
 
