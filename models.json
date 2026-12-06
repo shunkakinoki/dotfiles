@@ -6,14 +6,18 @@
   "gpt-sol": "gpt-6.2-sol",
   "gpt-image": "gpt-image-2",
   "gpt-luna": "gpt-6-luna",
+  "gpt-oss-120b": "openai-gpt-oss-120b",
   "gemini-flash": "gemini-3.8-flash",
+  "gemini-flash-lite": "gemini-3.1-flash-lite",
   "gemini-neon": "gemini-4-neon",
   "deepseek-flash": "deepseek-v4.1-flash-1017",
   "deepseek-flash-uncensored": "deepseek-v4.1-flash-uncensored",
   "grok": "grok-4.6",
   "minimax": "minimax-m3",
   "gemma-local": "gemma3:4b",
+  "gemma-26b": "gemma-4-26b-a4b-it",
   "kimi": "kimi-k3",
   "qwen": "qwen3.6-plus",
+  "qwen-27b": "qwen-3-8-27b",
   "qwen-local": "qwen3.5-0.8b-optiq"
 }

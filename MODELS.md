@@ -25,16 +25,20 @@ Never hand-edit a generated config. Edit the `.tpl.*` file, regenerate, and comm
 | `__GPT_ASTRA__` | `gpt-6-astra` |
 | `__GPT_SOL__` | `gpt-6.2-sol` |
 | `__GPT_LUNA__` | `gpt-6-luna` |
+| `__GPT_OSS_120B__` | `openai-gpt-oss-120b` |
 | `__GPT_IMAGE__` | `gpt-image-2` |
 | `__GEMINI_FLASH__` | `gemini-3.8-flash` |
+| `__GEMINI_FLASH_LITE__` | `gemini-3.1-flash-lite` |
 | `__GEMINI_NEON__` | `gemini-4-neon` |
 | `__DEEPSEEK_FLASH__` | `deepseek-v4.1-flash-1017` |
 | `__DEEPSEEK_FLASH_UNCENSORED__` | `deepseek-v4.1-flash-uncensored` |
 | `__GEMMA_LOCAL__` | `gemma3:4b` |
+| `__GEMMA_26B__` | `gemma-4-26b-a4b-it` |
 | `__MINIMAX__` | `minimax-m3` |
 | `__KIMI__` | `kimi-k3` |
 | `__GROK__` | `grok-4.6` |
 | `__QWEN__` | `qwen3.6-plus` |
+| `__QWEN_27B__` | `qwen-3-8-27b` |
 | `__QWEN_LOCAL__` | `qwen3.5-0.8b-optiq` |
 
 This table is the complete set of keys in [models.json](models.json). Every key
@@ -201,24 +205,25 @@ credentials rotate one at a time. `priority` still decides which tier is
 eligible at all, so a request only reaches a lower tier once every credential
 above it is cooling down or unavailable.
 
-| Provider | Priority | DeepSeek models served |
+| Provider | Priority | DeepSeek / Surplus models served |
 | --- | --- | --- |
 | `morph-deepseek` | 304 | `morph-dsv41flash-1017` -> `deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash`, `deepseek-v4-flash`; `morph-dsv41flash` -> `deepseek-v4.1-flash`, `deepseek-v4-flash`; `morph-dsv41flash-abliterated` -> `deepseek-v4.1-flash-uncensored` |
-| `surplus-deepseek` | 301 | `deepseek-v4.1-flash-1017` aliased to `deepseek-v4.1-flash-1017` |
+| `surplus-bulk` | 302 | `/min99/v1` 4-model pool (`qwen-3-8-27b`, `openai-gpt-oss-120b`, `gemini-3.1-flash-lite`, `gemma-4-26b-a4b-it`) under `surplus-bulk` and each exact model ID |
+| `surplus-deepseek-min95` | 302 | `/min95/v1` `deepseek-v4.1-flash` and `deepseek-v4.1-flash-1017` aliased to `deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash`, `deepseek-v4-flash` |
+| `surplus-deepseek` | 301 | `/min90/v1` `deepseek-v4.1-flash` and `deepseek-v4.1-flash-1017` aliased to `deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash`, `deepseek-v4-flash` |
 | `ollama-cloud` | 300 | `deepseek-v4.1-flash` aliased to `deepseek-v4.1-flash-1017` |
 | `aliyun` | 200 | `deepseek-v4-flash-0731` aliased to `deepseek-v4.1-flash-1017` |
 | `verboo`, `commandcode` | 150 | `deepseek-v4-flash-0731` aliased to `deepseek-v4.1-flash-1017` |
 | `openrouter` | 100 | `deepseek/deepseek-v4.1-flash` aliased to `deepseek-v4.1-flash-1017` |
 | `opencode` | 90 | `deepseek-v4-flash` aliased to `deepseek-v4.1-flash-1017` |
-| `surplus` | 150 | `deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash-uncensored`, and `deepseek-v4-1-flash-1017-uncensored` as a lower-priority multi-model DeepSeek spillover pool |
+| `surplus` | 150 | `openai-gpt-oss-120b`, `gpt-6-luna`, `deepseek-v4.1-flash-uncensored` (explicit uncensored alias only), and standard `deepseek-v4.1-flash` / `deepseek-v4.1-flash-1017` spillover |
 So `deepseek-v4.1-flash-1017` requests use Morph's `morph-dsv41flash-1017` at
-priority 304 first; Surplus revision 1017 at priority 301 is the next eligible
-tier, and lower tiers only serve once the tier above them is unavailable. The
-ordinary `deepseek-v4.1-flash` and legacy `deepseek-v4-flash` aliases use an
-internal Morph pool containing both `morph-dsv41flash` and the preserved
-`morph-dsv41flash-1017` mapping. `deepseek-v4.1-flash-uncensored` uses Morph's
-`morph-dsv41flash-abliterated` first, with the existing Surplus route as its
-lower-priority fallback.
+priority 304 first; Surplus `/min95/v1` (`surplus-deepseek-min95`, priority 302)
+and `/min90/v1` (`surplus-deepseek`, priority 301) serve both `deepseek-v4.1-flash`
+and `deepseek-v4.1-flash-1017` before lower tiers (`ollama-cloud`, `aliyun`, etc.)
+take over. Standard DeepSeek aliases never spill into `deepseek-v4.1-flash-uncensored`.
+`deepseek-v4.1-flash-uncensored` uses Morph's `morph-dsv41flash-abliterated` first,
+with the existing Surplus route as its lower-priority fallback.
 
 ### Provider failure classification
 
