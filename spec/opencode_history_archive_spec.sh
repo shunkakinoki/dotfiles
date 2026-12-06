@@ -135,10 +135,11 @@ EOF
 
   make_sqlite_db "${OPENCODE_DATA_DIR}/opencode.db"
   make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-old.db"
-  touch "${OPENCODE_DATA_DIR}/opencode-pass-old.db-wal" "${OPENCODE_DATA_DIR}/opencode-pass-old.db-shm"
-  touch -t 202402030405 "${OPENCODE_DATA_DIR}/opencode-pass-old.db" "${OPENCODE_DATA_DIR}/opencode-pass-old.db-wal"
-  # Simulate a read-only SQLite scan bumping `.db-shm` mtime to now.
+  : >"${OPENCODE_DATA_DIR}/opencode-pass-old.db-wal"
   touch "${OPENCODE_DATA_DIR}/opencode-pass-old.db-shm"
+  touch -t 202402030405 "${OPENCODE_DATA_DIR}/opencode-pass-old.db"
+  # Simulate a read-only SQLite scan bumping `.db-shm` and 0-byte `.db-wal` mtime to now.
+  touch "${OPENCODE_DATA_DIR}/opencode-pass-old.db-shm" "${OPENCODE_DATA_DIR}/opencode-pass-old.db-wal"
 
   make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-recent.db"
 

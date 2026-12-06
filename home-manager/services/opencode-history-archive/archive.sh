@@ -269,11 +269,11 @@ archive_pass_databases() {
       continue
     fi
 
-    # Check age against `.db` and `.db-wal` only — never `.db-shm`, which SQLite
-    # touches on every read-only scan.
+    # Check age against `.db` and non-empty `.db-wal` only — never `.db-shm`
+    # or 0-byte `.db-wal` stubs, which SQLite creates/touches on read-only scans.
     mtime="$(file_mtime_epoch "$db" 2>/dev/null || echo "$now_epoch")"
     effective_mtime="$mtime"
-    if [ -f "${db}-wal" ]; then
+    if [ -s "${db}-wal" ]; then
       wal_mtime="$(file_mtime_epoch "${db}-wal" 2>/dev/null || echo "$now_epoch")"
       if [ "$wal_mtime" -gt "$effective_mtime" ]; then
         effective_mtime="$wal_mtime"
