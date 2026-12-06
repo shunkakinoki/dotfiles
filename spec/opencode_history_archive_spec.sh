@@ -89,9 +89,12 @@ EOF
 
   export MOCK_R2_STORE="$MOCK_R2"
   export PATH="${MOCK_BIN}:${PATH}"
+  unset DOPPLER_TOKEN TRACES_R2_ACCESS_KEY_ID TRACES_R2_SECRET_ACCESS_KEY TRACES_R2_ENDPOINT TRACES_R2_BUCKET CLOUDFLARE_ACCOUNT_ID R2_ACCOUNT_ID OBJECTSTORE_ENDPOINT
   export OPENCODE_DATA_DIR
   export OPENCODE_ARCHIVE_STATE_DIR="$STATE_DIR"
   export OPENCODE_ARCHIVE_ENV_FILE="$ENV_FILE"
+  export AGENTS_PRD_ENV_FILE="${TEST_ROOT}/agents-prd.env"
+  export HARNESS_HISTORY_SPECS="none:/nonexistent"
   export OPENCODE_ARCHIVE_HOST="testhost"
   export TMPDIR="$TMP_STAGE_ROOT"
 }
@@ -141,7 +144,7 @@ EOF
 
   make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-held.db"
   touch -t 202402030405 "${OPENCODE_DATA_DIR}/opencode-pass-held.db"
-  bash -c 'exec 9<"$1"; sleep 30' _ "${OPENCODE_DATA_DIR}/opencode-pass-held.db" &
+  bash -c 'exec 9<"$1"; sleep 30' _ "${OPENCODE_DATA_DIR}/opencode-pass-held.db" >/dev/null 2>&1 </dev/null &
   HOLDER_PID=$!
   # Wait briefly until the subshell opens fd 9.
   for _ in 1 2 3 4 5 6 7 8 9 10; do
@@ -197,5 +200,69 @@ EOF
   The path "${OPENCODE_DATA_DIR}/opencode-pass-a.db" should not be exist
   The path "${OPENCODE_DATA_DIR}/opencode-pass-b.db" should be file
   Assert [ -z "$(ls -A "$TMP_STAGE_ROOT")" ]
+End
+
+It 'loads TRACES_R2 credentials from Doppler agents/prd and archives pi, codex, and claude JSONL sessions'
+  : >"$ENV_FILE"
+  printf 'DOPPLER_TOKEN="dp.st.test-agents-prd"\n' >"$AGENTS_PRD_ENV_FILE"
+  cat >"$MOCK_BIN/doppler" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+if [ "${DOPPLER_TOKEN:-}" != "dp.st.test-agents-prd" ]; then
+  exit 1
+fi
+printf '{"TRACES_R2_ACCESS_KEY_ID":"agents-key","TRACES_R2_SECRET_ACCESS_KEY":"agents-secret","CLOUDFLARE_ACCOUNT_ID":"cfacct999"}\n'
+EOF
+  chmod +x "$MOCK_BIN/doppler"
+
+  pi_root="${TEST_ROOT}/pi/sessions"
+  codex_root="${TEST_ROOT}/codex/sessions"
+  claude_root="${TEST_ROOT}/claude/projects"
+  mkdir -p "${pi_root}/proj-a" "${codex_root}/2024/01" "${claude_root}/proj-b"
+
+  # >14d old pi & codex sessions -> archived and pruned locally
+  printf '{"type":"turn","text":"pi old"}\n' >"${pi_root}/proj-a/old.jsonl"
+  touch -t 202401050000 "${pi_root}/proj-a/old.jsonl"
+  printf '{"type":"turn","text":"codex old"}\n' >"${codex_root}/2024/01/old.jsonl"
+  touch -t 202401050000 "${codex_root}/2024/01/old.jsonl"
+
+  # 3d old claude session -> archived, kept locally (<14d), and cached on rerun
+  printf '{"type":"turn","text":"claude mid"}\n' >"${claude_root}/proj-b/mid.jsonl"
+  mid_epoch=$(( $(date -u '+%s') - 3 * 86400 ))
+  touch -d "@${mid_epoch}" "${claude_root}/proj-b/mid.jsonl" 2>/dev/null || touch -t 202612030000 "${claude_root}/proj-b/mid.jsonl"
+
+  # Fresh (<24h) claude session -> skipped
+  printf '{"type":"turn","text":"claude fresh"}\n' >"${claude_root}/proj-b/fresh.jsonl"
+
+  # Held old pi session -> skipped
+  printf '{"type":"turn","text":"pi held"}\n' >"${pi_root}/proj-a/held.jsonl"
+  touch -t 202401050000 "${pi_root}/proj-a/held.jsonl"
+  bash -c 'exec 9<"$1"; sleep 30' _ "${pi_root}/proj-a/held.jsonl" >/dev/null 2>&1 </dev/null &
+  HOLDER_PID=$!
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    if [ -e "/proc/${HOLDER_PID}/fd/9" ]; then break; fi
+    sleep 0.05
+  done
+
+  export HARNESS_HISTORY_SPECS="pi:${pi_root};codex:${codex_root};claude:${claude_root}"
+
+  run_twice() {
+    bash "$SCRIPT"
+    bash "$SCRIPT"
+  }
+
+  When call run_twice
+  The status should be success
+  The stderr should include 'harness-history-archive: host=testhost bucket=traces archived=3 pruned=2 cached=0 skipped_recent=1 skipped_held=1 failed=0'
+  The stderr should include 'harness-history-archive: host=testhost bucket=traces archived=0 pruned=0 cached=1 skipped_recent=1 skipped_held=1 failed=0'
+  The path "${pi_root}/proj-a/old.jsonl" should not be exist
+  The path "${codex_root}/2024/01/old.jsonl" should not be exist
+  The path "${claude_root}/proj-b/mid.jsonl" should be file
+  The path "${claude_root}/proj-b/fresh.jsonl" should be file
+  The path "${pi_root}/proj-a/held.jsonl" should be file
+  The path "${MOCK_R2}/objects/traces/harness-history/testhost/pi/proj-a/old.jsonl.zst" should be file
+  The path "${MOCK_R2}/objects/traces/harness-history/testhost/codex/2024/01/old.jsonl.zst" should be file
+  The path "${MOCK_R2}/objects/traces/harness-history/testhost/claude/proj-b/mid.jsonl.zst" should be file
+  Assert grep -Fq 'https://cfacct999.r2.cloudflarestorage.com' "${MOCK_R2}/aws.log"
 End
 End
