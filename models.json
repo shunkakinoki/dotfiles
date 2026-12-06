@@ -6,6 +6,7 @@
   "gpt-sol": "gpt-6.2-sol",
   "gpt-image": "gpt-image-2",
   "gpt-luna": "gpt-6-luna",
+  "gpt-oss-120b": "openai-gpt-oss-120b",
   "gemini-flash": "gemini-3.8-flash",
   "gemini-neon": "gemini-4-neon",
   "deepseek-flash": "deepseek-v4.1-flash-1017",

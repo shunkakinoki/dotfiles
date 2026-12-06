@@ -284,6 +284,11 @@ When run bash -c "jq -e '.model == null and .retry_on_errors == [401,404,429,500
 The status should be success
 End
 
+It 'registers GPT-OSS 120B through the existing Surplus route'
+When run bash -c "jq -e '.[\"gpt-oss-120b\"] == \"openai-gpt-oss-120b\"' models.json >/dev/null && sed -n '/name: \"surplus\"/,/name: \"stealth\"/p' config/cliproxyapi/config.template.yaml | grep -A 1 'name: \"openai-gpt-oss-120b\"' | grep -q 'alias: \"openai-gpt-oss-120b\"'"
+The status should be success
+End
+
 It 'generates the CLIProxyAPI DeepSeek Flash model'
 When run bash -c "sed -n '/\"cliproxyapi\"/,/\"lmstudio\"/p' config/opencode/opencode.jsonc | grep -q 'deepseek-v4.1-flash'"
 The status should be success
@@ -430,7 +435,7 @@ The status should be success
 End
 
 It 'only exposes the routed models through the compatibility aliases'
-When run bash -c "allowed=\$(jq -r '.[\"gpt-luna\"], .[\"deepseek-flash\"], .[\"deepseek-flash-uncensored\"], .[\"gemini-neon\"], (.[\"gemini-neon\"] + (\"-low\", \"-medium\", \"-high\", \"-xhigh\"))' models.json; jq -r '.[]' models.free.json; printf '%s\n' deepseek-v4-flash deepseek-v4.1-flash gemma-4-31b-it priority:free claude-haiku claude-haiku-5-5); while IFS= read -r alias; do [ \"\$alias\" = free ] || printf '%s\n' \"\$allowed\" | grep -Fxq \"\$alias\" || { echo \"unexpected alias: \$alias\"; exit 1; }; done < <(sed -n 's/^[[:space:]]*alias: \"\\(.*\\)\"/\\1/p' config/cliproxyapi/config.template.yaml)"
+When run bash -c "allowed=\$(jq -r '.[\"gpt-luna\"], .[\"gpt-oss-120b\"], .[\"deepseek-flash\"], .[\"deepseek-flash-uncensored\"], .[\"gemini-neon\"], (.[\"gemini-neon\"] + (\"-low\", \"-medium\", \"-high\", \"-xhigh\"))' models.json; jq -r '.[]' models.free.json; printf '%s\n' deepseek-v4-flash deepseek-v4.1-flash gemma-4-31b-it priority:free claude-haiku claude-haiku-5-5); while IFS= read -r alias; do [ \"\$alias\" = free ] || printf '%s\n' \"\$allowed\" | grep -Fxq \"\$alias\" || { echo \"unexpected alias: \$alias\"; exit 1; }; done < <(sed -n 's/^[[:space:]]*alias: \"\\(.*\\)\"/\\1/p' config/cliproxyapi/config.template.yaml)"
 The status should be success
 End
 End

@@ -778,6 +778,8 @@ openai-compatibility:
       - api-key: "__SURPLUS_API_KEY__"
         proxy-url: "direct"
     models:
+      - name: "openai-gpt-oss-120b"
+        alias: "openai-gpt-oss-120b"
       - name: "gpt-6-luna"
         alias: "gpt-6-luna"
       - name: "deepseek-v4.1-flash-uncensored"
