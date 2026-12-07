@@ -32,7 +32,8 @@
     },
     "bash": {
       "*": "allow",
-      "doppler secrets*": "deny"
+      "doppler secrets*": "deny",
+      "git clean*": "deny"
     }
   },
   "agent": {

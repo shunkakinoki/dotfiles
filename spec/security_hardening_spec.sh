@@ -571,6 +571,41 @@ When run bash -c '
 The status should be success
 The output should equal 'ok'
 End
+
+It 'blocks destructive git clean in shared and Claude hooks, Claude settings, and OpenCode permissions'
+When run bash -c '
+      tmp=$(mktemp -d)
+      trap "rm -rf \"$tmp\"" EXIT
+      mkdir -p "$tmp/.claude"
+      cp -f "'"$PWD"'/config/claude/settings.json" "$tmp/.claude/settings.json"
+      for hook in config/shared/hooks/security.sh config/claude/hooks/security.sh; do
+        for cmd in \
+          "git clean -fdx" \
+          "git -C /tmp/repo clean -fd" \
+          "cd /tmp/repo && git clean -fx" \
+          "FOO=1 env git --no-pager clean --force" \
+          "git clean -nf"; do
+          if jq -n --arg cmd "$cmd" "{tool: {name: \"Bash\", input: {command: \$cmd}}}" | HOME="$tmp" bash "'"$PWD"'/$hook" 2>/dev/null; then
+            echo "FAILED TO BLOCK ($hook): $cmd"
+            exit 1
+          fi
+        done
+      done
+      for cmd in "git status" "git clean -n" "git clean --dry-run" "grep \"git clean -fdx\" foo.ts"; do
+        jq -n --arg cmd "$cmd" "{tool: {name: \"Bash\", input: {command: \$cmd}}}" | HOME="$tmp" bash "'"$PWD"'/config/shared/hooks/security.sh" || {
+          echo "FALSE POSITIVE (shared): $cmd"
+          exit 2
+        }
+      done
+      grep -Fq "\"Bash(git clean:*)\"" "'"$PWD"'/config/claude/settings.tpl.json" || exit 3
+      grep -Fq "\"Bash(git clean:*)\"" "'"$PWD"'/config/claude/settings.json" || exit 4
+      grep -Fq "\"git clean*\": \"deny\"" "'"$PWD"'/config/opencode/opencode.tpl.jsonc" || exit 5
+      grep -Fq "\"git clean*\": \"deny\"" "'"$PWD"'/config/opencode/opencode.jsonc" || exit 6
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
 End
 
 Describe 'Wave 10 fleet SSH trust scoping and sshd server crypto hardening'
