@@ -90,6 +90,18 @@ OPENCODE_API_KEY=opencode'
 The line 1 of output should equal 'AMP_API_KEY=amp'
 The line 2 of output should equal 'OPENCODE_API_KEY=opencode'
 End
+
+It 'filters out upstream OpenRouter keys while keeping other vars'
+When call print_env 'CLIPROXY_API_KEY=cliproxy-value
+OPENROUTER_API_KEY=sk-or-secret
+OPENROUTER_BYOK_API_KEY=sk-or-byok
+OPENROUTER_BILLING_MANAGEMENT_KEY=sk-or-mgmt
+export OPENROUTER_API_KEY=sk-or-exported
+AMP_API_KEY=amp-value'
+The line 1 of output should equal 'CLIPROXY_API_KEY=cliproxy-value'
+The line 2 of output should equal 'AMP_API_KEY=amp-value'
+The lines of output should equal 2
+End
 End
 
 Describe 'candidate resolution'
