@@ -312,7 +312,13 @@ upgrade_blacksmith_testbox_cli() {
       exit 1
     fi
     # Extract version from Go buildinfo without executing the untrusted binary.
-    version="$(strings "$latest_dir/blacksmith" | sed -n 's/.*-X main\.version=\([0-9][0-9.]*\).*/\1/p' | head -1)"
+    version=""
+    if command -v go >/dev/null 2>&1; then
+      version="$(go version -m "$latest_dir/blacksmith" 2>/dev/null | sed -n -E 's/.*-X[[:space:]]+main\.version=v?([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' | head -1)"
+    fi
+    if [ -z "$version" ]; then
+      version="$(strings "$latest_dir/blacksmith" | sed -n -E 's/.*-X[[:space:]]+main\.version=v?([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' | head -1)"
+    fi
     rm -rf "$latest_dir"
   fi
 

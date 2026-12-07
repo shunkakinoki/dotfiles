@@ -7,7 +7,12 @@
 let
   inherit (pkgs) lib;
   inherit (inputs) host;
-  isHeadlessServer = host.isKyber || host.isBeskar || host.isKamino || host.isAndor;
+  isHeadlessServer =
+    (host.isKyber or false)
+    || (host.isBeskar or false)
+    || (host.isKamino or false)
+    || (host.isAndor or false)
+    || (host.isPod or false);
 in
 {
   launchd.agents.make-updater = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {

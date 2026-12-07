@@ -615,26 +615,27 @@ When run bash -c '
       trap "rm -rf \"$tmp\"" EXIT
       mkdir -p "$tmp/custom-claude"
       cp -f "'"$PWD"'/config/claude/settings.json" "$tmp/custom-claude/settings.json"
-      for cmd in "sudo id" "cat ~/.cli-proxy-api/config.yaml" "cat ~/dotfiles/.env" "cat /proc/self/environ" "env FOO=1 doppler secrets download"; do
+      for cmd in "sudo id" "cat ~/.cli-proxy-api/config.yaml" "cat ~/dotfiles/.env" "cat .env" "cp foo secrets/token" "cat /proc/self/environ" "env FOO=1 doppler secrets download"; do
         if jq -n --arg cmd "$cmd" "{tool_name: \"Bash\", tool_input: {command: \$cmd}}" | HOME="$tmp" CLAUDE_CONFIG_DIR="$tmp/custom-claude" bash "'"$PWD"'/config/claude/hooks/security.sh" 2>/dev/null; then
           echo "FAILED TO BLOCK REAL CLAUDE PAYLOAD: $cmd"
           exit 1
         fi
       done
       jq -n "{tool_name: \"Bash\", tool_input: {command: \"git status\"}}" | HOME="$tmp" CLAUDE_CONFIG_DIR="$tmp/custom-claude" bash "'"$PWD"'/config/claude/hooks/security.sh" || exit 2
+      jq -n "{tool_name: \"Bash\", tool_input: {command: \"cat .env.example\"}}" | HOME="$tmp" CLAUDE_CONFIG_DIR="$tmp/custom-claude" bash "'"$PWD"'/config/claude/hooks/security.sh" || exit 3
       echo ok
     '
 The status should be success
 The output should equal 'ok'
 End
 
-It 'removes invalid Claude permissions.read/write, Bash(env), Bash(gh auth:*), and AIKIDO_DISABLE'
+It 'removes invalid Claude permissions.read/write, restores docker-compose/database denials, and mirrors Edit rules'
 When run bash -c '
       for f in config/claude/settings.tpl.json config/claude/settings.json; do
         jq -e ".permissions.read == null and .permissions.write == null" "'"$PWD"'/$f" >/dev/null || exit 1
         jq -e ".permissions.allow | index(\"Bash(env)\") == null and index(\"Bash(gh auth:*)\") == null" "'"$PWD"'/$f" >/dev/null || exit 2
         jq -e ".env.AIKIDO_DISABLE == null" "'"$PWD"'/$f" >/dev/null || exit 3
-        jq -e ".permissions.deny | index(\"Write(**/.claude/hooks/**)\") != null and index(\"Read(**/.ssh/**)\") != null" "'"$PWD"'/$f" >/dev/null || exit 4
+        jq -e ".permissions.deny | index(\"Edit(**/.claude/hooks/**)\") != null and index(\"Edit(**/secrets/**)\") != null and index(\"Read(**/.ssh/**)\") != null and index(\"Read(**/docker-compose*.yml)\") != null and index(\"Edit(**/config/database.yml)\") != null" "'"$PWD"'/$f" >/dev/null || exit 4
       done
       echo ok
     '
@@ -642,10 +643,76 @@ The status should be success
 The output should equal 'ok'
 End
 
-It 'prevents untrusted repo .gitleaks.toml bypass and scans ApplyPatch payloads in secret-guard.sh'
+It 'ignores repo-local .gitleaks.toml and blocks secrets inside ApplyPatch payloads in secret-guard.sh'
 When run bash -c '
-      ! grep -Eq "^[[:space:]]*[^#].*\\\$PWD/\\.gitleaks\\.toml" "'"$PWD"'/config/shared/hooks/secret-guard.sh" || exit 1
-      grep -Fq ".tool_input.patch" "'"$PWD"'/config/shared/hooks/secret-guard.sh" || exit 2
+      tmp=$(mktemp -d)
+      trap "rm -rf \"$tmp\"" EXIT
+      mkdir -p "$tmp/bin" "$tmp/home/.config/gitleaks" "$tmp/repo"
+      printf "trusted-config\n" >"$tmp/home/.config/gitleaks/config.toml"
+      printf "untrusted-repo-config\n" >"$tmp/repo/.gitleaks.toml"
+      cat >"$tmp/bin/gitleaks" <<'"'"'MOCK'"'"'
+#!/usr/bin/env bash
+printf "%s\n" "$*" >"$GITLEAKS_ARGS_LOG"
+if grep -q "FAKE_SECRET_TOKEN_12345" "$2/payload.txt"; then
+  echo "leaked secret detected" >&2
+  exit 1
+fi
+exit 0
+MOCK
+      chmod +x "$tmp/bin/gitleaks"
+      status=0
+      (
+        cd "$tmp/repo"
+        jq -n "{tool_name: \"ApplyPatch\", tool_input: {patch: \"+TOKEN=FAKE_SECRET_TOKEN_12345\"}}" \
+          | env -u GITLEAKS_CONFIG PATH="$tmp/bin:$PATH" HOME="$tmp/home" GITLEAKS_ARGS_LOG="$tmp/args.log" bash "'"$PWD"'/config/shared/hooks/secret-guard.sh" 2>/dev/null
+      ) || status=$?
+      [ "$status" -eq 2 ] || { echo "expected exit 2, got $status"; exit 1; }
+      grep -Fq "$tmp/home/.config/gitleaks/config.toml" "$tmp/args.log" || { echo "did not use trusted config"; exit 2; }
+      ! grep -Fq "$tmp/repo/.gitleaks.toml" "$tmp/args.log" || { echo "used untrusted repo config"; exit 3; }
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+
+It 'anchors worktree-create.sh origin allowlist and rejects invalid git branch suffixes'
+When run bash -c '
+      tmp=$(mktemp -d)
+      trap "rm -rf \"$tmp\"" EXIT
+      git -C "$tmp" init -q
+      git -C "$tmp" config user.email "test@example.com"
+      git -C "$tmp" config user.name "Test"
+      mkdir -p "$tmp/scripts"
+      printf "console.log(\"SHOULD_NOT_RUN\");\n" >"$tmp/scripts/claude-worktree.ts"
+      git -C "$tmp" add scripts/claude-worktree.ts
+      git -C "$tmp" -c commit.gpgsign=false commit -q -m init
+      git -C "$tmp" remote add origin "https://evilgithub.com/shunkakinoki/repo.git"
+      out=$(jq -n --arg cwd "$tmp" "{cwd: \$cwd, name: \"safe-wt\"}" | bash "'"$PWD"'/config/claude/hooks/worktree-create.sh" 2>&1)
+      printf "%s" "$out" | grep -Fq "ignoring untrusted repo script" || { echo "did not reject evilgithub.com"; exit 1; }
+      if jq -n --arg cwd "$tmp" "{cwd: \$cwd, name: \"bad.lock\"}" | bash "'"$PWD"'/config/claude/hooks/worktree-create.sh" 2>/dev/null; then
+        echo "failed to reject .lock branch name"
+        exit 2
+      fi
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+
+It 'routes real PreToolUse payloads with session_id to PreToolUse instead of Stop in notify.sh'
+When run bash -c '
+      tmp=$(mktemp -d)
+      trap "rm -rf \"$tmp\"" EXIT
+      mkdir -p "$tmp/bin"
+      cat >"$tmp/bin/notify-local" <<'"'"'MOCK'"'"'
+#!/usr/bin/env bash
+printf "%s|%s|%s\n" "$1" "$2" "$3" >>"$NOTIFY_LOG"
+MOCK
+      chmod +x "$tmp/bin/notify-local"
+      jq -n "{hook_event_name: \"PreToolUse\", session_id: \"abcdef0123456789\", tool_name: \"Bash\", tool_input: {command: \"rm -rf /tmp/foo\"}}" \
+        | env -u PUSHOVER_API_TOKEN -u PUSHOVER_USER_KEY PATH="$tmp/bin:$PATH" HOME=/nonexistent NOTIFY_LOG="$tmp/notify.log" bash "'"$PWD"'/config/claude/hooks/notify.sh"
+      grep -Fq "Risky: rm -rf /tmp/foo" "$tmp/notify.log" || { echo "missing Risky alert"; exit 1; }
+      ! grep -Fq "Work completed" "$tmp/notify.log" || { echo "misrouted to Stop"; exit 2; }
       echo ok
     '
 The status should be success
@@ -654,10 +721,10 @@ End
 
 It 'removes remote binary execution and PAT_TOKEN exposure from upgrade-overlays.sh and upgrade.yml'
 When run bash -c '
-      ! grep -Fq "blacksmith\" --version" "'"$PWD"'/scripts/upgrade-overlays.sh" || exit 1
-      grep -Fq "strings \"\$latest_dir/blacksmith\"" "'"$PWD"'/scripts/upgrade-overlays.sh" || exit 2
+      ! grep -Eq "chmod[[:space:]]+\+x.*blacksmith|\"\\\$latest_dir/blacksmith\"[[:space:]]+--version" "'"$PWD"'/scripts/upgrade-overlays.sh" || exit 1
+      grep -Fq "go version -m \"\$latest_dir/blacksmith\"" "'"$PWD"'/scripts/upgrade-overlays.sh" || exit 2
       ! grep -Fq "PAT_TOKEN" < <(sed -n "/- name: Run Upgrade/,/- name: Cancel stale/p" "'"$PWD"'/.github/workflows/upgrade.yml") || exit 3
-      grep -Fq "pull_request:" "'"$PWD"'/.github/workflows/nix.yml" || exit 4
+      grep -Eq "^  pull_request:$" "'"$PWD"'/.github/workflows/nix.yml" || exit 4
       echo ok
     '
 The status should be success

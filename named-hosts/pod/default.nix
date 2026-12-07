@@ -21,7 +21,10 @@ home-manager.lib.homeManagerConfiguration {
     inherit username pkgs;
     isRunner = false;
     inputs = inputs // {
-      host = import ../../lib/host.nix;
+      host = (import ../../lib/host.nix) // {
+        isPod = true;
+        isDesktop = false;
+      };
     };
   };
   modules = [

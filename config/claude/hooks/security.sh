@@ -67,6 +67,13 @@ secret_path_patterns=(
   ".hermes/.env"
   ".hermes/config.yaml"
   ".openclaw/openclaw.json"
+  ".roborev/config.toml"
+  ".paperclip/generated.env"
+  ".local/state/docker-postgres/password"
+  ".claude/settings.json"
+  ".claude/hooks/"
+  "dotfiles/config/shared/hooks/"
+  "config/database.yml"
   ".codex/auth.json"
   ".codex-t3/"
   ".factory/settings.json"
@@ -95,6 +102,16 @@ for segment in "${segments[@]}"; do
 
   if [[ $segment =~ (^|[[:space:]])doppler[[:space:]]+secrets([[:space:]]|$) ]]; then
     echo "BLOCKED by security.sh: Command '$segment' accesses Doppler secrets" >&2
+    exit 2
+  fi
+
+  if [[ $segment =~ (^|[[:space:]/\'\"])\.env(\.local|\.production|\.prod|\.staging|\.dev)?([[:space:]\'\"/]|$) ]]; then
+    echo "BLOCKED by security.sh: Command '$segment' references protected .env file" >&2
+    exit 2
+  fi
+
+  if [[ $segment =~ (^|[[:space:]/\'\"])(secrets|credentials)/ ]] || [[ $segment =~ credentials\.json ]]; then
+    echo "BLOCKED by security.sh: Command '$segment' references protected secrets/credentials path" >&2
     exit 2
   fi
 

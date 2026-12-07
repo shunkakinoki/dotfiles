@@ -66,6 +66,31 @@
       "enabled": false
     },
     {
+      "groupName": "Npm Dependencies",
+      "groupSlug": "npm",
+      "matchManagers": [
+        "npm"
+      ],
+      "automerge": true,
+      "platformAutomerge": true,
+      "schedule": [
+        "at any time"
+      ]
+    },
+    {
+      "groupName": "All Non-Major Dependencies",
+      "groupSlug": "all-minor-patch",
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "automerge": true,
+      "platformAutomerge": true,
+      "schedule": [
+        "at any time"
+      ]
+    },
+    {
       "groupName": "Nix Dependencies",
       "groupSlug": "nix",
       "matchManagers": [
@@ -81,42 +106,13 @@
       ]
     },
     {
-      "groupName": "Npm Dependencies",
-      "groupSlug": "npm",
-      "matchManagers": [
-        "npm"
-      ],
-      "automerge": true,
-      "platformAutomerge": true,
-      "schedule": [
-        "at any time"
-      ]
-    },
-    {
       "groupName": "GitHub Actions Dependencies",
       "groupSlug": "github-actions",
       "matchManagers": [
         "github-actions"
       ],
-      "matchUpdateTypes": [
-        "minor",
-        "patch"
-      ],
       "automerge": false,
       "platformAutomerge": false,
-      "schedule": [
-        "at any time"
-      ]
-    },
-    {
-      "groupName": "All Non-Major Dependencies",
-      "groupSlug": "all-minor-patch",
-      "matchUpdateTypes": [
-        "minor",
-        "patch"
-      ],
-      "automerge": true,
-      "platformAutomerge": true,
       "schedule": [
         "at any time"
       ]
