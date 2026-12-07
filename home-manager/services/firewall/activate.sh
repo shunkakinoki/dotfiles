@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016
-# Converge Kyber WAN firewall on every activation (IPv4 + IPv6).
-# Public SSH is denied on the WAN NIC; access is via Tailscale (and Latitude SG).
+# Converge host WAN firewall on every activation and boot (IPv4 + IPv6).
+# Public ingress is denied on the WAN NIC; access is via Tailscale only.
 set -euo pipefail
 
 CHAIN="kyber-firewall"
@@ -38,8 +38,8 @@ ip6t() {
 
 detect_public_if() {
   local ifc=""
-  if [ -n "${KYBER_PUBLIC_IF:-}" ]; then
-    printf '%s\n' "$KYBER_PUBLIC_IF"
+  if [ -n "${WAN_PUBLIC_IF:-${KYBER_PUBLIC_IF:-}}" ]; then
+    printf '%s\n' "${WAN_PUBLIC_IF:-$KYBER_PUBLIC_IF}"
     return 0
   fi
 
@@ -90,8 +90,13 @@ ensure_chain() {
     $ipt_cmd -N "$CHAIN"
   fi
 
-  # Established/related only. No public SSH: Tailscale + Latitude SG own remote access.
+  # Established/related only. No public SSH: Tailscale owns remote access.
   $ipt_cmd -A "$CHAIN" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+  # IPv6 requires ICMPv6 (NDP, Router Advertisements, Path MTU Discovery) for
+  # link connectivity and direct IPv6 Tailscale peers.
+  if [ "$ipt_cmd" = "ip6t" ]; then
+    $ipt_cmd -A "$CHAIN" -p ipv6-icmp -j ACCEPT
+  fi
   # Tailscale direct UDP: without it peers behind NAT fall back to DERP relays.
   $ipt_cmd -A "$CHAIN" -p udp --dport 41641 -j ACCEPT
   $ipt_cmd -A "$CHAIN" -j DROP

@@ -75,6 +75,12 @@ The output should include '@ip6tables@'
 The output should include 'ensure_chain ip6t'
 End
 
+It 'allows essential ICMPv6 on the IPv6 WAN chain'
+When run grep -- '-p ipv6-icmp -j ACCEPT' "$SCRIPT"
+The status should be success
+The output should include 'ipv6-icmp'
+End
+
 It 'uses nix-substituted iptables and ip paths'
 When run bash -c "grep '@iptables@' '$SCRIPT' && grep '@ip@' '$SCRIPT'"
 The output should include '@iptables@'

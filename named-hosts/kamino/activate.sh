@@ -84,6 +84,35 @@ vm-compaction)
     echo "Set THP defrag to never."
   fi
   ;;
+net-hardening)
+  # Kernel network hardening with loose reverse-path filtering (rp_filter=2) so
+  # Tailscale asymmetric routing and exit-node traffic stay unaffected.
+  sysctl_conf="${2:?sysctl.d file required}"
+  sysctl_content=$(
+    cat <<'SYSCTL'
+net.ipv4.conf.all.accept_redirects = 0
+net.ipv4.conf.default.accept_redirects = 0
+net.ipv6.conf.all.accept_redirects = 0
+net.ipv6.conf.default.accept_redirects = 0
+net.ipv4.conf.all.send_redirects = 0
+net.ipv4.conf.default.send_redirects = 0
+net.ipv4.conf.all.accept_source_route = 0
+net.ipv4.conf.default.accept_source_route = 0
+net.ipv6.conf.all.accept_source_route = 0
+net.ipv6.conf.default.accept_source_route = 0
+net.ipv4.tcp_syncookies = 1
+net.ipv4.icmp_echo_ignore_broadcasts = 1
+net.ipv4.icmp_ignore_bogus_error_responses = 1
+net.ipv4.conf.all.rp_filter = 2
+net.ipv4.conf.default.rp_filter = 2
+SYSCTL
+  )
+  if [ ! -f "$sysctl_conf" ] || [ "$(cat "$sysctl_conf")" != "$sysctl_content" ]; then
+    printf '%s\n' "$sysctl_content" >"$sysctl_conf"
+    echo "Wrote $sysctl_conf."
+  fi
+  sysctl -q -p "$sysctl_conf"
+  ;;
 docker-egress)
   # A Tailscale exit node installs `from all lookup 52` with a default route on
   # tailscale0, so replies to Docker bridge addresses leave through the tunnel

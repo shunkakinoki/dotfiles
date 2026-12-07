@@ -14,8 +14,28 @@ let
     awk = "${pkgs.gawk}/bin/awk";
   };
 in
-lib.mkIf host.isKyber {
+lib.mkIf (host.isKyber || host.isKamino) {
   home.activation.setupFirewall = config.lib.dag.entryAfter [ "writeBoundary" ] ''
     $DRY_RUN_CMD ${pkgs.bash}/bin/bash "${activateScript}"
   '';
+
+  # Re-apply the WAN drop-by-default iptables/ip6tables rules on every boot
+  # (activation only runs on switch, so iptables rules would otherwise be lost
+  # after a host reboot until the next updater cycle).
+  systemd.user.services.wan-firewall = {
+    Unit = {
+      Description = "Converge WAN iptables/ip6tables drop-by-default firewall";
+      After = [ "network-online.target" ];
+      Wants = [ "network-online.target" ];
+    };
+    Service = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = "${pkgs.bash}/bin/bash ${activateScript}";
+      UMask = "0077";
+    };
+    Install = {
+      WantedBy = [ "default.target" ];
+    };
+  };
 }

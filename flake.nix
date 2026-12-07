@@ -2,9 +2,6 @@
   description = "Shun Kakinoki's Nix Configuration";
 
   inputs = {
-    nixpkgs-stable = {
-      url = "github:NixOS/nixpkgs/nixos-24.11";
-    };
     nixpkgs-unstable = {
       url = "github:NixOS/nixpkgs/nixpkgs-unstable";
     };
@@ -47,13 +44,6 @@
     };
     foundry = {
       url = "github:shazow/foundry.nix";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-    mk-shell-bin = {
-      url = "github:rrbutani/nix-mk-shell-bin";
-    };
-    nix2container = {
-      url = "github:nlewo/nix2container";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     nixos-hardware = {
