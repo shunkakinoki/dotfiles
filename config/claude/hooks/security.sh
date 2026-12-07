@@ -105,8 +105,9 @@ is_destructive_git_clean() {
   while ((i < n)); do
     w="${words[$i]}"
     case "$w" in
-    env | command) i=$((i + 1)) ;;
-    [A-Za-z_]*=*) i=$((i + 1)) ;;
+    env | command | nohup | time) i=$((i + 1)) ;;
+    -u | --unset | -C | --chdir | -S | --split-string) i=$((i + 2)) ;;
+    -- | -* | [A-Za-z_]*=*) i=$((i + 1)) ;;
     *) break ;;
     esac
   done
@@ -115,8 +116,12 @@ is_destructive_git_clean() {
   while ((i < n)); do
     w="${words[$i]}"
     case "$w" in
-    -C | -c | --git-dir | --work-tree | --namespace | --super-prefix) i=$((i + 2)) ;;
-    --git-dir=* | --work-tree=* | --namespace=* | --super-prefix=* | --bare | --no-pager | -p | -P) i=$((i + 1)) ;;
+    -C | -c | --git-dir | --work-tree | --namespace | --super-prefix | --config-env | --exec-path) i=$((i + 2)) ;;
+    --)
+      i=$((i + 1))
+      break
+      ;;
+    -*) i=$((i + 1)) ;;
     *) break ;;
     esac
   done

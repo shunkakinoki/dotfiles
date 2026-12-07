@@ -582,6 +582,10 @@ When run bash -c '
         for cmd in \
           "git clean -fdx" \
           "git -C /tmp/repo clean -fd" \
+          "git --no-optional-locks clean -fdx" \
+          "git --exec-path=/tmp clean -fdx" \
+          "env -- git clean -fdx" \
+          "command -- git clean -fdx" \
           "cd /tmp/repo && git clean -fx" \
           "FOO=1 env git --no-pager clean --force" \
           "git clean -nf"; do
