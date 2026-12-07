@@ -197,6 +197,9 @@ let
       assert lib.elem "agenix.service" herdr.Unit.Wants;
       assert lib.hasInfix "-start.sh " (builtins.head (lib.toList herdr.Service.ExecStart));
       assert lib.hasSuffix "/bin/herdr" (builtins.head (lib.toList herdr.Service.ExecStart));
+      assert lib.hasInfix "exec \"$1\" server" (
+        builtins.readFile ../home-manager/services/herdr/start.sh
+      );
       assert herdr.Service.Restart == "on-failure";
       assert
         herdr.Service.EnvironmentFile == [
@@ -205,6 +208,8 @@ let
           "-/home/shunkakinoki/.config/agenix/traces.env"
         ];
       assert hm.age.secrets."agents-prd.env".mode == "0400";
+      assert hm.age.secrets."traces.env".mode == "0400";
+      assert lib.hasSuffix "/traces.env.age" (toString hm.age.secrets."traces.env".file);
       assert hm.age.identityPaths == [ "/home/shunkakinoki/.ssh/id_ed25519" ];
       assert lib.elem "HERDR_ENV=1" herdr.Service.Environment;
       assert
@@ -480,6 +485,8 @@ let
             "-${envFile}"
             "-/root/.config/agenix/traces.env"
           ];
+        assert cfg.age.secrets."traces.env".mode == "0400";
+        assert lib.hasSuffix "/traces.env.age" (toString cfg.age.secrets."traces.env".file);
         mkEvalCheck "home-kamino2-identity" kamino.activationPackage;
       eval-home-kamino7 =
         let

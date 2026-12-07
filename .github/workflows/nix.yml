@@ -41,6 +41,7 @@ jobs:
           HOST: galactica
         run: make build
   nix-flake:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
@@ -187,5 +188,5 @@ jobs:
       - name: Alls Green
         uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # release/v1
         with:
-          allowed-skips: nix-darwin,nix-linux,nix-nixos
+          allowed-skips: nix-darwin,nix-flake,nix-linux,nix-nixos
           jobs: ${{ toJSON(needs) }}

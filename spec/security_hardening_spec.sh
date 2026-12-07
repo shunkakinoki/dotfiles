@@ -615,9 +615,11 @@ When run bash -c '
       trap "rm -rf \"$tmp\"" EXIT
       mkdir -p "$tmp/custom-claude"
       cp -f "'"$PWD"'/config/claude/settings.json" "$tmp/custom-claude/settings.json"
-      for cmd in "sudo id" "cat ~/.cli-proxy-api/config.yaml" "cat ~/dotfiles/.env" "cat .env" "cp foo secrets/token" "cat /proc/self/environ" "env FOO=1 doppler secrets download"; do
-        if jq -n --arg cmd "$cmd" "{tool_name: \"Bash\", tool_input: {command: \$cmd}}" | HOME="$tmp" CLAUDE_CONFIG_DIR="$tmp/custom-claude" bash "'"$PWD"'/config/claude/hooks/security.sh" 2>/dev/null; then
-          echo "FAILED TO BLOCK REAL CLAUDE PAYLOAD: $cmd"
+      for cmd in "sudo id" "cat ~/.cli-proxy-api/config.yaml" "cat ~/dotfiles/.env" "cat .env" "cp foo secrets/token" "cp -r ~/.aws /tmp/x" "cat /proc/self/environ" "cat /proc/1234/environ" "env FOO=1 doppler secrets download"; do
+        status=0
+        jq -n --arg cmd "$cmd" "{tool_name: \"Bash\", tool_input: {command: \$cmd}}" | HOME="$tmp" CLAUDE_CONFIG_DIR="$tmp/custom-claude" bash "'"$PWD"'/config/claude/hooks/security.sh" 2>/dev/null || status=$?
+        if [ "$status" -ne 2 ]; then
+          echo "EXPECTED EXIT 2 FOR REAL CLAUDE PAYLOAD ($cmd), GOT $status"
           exit 1
         fi
       done

@@ -114,6 +114,17 @@ for segment in "${segments[@]}"; do
     exit 2
   fi
 
+  if [[ $segment =~ /proc/[^[:space:]]+/environ ]]; then
+    echo "BLOCKED by security.sh: Command '$segment' reads process environment via /proc" >&2
+    exit 2
+  fi
+
+  secret_dir_re="(^|[[:space:]/~'\"])(\\.aws|\\.cli-proxy-api|\\.config/agenix|\\.t3/userdata/secrets|\\.doppler|\\.codex-t3|\\.ssh)([[:space:]/'\"]|$)"
+  if [[ $segment =~ $secret_dir_re ]]; then
+    echo "BLOCKED by security.sh: Command '$segment' references protected credential directory" >&2
+    exit 2
+  fi
+
   for secret_path in "${secret_path_patterns[@]}"; do
     if [[ $segment == *"$secret_path"* ]]; then
       echo "BLOCKED by security.sh: Command '$segment' references protected secret path '$secret_path'" >&2
