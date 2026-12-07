@@ -2,7 +2,7 @@
 set -euo pipefail
 
 CONTAINER_NAME="postgres"
-IMAGE="postgres:18"
+IMAGE="postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328"
 HOST_PORT="5432"
 CONTAINER_PORT="5432"
 DATA_VOLUME="${POSTGRES_DATA_VOLUME:-postgres-data}"

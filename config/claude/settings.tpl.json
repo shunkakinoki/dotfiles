@@ -529,6 +529,7 @@
       "Bash(git push --force-with-lease origin master:*)",
       "Bash(git push -f origin main:*)",
       "Bash(git push -f origin master:*)",
+      "Bash(doppler secrets:*)",
       "Bash(mkfs:*)",
       "Bash(rm -rf /*:*)",
       "Bash(rm -rf ~/*:*)",
@@ -540,7 +541,21 @@
       "Read(**/credentials)",
       "Read(**/*credentials.json)",
       "Read(**/*.key)",
-      "Read(**/*.pem)"
+      "Read(**/*.pem)",
+      "Read(**/.cli-proxy-api/**)",
+      "Read(**/.config/agenix/**)",
+      "Read(**/.hermes/.env)",
+      "Read(**/.hermes/config.yaml)",
+      "Read(**/.openclaw/openclaw.json)",
+      "Read(**/.roborev/config.toml)",
+      "Read(**/.codex/auth.json)",
+      "Read(**/.t3/userdata/secrets/**)",
+      "Read(**/.paperclip/generated.env)",
+      "Read(**/.local/state/docker-postgres/password)",
+      "Read(**/.docker/config.json)",
+      "Read(**/.netrc)",
+      "Read(**/.git-credentials)",
+      "Read(**/.kube/config)"
     ],
     "read": {
       "deny": [
@@ -551,6 +566,20 @@
         "**/credentials/**",
         "**/.aws/**",
         "**/.ssh/**",
+        "**/.cli-proxy-api/**",
+        "**/.config/agenix/**",
+        "**/.hermes/.env",
+        "**/.hermes/config.yaml",
+        "**/.openclaw/openclaw.json",
+        "**/.roborev/config.toml",
+        "**/.codex/auth.json",
+        "**/.t3/userdata/secrets/**",
+        "**/.paperclip/generated.env",
+        "**/.local/state/docker-postgres/password",
+        "**/.docker/config.json",
+        "**/.netrc",
+        "**/.git-credentials",
+        "**/.kube/config",
         "**/docker-compose*.yml",
         "**/config/database.yml"
       ]
@@ -560,6 +589,9 @@
         "**/secrets/**",
         "**/credentials/**",
         "**/.ssh/**",
+        "**/.cli-proxy-api/**",
+        "**/.config/agenix/**",
+        "**/.t3/userdata/secrets/**",
         "**/config/database.yml",
         "**/docker-compose*.yml"
       ]

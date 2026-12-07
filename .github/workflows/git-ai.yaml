@@ -2,10 +2,13 @@ name: Git AI
 on:
   pull_request:
     types: [closed]
+permissions:
+  contents: read
 jobs:
   git-ai:
     if: github.event.pull_request.merged == true
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:

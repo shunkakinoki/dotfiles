@@ -1072,12 +1072,14 @@ docker-relocate-root: ## Relocate the Docker data root to /mnt (CI-only, Linux r
 	else \
 		echo "🐳 Relocating the Docker data root to /mnt/docker..."; \
 		$(SUDO) mkdir -p /mnt/docker /etc/docker; \
+		tmp_daemon=$$(mktemp); \
 		if [ -s /etc/docker/daemon.json ]; then \
-			jq '. + {"data-root": "/mnt/docker"}' /etc/docker/daemon.json > /tmp/daemon.json; \
+			jq '. + {"data-root": "/mnt/docker"}' /etc/docker/daemon.json > "$$tmp_daemon"; \
 		else \
-			echo '{"data-root": "/mnt/docker"}' > /tmp/daemon.json; \
+			echo '{"data-root": "/mnt/docker"}' > "$$tmp_daemon"; \
 		fi; \
-		$(SUDO) mv /tmp/daemon.json /etc/docker/daemon.json; \
+		chmod 0644 "$$tmp_daemon"; \
+		$(SUDO) mv -f "$$tmp_daemon" /etc/docker/daemon.json; \
 		$(SUDO) systemctl restart docker; \
 		docker info -f 'Docker root dir: {{ .DockerRootDir }}'; \
 		echo "✅ Docker data root relocated to /mnt/docker"; \
@@ -1153,21 +1155,24 @@ lua-check-neovim: ## Check Neovim configuration.
 	fi
 	@echo "📝 Validating Neovim configuration syntax..."
 	@echo "📦 Installing plugins..."
-	@nvim -u "$(PWD)/home-manager/programs/neovim/init.lua" --headless +"lua vim.pack.update()" +qa 2>&1 | tee /tmp/nvim-pack-update.log; \
-	if grep -q "^E[0-9]\|^Error\|module .* not found" /tmp/nvim-pack-update.log; then \
+	@log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
+	nvim -u "$(PWD)/home-manager/programs/neovim/init.lua" --headless +"lua vim.pack.update()" +qa 2>&1 | tee "$$log"; \
+	if grep -q "^E[0-9]\|^Error\|module .* not found" "$$log"; then \
 		echo "❌ Neovim plugin installation has errors"; \
 		exit 1; \
 	fi
 	@bash $(PWD)/scripts/build-neovim-plugins.sh
 	@echo "🌳 Installing and verifying configured Treesitter parsers..."
-	@nvim -u "$(PWD)/home-manager/programs/neovim/init.lua" --headless \
-		-l "$(PWD)/home-manager/programs/neovim/verify_parsers.lua" 2>&1 | tee /tmp/nvim-ts-verify.log; \
-	if grep -q "^E[0-9]\|^Error\|module .* not found" /tmp/nvim-ts-verify.log; then \
+	@log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
+	nvim -u "$(PWD)/home-manager/programs/neovim/init.lua" --headless \
+		-l "$(PWD)/home-manager/programs/neovim/verify_parsers.lua" 2>&1 | tee "$$log"; \
+	if grep -q "^E[0-9]\|^Error\|module .* not found" "$$log"; then \
 		echo "❌ Treesitter parser verification has errors"; \
 		exit 1; \
 	fi
-	@nvim -u "$(PWD)/home-manager/programs/neovim/init.lua" --headless -c "qa" 2>&1 | tee /tmp/nvim-check.log; \
-	if grep -qE '^E[0-9]|^Error|module .* not found' /tmp/nvim-check.log; then \
+	@log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
+	nvim -u "$(PWD)/home-manager/programs/neovim/init.lua" --headless -c "qa" 2>&1 | tee "$$log"; \
+	if grep -qE '^E[0-9]|^Error|module .* not found' "$$log"; then \
 		echo "❌ Neovim configuration has errors"; \
 		exit 1; \
 	fi
