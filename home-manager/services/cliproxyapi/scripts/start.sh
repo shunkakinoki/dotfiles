@@ -448,6 +448,7 @@ render_secret_placeholders() {
   OPENROUTER_API_KEY="${OPENROUTER_API_KEY:-}" \
     OPENROUTER_BYOK_API_KEY="${OPENROUTER_BYOK_API_KEY:-}" \
     OPENROUTER_BASE_URL="${OPENROUTER_BASE_URL:-}" \
+    CLOUDFLARE_AI_GATEWAY_TOKEN="${CLOUDFLARE_AI_GATEWAY_TOKEN:-}" \
     OPENAI_API_KEY="${OPENAI_API_KEY:-}" \
     CLIPROXY_MANAGEMENT_PASSWORD="${CLIPROXY_MANAGEMENT_PASSWORD:-}" \
     ZAI_API_KEY="${ZAI_API_KEY:-}" \
@@ -464,6 +465,11 @@ render_secret_placeholders() {
         gsub(/[\r\n]/, "", s)
         return s
       }
+      function yaml_escape(s) {
+        gsub(/\\/, "\\\\", s)
+        gsub(/"/, "\\\"", s)
+        return s
+      }
       function clean_base_url(s) {
         s = clean(s)
         sub(/\/+$/, "", s)
@@ -478,11 +484,62 @@ render_secret_placeholders() {
         }
         return out str
       }
+      function is_openrouter_provider(name) {
+        return (name == "openrouter-priority-free" || name == "openrouter-presets" || name == "openrouter-campaign" || name == "openrouter")
+      }
+      function flush_trailing_to_entry(    i) {
+        for (i = 1; i <= tc_n; i++) {
+          entry_lines[++entry_n] = tc_lines[i]
+        }
+        tc_n = 0
+      }
+      function flush_openrouter_entry(    i, inserted, out_line) {
+        if (!in_openrouter) return
+        if (!has_headers) {
+          inserted = 0
+          for (i = 1; i <= entry_n; i++) {
+            out_line = entry_lines[i]
+            if (!inserted && (out_line ~ /^    api-key-entries:/ || out_line ~ /^    models:/)) {
+              print "    headers:"
+              print cf_aig_header_line
+              inserted = 1
+            }
+            print out_line
+          }
+          if (!inserted) {
+            print "    headers:"
+            print cf_aig_header_line
+          }
+        } else {
+          for (i = 1; i <= entry_n; i++) {
+            print entry_lines[i]
+          }
+        }
+        for (i = 1; i <= tc_n; i++) {
+          print tc_lines[i]
+        }
+        in_openrouter = 0
+        has_headers = 0
+        in_headers = 0
+        entry_n = 0
+        tc_n = 0
+      }
       BEGIN {
         n = 0
+        openrouter_base_url = clean_base_url(ENVIRON["OPENROUTER_BASE_URL"])
+        cf_aig_token = clean(ENVIRON["CLOUDFLARE_AI_GATEWAY_TOKEN"])
+        inject_cf_aig = (cf_aig_token != "" && index(openrouter_base_url, "https://gateway.ai.cloudflare.com/") == 1)
+        cf_aig_header_line = "      cf-aig-authorization: \"Bearer " yaml_escape(cf_aig_token) "\""
+        in_compat = 0
+        in_openrouter = 0
+        has_headers = 0
+        in_headers = 0
+        entry_n = 0
+        tc_n = 0
+
         keys[++n] = "__OPENROUTER_API_KEY__";           vals[n] = clean(ENVIRON["OPENROUTER_API_KEY"])
         keys[++n] = "__OPENROUTER_BYOK_API_KEY__";      vals[n] = clean(ENVIRON["OPENROUTER_BYOK_API_KEY"])
-        keys[++n] = "__OPENROUTER_BASE_URL__";          vals[n] = clean_base_url(ENVIRON["OPENROUTER_BASE_URL"])
+        keys[++n] = "__OPENROUTER_BASE_URL__";          vals[n] = openrouter_base_url
         keys[++n] = "__OPENAI_API_KEY__";               vals[n] = clean(ENVIRON["OPENAI_API_KEY"])
         keys[++n] = "__CLIPROXY_MANAGEMENT_PASSWORD__"; vals[n] = clean(ENVIRON["CLIPROXY_MANAGEMENT_PASSWORD"])
         keys[++n] = "__ZAI_API_KEY__";                  vals[n] = clean(ENVIRON["ZAI_API_KEY"])
@@ -509,7 +566,63 @@ render_secret_placeholders() {
             line = replace_lit(line, keys[i], vals[i])
           }
         }
+        if (inject_cf_aig) {
+          if (line ~ /^[^ #]/) {
+            flush_openrouter_entry()
+            in_compat = (line ~ /^openai-compatibility:/)
+            print line
+            next
+          }
+          if (in_compat && line ~ /^  - name: "/) {
+            flush_openrouter_entry()
+            provider = line
+            sub(/^  - name: "/, "", provider)
+            sub(/".*/, "", provider)
+            if (is_openrouter_provider(provider)) {
+              in_openrouter = 1
+              has_headers = 0
+              in_headers = 0
+              entry_n = 0
+              tc_n = 0
+              entry_lines[++entry_n] = line
+              next
+            }
+          }
+          if (in_openrouter) {
+            if (line ~ /^[ \t]*(#.*)?$/) {
+              tc_lines[++tc_n] = line
+              next
+            }
+            flush_trailing_to_entry()
+            if (in_headers && line !~ /^      /) {
+              in_headers = 0
+            }
+            if (line ~ /^    headers:[ \t]*$/) {
+              has_headers = 1
+              in_headers = 1
+              entry_lines[++entry_n] = line
+              entry_lines[++entry_n] = cf_aig_header_line
+              next
+            }
+            if (line ~ /^    headers:[ \t]*\{\}[ \t]*$/) {
+              has_headers = 1
+              entry_lines[++entry_n] = "    headers:"
+              entry_lines[++entry_n] = cf_aig_header_line
+              next
+            }
+            if (in_headers && line ~ /^      cf-aig-authorization:/) {
+              next
+            }
+            entry_lines[++entry_n] = line
+            next
+          }
+        }
         print line
+      }
+      END {
+        if (inject_cf_aig) {
+          flush_openrouter_entry()
+        }
       }
     '
 }

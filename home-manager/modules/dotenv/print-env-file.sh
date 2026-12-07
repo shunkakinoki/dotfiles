@@ -47,6 +47,7 @@ emit_file() {
     # directly, never to interactive shells or the macOS GUI environment where
     # agents can snapshot or log them.
     OPENROUTER_API_KEY | OPENROUTER_BYOK_API_KEY | OPENROUTER_BILLING_MANAGEMENT_KEY | \
+      CLOUDFLARE_AI_GATEWAY_TOKEN | \
       CLIPROXY_MANAGEMENT_PASSWORD | CLIPROXY_MANAGEMENT_KEY | CPA_MANAGER_ADMIN_KEY | \
       OBJECTSTORE_ACCESS_KEY | OBJECTSTORE_SECRET_KEY | \
       ALIYUN_TOKEN_PLAN_API_KEY | VERBOO_API_KEY | \
