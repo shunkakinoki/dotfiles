@@ -986,9 +986,7 @@ openai-compatibility:
         action: "continue"
       - status: 503
         action: "continue"
-    api-key-entries:
-      - api-key: "__SURPLUS_API_KEY__"
-        proxy-url: "direct"
+    api-key-entries: __SURPLUS_API_KEY_ENTRIES__
     models:
       - name: "openai-gpt-oss-120b"
         alias: "openai-gpt-oss-120b"
