@@ -761,6 +761,10 @@ opencode-campaign
 surplus-bulk
 surplus-deepseek-min95
 surplus-bulk-fallback
+surplus-bulk-fallback-2
+surplus-bulk-fallback-3
+surplus-bulk-fallback-4
+surplus-bulk-fallback-5
 surplus-deepseek
 nvidia
 opencode
@@ -771,6 +775,10 @@ verboo
 commandcode
 surplus
 surplus-deepseek-bulk-fallback
+surplus-deepseek-bulk-fallback-2
+surplus-deepseek-bulk-fallback-3
+surplus-deepseek-bulk-fallback-4
+surplus-deepseek-bulk-fallback-5
 openrouter-campaign
 openrouter
 z-ai
