@@ -34,6 +34,12 @@ The output should include 'PASS: config.template.yaml enforces provider.only=ope
 The output should include 'PASS: config.tpl.yaml enforces provider.only=google-ai-studio'
 The output should include 'PASS: config.tpl.yaml enforces provider.only=anthropic'
 The output should include 'PASS: config.tpl.yaml enforces provider.only=openai'
+The output should include 'PASS: config.template.yaml enforces ws-auth=true'
+The output should include 'PASS: config.template.yaml disables management panel auto-update'
+The output should include 'PASS: config.template.yaml applies zero-price ceiling to openrouter/free'
+The output should include 'PASS: config.tpl.yaml enforces ws-auth=true'
+The output should include 'PASS: config.tpl.yaml disables management panel auto-update'
+The output should include 'PASS: config.tpl.yaml applies zero-price ceiling to openrouter/free'
 The output should include 'PASS: ingress.sh blocks /management.html and /v0/management* with 403'
 The output should include 'SKIP: ufw firewall check (non-Linux host: Darwin)'
 The output should not include 'should-never-be-printed'
@@ -77,6 +83,26 @@ When run env HOME="$TEMP_HOME" CLIPROXY_AUDIT_OS=Darwin bash "$AUDIT_SCRIPT"
 The status should be success
 The output should include 'SKIP: dotfiles .env not present'
 The output should include 'SKIP: cliproxyapi config.yaml not present'
+End
+It 'fails when an OAuth credential file in objectstore/auths is world-readable'
+mkdir -p "$TEMP_HOME/.cli-proxy-api/objectstore/auths"
+printf '{"refresh_token":"should-never-be-printed"}\n' >"$TEMP_HOME/.cli-proxy-api/objectstore/auths/codex.json"
+chmod 644 "$TEMP_HOME/.cli-proxy-api/objectstore/auths/codex.json"
+When run env HOME="$TEMP_HOME" CLIPROXY_AUDIT_OS=Darwin bash "$AUDIT_SCRIPT"
+The status should be failure
+The output should include 'fail=1'
+The stderr should include 'FAIL: cliproxyapi auth file permissions are 644, expected 600 (codex.json)'
+The output should not include 'should-never-be-printed'
+The stderr should not include 'should-never-be-printed'
+End
+
+It 'fails when ws-auth is disabled in config.template.yaml'
+BAD_TEMPLATE="$TEMP_HOME/config.template.yaml"
+sed 's/^ws-auth: true$/ws-auth: false/' "$TEMPLATE_FILE" >"$BAD_TEMPLATE"
+When run env HOME="$TEMP_HOME" CLIPROXY_AUDIT_OS=Darwin CLIPROXY_AUDIT_TEMPLATE_FILE="$BAD_TEMPLATE" bash "$AUDIT_SCRIPT"
+The status should be failure
+The output should include 'fail=1'
+The stderr should include 'FAIL: config.template.yaml must set ws-auth: true'
 End
 End
 

@@ -78,6 +78,7 @@ lib.mkIf host.isKyber {
         "TMPDIR=/dev/shm/openclaw-gateway"
       ];
       WorkingDirectory = "${homeDir}/.openclaw";
+      UMask = "0077";
       StandardOutput = "append:/tmp/openclaw/openclaw-gateway.log";
       StandardError = "append:/tmp/openclaw/openclaw-gateway.log";
     };
@@ -103,7 +104,10 @@ lib.mkIf host.isKyber {
       ExecStart = "${k3sProxy}/bin/openclaw-k3s-proxy";
       Restart = "on-failure";
       RestartSec = "30s";
+      UMask = "0077";
       NoNewPrivileges = true;
+      MemoryMax = "256M";
+      TasksMax = 64;
     };
     Install = {
       WantedBy = [ "default.target" ];
@@ -131,6 +135,8 @@ lib.mkIf host.isKyber {
         "DBUS_SESSION_BUS_ADDRESS=unix:path=%t/bus"
       ];
       WorkingDirectory = "${homeDir}/.openclaw";
+      UMask = "0077";
+      NoNewPrivileges = true;
       StandardOutput = "append:/tmp/openclaw/openclaw-state-maintenance.log";
       StandardError = "append:/tmp/openclaw/openclaw-state-maintenance.log";
     };

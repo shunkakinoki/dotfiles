@@ -3,6 +3,7 @@
 # ROBOREV_REPOS: comma-separated list of repos (e.g. "org/repo1,org/repo2")
 # shellcheck source=/dev/null
 set -euo pipefail
+umask 077
 
 CONFIG_DIR="${HOME}/.roborev"
 CONFIG="${CONFIG_DIR}/config.toml"
@@ -62,14 +63,16 @@ if [ "$ROBOREV_CI_ENABLED" = "true" ]; then
   CI_TOML_REPOS="$TOML_REPOS"
 fi
 
-mkdir -p "$CONFIG_DIR"
+install -d -m 700 "$CONFIG_DIR"
 
+TMP_CONFIG="$(mktemp "${CONFIG_DIR}/.config.toml.XXXXXX")"
+trap 'rm -f "$TMP_CONFIG"' EXIT
 @sed@ \
   -e "s/^max_workers = .*$/max_workers = ${ROBOREV_MAX_WORKERS}/" \
   -e "s/^enabled = true$/enabled = ${ROBOREV_CI_ENABLED}/" \
   -e "s|\"__ROBOREV_REPOS__\"|${CI_TOML_REPOS}|g" \
-  "$TEMPLATE" >"$CONFIG"
-chmod 600 "$CONFIG"
+  "$TEMPLATE" >"$TMP_CONFIG"
+chmod 600 "$TMP_CONFIG"
 
 # The fleet provides no ambient gh or git credentials, so without its App the
 # CI poller cannot read pull requests or post reviews.
@@ -81,10 +84,12 @@ if [ "$ROBOREV_CI_ENABLED" = "true" ] && [ -n "$ROBOREV_GITHUB_APP" ]; then
   installation_id="${!installation_id_var:-}"
   if [[ $app_id =~ ^[0-9]+$ ]] && [[ $installation_id =~ ^[0-9]+$ ]] && [ -n "${!private_key_var:-}" ]; then
     KEY_FILE="${CONFIG_DIR}/github-app.pem"
-    (
-      umask 077
-      printf '%s' "${!private_key_var}" | @base64@ -d >"$KEY_FILE"
-    )
+    TMP_KEY="$(mktemp "${CONFIG_DIR}/.github-app.pem.XXXXXX")"
+    trap 'rm -f "$TMP_CONFIG" "$TMP_KEY"' EXIT
+    printf '%s' "${!private_key_var}" | @base64@ -d >"$TMP_KEY"
+    chmod 600 "$TMP_KEY"
+    mv -f "$TMP_KEY" "$KEY_FILE"
+    trap 'rm -f "$TMP_CONFIG"' EXIT
     hydrated="$(
       while IFS= read -r line; do
         printf '%s\n' "$line"
@@ -93,13 +98,17 @@ if [ "$ROBOREV_CI_ENABLED" = "true" ] && [ -n "$ROBOREV_GITHUB_APP" ]; then
           printf 'github_app_installation_id = %s\n' "$installation_id"
           printf 'github_app_private_key = "%s"\n' "$KEY_FILE"
         fi
-      done <"$CONFIG"
+      done <"$TMP_CONFIG"
     )"
-    printf '%s\n' "$hydrated" >"$CONFIG"
+    printf '%s\n' "$hydrated" >"$TMP_CONFIG"
   else
     echo "Warning: GitHub App ${ROBOREV_GITHUB_APP} credentials missing from .env; RoboRev CI has no GitHub auth" >&2
   fi
 fi
+
+chmod 600 "$TMP_CONFIG"
+mv -f "$TMP_CONFIG" "$CONFIG"
+trap - EXIT
 
 echo "Generated roborev config at $CONFIG" >&2
 

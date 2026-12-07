@@ -29,6 +29,19 @@ End
 Describe 'credential handling via HOME/dotfiles/.env'
 setup() {
   mock_bin_setup curl
+  cat >"$MOCK_BIN/curl" <<'MOCK'
+#!/usr/bin/env bash
+printf 'argv: %s\n' "$*" >>"$MOCK_LOG"
+while [ $# -gt 0 ]; do
+  if [ "$1" = "--config" ] && [ $# -ge 2 ]; then
+    printf 'config: %s\n' "$(cat "$2")" >>"$MOCK_LOG"
+    shift 2
+  else
+    shift
+  fi
+done
+MOCK
+  chmod +x "$MOCK_BIN/curl"
   TEMP_HOME=$(mktemp -d)
   mkdir -p "$TEMP_HOME/dotfiles"
 
@@ -42,15 +55,17 @@ cleanup() {
 Before 'setup'
 After 'cleanup'
 
-It 'sources .env when credentials are missing'
+It 'sources .env when credentials are missing without exposing secrets in curl argv'
 cat >"$TEMP_HOME/dotfiles/.env" <<'ENV'
 PUSHOVER_API_TOKEN=from_env_token
 PUSHOVER_USER_KEY=from_env_user
 ENV
 When run bash -c 'echo "{\"message\": \"Claude is waiting for your input\"}" | env HOME="'"$TEMP_HOME"'" bash '"$SCRIPT"'; cat "$MOCK_LOG"'
 The status should be success
-The output should include 'token=from_env_token'
-The output should include 'user=from_env_user'
+The output should include 'config: form-string = "token=from_env_token"'
+The output should include 'form-string = "user=from_env_user"'
+The output should not include 'argv:.*from_env_token'
+The output should not include 'argv:.*from_env_user'
 End
 
 It 'does not call curl when .env is incomplete'
@@ -114,6 +129,19 @@ The output should include 'files'
 End
 
 It 'prefers environment variables over HOME/dotfiles/.env'
+cat >"$MOCK_BIN/curl" <<'MOCK'
+#!/usr/bin/env bash
+printf 'argv: %s\n' "$*" >>"$MOCK_LOG"
+while [ $# -gt 0 ]; do
+  if [ "$1" = "--config" ] && [ $# -ge 2 ]; then
+    printf 'config: %s\n' "$(cat "$2")" >>"$MOCK_LOG"
+    shift 2
+  else
+    shift
+  fi
+done
+MOCK
+chmod +x "$MOCK_BIN/curl"
 cat >"$TRANSCRIPT" <<'JSON'
 {"type":"user","message":{"content":[{"type":"text","text":"Do not source"}]}}
 JSON
@@ -125,8 +153,9 @@ PUSHOVER_USER_KEY=bad_user
 ENV
 When run bash -c 'echo "{\"message\": \"Claude is waiting for your input\", \"transcript_path\": \"'"$TRANSCRIPT"'\"}" | env HOME="'"$TEMP_HOME"'" PUSHOVER_API_TOKEN="test_token" PUSHOVER_USER_KEY="test_user" bash '"$SCRIPT"'; rm -rf "'"$TEMP_HOME"'"; cat "$MOCK_LOG"'
 The status should be success
-The output should include 'token=test_token'
-The output should include 'user=test_user'
+The output should include 'form-string = "token=test_token"'
+The output should include 'form-string = "user=test_user"'
+The output should not include 'bad_token'
 End
 End
 

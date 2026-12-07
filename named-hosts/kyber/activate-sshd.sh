@@ -2,7 +2,7 @@
 # Install declarative OpenSSH hardening drop-in for Kyber.
 set -euo pipefail
 
-DROP_IN_DIR="/etc/ssh/sshd_config.d"
+DROP_IN_DIR="${SSHD_CONFIG_DIR:-/etc/ssh/sshd_config.d}"
 DROP_IN_FILE="${DROP_IN_DIR}/99-kyber-hardening.conf"
 MARKER_BEGIN="# BEGIN kyber-hardening"
 MARKER_END="# END kyber-hardening"
@@ -34,11 +34,14 @@ CONTENT=$(
 ${MARKER_BEGIN}
 PasswordAuthentication no
 KbdInteractiveAuthentication no
+PermitEmptyPasswords no
 PermitRootLogin no
 PubkeyAuthentication yes
 AllowUsers ubuntu
 MaxAuthTries 3
 AuthenticationMethods publickey
+X11Forwarding no
+AllowAgentForwarding no
 ${MARKER_END}
 EOF
 )
@@ -49,9 +52,24 @@ if [ -f "$DROP_IN_FILE" ] && printf '%s\n' "$CONTENT" | cmp -s - "$DROP_IN_FILE"
 fi
 
 echo "Installing sshd hardening drop-in at $DROP_IN_FILE..."
+BACKUP_DIR=$(mktemp -d)
+trap 'rm -rf "$BACKUP_DIR"' EXIT
+if [ -f "$DROP_IN_FILE" ]; then
+  cp -p "$DROP_IN_FILE" "$BACKUP_DIR/"
+fi
+
+restore() {
+  run_root rm -f "$DROP_IN_FILE"
+  if [ -f "$BACKUP_DIR/$(basename "$DROP_IN_FILE")" ]; then
+    run_root cp -p "$BACKUP_DIR/$(basename "$DROP_IN_FILE")" "$DROP_IN_FILE"
+  fi
+}
+
 run_root mkdir -p "$DROP_IN_DIR"
-printf '%s\n' "$CONTENT" | run_root tee "$DROP_IN_FILE" >/dev/null
-run_root chmod 0644 "$DROP_IN_FILE"
+STAGED="${DROP_IN_DIR}/.kyber-hardening.tmp"
+printf '%s\n' "$CONTENT" | run_root tee "$STAGED" >/dev/null
+run_root chmod 0644 "$STAGED"
+run_root mv -f "$STAGED" "$DROP_IN_FILE"
 
 if run_root sshd -t; then
   if command -v systemctl >/dev/null 2>&1; then
@@ -59,6 +77,7 @@ if run_root sshd -t; then
   fi
   echo "sshd hardening applied."
 else
-  echo "sshd -t failed after writing $DROP_IN_FILE; leaving file for inspection." >&2
+  echo "sshd -t failed after writing $DROP_IN_FILE; restoring previous drop-in." >&2
+  restore
   exit 1
 fi

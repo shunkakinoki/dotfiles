@@ -172,7 +172,11 @@ let
       assert !cfg.services.openssh.openFirewall;
       assert cfg.services.openssh.settings.PasswordAuthentication == false;
       assert cfg.services.openssh.settings.KbdInteractiveAuthentication == false;
+      assert cfg.services.openssh.settings.PermitEmptyPasswords == false;
       assert cfg.services.openssh.settings.PermitRootLogin == "no";
+      assert cfg.services.openssh.settings.MaxAuthTries == 3;
+      assert cfg.services.openssh.settings.X11Forwarding == false;
+      assert cfg.services.openssh.settings.AllowAgentForwarding == false;
       assert cfg.users.users.shunkakinoki.openssh.authorizedKeys.keys == fleetPeerKeysOf "matic";
       assert sshAuthorizedKeys.matic == fleetPeerKeysOf "matic";
       assert hm.systemd.user.services.roborev.Service.CPUQuota == "250%";
@@ -704,7 +708,12 @@ let
         assert herdr.Install.WantedBy == [ "default.target" ];
         assert cfg.systemd.user.services ? cliproxyapi-backup-auth;
         assert cfg.systemd.user.services ? cliproxyapi-ingress;
+        assert cfg.systemd.user.services.cliproxyapi-ingress.Service.UMask == "0077";
+        assert cfg.systemd.user.services.cliproxyapi-ingress.Service.NoNewPrivileges;
+        assert cfg.systemd.user.services.cliproxyapi.Service.UMask == "0077";
         assert cfg.systemd.user.services ? kamino-tunnel-1;
+        assert cfg.systemd.user.services.kamino-tunnel-1.Service.UMask == "0077";
+        assert cfg.systemd.user.services.kamino-tunnel-1.Service.NoNewPrivileges;
         assert !(cfg.systemd.user.services ? cpa-manager-plus);
         mkEvalCheck "home-beskar" beskar.activationPackage;
       eval-home-kyber =
@@ -816,6 +825,19 @@ let
           cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
         assert lib.hasInfix "CPUWeight=1000"
           cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
+        assert cfg.systemd.user.services.cliproxyapi.Service.UMask == "0077";
+        assert cfg.systemd.user.services.cliproxyapi-env-reload.Service.UMask == "0077";
+        assert cfg.systemd.user.services.cliproxyapi-env-reload.Service.NoNewPrivileges;
+        assert cfg.systemd.user.services.opencode-history-archive.Service.UMask == "0077";
+        assert cfg.systemd.user.services.opencode-history-archive.Service.NoNewPrivileges;
+        assert cfg.systemd.user.services.hermes-dashboard-proxy.Service.UMask == "0077";
+        assert cfg.systemd.user.services.hermes-dashboard-proxy.Service.NoNewPrivileges;
+        assert cfg.systemd.user.services.openclaw-k3s-proxy.Service.UMask == "0077";
+        assert cfg.systemd.user.services.openclaw-k3s-proxy.Service.NoNewPrivileges;
+        assert cfg.programs.ssh.settings."*".data.ForwardAgent == "no";
+        assert cfg.programs.zsh.history.ignoreSpace;
+        assert cfg.programs.atuin.settings.secrets_filter;
+        assert cfg.xdg.configFile ? "fish/functions/fish_should_add_to_history.fish";
         mkEvalCheck "home-kyber" kyber.activationPackage;
     };
 in

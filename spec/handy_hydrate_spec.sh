@@ -28,9 +28,10 @@ The output should include 'OPENROUTER_API_KEY'
 The output should include 'dotfiles/.env'
 End
 
-It 'substitutes __OPENROUTER_API_KEY__ placeholder via sed'
-When run bash -c "grep '__OPENROUTER_API_KEY__' '$SCRIPT'"
+It 'substitutes __OPENROUTER_API_KEY__ placeholder from environment via awk'
+When run bash -c "grep '__OPENROUTER_API_KEY__' '$SCRIPT' && grep 'ENVIRON\[\"OPENROUTER_API_KEY\"\]' '$SCRIPT'"
 The output should include '__OPENROUTER_API_KEY__'
+The output should include 'ENVIRON["OPENROUTER_API_KEY"]'
 End
 End
 
@@ -60,7 +61,7 @@ OPENROUTER_API_KEY=sk-test-or-key
 ENV
 
   PREPROCESSED_SCRIPT="$TEMP_HOME/hydrate.sh"
-  sed -e 's|@sed@|sed|g' "$SCRIPT" >"$PREPROCESSED_SCRIPT"
+  sed -e 's|@awk@|awk|g' "$SCRIPT" >"$PREPROCESSED_SCRIPT"
   chmod +x "$PREPROCESSED_SCRIPT"
 }
 
@@ -71,14 +72,15 @@ cleanup_hydrate() {
 Before 'setup_hydrate'
 After 'cleanup_hydrate'
 
-It 'substitutes the OpenRouter API key into the destination file'
+It 'substitutes the OpenRouter API key into the destination file with 0600 permissions'
 DEST_REL="Library/Application Support/com.pais.handy/settings_store.json"
 if [ "$(uname -s)" != "Darwin" ]; then
   DEST_REL=".local/share/com.pais.handy/settings_store.json"
 fi
-When run bash -c 'HOME="'"$TEMP_HOME"'" bash "'"$PREPROCESSED_SCRIPT"'" >/dev/null 2>&1; cat "'"$TEMP_HOME"'/'"$DEST_REL"'"'
+When run bash -c 'env -u XDG_DATA_HOME HOME="'"$TEMP_HOME"'" bash "'"$PREPROCESSED_SCRIPT"'" >/dev/null 2>&1; cat "'"$TEMP_HOME"'/'"$DEST_REL"'"; printf "\nmode="; stat -c "%a" "'"$TEMP_HOME"'/'"$DEST_REL"'" 2>/dev/null || stat -f "%Lp" "'"$TEMP_HOME"'/'"$DEST_REL"'"'
 The status should be success
 The output should include 'sk-test-or-key'
+The output should include 'mode=600'
 The output should not include '__OPENROUTER_API_KEY__'
 End
 End

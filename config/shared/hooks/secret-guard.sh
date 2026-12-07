@@ -3,6 +3,7 @@
 # Blocks writes containing secrets detected by gitleaks.
 # See: https://zenn.dev/takna/articles/secret-leak-prevention-4-layer
 set -euo pipefail
+umask 077
 
 # Hook is supplementary, not primary defense. Skip silently if deps missing.
 command -v jq >/dev/null 2>&1 || exit 0

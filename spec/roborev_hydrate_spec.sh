@@ -287,7 +287,7 @@ The line 2 of output should eq '600'
 End
 
 It 'warns and leaves the App keys out when credentials are missing'
-When run bash -c ': >"'"$TEMP_HOME"'/dotfiles/.env"; HOME="'"$TEMP_HOME"'" ROBOREV_REPOS=org/repo1 bash "'"$PREPROCESSED_SCRIPT"'" 2>&1 >/dev/null; cat "'"$TEMP_HOME"'/.roborev/config.toml"'
+When run bash -c ': >"'"$TEMP_HOME"'/dotfiles/.env"; env -u GH_FLEET_APP_11_ID -u GH_FLEET_APP_11_INSTALLATION_ID -u GH_FLEET_APP_11_PRIVATE_KEY_B64 HOME="'"$TEMP_HOME"'" ROBOREV_REPOS=org/repo1 bash "'"$PREPROCESSED_SCRIPT"'" 2>&1 >/dev/null; cat "'"$TEMP_HOME"'/.roborev/config.toml"'
 The status should be success
 The output should include 'GitHub App 11 credentials missing'
 The output should not include 'github_app_id'

@@ -3,6 +3,7 @@
 # Binds only to the host's public IPv4 so port 443 never collides with
 # tailscaled on the tailnet interface.
 set -euo pipefail
+umask 077
 
 HOST_NAME="${CLIPROXY_INGRESS_HOST:-cliproxy.shunkakinoki.com}"
 UPSTREAM="${CLIPROXY_INGRESS_UPSTREAM:-http://127.0.0.1:8317}"
@@ -19,7 +20,7 @@ if [ -z "$BIND_IP" ]; then
 fi
 
 STATE_DIR="${CLIPROXY_INGRESS_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/cliproxyapi-ingress}"
-mkdir -p "$STATE_DIR"
+install -d -m 700 "$STATE_DIR"
 CADDYFILE="${STATE_DIR}/Caddyfile"
 
 cat >"$CADDYFILE" <<EOF
@@ -42,5 +43,6 @@ ${HOST_NAME} {
 	}
 }
 EOF
+chmod 600 "$CADDYFILE"
 
 exec @caddy@ run --config "$CADDYFILE" --adapter caddyfile

@@ -6,7 +6,7 @@
 }:
 let
   hydrateScript = pkgs.writeText "handy-hydrate.sh" (
-    builtins.replaceStrings [ "@sed@" ] [ "${pkgs.gnused}/bin/sed" ] (builtins.readFile ./hydrate.sh)
+    builtins.replaceStrings [ "@awk@" ] [ "${pkgs.gawk}/bin/awk" ] (builtins.readFile ./hydrate.sh)
   );
 in
 {

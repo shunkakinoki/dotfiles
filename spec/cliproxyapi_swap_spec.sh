@@ -65,17 +65,25 @@ The output should include 'rules=0'
 The path "$TEMP_HOME/.cli-proxy-api/config.standby.yaml" should not be exist
 End
 
-It 'gives the standby its own port'
+It 'gives the standby its own port, 0600 permissions, and keeps MANAGEMENT_PASSWORD out of docker argv'
 cat >"$MOCK_BIN/docker" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "docker $*" >>"$MOCK_LOG"
 if [ "$1" = run ]; then
   grep '^port:' "$HOME/.cli-proxy-api/config.standby.yaml" >>"$MOCK_LOG"
+  mode=$(stat -c '%a' "$HOME/.cli-proxy-api/config.standby.yaml" 2>/dev/null || stat -f '%Lp' "$HOME/.cli-proxy-api/config.standby.yaml")
+  printf 'standby_mode=%s\n' "$mode" >>"$MOCK_LOG"
+  printf 'env_pwd=%s\n' "${MANAGEMENT_PASSWORD:-}" >>"$MOCK_LOG"
 fi
 EOF
+chmod +x "$MOCK_BIN/docker"
+export CLIPROXY_MANAGEMENT_PASSWORD="super-secret-mgmt-pass"
 When call run_swap
 The status should be success
 The output should include 'port: 8318'
+The output should include 'standby_mode=600'
+The output should include 'env_pwd=super-secret-mgmt-pass'
+The output should not include 'MANAGEMENT_PASSWORD=super-secret-mgmt-pass'
 End
 
 It 'restarts in place without iptables access'

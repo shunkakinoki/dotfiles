@@ -3,10 +3,12 @@
 # Mode is set by nix: "gateway" for Kyber, "client" for macOS
 # shellcheck source=/dev/null
 set -euo pipefail
+umask 077
 
 MODE="@mode@"
 STATE_DIR="${OPENCLAW_STATE_DIR:-${HOME}/.openclaw}"
 mkdir -p "$STATE_DIR"
+chmod 700 "$STATE_DIR"
 CONFIG="${OPENCLAW_CONFIG_PATH:-${STATE_DIR}/openclaw.json}"
 TEMPLATE="@template@"
 SOUL_SOURCE="@soul@"
@@ -102,23 +104,67 @@ if [ "$MODE" = "gateway" ]; then
   # Resolve Alloy OTLP ClusterIP for local telemetry export
   OTEL_ENDPOINT="http://$(@kubectl@ get svc alloy -n alloy -o jsonpath='{.spec.clusterIP}' 2>/dev/null || echo localhost):4318"
 
-  @sed@ \
-    -e "s|__CLIPROXY_API_KEY__|${CLIPROXY_API_KEY}|g" \
-    -e "s|__TELEGRAM_TOKEN__|${TELEGRAM_TOKEN}|g" \
-    -e "s|__WHATSAPP_ALLOW_FROM__|${WHATSAPP_ALLOW_FROM}|g" \
-    -e "s|__HOOKS_TOKEN__|${HOOKS_TOKEN}|g" \
-    -e "s|__GATEWAY_TOKEN__|${GATEWAY_TOKEN}|g" \
-    -e "s|__CHROMIUM_PATH__|${CHROMIUM_PATH}|g" \
-    -e "s|__OTEL_ENDPOINT__|${OTEL_ENDPOINT}|g" \
-    -e "s|__HOME__|${HOME}|g" \
-    "$TEMPLATE" >"$CONFIG"
-  chmod 600 "$CONFIG"
+  CONFIG_DIR="$(dirname "$CONFIG")"
+  mkdir -p "$CONFIG_DIR"
+  TMP_CONFIG="$(mktemp "${CONFIG_DIR}/.openclaw.json.XXXXXX")"
+  trap 'rm -f "$TMP_CONFIG"' EXIT
+
+  # Substitute secrets from process environment so tokens never appear in argv.
+  # shellcheck disable=SC2016
+  CLIPROXY_API_KEY="$CLIPROXY_API_KEY" \
+    TELEGRAM_TOKEN="$TELEGRAM_TOKEN" \
+    WHATSAPP_ALLOW_FROM="$WHATSAPP_ALLOW_FROM" \
+    HOOKS_TOKEN="$HOOKS_TOKEN" \
+    GATEWAY_TOKEN="$GATEWAY_TOKEN" \
+    CHROMIUM_PATH="$CHROMIUM_PATH" \
+    OTEL_ENDPOINT="$OTEL_ENDPOINT" \
+    HOME="$HOME" \
+    @awk@ '
+      function replace_lit(str, needle, val,    pos, out, nlen) {
+        nlen = length(needle)
+        out = ""
+        while ((pos = index(str, needle)) > 0) {
+          out = out substr(str, 1, pos - 1) val
+          str = substr(str, pos + nlen)
+        }
+        return out str
+      }
+      BEGIN {
+        c = ENVIRON["CLIPROXY_API_KEY"]; gsub(/[\r\n]/, "", c)
+        t = ENVIRON["TELEGRAM_TOKEN"]; gsub(/[\r\n]/, "", t)
+        w = ENVIRON["WHATSAPP_ALLOW_FROM"]; gsub(/[\r\n]/, "", w)
+        h = ENVIRON["HOOKS_TOKEN"]; gsub(/[\r\n]/, "", h)
+        g = ENVIRON["GATEWAY_TOKEN"]; gsub(/[\r\n]/, "", g)
+        ch = ENVIRON["CHROMIUM_PATH"]; gsub(/[\r\n]/, "", ch)
+        ot = ENVIRON["OTEL_ENDPOINT"]; gsub(/[\r\n]/, "", ot)
+        hm = ENVIRON["HOME"]; gsub(/[\r\n]/, "", hm)
+      }
+      {
+        line = $0
+        line = replace_lit(line, "__CLIPROXY_API_KEY__", c)
+        line = replace_lit(line, "__TELEGRAM_TOKEN__", t)
+        line = replace_lit(line, "__WHATSAPP_ALLOW_FROM__", w)
+        line = replace_lit(line, "__HOOKS_TOKEN__", h)
+        line = replace_lit(line, "__GATEWAY_TOKEN__", g)
+        line = replace_lit(line, "__CHROMIUM_PATH__", ch)
+        line = replace_lit(line, "__OTEL_ENDPOINT__", ot)
+        line = replace_lit(line, "__HOME__", hm)
+        print line
+      }
+    ' "$TEMPLATE" >"$TMP_CONFIG"
+  chmod 600 "$TMP_CONFIG"
+  mv -f "$TMP_CONFIG" "$CONFIG"
+  trap - EXIT
 
   echo "Generated openclaw gateway config at $CONFIG" >&2
 
 else
   # Client mode (macOS): connect through kyber's Tailscale Serve endpoint
-  cat >"$CONFIG" <<EOF
+  CONFIG_DIR="$(dirname "$CONFIG")"
+  mkdir -p "$CONFIG_DIR"
+  TMP_CONFIG="$(mktemp "${CONFIG_DIR}/.openclaw.json.XXXXXX")"
+  trap 'rm -f "$TMP_CONFIG"' EXIT
+  cat >"$TMP_CONFIG" <<EOF
 {
   "gateway": {
     "mode": "remote",
@@ -130,7 +176,9 @@ else
   }
 }
 EOF
-  chmod 600 "$CONFIG"
+  chmod 600 "$TMP_CONFIG"
+  mv -f "$TMP_CONFIG" "$CONFIG"
+  trap - EXIT
 
   echo "Generated openclaw client config at $CONFIG" >&2
 fi

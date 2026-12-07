@@ -5,6 +5,16 @@ title = "dotfiles gitleaks config"
 useDefault = true
 
 [[rules]]
+id = "openrouter-api-key"
+description = "Detects OpenRouter API keys (sk-or-v1-...)"
+regex = '''\bsk-or-v1-[0-9a-fA-F]{64}\b'''
+
+[[rules]]
+id = "doppler-token"
+description = "Detects Doppler service, personal, CLI, audit, or config tokens"
+regex = '''\bdp\.(?:st|pt|ct|sa|audit|cli)\.(?:[A-Za-z0-9_-]+\.)?[A-Za-z0-9_-]{30,}\b'''
+
+[[rules]]
 id = "japanese-password-field"
 description = "Detects Japanese password field patterns"
 regex = '''(?i)(パスワード|password|pw|pass)\s*[:：=]\s*["']?[A-Za-z0-9!@#$%^&*\-_=+]{6,}["']?'''
@@ -32,6 +42,7 @@ regexes = [
   '''DUMMY_PASSWORD''',
   '''<your-password-here>''',
   '''<PLACEHOLDER>''',
+  '''__[A-Z0-9_]+__''',
   '''xxxxxxxxxxxxxxxx''',
   '''example\.com''',
 ]

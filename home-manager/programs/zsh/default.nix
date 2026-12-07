@@ -19,6 +19,21 @@
       save = -1;
       path = "$HOME/.zsh_history";
       ignoreDups = true;
+      ignoreSpace = true;
+      ignorePatterns = [
+        "*API_KEY=*"
+        "*SECRET=*"
+        "*TOKEN=*"
+        "*PASSWORD=*"
+        "*doppler secrets*"
+        "*sk-or-v1-*"
+        "*sk-ant-*"
+        "*dp.st.*"
+        "*dp.pt.*"
+        "*dp.ct.*"
+        "*dp.sa.*"
+        "*Authorization: Bearer*"
+      ];
       share = true;
       extended = true;
     };

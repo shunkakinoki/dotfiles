@@ -1680,14 +1680,38 @@ nix-test: ## Run Nix flake checks (eval, overlay, lib tests).
 ##@ Doppler
 
 .PHONY: doppler-sync
-doppler-sync: ## Sync Doppler secrets (dotfiles/prd) to .env file.
+doppler-sync: ## Sync Doppler secrets (dotfiles/prd) to .env file with 0600 permissions.
 	@echo "🔐 Syncing Doppler secrets to .env..."
-	@doppler secrets download --project dotfiles --config prd --format env --no-file > .env
+	@set -euo pipefail; \
+	umask 077; \
+	tmp=$$(mktemp .env.XXXXXX); \
+	trap 'rm -f "$$tmp"' EXIT; \
+	doppler secrets download --project dotfiles --config prd --format env --no-file > "$$tmp"; \
+	chmod 600 "$$tmp"; \
+	mv -f "$$tmp" .env; \
+	trap - EXIT
 	@echo "✅ .env file updated from Doppler (dotfiles/prd)"
 
 .PHONY: doppler-diff
-doppler-diff: ## Show diff between Doppler secrets and local .env file.
-	@doppler secrets download --project dotfiles --config prd --format env --no-file | diff - .env || true
+doppler-diff: ## Show secret key drift between Doppler and local .env without printing values.
+	@set -euo pipefail; \
+	umask 077; \
+	tmp=$$(mktemp .env.doppler-diff.XXXXXX); \
+	trap 'rm -f "$$tmp"' EXIT; \
+	doppler secrets download --project dotfiles --config prd --format env --no-file > "$$tmp"; \
+	awk -F= ' \
+		FNR == NR { if (/^[A-Za-z_][A-Za-z0-9_]*=/) { k = $$1; remote[k] = substr($$0, index($$0, "=") + 1) } next } \
+		/^[A-Za-z_][A-Za-z0-9_]*=/ { k = $$1; localv[k] = substr($$0, index($$0, "=") + 1) } \
+		END { \
+			for (k in remote) { \
+				if (!(k in localv)) print "+ " k " (only in Doppler)"; \
+				else if (remote[k] != localv[k]) print "~ " k " (value differs)"; \
+			} \
+			for (k in localv) { \
+				if (!(k in remote)) print "- " k " (only in local .env)"; \
+			} \
+		} \
+	' "$$tmp" .env | sort || true
 
 .PHONY: doppler-upload
 doppler-upload: ## Upload .env file to Doppler (dotfiles/prd).

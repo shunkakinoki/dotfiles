@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 
 # Usage: kamino-tunnel.sh <index>
 #   <index>: positive integer (1, 2, 3, ...) corresponding to kamino<index> and port 1080+<index>
@@ -60,8 +61,7 @@ mkdir -p "$(dirname "$LOCK_FILE")"
       continue
     fi
     # shellcheck disable=SC2016
-    @jq@ --arg proxy "$PROXY_URL" '.proxy_url = $proxy' "$filepath" >"${filepath}.tmp"
-    mv "${filepath}.tmp" "$filepath"
+    (umask 077 && @jq@ --arg proxy "$PROXY_URL" '.proxy_url = $proxy' "$filepath" >"${filepath}.tmp" && chmod 600 "${filepath}.tmp" && mv -f "${filepath}.tmp" "$filepath")
     echo "✅  $cred -> $PROXY_URL"
   done <<<"$credential_files"
 ) 200>"$LOCK_FILE"

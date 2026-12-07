@@ -3,6 +3,7 @@
 # from ~/dotfiles/.env at activation time.
 # shellcheck source=/dev/null
 set -euo pipefail
+umask 077
 
 # Hydrate the post-llm-update artifact (model placeholders already substituted
 # by scripts/llm-update.sh from models.json). We only inject the API key here.
@@ -37,12 +38,35 @@ if [ -z "${ZAI_API_KEY:-}" ]; then
   echo "Warning: ZAI_API_KEY not set, Handy Z.AI provider will be unauthenticated" >&2
 fi
 
-mkdir -p "$DEST_DIR"
-TMP="$(mktemp)"
-@sed@ \
-  -e "s|__OPENROUTER_API_KEY__|${OPENROUTER_API_KEY:-}|g" \
-  -e "s|__ZAI_API_KEY__|${ZAI_API_KEY:-}|g" \
-  "$TEMPLATE" >"$TMP"
-install -m 0600 "$TMP" "$DEST_DIR/settings_store.json"
-rm -f "$TMP"
+install -d -m 700 "$DEST_DIR"
+TMP="$(mktemp "${DEST_DIR}/.settings_store.json.XXXXXX")"
+trap 'rm -f "$TMP"' EXIT
+# Substitute secrets from process environment so keys never appear in argv.
+# shellcheck disable=SC2016
+OPENROUTER_API_KEY="${OPENROUTER_API_KEY:-}" \
+  ZAI_API_KEY="${ZAI_API_KEY:-}" \
+  @awk@ '
+    function replace_lit(str, needle, val,    pos, out, nlen) {
+      nlen = length(needle)
+      out = ""
+      while ((pos = index(str, needle)) > 0) {
+        out = out substr(str, 1, pos - 1) val
+        str = substr(str, pos + nlen)
+      }
+      return out str
+    }
+    BEGIN {
+      or_key = ENVIRON["OPENROUTER_API_KEY"]; gsub(/[\r\n]/, "", or_key)
+      zai_key = ENVIRON["ZAI_API_KEY"]; gsub(/[\r\n]/, "", zai_key)
+    }
+    {
+      line = $0
+      line = replace_lit(line, "__OPENROUTER_API_KEY__", or_key)
+      line = replace_lit(line, "__ZAI_API_KEY__", zai_key)
+      print line
+    }
+  ' "$TEMPLATE" >"$TMP"
+chmod 600 "$TMP"
+mv -f "$TMP" "$DEST_DIR/settings_store.json"
+trap - EXIT
 echo "Hydrated Handy settings_store.json at $DEST_DIR" >&2

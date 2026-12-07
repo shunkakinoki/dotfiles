@@ -80,6 +80,14 @@ lib.mkIf enabled {
       sync_address = "https://api.atuin.sh";
       search_mode = "fuzzy";
       filter_mode = "global";
+      secrets_filter = true;
+      history_filter = [
+        "sk-or-v1-[0-9a-fA-F]{16,}"
+        "dp\\.(st|pt|ct|sa|audit|cli)\\."
+        "(^|[[:space:]])doppler[[:space:]].*secrets"
+        "(API_KEY|TOKEN|SECRET|PASSWORD)=[^[:space:]]+"
+        "Authorization:[[:space:]]*Bearer[[:space:]]+[^[:space:]]+"
+      ];
       # Applying multi-million-record thread syncs runs queries for 15s+ on a
       # large history.db; the 2s default aborts sync with "pool timed out".
       local_timeout = 120;

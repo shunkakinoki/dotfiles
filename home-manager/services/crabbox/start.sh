@@ -61,7 +61,8 @@ fi
 if ! "@postgresql_18@/bin/psql" --host="$SOCKET_DIR" --port="$POSTGRES_PORT" --dbname=postgres --tuples-only --no-align --command="SELECT 1 FROM pg_roles WHERE rolname = 'crabbox'" | "@gnugrep@/bin/grep" -qx 1; then
   "@postgresql_18@/bin/createuser" --host="$SOCKET_DIR" --port="$POSTGRES_PORT" --login crabbox
 fi
-"@postgresql_18@/bin/psql" --host="$SOCKET_DIR" --port="$POSTGRES_PORT" --dbname=postgres --command="ALTER ROLE crabbox WITH LOGIN PASSWORD '$POSTGRES_PASSWORD'" >/dev/null
+printf "ALTER ROLE crabbox WITH LOGIN PASSWORD '%s';\n" "$POSTGRES_PASSWORD" |
+  "@postgresql_18@/bin/psql" --host="$SOCKET_DIR" --port="$POSTGRES_PORT" --dbname=postgres --file=- >/dev/null
 
 if ! "@postgresql_18@/bin/psql" --host="$SOCKET_DIR" --port="$POSTGRES_PORT" --dbname=postgres --tuples-only --no-align --command="SELECT 1 FROM pg_database WHERE datname = 'crabbox'" | "@gnugrep@/bin/grep" -qx 1; then
   "@postgresql_18@/bin/createdb" --host="$SOCKET_DIR" --port="$POSTGRES_PORT" --owner=crabbox crabbox

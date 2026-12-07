@@ -7,6 +7,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="${CLIPROXY_AUDIT_REPO_ROOT:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 ENV_FILE="${CLIPROXY_AUDIT_ENV_FILE:-${HOME}/dotfiles/.env}"
 CONFIG_FILE="${CLIPROXY_AUDIT_CONFIG_FILE:-${HOME}/.cli-proxy-api/config.yaml}"
+AUTH_DIR="${CLIPROXY_AUDIT_AUTH_DIR:-${HOME}/.cli-proxy-api/objectstore/auths}"
 TEMPLATE_FILE="${CLIPROXY_AUDIT_TEMPLATE_FILE:-${REPO_ROOT}/config/cliproxyapi/config.template.yaml}"
 TPL_FILE="${CLIPROXY_AUDIT_TPL_FILE:-${REPO_ROOT}/config/cliproxyapi/config.tpl.yaml}"
 INGRESS_SCRIPT="${CLIPROXY_AUDIT_INGRESS_SCRIPT:-${REPO_ROOT}/home-manager/services/cliproxyapi/scripts/ingress.sh}"
@@ -47,22 +48,22 @@ EOF
 
 for arg in "$@"; do
   case "$arg" in
-    --strict)
-      STRICT=1
-      ;;
-    --checklist)
-      print_checklist
-      exit 0
-      ;;
-    --help|-h)
-      usage
-      exit 0
-      ;;
-    *)
-      printf 'Unknown argument: %s\n' "$arg" >&2
-      usage >&2
-      exit 2
-      ;;
+  --strict)
+    STRICT=1
+    ;;
+  --checklist)
+    print_checklist
+    exit 0
+    ;;
+  --help | -h)
+    usage
+    exit 0
+    ;;
+  *)
+    printf 'Unknown argument: %s\n' "$arg" >&2
+    usage >&2
+    exit 2
+    ;;
   esac
 done
 
@@ -139,6 +140,63 @@ check_provider_only_rules() {
       fail "${label} missing provider.only rule for ${provider} (${path})"
     fi
   done
+}
+
+check_template_hardening() {
+  local label="$1"
+  local path="$2"
+
+  if [ ! -f "$path" ]; then
+    fail "${label} missing (${path})"
+    return 0
+  fi
+
+  if grep -Eq '^ws-auth:[[:space:]]*true([[:space:]]*(#.*)?)?$' "$path"; then
+    pass "${label} enforces ws-auth=true"
+  else
+    fail "${label} must set ws-auth: true (${path})"
+  fi
+
+  if grep -Eq '^[[:space:]]*disable-auto-update-panel:[[:space:]]*true([[:space:]]*(#.*)?)?$' "$path"; then
+    pass "${label} disables management panel auto-update"
+  else
+    fail "${label} must set disable-auto-update-panel: true (${path})"
+  fi
+
+  if awk '/models:[[:space:]]*&priority-free-models/{p=1; next} p && /params:/{exit} p && /name:[[:space:]]*"openrouter\/free"/{found=1} END{exit !found}' "$path"; then
+    pass "${label} applies zero-price ceiling to openrouter/free"
+  else
+    fail "${label} missing zero-price ceiling for openrouter/free (${path})"
+  fi
+}
+
+check_auth_dir_permissions() {
+  local dir="$1"
+
+  if [ ! -d "$dir" ]; then
+    skip "cliproxyapi auth dir not present (${dir})"
+    return 0
+  fi
+
+  local found=0
+  local f=""
+  local mode=""
+  while IFS= read -r -d '' f; do
+    found=1
+    if ! mode="$(file_mode "$f")"; then
+      fail "cliproxyapi auth file permissions unreadable ($(basename "$f"))"
+      continue
+    fi
+    if [ "$mode" != "600" ] && [ "$mode" != "0600" ]; then
+      fail "cliproxyapi auth file permissions are ${mode}, expected 600 ($(basename "$f"))"
+    fi
+  done < <(find "$dir" -maxdepth 1 -type f -name '*.json' -print0 2>/dev/null)
+
+  if [ "$found" -eq 0 ]; then
+    skip "cliproxyapi auth dir has no credential files (${dir})"
+  else
+    pass "cliproxyapi auth dir credential files checked (${dir})"
+  fi
 }
 
 check_ingress_blocks_management() {
@@ -245,8 +303,11 @@ check_linux_ufw() {
 
 check_file_permissions "dotfiles .env" "$ENV_FILE"
 check_file_permissions "cliproxyapi config.yaml" "$CONFIG_FILE"
+check_auth_dir_permissions "$AUTH_DIR"
 check_provider_only_rules "config.template.yaml" "$TEMPLATE_FILE"
 check_provider_only_rules "config.tpl.yaml" "$TPL_FILE"
+check_template_hardening "config.template.yaml" "$TEMPLATE_FILE"
+check_template_hardening "config.tpl.yaml" "$TPL_FILE"
 check_ingress_blocks_management "$INGRESS_SCRIPT"
 check_linux_ufw
 

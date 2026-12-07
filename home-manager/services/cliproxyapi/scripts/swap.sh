@@ -4,6 +4,7 @@
 # two instances cannot share the port: a standby on another port takes new
 # connections through a NAT redirect while the systemd unit restarts.
 set -euo pipefail
+umask 077
 
 image="${1:?usage: swap.sh <image>}"
 port="${CLIPROXY_PORT:-8317}"
@@ -60,18 +61,20 @@ trap cleanup EXIT
 cleanup
 
 sed "s/^port: ${port}\$/port: ${standby_port}/" "${config_dir}/config.yaml" >"$standby_config"
+chmod 600 "$standby_config"
 if ! grep -qx "port: ${standby_port}" "$standby_config"; then
   echo "❌ ${config_dir}/config.yaml does not declare port: ${port}" >&2
   exit 1
 fi
 
+export MANAGEMENT_PASSWORD="${CLIPROXY_MANAGEMENT_PASSWORD:-}"
 docker run -d --rm \
   --name "$standby" \
   --network host \
   --ulimit nofile=65536:65536 \
   -v "$standby_config:/CLIProxyAPI/config.yaml:ro" \
   -v "$config_dir:/root/.cli-proxy-api" \
-  -e MANAGEMENT_PASSWORD="${CLIPROXY_MANAGEMENT_PASSWORD:-}" \
+  -e MANAGEMENT_PASSWORD \
   "$image" >/dev/null
 if ! wait_serving "$standby_port"; then
   echo "❌ standby did not start on :$standby_port" >&2
