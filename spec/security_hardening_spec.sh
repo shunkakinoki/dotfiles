@@ -6,9 +6,10 @@ Describe 'repository security hardening invariants'
 Describe 'Makefile Doppler targets'
 setup_doppler() {
   TEMP_DIR="$(mktemp -d)"
-  mkdir -p "$TEMP_DIR/bin"
+  mkdir -p "$TEMP_DIR/bin" "$TEMP_DIR/scripts"
   git -C "$TEMP_DIR" init -q
-  cp "$PWD/Makefile" "$TEMP_DIR/Makefile"
+  cp -f "$PWD/Makefile" "$TEMP_DIR/Makefile"
+  cp -f "$PWD/scripts/filter-host-env.sh" "$TEMP_DIR/scripts/filter-host-env.sh"
   cat >"$TEMP_DIR/bin/doppler" <<'EOF'
 #!/usr/bin/env bash
 printf 'OPENROUTER_API_KEY=remote_secret_never_print\nONLY_IN_DOPPLER=doppler_only_secret\nUNCHANGED=same_value\n'
@@ -435,8 +436,10 @@ It 'filters host-role secrets cleanly in scripts/filter-host-env.sh'
 When run bash -c '
       input=$(printf "%s\n" \
         "CLIPROXY_API_KEY=shared" \
+        "export CLIPROXY_EXPORT=keep" \
         "OBJECTSTORE_SECRET_KEY=r2-secret" \
         "HERMES_GATEWAY_TOKEN=hermes-tok" \
+        "export HERMES_EXPORT_TOKEN=hermes-exp" \
         "OPENCLAW_GATEWAY_TOKEN=oc-tok" \
         "CPA_MANAGER_ADMIN_KEY=cpa-admin" \
         "GH_FLEET_APP_2_PRIVATE_KEY_B64=app2-pem" \
@@ -445,15 +448,19 @@ When run bash -c '
       k7=$(printf "%s\n" "$input" | bash "'"$PWD"'/scripts/filter-host-env.sh" kamino7)
       bs=$(printf "%s\n" "$input" | bash "'"$PWD"'/scripts/filter-host-env.sh" beskar)
       ky=$(printf "%s\n" "$input" | bash "'"$PWD"'/scripts/filter-host-env.sh" kyber)
-      [ "$k1" = "CLIPROXY_API_KEY=shared" ] || { echo "bad k1: $k1"; exit 1; }
+      printf "%s\n" "$k1" | grep -Fxq "CLIPROXY_API_KEY=shared" || { echo "bad k1: $k1"; exit 1; }
+      printf "%s\n" "$k1" | grep -Fxq "export CLIPROXY_EXPORT=keep" || { echo "bad k1 export: $k1"; exit 10; }
+      ! printf "%s\n" "$k1" | grep -Fq "HERMES_EXPORT_TOKEN" || { echo "leaked export on k1: $k1"; exit 11; }
       printf "%s\n" "$k7" | grep -Fxq "GH_FLEET_APP_11_PRIVATE_KEY_B64=app11-pem" || exit 2
       ! printf "%s\n" "$k7" | grep -Fq "GH_FLEET_APP_2_PRIVATE_KEY_B64" || exit 3
       ! printf "%s\n" "$k7" | grep -Fq "OBJECTSTORE_SECRET_KEY" || exit 4
       printf "%s\n" "$bs" | grep -Fxq "OBJECTSTORE_SECRET_KEY=r2-secret" || exit 5
       ! printf "%s\n" "$bs" | grep -Fq "HERMES_GATEWAY_TOKEN" || exit 6
+      ! printf "%s\n" "$bs" | grep -Fq "HERMES_EXPORT_TOKEN" || exit 12
       ! printf "%s\n" "$bs" | grep -Fq "GH_FLEET_APP_11_PRIVATE_KEY_B64" || exit 7
       printf "%s\n" "$ky" | grep -Fxq "HERMES_GATEWAY_TOKEN=hermes-tok" || exit 8
       printf "%s\n" "$ky" | grep -Fxq "GH_FLEET_APP_2_PRIVATE_KEY_B64=app2-pem" || exit 9
+      ! grep -Fq "if [ -x scripts/filter-host-env.sh ]" "'"$PWD"'/Makefile" || exit 13
       echo ok
     '
 The status should be success

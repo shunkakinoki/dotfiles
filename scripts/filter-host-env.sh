@@ -41,7 +41,6 @@ while IFS= read -r line || [ -n "$line" ]; do
   key=""
   case "$trimmed" in
   '' | '#'*) ;;
-  export[[:space:]]*=*) ;;
   export[[:space:]]*)
     rest="${trimmed#export}"
     rest="${rest#"${rest%%[![:space:]]*}"}"

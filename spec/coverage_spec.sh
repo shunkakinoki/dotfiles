@@ -325,8 +325,16 @@ It 'has spec file for scripts/check-nix-inline-scripts.sh'
 The path "spec/check_nix_inline_scripts_spec.sh" should be exist
 End
 
+It 'has spec file for scripts/cliproxy-security-audit.sh'
+The path "spec/cliproxyapi_security_spec.sh" should be exist
+End
+
 It 'has spec file for scripts/filter-host-env.sh'
 The path "spec/security_hardening_spec.sh" should be exist
+End
+
+It 'has spec file for home-manager/services/opencode-history-archive/archive.sh'
+The path "spec/opencode_history_archive_spec.sh" should be exist
 End
 
 It 'has spec file for scripts/find-built-iso.sh'
@@ -813,6 +821,7 @@ home-manager/services/make-updater/update.sh
 home-manager/services/mempalace-exporter/export.sh
 home-manager/services/neverssl-keepalive/keepalive.sh
 home-manager/services/night-shift/apply-night-shift.sh
+home-manager/services/opencode-history-archive/archive.sh
 home-manager/services/t3-connect/cli.sh
 home-manager/services/t3-connect/connect.sh
 home-manager/services/t3-connect/ensure-service.sh
@@ -850,6 +859,7 @@ nix-darwin/config/keyboard/apply-hid-user-key-mappings.sh
 nix-darwin/services/pmset-battery-policy/power-policy.sh
 scripts/build-neovim-plugins.sh
 scripts/check-nix-inline-scripts.sh
+scripts/cliproxy-security-audit.sh
 scripts/filter-host-env.sh
 scripts/find-built-iso.sh
 scripts/fishtape-wrapper.sh

@@ -1692,7 +1692,7 @@ doppler-sync: ## Sync Doppler secrets (dotfiles/prd) to .env file with 0600 perm
 	tmp=$$(mktemp .env.XXXXXX); \
 	trap 'rm -f "$$tmp"' EXIT; \
 	doppler secrets download --project dotfiles --config prd --format env --no-file \
-		| if [ -x scripts/filter-host-env.sh ]; then bash scripts/filter-host-env.sh "$(or $(HOST),$(DETECTED_HOST))"; else cat; fi > "$$tmp"; \
+		| bash scripts/filter-host-env.sh "$(or $(HOST),$(DETECTED_HOST))" > "$$tmp"; \
 	chmod 600 "$$tmp"; \
 	mv -f "$$tmp" .env; \
 	trap - EXIT
@@ -1705,7 +1705,7 @@ doppler-diff: ## Show secret key drift between Doppler and local .env without pr
 	tmp=$$(mktemp .env.doppler-diff.XXXXXX); \
 	trap 'rm -f "$$tmp"' EXIT; \
 	doppler secrets download --project dotfiles --config prd --format env --no-file \
-		| if [ -x scripts/filter-host-env.sh ]; then bash scripts/filter-host-env.sh "$(or $(HOST),$(DETECTED_HOST))"; else cat; fi > "$$tmp"; \
+		| bash scripts/filter-host-env.sh "$(or $(HOST),$(DETECTED_HOST))" > "$$tmp"; \
 	awk -F= ' \
 		FNR == NR { if (/^[A-Za-z_][A-Za-z0-9_]*=/) { k = $$1; remote[k] = substr($$0, index($$0, "=") + 1) } next } \
 		/^[A-Za-z_][A-Za-z0-9_]*=/ { k = $$1; localv[k] = substr($$0, index($$0, "=") + 1) } \
