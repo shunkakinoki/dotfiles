@@ -1739,7 +1739,7 @@ dependencies = [
 [[package]]
 name = "git-ai"
 version = "1.7.8"
-source = "git+https://github.com/git-ai-project/git-ai?branch=main#d479d827d3a18a7252c16bc7679f5efdf3fabc20"
+source = "git+https://github.com/git-ai-project/git-ai?rev=d479d827d3a18a7252c16bc7679f5efdf3fabc20#d479d827d3a18a7252c16bc7679f5efdf3fabc20"
 dependencies = [
  "chrono",
  "clap",
@@ -4118,7 +4118,7 @@ dependencies = [
 [[package]]
 name = "rtk"
 version = "0.51.0"
-source = "git+https://github.com/rtk-ai/rtk?branch=master#e001f773f80b22b7dc4c7a79521b30e35aaef026"
+source = "git+https://github.com/rtk-ai/rtk?rev=e001f773f80b22b7dc4c7a79521b30e35aaef026#e001f773f80b22b7dc4c7a79521b30e35aaef026"
 dependencies = [
  "anyhow",
  "chrono",

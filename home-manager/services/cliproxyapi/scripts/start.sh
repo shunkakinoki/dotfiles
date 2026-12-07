@@ -775,6 +775,7 @@ if [ "$(uname)" = "Linux" ] && command -v docker >/dev/null 2>&1; then
     --network host \
     --security-opt=no-new-privileges:true \
     --cap-drop=ALL \
+    --cap-add=DAC_OVERRIDE \
     --pids-limit 512 \
     --cpu-shares 262144 \
     --blkio-weight 1000 \

@@ -207,6 +207,9 @@ for src in "${!TEMPLATES[@]}"; do
   expanded_tmp="$(mktemp "$ROOT/.llm-update.XXXXXX")"
   if ! awk -v marker='__GEMINI_NEON_ANTIGRAVITY_ALIASES__' -v block="$neon_aliases_file" '
     index($0, marker) {
+      prefix = substr($0, 1, index($0, marker) - 1)
+      sub(/[[:space:]]+$/, "", prefix)
+      if (prefix != "") print prefix
       while ((getline line < block) > 0) print line
       close(block)
       next

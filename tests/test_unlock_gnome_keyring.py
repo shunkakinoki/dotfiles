@@ -133,6 +133,21 @@ class TestUnlockProtocol(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "bad socket"):
             unlock("pw")
 
+    @patch("os.path.realpath", return_value="/tmp/gnome-keyring-daemon")
+    @patch("socket.socket")
+    @patch("os.lstat")
+    @patch("os.getuid", return_value=1000)
+    def test_rejects_spoofed_basename_outside_nix_store(
+        self, mock_uid, mock_lstat, mock_socket_cls, mock_realpath
+    ):
+        mock_lstat.return_value = self._make_stat(uid=1000)
+        sock = self._make_socket(result=0)
+        mock_socket_cls.return_value = sock
+
+        with self.assertRaisesRegex(RuntimeError, "non-keyring peer"):
+            unlock("secret-pw")
+        sock.sendall.assert_not_called()
+
     @patch("os.path.realpath", return_value="/usr/bin/python3")
     @patch("socket.socket")
     @patch("os.lstat")

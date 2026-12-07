@@ -37,8 +37,10 @@ def unlock(password):
         peer_pid, peer_uid, _peer_gid = struct.unpack("3i", creds)
         if peer_uid != uid or peer_pid <= 0:
             raise RuntimeError(f"unexpected socket peer uid={peer_uid} pid={peer_pid}")
-        peer_exe = os.path.basename(os.path.realpath(f"/proc/{peer_pid}/exe"))
-        if peer_exe not in ("gnome-keyring-daemon", ".gnome-keyring-daemon-wrapped"):
+        peer_exe = os.path.realpath(f"/proc/{peer_pid}/exe")
+        if not peer_exe.startswith("/nix/store/") or os.path.basename(
+            peer_exe
+        ) not in ("gnome-keyring-daemon", ".gnome-keyring-daemon-wrapped"):
             raise RuntimeError(f"refusing to unlock non-keyring peer: {peer_exe}")
         s.sendall(b"\x00")
         s.sendall(pkt)

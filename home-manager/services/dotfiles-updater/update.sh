@@ -97,33 +97,40 @@ if ! git merge-base --is-ancestor HEAD origin/main; then
   exit 1
 fi
 
-# Verify origin/main carries a valid GPG signature from the immutable Nix-store
-# trusted-signers keyring (personal key or GitHub web-flow merge key) before
-# fast-forwarding or running `make install`.
-if [ -n "${DOTFILES_TRUSTED_SIGNERS_KEYRING:-}" ]; then
-  if [ ! -r "$DOTFILES_TRUSTED_SIGNERS_KEYRING" ]; then
-    echo "ERROR: Trusted signers keyring is unreadable: $DOTFILES_TRUSTED_SIGNERS_KEYRING" >&2
+# Verify the exact captured REMOTE_COMMIT carries a valid GPG signature from the
+# immutable Nix-store trusted-signers keyring (personal key or GitHub web-flow
+# merge key) before fast-forwarding or running `make install`. Fail closed when
+# no keyring is configured unless explicitly opted out for unsigned unit tests.
+if [ "${DOTFILES_SKIP_SIG_VERIFY_FOR_TESTS:-0}" != "1" ]; then
+  SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  TRUSTED_SIGNERS="${DOTFILES_TRUSTED_SIGNERS_KEYRING:-${SCRIPT_DIR}/trusted-signers.asc}"
+  if [ -z "$TRUSTED_SIGNERS" ] || [ ! -r "$TRUSTED_SIGNERS" ]; then
+    echo "ERROR: Trusted signers keyring is missing or unreadable: ${TRUSTED_SIGNERS:-<unset>}" >&2
     exit 1
   fi
   if ! command -v gpg >/dev/null 2>&1; then
-    echo "ERROR: gpg is required to verify origin/main commit signature." >&2
+    echo "ERROR: gpg is required to verify commit signature." >&2
     exit 1
   fi
   verify_gnupg="$(mktemp -d)"
   chmod 700 "$verify_gnupg"
   verify_status=0
-  if ! GNUPGHOME="$verify_gnupg" gpg --batch --quiet --import "$DOTFILES_TRUSTED_SIGNERS_KEYRING" >/dev/null 2>&1 ||
-    ! GNUPGHOME="$verify_gnupg" git -c gpg.format=openpgp verify-commit origin/main >/dev/null 2>&1; then
+  if ! GNUPGHOME="$verify_gnupg" gpg --batch --quiet --import "$TRUSTED_SIGNERS" >/dev/null 2>&1 ||
+    ! GNUPGHOME="$verify_gnupg" git -c gpg.format=openpgp verify-commit "$REMOTE_COMMIT" >/dev/null 2>&1; then
     verify_status=1
   fi
   rm -rf "$verify_gnupg"
   if [ "$verify_status" -ne 0 ]; then
-    echo "ERROR: Refusing to deploy origin/main (${REMOTE_COMMIT:0:8}): commit signature verification failed." >&2
+    echo "ERROR: Refusing to deploy ${REMOTE_COMMIT:0:8}: commit signature verification failed." >&2
     exit 1
   fi
 fi
 
-git merge --ff-only origin/main
+git merge --ff-only "$REMOTE_COMMIT"
+if [ "$(git rev-parse HEAD)" != "$REMOTE_COMMIT" ]; then
+  echo "ERROR: HEAD does not match verified commit ${REMOTE_COMMIT:0:8}; aborting." >&2
+  exit 1
+fi
 
 # Check if there are any changes
 if [ "$INSTALLED_COMMIT" = "$REMOTE_COMMIT" ]; then
