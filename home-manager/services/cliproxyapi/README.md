@@ -10,7 +10,7 @@ This directory contains the Nix-based configuration for the cliproxyapi service 
 2. **cliproxyapi-backup-auth** - File watcher that syncs only the auth cache to S3 (kyber, beskar)
 3. **cliproxyapi-backup** - Wall-clock hourly job that syncs auth files and CPA Manager Plus analytics to S3 (kyber, beskar)
 4. **cliproxyapi-env-reload** - Path unit that re-renders and hot-reloads the config when `~/.cli-proxy-api/config.template.yaml`, `~/dotfiles/.env`, or `~/.config/cliproxyapi/removed-models` changes (every Linux host)
-5. **cliproxyapi-ingress** - Public HTTPS reverse proxy (Caddy) for `cliproxy.shunkakinoki.com` bound to the host's public IPv4 (beskar)
+5. **cliproxyapi-ingress** - Opt-in legacy public HTTPS reverse proxy (Caddy) for `cliproxy.shunkakinoki.com` bound to the host's public IPv4 (disabled by default; beskar uses `cloudflared-cliproxy`)
 
 ### OAuth custody (kyber, beskar)
 
