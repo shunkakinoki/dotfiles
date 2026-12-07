@@ -1,4 +1,4 @@
-{ lib, ... }:
+{ lib, pkgs, ... }:
 {
   programs = {
     git = {
@@ -24,7 +24,11 @@
           ignorecase = false;
           notesRef = "refs/notes/ai";
           untrackedCache = true;
-          fsmonitor = true;
+          # Linux git fsmonitor--daemon allocates one inotify watch per directory
+          # per worktree (~60k watches each), saturating max_user_watches on
+          # multi-worktree hosts and failing systemd .path units with ENOSPC.
+          # Keep enabled on macOS where FSEvents uses a single stream.
+          fsmonitor = pkgs.stdenv.hostPlatform.isDarwin;
         };
         feature = {
           manyFiles = true;
