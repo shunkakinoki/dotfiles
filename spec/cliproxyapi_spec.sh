@@ -394,11 +394,31 @@ When run bash -c '
   printf "%s\n" "$fallback" | grep -Fq "support-prompt-cache-key: false" &&
   printf "%s\n" "$fallback" | grep -Fq "disable-cooling: true" &&
   printf "%s\n" "$fallback" | grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" &&
+  printf "%s\n" "$fallback" | grep -Fq "name: \"glm-5.3\"" &&
+  printf "%s\n" "$fallback" | grep -Fq "name: \"gemini-3-flash-preview\"" &&
   for model in qwen-3-8-27b openai-gpt-oss-120b qwen3-235b-a22b-2507 kimi-k2-thinking qwen3.5-flash nvidia-nemotron-3-nano-30b-a3b gemini-3.1-flash-lite gemma-4-26b-a4b-it gemini-3-flash-preview gemini-3.8-flash glm-5.3 glm-5.3-flash; do
     printf "%s\n" "$fallback" | grep -Fq "alias: \"$model\"" || exit 1
     printf "%s\n" "$openrouter" | grep -Fq "alias: \"$model\"" || exit 1
   done &&
   printf "%s\n" "$openrouter" | grep -Fq "alias: \"surplus-bulk\""
+'
+The status should be success
+End
+
+It 'spills exhausted Surplus DeepSeek aliases into /min99 bulk pool and OpenRouter free'
+When run bash -c '
+  ds_bulk=$(sed -n '\''/name: "surplus-deepseek-bulk-fallback"/,/name: "openrouter-campaign"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
+  openrouter=$(sed -n '\''/name: "openrouter"/,/name: "z-ai"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
+  printf "%s\n" "$ds_bulk" | grep -Fq "priority: 140" &&
+  printf "%s\n" "$ds_bulk" | grep -Fq "base-url: \"https://api.surplusintelligence.ai/min99/v1\"" &&
+  printf "%s\n" "$ds_bulk" | grep -Fq "support-prompt-cache-key: false" &&
+  printf "%s\n" "$ds_bulk" | grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" &&
+  printf "%s\n" "$ds_bulk" | grep -Fq "name: \"glm-5.3\"" &&
+  printf "%s\n" "$ds_bulk" | grep -Fq "name: \"qwen-3-8-27b\"" &&
+  for alias in deepseek-v4.1-flash-1017 deepseek-v4.1-flash deepseek-v4-flash; do
+    printf "%s\n" "$ds_bulk" | grep -Fq "alias: \"$alias\"" || exit 1
+    printf "%s\n" "$openrouter" | grep -Fq "alias: \"$alias\"" || exit 1
+  done
 '
 The status should be success
 End
@@ -738,6 +758,7 @@ openrouter-presets
 verboo
 commandcode
 surplus
+surplus-deepseek-bulk-fallback
 openrouter-campaign
 openrouter
 z-ai
@@ -1228,7 +1249,7 @@ render_proxy_fixture() (
       'TEMPLATE="$HOME/.cli-proxy-api/config.template.yaml"' \
       'CONFIG="$HOME/.cli-proxy-api/config.yaml"' \
       'KAMINO_MAPPING_FILE="$HOME/.config/cliproxyapi/kamino-tunnels.json"'
-    sed -n '/^render_proxy_url() {/,/^}/p; /^render_api_key_entries() {/,/^}/p; /^sed_value() {/,/^}/p; /^if \[ -f "$TEMPLATE" \]; then/,/^fi/p' "$SCRIPT" | sed 's|@jq@|jq|g; s|@sed@|sed|g'
+    sed -n '/^resolve_bind_host() {/,/^}/p; /^resolve_allow_remote_management() {/,/^}/p; /^render_bind_settings() {/,/^}/p; /^render_proxy_url() {/,/^}/p; /^render_api_key_entries() {/,/^}/p; /^sed_value() {/,/^}/p; /^if \[ -f "$TEMPLATE" \]; then/,/^fi/p' "$SCRIPT" | sed 's|@jq@|jq|g; s|@sed@|sed|g'
   } >"$temp_home/render.sh"
   HOME="$temp_home" bash "$temp_home/render.sh" "$PWD/home-manager/services/cliproxyapi/scripts/common.sh"
   actual=$(sed -n 's/^proxy-url: //p' "$temp_home/.cli-proxy-api/config.yaml")
