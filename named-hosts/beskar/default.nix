@@ -27,6 +27,44 @@ let
   authorizedKeysFile = pkgs.writeText "beskar-authorized-keys" (
     pkgs.lib.concatStringsSep "\n" sshAuthorizedKeys.beskar + "\n"
   );
+  mkCloudflaredCliproxyService =
+    {
+      description,
+      metricsAddr,
+    }:
+    {
+      Unit = {
+        Description = description;
+        After = [
+          "network-online.target"
+          "cliproxyapi.service"
+        ];
+        Wants = [
+          "network-online.target"
+          "cliproxyapi.service"
+        ];
+        ConditionPathExists = "%h/.config/cloudflared/beskar-cliproxy.token";
+        # Keep active tunnel connectors running across home-manager switches so
+        # dotfiles-updater never tears down all edge connections or aborts
+        # in-flight LLM streams (which returns Cloudflare 530).
+        X-SwitchMethod = "keep-old";
+      };
+      Service = {
+        Type = "simple";
+        ExecStart = "${pkgs.cloudflared}/bin/cloudflared tunnel --no-autoupdate --metrics ${metricsAddr} run --token-file %h/.config/cloudflared/beskar-cliproxy.token";
+        Restart = "always";
+        RestartSec = 3;
+        UMask = "0077";
+        NoNewPrivileges = true;
+        LimitCORE = 0;
+        LockPersonality = true;
+        RestrictRealtime = true;
+        RestrictSUIDSGID = true;
+        MemoryDenyWriteExecute = true;
+        RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6 AF_NETLINK";
+      };
+      Install.WantedBy = [ "default.target" ];
+    };
 in
 home-manager.lib.homeManagerConfiguration {
   inherit pkgs;
@@ -117,34 +155,14 @@ home-manager.lib.homeManagerConfiguration {
             Install.WantedBy = [ "default.target" ];
           };
 
-        systemd.user.services.cloudflared-cliproxy = {
-          Unit = {
-            Description = "Cloudflare Tunnel for CLI Proxy API";
-            After = [
-              "network-online.target"
-              "cliproxyapi.service"
-            ];
-            Wants = [
-              "network-online.target"
-              "cliproxyapi.service"
-            ];
-            ConditionPathExists = "%h/.config/cloudflared/beskar-cliproxy.token";
-          };
-          Service = {
-            Type = "simple";
-            ExecStart = "${pkgs.cloudflared}/bin/cloudflared tunnel --no-autoupdate run --token-file %h/.config/cloudflared/beskar-cliproxy.token";
-            Restart = "always";
-            RestartSec = 3;
-            UMask = "0077";
-            NoNewPrivileges = true;
-            LimitCORE = 0;
-            LockPersonality = true;
-            RestrictRealtime = true;
-            RestrictSUIDSGID = true;
-            MemoryDenyWriteExecute = true;
-            RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6 AF_NETLINK";
-          };
-          Install.WantedBy = [ "default.target" ];
+        systemd.user.services.cloudflared-cliproxy = mkCloudflaredCliproxyService {
+          description = "Cloudflare Tunnel for CLI Proxy API (primary)";
+          metricsAddr = "127.0.0.1:20241";
+        };
+
+        systemd.user.services.cloudflared-cliproxy-2 = mkCloudflaredCliproxyService {
+          description = "Cloudflare Tunnel for CLI Proxy API (secondary)";
+          metricsAddr = "127.0.0.1:20242";
         };
 
         systemd.user.services.beskar-root-guard = {
