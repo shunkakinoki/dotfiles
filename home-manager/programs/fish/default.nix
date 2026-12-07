@@ -62,26 +62,19 @@
       # only for interactive shells left them without provider keys.
       source ${config.home.homeDirectory}/.config/fish/functions/_hm_load_env_file.fish
       _hm_load_env_file
-    '';
-    loginShellInit = ''
-      if test -f /opt/homebrew/bin/brew
-          eval "$(/opt/homebrew/bin/brew shellenv)"
-      end
 
-      # Last line = highest priority (-p -m prepends+moves; last call ends up at front of fish_user_paths)
-      fish_add_path -p -m /nix/var/nix/profiles/default/bin
-      fish_add_path -p -m ~/.nix-profile/bin
-      fish_add_path -p -m /etc/profiles/per-user/${config.home.username}/bin
-      fish_add_path -p -m ~/go/bin
-      fish_add_path -p -m ~/.local/bin
-      fish_add_path -p -m ~/.cargo/bin
-      fish_add_path -p -m ~/.local/scripts
-      fish_add_path -p -m /opt/homebrew/opt/postgresql@18/bin
-      fish_add_path -p -m /opt/homebrew/bin
-      fish_add_path -p -m ~/.bun/install/global/node_modules/.bin
-      # ~/.bun/bin last => frontmost, so the real native bun/bunx always win over
-      # any hoisted `bun` npm stub living in the global node_modules/.bin above.
-      fish_add_path -p -m ~/.bun/bin
+      # One fish_add_path call: each call costs ~1ms and rewrites the universal
+      # fish_user_paths. The first argument ends up frontmost; ~/.bun/bin must stay
+      # first so the real native bun/bunx win over a hoisted `bun` npm stub.
+      if status is-login; or status is-interactive
+          if test -f /opt/homebrew/bin/brew
+              eval "$(/opt/homebrew/bin/brew shellenv)"
+          end
+          fish_add_path -p -m ~/.bun/bin ~/.bun/install/global/node_modules/.bin \
+              /opt/homebrew/bin /opt/homebrew/opt/postgresql@18/bin ~/.local/scripts \
+              ~/.cargo/bin ~/.local/bin ~/go/bin /etc/profiles/per-user/${config.home.username}/bin \
+              ~/.nix-profile/bin /nix/var/nix/profiles/default/bin
+      end
     '';
     interactiveShellInit = ''
       set fish_greeting
@@ -93,27 +86,19 @@
       source ${pkgs.fishPlugins.grc.src}/conf.d/grc.fish
       set fish_theme dracula
 
-      if test -f /opt/homebrew/bin/brew
-          eval "$(/opt/homebrew/bin/brew shellenv)"
-      end
-
-      # Last line = highest priority (-p -m prepends+moves; last call ends up at front of fish_user_paths)
-      fish_add_path -p -m /nix/var/nix/profiles/default/bin
-      fish_add_path -p -m ~/.nix-profile/bin
-      fish_add_path -p -m /etc/profiles/per-user/${config.home.username}/bin
-      fish_add_path -p -m ~/go/bin
-      fish_add_path -p -m ~/.local/bin
-      fish_add_path -p -m ~/.cargo/bin
-      fish_add_path -p -m ~/.local/scripts
-      fish_add_path -p -m /opt/homebrew/opt/postgresql@18/bin
-      fish_add_path -p -m /opt/homebrew/bin
-      fish_add_path -p -m ~/.bun/install/global/node_modules/.bin
-      # ~/.bun/bin last => frontmost, so the real native bun/bunx always win over
-      # any hoisted `bun` npm stub living in the global node_modules/.bin above.
-      fish_add_path -p -m ~/.bun/bin
-      # Worktrunk shell init
-      if type -q wt
-        wt config shell init fish | source
+      # `wt config shell init` costs ~10ms; its output only changes with the binary.
+      if set -l wt_bin (command -s wt)
+        set -l wt_cache ~/.cache/fish/wt-init-(path mtime -- $wt_bin).fish
+        if not test -s $wt_cache
+          mkdir -p ~/.cache/fish
+          wt config shell init fish >$wt_cache.$fish_pid
+          and mv -f $wt_cache.$fish_pid $wt_cache
+          or rm -f $wt_cache.$fish_pid
+          for stale in ~/.cache/fish/wt-init-*.fish
+            test $stale != $wt_cache; and rm -f $stale
+          end
+        end
+        test -s $wt_cache; and source $wt_cache
       end
       set -a fish_complete_path ~/.nix-profile/share/fish/completions/ ~/.nix-profile/share/fish/vendor_completions.d/
       set -x FISH_HISTFILE fish

@@ -197,8 +197,8 @@ The status should be success
 The output should eq 'ok'
 End
 
-It 'prepends bun global node_modules/.bin after homebrew in fish loginShellInit so it wins on macOS'
-When run bash -c "awk '/fish_add_path -p -m \\/opt\\/homebrew\\/bin/{brew=NR} /fish_add_path -p -m ~\\/.bun\\/install\\/global\\/node_modules\\/.bin/{bun=NR} END{ if (brew && bun && bun > brew) print \"ok\"; else print \"bad brew=\" brew \" bun=\" bun }' '$FISH_CONFIG'"
+It 'puts bun global node_modules/.bin ahead of homebrew in the fish fish_add_path call'
+When run bash -c "awk '/fish_add_path -p -m/{on=1} on{call=call \" \" \$0} on && !/\\\\\$/{on=0} END{ b=index(call, \"node_modules/.bin\"); h=index(call, \"/opt/homebrew/bin\"); if (b && h && b < h) print \"ok\"; else print \"bad brew=\" h \" bun=\" b }' '$FISH_CONFIG'"
 The status should be success
 The output should eq 'ok'
 End

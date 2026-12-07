@@ -115,10 +115,23 @@
       # resolves through ~/.bun/bin, not through the global node_modules/.bin.
       export PATH="$HOME/.bun/bin:$PATH"
 
-      # Worktrunk shell init
-      if command -v wt >/dev/null 2>&1; then
-        eval "$(wt config shell init bash)"
+      # `wt config shell init` costs ~10ms; its output only changes with the binary.
+      if _wt_bin="$(type -P wt)"; then
+        _wt_cache="$HOME/.cache/bash/wt-init-$(stat -L -c %Y "$_wt_bin" 2>/dev/null || stat -L -f %m "$_wt_bin").bash"
+        if [ ! -s "$_wt_cache" ]; then
+          mkdir -p "$HOME/.cache/bash"
+          if wt config shell init bash >"$_wt_cache.$$"; then
+            mv -f "$_wt_cache.$$" "$_wt_cache"
+          else
+            rm -f "$_wt_cache.$$"
+          fi
+          for _wt_stale in "$HOME"/.cache/bash/wt-init-*.bash; do
+            [ "$_wt_stale" = "$_wt_cache" ] || rm -f "$_wt_stale"
+          done
+        fi
+        [ -s "$_wt_cache" ] && . "$_wt_cache"
       fi
+      unset _wt_bin _wt_cache _wt_stale
     '';
 
     profileExtra = ''
@@ -148,11 +161,6 @@
           export CGO_CFLAGS="-I${pkgs.icu.dev}/include''${CGO_CFLAGS:+ $CGO_CFLAGS}"
           export CGO_CXXFLAGS="-I${pkgs.icu.dev}/include''${CGO_CXXFLAGS:+ $CGO_CXXFLAGS}"
           export CGO_LDFLAGS="-L${pkgs.icu.out}/lib''${CGO_LDFLAGS:+ $CGO_LDFLAGS}"
-      fi
-
-      # Source .bashrc for login shells to get PATH and other settings
-      if [ -f ~/.bashrc ]; then
-        . ~/.bashrc
       fi
     '';
   };
