@@ -43,7 +43,7 @@ The output should include 'gateway run --port 18789 --bind loopback'
 End
 
 It 'accounts for gateway I/O without bandwidth or IOPS throttles'
-When run bash -c "gateway=\$(sed -n '/systemd.user.services.openclaw-gateway =/,/Install = {/p' '$PWD/home-manager/services/openclaw/default.nix'); grep -q 'IOAccounting = true' <<<\"\$gateway\" && ! grep -qE 'IO(Read|Write)(Bandwidth|IOPS)Max' <<<\"\$gateway\""
+When run bash -c "gateway=\$(sed -n '/systemd.user.services.openclaw-gateway =/,/Install = {/p' '$PWD/home-manager/services/openclaw/default.nix'); grep -q 'CPUWeight = 500' <<<\"\$gateway\" && grep -q 'IOAccounting = true' <<<\"\$gateway\" && grep -q 'IOWeight = 500' <<<\"\$gateway\" && grep -q 'MemoryLow = \"1G\"' <<<\"\$gateway\" && ! grep -qE 'IO(Read|Write)(Bandwidth|IOPS)Max' <<<\"\$gateway\""
 The status should be success
 End
 

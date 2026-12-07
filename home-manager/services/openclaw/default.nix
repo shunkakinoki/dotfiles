@@ -65,10 +65,15 @@ lib.mkIf host.isKyber {
       TimeoutStopSec = "330s";
       KillMode = "mixed";
       # OpenClaw creates read-only SQLite snapshots for concurrent requests.
-      # Bound their reads so the gateway cannot starve K3s on Kyber's root disk.
-      # Writes stay under the user.slice ceiling instead: agent children share
-      # this cgroup, so a per-unit write cap stalls every one of them at once.
+      # Protect the gateway's CPU, I/O, and memory floor against burst user
+      # workloads without imposing per-unit bandwidth or IOPS caps that stall
+      # concurrent agent children sharing this cgroup.
+      CPUAccounting = true;
+      CPUWeight = 500;
       IOAccounting = true;
+      IOWeight = 500;
+      MemoryAccounting = true;
+      MemoryLow = "1G";
       EnvironmentFile = [ "-${homeDir}/dotfiles/.env" ];
       Environment = [
         "HOME=${homeDir}"
