@@ -1283,6 +1283,17 @@ payload:
           protocol: "openai"
       params:
         "provider.only": '["openai"]'
+    - models:
+        - name: "@preset/google/gemini-*"
+          protocol: "openai"
+        - name: "@preset/gemini-*"
+          protocol: "openai"
+        - name: "google/gemini-*"
+          protocol: "openai"
+        - name: "~google/gemini-*"
+          protocol: "openai"
+      params:
+        "provider.only": '["google-ai-studio"]'
   filter:
     - models: *priority-free-models
       params:
