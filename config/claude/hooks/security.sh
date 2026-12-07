@@ -167,7 +167,7 @@ classify_git_clean() {
       len=${#w}
       j=1
       while ((j < len)); do
-        ch="${w:$j:1}"
+        ch="${w:j:1}"
         case "$ch" in
         n) dry_run=1 ;;
         f) has_force=1 ;;
