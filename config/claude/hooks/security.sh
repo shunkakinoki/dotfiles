@@ -20,7 +20,7 @@ tool_name=$(echo "$input" | jq -r '.tool_name // .tool.name // empty' 2>/dev/nul
 [[ $tool_name != "Bash" ]] && exit 0
 
 # Extract the command to be executed
-command=$(echo "$input" | jq -r '.tool_input.command // .tool.input.command // empty' 2>/dev/null)
+command=$(echo "$input" | jq -r '((.tool_input? | if type == "object" then .command? elif type == "string" then . else empty end) // (.tool?.input? | if type == "object" then .command? elif type == "string" then . else empty end) // empty)' 2>/dev/null || true)
 [[ -z $command ]] && exit 0
 
 # Path to settings file with deny patterns (respects CLAUDE_CONFIG_DIR)

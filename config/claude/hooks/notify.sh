@@ -107,7 +107,7 @@ fi
 if echo "$input" | jq -e '.tool_name // .tool.name' >/dev/null 2>&1; then
   TOOL_NAME=$(echo "$input" | jq -r '.tool_name // .tool.name')
   if [ "$TOOL_NAME" = "Bash" ]; then
-    TOOL_INPUT=$(echo "$input" | jq -r '.tool_input.command // .tool.input.command // .tool_input // .tool.input // ""')
+    TOOL_INPUT=$(echo "$input" | jq -r '((.tool_input? | if type == "object" then .command? elif type == "string" then . else empty end) // (.tool?.input? | if type == "object" then .command? elif type == "string" then . else empty end) // "")')
     if echo "$TOOL_INPUT" | grep -qiE 'rm -rf|drop database|truncate|DELETE FROM|format'; then
       RISKY_MSG=$(echo "$TOOL_INPUT" | head -c 100)
       notify "Risky: ${RISKY_MSG}" "Basso"
