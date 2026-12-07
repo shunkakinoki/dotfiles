@@ -152,16 +152,20 @@ if [ "$CURRENT_USERNS_WATCHES" -lt "$DESIRED_INOTIFY_WATCHES" ]; then
 fi
 # Persist sysctl across reboots
 SYSCTL_INSTANCES="fs.inotify.max_user_instances = $DESIRED_INOTIFY_INSTANCES"
+SYSCTL_USERNS_INSTANCES="user.max_inotify_instances = $DESIRED_INOTIFY_INSTANCES"
 SYSCTL_WATCHES="fs.inotify.max_user_watches = $DESIRED_INOTIFY_WATCHES"
+SYSCTL_USERNS_WATCHES="user.max_inotify_watches = $DESIRED_INOTIFY_WATCHES"
 if [ ! -f "$SYSCTL_CONF" ] ||
   ! "$GREP" -qF "$SYSCTL_INSTANCES" "$SYSCTL_CONF" 2>/dev/null ||
-  ! "$GREP" -qF "$SYSCTL_WATCHES" "$SYSCTL_CONF" 2>/dev/null; then
+  ! "$GREP" -qF "$SYSCTL_USERNS_INSTANCES" "$SYSCTL_CONF" 2>/dev/null ||
+  ! "$GREP" -qF "$SYSCTL_WATCHES" "$SYSCTL_CONF" 2>/dev/null ||
+  ! "$GREP" -qF "$SYSCTL_USERNS_WATCHES" "$SYSCTL_CONF" 2>/dev/null; then
   echo "Persisting inotify sysctl settings..."
   printf '%s\n%s\n%s\n%s\n' \
     "$SYSCTL_INSTANCES" \
-    "user.max_inotify_instances = $DESIRED_INOTIFY_INSTANCES" \
+    "$SYSCTL_USERNS_INSTANCES" \
     "$SYSCTL_WATCHES" \
-    "user.max_inotify_watches = $DESIRED_INOTIFY_WATCHES" | run_root "$TEE" "$SYSCTL_CONF" >/dev/null
+    "$SYSCTL_USERNS_WATCHES" | run_root "$TEE" "$SYSCTL_CONF" >/dev/null
 fi
 
 # Start or restart Docker as needed

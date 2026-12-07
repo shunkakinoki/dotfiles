@@ -206,7 +206,11 @@ End
 It 'raises stale 1024 inotify instance limits and 524288 watch limits in procfs and sysctl.d'
 cp "$WORK/docker.service.new" "$WORK/etc/systemd/system/docker.service"
 cp "$WORK/daemon.json.new" "$WORK/etc/docker/daemon.json"
-printf '%s\n' 'fs.inotify.max_user_instances = 1024' 'user.max_inotify_instances = 1024' >"$WORK/etc/sysctl.d/99-docker-inotify.conf"
+printf '%s\n' \
+  'fs.inotify.max_user_instances = 1024' \
+  'user.max_inotify_instances = 1024' \
+  'fs.inotify.max_user_watches = 524288' \
+  'user.max_inotify_watches = 524288' >"$WORK/etc/sysctl.d/99-docker-inotify.conf"
 echo "1024" >"$WORK/proc/sys/fs/inotify/max_user_instances"
 echo "1024" >"$WORK/proc/sys/user/max_inotify_instances"
 echo "524288" >"$WORK/proc/sys/fs/inotify/max_user_watches"
@@ -219,10 +223,7 @@ The contents of file "$WORK/proc/sys/fs/inotify/max_user_instances" should equal
 The contents of file "$WORK/proc/sys/user/max_inotify_instances" should equal '8192'
 The contents of file "$WORK/proc/sys/fs/inotify/max_user_watches" should equal '2097152'
 The contents of file "$WORK/proc/sys/user/max_inotify_watches" should equal '2097152'
-The contents of file "$WORK/etc/sysctl.d/99-docker-inotify.conf" should include 'fs.inotify.max_user_instances = 8192'
-The contents of file "$WORK/etc/sysctl.d/99-docker-inotify.conf" should include 'user.max_inotify_instances = 8192'
-The contents of file "$WORK/etc/sysctl.d/99-docker-inotify.conf" should include 'fs.inotify.max_user_watches = 2097152'
-The contents of file "$WORK/etc/sysctl.d/99-docker-inotify.conf" should include 'user.max_inotify_watches = 2097152'
+The contents of file "$WORK/etc/sysctl.d/99-docker-inotify.conf" should equal $'fs.inotify.max_user_instances = 8192\nuser.max_inotify_instances = 8192\nfs.inotify.max_user_watches = 2097152\nuser.max_inotify_watches = 2097152'
 End
 End
 
