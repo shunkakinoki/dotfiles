@@ -80,6 +80,7 @@ home-manager.lib.homeManagerConfiguration {
         modules.tailscale = {
           enable = true;
           installSystemService = true;
+          manageServeRoutes = true;
           extraUpArgs = tailscaleUpArgs;
         };
 
