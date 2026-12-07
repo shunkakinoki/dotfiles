@@ -367,7 +367,8 @@
       overlays = [ ];
     };
     # deno 2.6.10 on nixpkgs-unstable has broken check phase (integration_tests vs integration_test)
-    # Use nightly (master) which has the fix and is in the binary cache
-    inherit (final.nightlyPkgs) deno;
+    # atuin 18.26.0 (sync.mode = "upload", atuinsh/atuin#4850) has landed on nixpkgs master
+    # while nixpkgs-unstable is still on 18.24.8. Both are in the binary cache.
+    inherit (final.nightlyPkgs) atuin deno;
   })
 ]
