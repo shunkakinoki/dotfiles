@@ -66,6 +66,18 @@
         pull = {
           ff = "only";
         };
+        transfer = {
+          fsckObjects = true;
+        };
+        fetch = {
+          fsckObjects = true;
+        };
+        receive = {
+          fsckObjects = true;
+        };
+        "protocol \"file\"" = {
+          allow = "user";
+        };
         init = {
           defaultBranch = "main";
         };

@@ -44,6 +44,9 @@ in
     settings = {
       "*" = {
         ForwardAgent = "no";
+        ForwardX11 = "no";
+        ForwardX11Trusted = "no";
+        IdentitiesOnly = "yes";
         ServerAliveInterval = 60;
         IdentityFile = lib.mkForce [ "~/.ssh/id_ed25519" ];
         SetEnv = {
@@ -53,12 +56,14 @@ in
         IgnoreUnknown = "UseKeychain";
         UseKeyChain = "yes";
         KexAlgorithms = "sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org,diffie-hellman-group-exchange-sha256";
+        Ciphers = "chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com";
+        MACs = "hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com";
         HostKeyAlgorithms = "ssh-ed25519-cert-v01@openssh.com,ssh-ed25519,rsa-sha2-512-cert-v01@openssh.com,rsa-sha2-512,rsa-sha2-256-cert-v01@openssh.com,rsa-sha2-256";
         PubkeyAcceptedAlgorithms = "ssh-ed25519-cert-v01@openssh.com,ssh-ed25519,rsa-sha2-512-cert-v01@openssh.com,rsa-sha2-512,rsa-sha2-256-cert-v01@openssh.com,rsa-sha2-256";
       };
       "localhost" = {
         UserKnownHostsFile = "/dev/null";
-        StrictHostKeyChecking = "false";
+        StrictHostKeyChecking = "no";
       };
       "andor" = {
         HostName = "andor.tail950b36.ts.net";

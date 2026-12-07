@@ -10,5 +10,6 @@
     "max-size": "100m",
     "max-file": "3"
   },
-  "live-restore": true
+  "live-restore": true,
+  "no-new-privileges": true
 }
