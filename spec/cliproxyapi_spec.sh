@@ -756,10 +756,14 @@ End
 It 'forces OpenRouter Claude, OpenAI, and Gemini provider-only restrictions'
 When run bash -c "sed -n '/^payload:/,/^# Optional payload configuration/p' '$PWD/config/cliproxyapi/config.template.yaml'"
 The output should include 'override-raw:'
-The output should include 'name: "@preset/anthropic/claude-haiku-5.5"'
-The output should include 'name: "anthropic/claude-haiku-5.5"'
-The output should include 'name: "@preset/gpt-6-luna"'
-The output should include 'name: "openai/gpt-6-luna"'
+The output should include 'name: "@preset/anthropic/*"'
+The output should include 'name: "@preset/claude-*"'
+The output should include 'name: "anthropic/*"'
+The output should include 'name: "~anthropic/*"'
+The output should include 'name: "@preset/openai/*"'
+The output should include 'name: "@preset/gpt-*"'
+The output should include 'name: "openai/*"'
+The output should include 'name: "~openai/*"'
 The output should include 'name: "@preset/google/gemini-*"'
 The output should include 'name: "@preset/gemini-*"'
 The output should include 'name: "google/gemini-*"'
@@ -770,6 +774,7 @@ The output should include '["openai"]'
 The output should include '["google-ai-studio"]'
 The output should include 'protocol: "openai"'
 The output should not include 'name: "gpt-6-luna"'
+The output should not include 'name: "claude-*"'
 The output should not include 'name: "gemini-*"'
 The status should be success
 End
@@ -780,11 +785,11 @@ When run bash -c "for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
   grep -Fq '[\"anthropic\"]' \"\$file\" || exit 1
   grep -Fq '[\"openai\"]' \"\$file\" || exit 1
   grep -Fq '[\"google-ai-studio\"]' \"\$file\" || exit 1
+  grep -Fq 'name: \"anthropic/*\"' \"\$file\" || exit 1
+  grep -Fq 'name: \"openai/*\"' \"\$file\" || exit 1
   grep -Fq 'name: \"google/gemini-*\"' \"\$file\" || exit 1
   grep -Fq 'protocol: \"openai\"' \"\$file\" || exit 1
 done
-grep -Fq 'name: \"__CLAUDE_HAIKU_OPENROUTER__\"' config/cliproxyapi/config.tpl.yaml
-grep -Fq 'name: \"anthropic/claude-haiku-5.5\"' config/cliproxyapi/config.template.yaml
 echo ok"
 The output should include 'ok'
 The status should be success

@@ -1289,16 +1289,24 @@ payload:
   # Surplus, so matching aliases here would affect a non-OpenRouter route.
   override-raw:
     - models:
-        - name: "@preset/anthropic/claude-haiku-5.5"
+        - name: "@preset/anthropic/*"
           protocol: "openai"
-        - name: "anthropic/claude-haiku-5.5"
+        - name: "@preset/claude-*"
+          protocol: "openai"
+        - name: "anthropic/*"
+          protocol: "openai"
+        - name: "~anthropic/*"
           protocol: "openai"
       params:
         "provider.only": '["anthropic"]'
     - models:
-        - name: "@preset/gpt-6-luna"
+        - name: "@preset/openai/*"
           protocol: "openai"
-        - name: "openai/gpt-6-luna"
+        - name: "@preset/gpt-*"
+          protocol: "openai"
+        - name: "openai/*"
+          protocol: "openai"
+        - name: "~openai/*"
           protocol: "openai"
       params:
         "provider.only": '["openai"]'
