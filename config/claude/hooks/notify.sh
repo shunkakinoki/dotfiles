@@ -95,24 +95,25 @@ if echo "$input" | jq -e '.stop_hook_active' >/dev/null 2>&1; then
   exit 0
 fi
 
-# Handle Stop hook
-if echo "$input" | jq -e '.session_id' >/dev/null 2>&1; then
-  CWD=$(echo "$input" | jq -r '.cwd // "unknown"' | sed "s|$HOME|~|")
-  SESSION_ID=$(echo "$input" | jq -r '.session_id[0:8]')
-  notify "Work completed in ${CWD} (${SESSION_ID})"
-  exit 0
-fi
-
-# Handle PreToolUse hook (risky command warning)
-if echo "$input" | jq -e '.tool.name' >/dev/null 2>&1; then
-  TOOL_NAME=$(echo "$input" | jq -r '.tool.name')
+# Handle PreToolUse hook (risky command warning) before Stop, because real Claude
+# Code PreToolUse payloads also include .session_id.
+if echo "$input" | jq -e '.tool_name // .tool.name' >/dev/null 2>&1; then
+  TOOL_NAME=$(echo "$input" | jq -r '.tool_name // .tool.name')
   if [ "$TOOL_NAME" = "Bash" ]; then
-    TOOL_INPUT=$(echo "$input" | jq -r '.tool.input // ""')
+    TOOL_INPUT=$(echo "$input" | jq -r '((.tool_input? | if type == "object" then .command? elif type == "string" then . else empty end) // (.tool?.input? | if type == "object" then .command? elif type == "string" then . else empty end) // "")')
     if echo "$TOOL_INPUT" | grep -qiE 'rm -rf|drop database|truncate|DELETE FROM|format'; then
       RISKY_MSG=$(echo "$TOOL_INPUT" | head -c 100)
       notify "Risky: ${RISKY_MSG}" "Basso"
     fi
   fi
+  exit 0
+fi
+
+# Handle Stop hook
+if echo "$input" | jq -e '(.hook_event_name == "Stop") or ((.hook_event_name == null) and (.session_id != null))' >/dev/null 2>&1; then
+  CWD=$(echo "$input" | jq -r '.cwd // "unknown"' | sed "s|$HOME|~|")
+  SESSION_ID=$(echo "$input" | jq -r '.session_id[0:8]')
+  notify "Work completed in ${CWD} (${SESSION_ID})"
   exit 0
 fi
 

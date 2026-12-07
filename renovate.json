@@ -66,41 +66,10 @@
       "enabled": false
     },
     {
-      "groupName": "Nix Dependencies",
-      "groupSlug": "nix",
-      "matchManagers": [
-        "nix"
-      ],
-      "matchDepTypes": [
-        "flake-inputs"
-      ],
-      "automerge": true,
-      "platformAutomerge": true,
-      "schedule": [
-        "at any time"
-      ]
-    },
-    {
       "groupName": "Npm Dependencies",
       "groupSlug": "npm",
       "matchManagers": [
         "npm"
-      ],
-      "automerge": true,
-      "platformAutomerge": true,
-      "schedule": [
-        "at any time"
-      ]
-    },
-    {
-      "groupName": "GitHub Actions Dependencies",
-      "groupSlug": "github-actions",
-      "matchManagers": [
-        "github-actions"
-      ],
-      "matchUpdateTypes": [
-        "minor",
-        "patch"
       ],
       "automerge": true,
       "platformAutomerge": true,
@@ -122,13 +91,40 @@
       ]
     },
     {
+      "groupName": "Nix Dependencies",
+      "groupSlug": "nix",
+      "matchManagers": [
+        "nix"
+      ],
+      "matchDepTypes": [
+        "flake-inputs"
+      ],
+      "automerge": false,
+      "platformAutomerge": false,
+      "schedule": [
+        "at any time"
+      ]
+    },
+    {
+      "groupName": "GitHub Actions Dependencies",
+      "groupSlug": "github-actions",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "automerge": false,
+      "platformAutomerge": false,
+      "schedule": [
+        "at any time"
+      ]
+    },
+    {
       "groupName": "Git Submodules",
       "groupSlug": "git-submodules",
       "matchManagers": [
         "git-submodules"
       ],
-      "automerge": true,
-      "platformAutomerge": true,
+      "automerge": false,
+      "platformAutomerge": false,
       "schedule": [
         "at any time"
       ]
@@ -163,8 +159,8 @@
       "matchUpdateTypes": [
         "major"
       ],
-      "automerge": true,
-      "platformAutomerge": true,
+      "automerge": false,
+      "platformAutomerge": false,
       "schedule": [
         "at any time"
       ]
@@ -187,7 +183,8 @@
     {
       "description": "Patched packages require a manual patch port and clean-install verification",
       "matchManagers": [
-        "bun"
+        "bun",
+        "npm"
       ],
       "matchPackageNames": [
         "frog",

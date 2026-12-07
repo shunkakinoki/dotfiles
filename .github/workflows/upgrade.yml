@@ -33,15 +33,9 @@ jobs:
         with:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
       - name: Run Upgrade
-        run: |
-          basic_auth="$(printf 'x-access-token:%s' "$PAT_TOKEN" | base64 -w0)"
-          GIT_CONFIG_COUNT=1 \
-            GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
-            GIT_CONFIG_VALUE_0="Authorization: Basic ${basic_auth}" \
-            make upgrade-dev
+        run: make upgrade-dev
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PAT_TOKEN: ${{ secrets.PAT_TOKEN }}
           SKIP_HOME_MANAGER_SWITCH: "true"
       - name: Cancel stale runs on upgrade branch
         if: github.event_name != 'pull_request'
@@ -66,18 +60,11 @@ jobs:
         if: steps.cpr.outputs.pull-request-number
         run: |
           if ! result=$(gh pr merge "$UPGRADE_PR" --squash --auto 2>&1); then
-            if [[ "$result" != *"Pull request is in clean status"* ]]; then
-              printf '%s\n' "$result" >&2
-              exit 1
-            fi
-            # GitHub refuses auto-merge when the PR can already merge directly.
-            # Keep normal branch rules and require the exact generated head.
-            gh pr merge "$UPGRADE_PR" --squash --match-head-commit "$UPGRADE_HEAD"
+            printf 'warning: could not enable auto-merge for PR #%s: %s\n' "$UPGRADE_PR" "$result" >&2
           fi
         env:
           GH_TOKEN: ${{ secrets.PAT_TOKEN }}
           UPGRADE_PR: ${{ steps.cpr.outputs.pull-request-number }}
-          UPGRADE_HEAD: ${{ steps.cpr.outputs.pull-request-head-sha }}
   upgrade-check:
     if: always()
     needs:

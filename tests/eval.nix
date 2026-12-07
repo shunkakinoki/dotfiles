@@ -195,14 +195,25 @@ let
       assert herdr.Unit.X-SwitchMethod == "keep-old";
       assert lib.elem "agenix.service" herdr.Unit.After;
       assert lib.elem "agenix.service" herdr.Unit.Wants;
-      assert lib.hasSuffix "/bin/herdr server" (builtins.head (lib.toList herdr.Service.ExecStart));
+      assert lib.hasInfix "-start.sh " (builtins.head (lib.toList herdr.Service.ExecStart));
+      assert lib.hasSuffix "/bin/herdr" (builtins.head (lib.toList herdr.Service.ExecStart));
+      assert lib.hasInfix "exec \"$1\" server" (
+        builtins.readFile ../home-manager/services/herdr/start.sh
+      );
       assert herdr.Service.Restart == "on-failure";
       assert
         herdr.Service.EnvironmentFile == [
           "-/home/shunkakinoki/dotfiles/.env"
           "-/home/shunkakinoki/.config/agenix/agents-prd.env"
+          "-/home/shunkakinoki/.config/agenix/traces.env"
         ];
       assert hm.age.secrets."agents-prd.env".mode == "0400";
+      assert hm.age.secrets."traces.env".mode == "0400";
+      assert lib.hasSuffix "/traces.env.age" (toString hm.age.secrets."traces.env".file);
+      assert hm.systemd.user.services ? screenshot-clipboard;
+      assert hm.systemd.user.services ? code-syncer;
+      assert hm.systemd.user.services ? neverssl-keepalive;
+      assert hm.systemd.user.services ? make-updater;
       assert hm.age.identityPaths == [ "/home/shunkakinoki/.ssh/id_ed25519" ];
       assert lib.elem "HERDR_ENV=1" herdr.Service.Environment;
       assert
@@ -476,7 +487,10 @@ let
           cfg.systemd.user.services.herdr-server.Service.EnvironmentFile == [
             "-/root/dotfiles/.env"
             "-${envFile}"
+            "-/root/.config/agenix/traces.env"
           ];
+        assert cfg.age.secrets."traces.env".mode == "0400";
+        assert lib.hasSuffix "/traces.env.age" (toString cfg.age.secrets."traces.env".file);
         mkEvalCheck "home-kamino2-identity" kamino.activationPackage;
       eval-home-kamino7 =
         let
@@ -696,6 +710,10 @@ let
         assert cfg.home.username == "root";
         assert cfg.home.homeDirectory == "/root";
         assert cfg.age.identityPaths == [ "/root/.ssh/id_ed25519" ];
+        assert !(cfg.systemd.user.services ? screenshot-clipboard);
+        assert !(cfg.systemd.user.services ? code-syncer);
+        assert !(cfg.systemd.user.services ? neverssl-keepalive);
+        assert !(cfg.systemd.user.services ? make-updater);
         assert cfg.age.secrets."agents-prd.env".path == "/root/.config/agenix/agents-prd.env";
         assert lib.hasInfix "check-host-identity.sh" cfg.home.activation.verifyHostIdentity.data;
         assert activationPosition "verifyHostIdentity" < activationPosition "backupExistingFiles";

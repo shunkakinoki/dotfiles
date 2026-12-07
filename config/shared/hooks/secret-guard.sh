@@ -11,7 +11,7 @@ command -v gitleaks >/dev/null 2>&1 || exit 0
 
 PAYLOAD=$(cat)
 
-# Extract content across Claude and Codex payload shapes (Write/Edit/MultiEdit).
+# Extract content across Claude, Codex, Devin, and Factory payload shapes (Write/Edit/MultiEdit/ApplyPatch).
 CONTENT=$(printf '%s' "$PAYLOAD" | jq -r '
   .tool_input.content //
   .tool_input.new_string //
@@ -24,16 +24,31 @@ CONTENT=$(printf '%s' "$PAYLOAD" | jq -r '
   empty
 ' 2>/dev/null)
 
+if [[ -z $CONTENT || $CONTENT == "null" ]]; then
+  PATCH=$(printf '%s' "$PAYLOAD" | jq -r '
+    .tool_input.patch //
+    .tool_input.input //
+    .tool.input.patch //
+    .toolInput.patch //
+    empty
+  ' 2>/dev/null)
+  if [[ -n $PATCH && $PATCH != "null" ]]; then
+    # Scan only added patch lines so secret-removal edits (-SECRET) are allowed.
+    CONTENT=$(printf '%s\n' "$PATCH" | awk '/^\+[^+]/ { print substr($0, 2) } /^\+$/ { print "" }')
+  fi
+fi
+
 [[ -z $CONTENT || $CONTENT == "null" ]] && exit 0
 
 TMP_DIR=$(mktemp -d -t secret-guard.XXXXXX)
 trap 'rm -rf "$TMP_DIR"' EXIT
 printf '%s' "$CONTENT" >"$TMP_DIR/payload.txt"
 
+# Never trust a repo-local $PWD/.gitleaks.toml (an untrusted repo could ship
+# an allowlist matching ".*" to disable scanning). Prefer explicit GITLEAKS_CONFIG
+# or the user-managed ~/.config/gitleaks/config.toml.
 CONFIG_ARG=()
-if [[ -f "$PWD/.gitleaks.toml" ]]; then
-  CONFIG_ARG=(--config "$PWD/.gitleaks.toml")
-elif [[ -n ${GITLEAKS_CONFIG:-} && -f $GITLEAKS_CONFIG ]]; then
+if [[ -n ${GITLEAKS_CONFIG:-} && -f $GITLEAKS_CONFIG ]]; then
   CONFIG_ARG=(--config "$GITLEAKS_CONFIG")
 elif [[ -f "$HOME/.config/gitleaks/config.toml" ]]; then
   CONFIG_ARG=(--config "$HOME/.config/gitleaks/config.toml")

@@ -232,10 +232,10 @@ if echo "$input" | jq -e '.hook_event_name == "Stop"' >/dev/null 2>&1; then
 fi
 
 # Handle PreToolUse hook (risky command warning only)
-if echo "$input" | jq -e '.tool.name' >/dev/null 2>&1; then
-  TOOL_NAME=$(echo "$input" | jq -r '.tool.name')
+if echo "$input" | jq -e '.tool_name // .tool.name' >/dev/null 2>&1; then
+  TOOL_NAME=$(echo "$input" | jq -r '.tool_name // .tool.name')
   if [ "$TOOL_NAME" = "Bash" ]; then
-    TOOL_INPUT=$(echo "$input" | jq -r '.tool.input // ""')
+    TOOL_INPUT=$(echo "$input" | jq -r '((.tool_input? | if type == "object" then .command? elif type == "string" then . else empty end) // (.tool?.input? | if type == "object" then .command? elif type == "string" then . else empty end) // "")')
     if echo "$TOOL_INPUT" | grep -qiE 'rm -rf|drop database|truncate|DELETE FROM|format'; then
       RISKY_MSG=$(echo "$TOOL_INPUT" | head -c 100)
       send_notification "⚠️ Risky: ${RISKY_MSG}" 1

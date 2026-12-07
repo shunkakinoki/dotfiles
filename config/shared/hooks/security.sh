@@ -81,6 +81,20 @@ secret_path_patterns=(
   ".doppler/"
   ".ssh/id_"
   ".gnupg/private-keys"
+  ".hermes/.env"
+  ".hermes/config.yaml"
+  ".openclaw/openclaw.json"
+  ".codex/auth.json"
+  ".codex-t3/"
+  ".factory/settings.json"
+  ".kube/config"
+  ".docker/config.json"
+  ".netrc"
+  ".git-credentials"
+  ".aws/"
+  "dotfiles/.env"
+  "hm-dotenv.cache"
+  "/proc/self/environ"
   "/etc/rancher/k3s/k3s.yaml"
   "/var/lib/rancher/k3s/server/cred/"
   "/var/lib/rancher/k3s/server/db/state.db"
@@ -97,6 +111,17 @@ for segment in "${segments[@]}"; do
 
   if [[ $segment =~ (^|[[:space:]])doppler[[:space:]]+secrets([[:space:]]|$) ]]; then
     echo "BLOCKED by security.sh: Command '$segment' accesses Doppler secrets" >&2
+    exit 2
+  fi
+
+  if [[ $segment =~ /proc/[^[:space:]]+/environ ]]; then
+    echo "BLOCKED by security.sh: Command '$segment' reads process environment via /proc" >&2
+    exit 2
+  fi
+
+  secret_dir_re="(^|[[:space:]/~'\"])(\\.aws|\\.cli-proxy-api|\\.config/agenix|\\.t3/userdata/secrets|\\.doppler|\\.codex-t3|\\.ssh)([[:space:]/'\"]|$)"
+  if [[ $segment =~ $secret_dir_re ]]; then
+    echo "BLOCKED by security.sh: Command '$segment' references protected credential directory" >&2
     exit 2
   fi
 

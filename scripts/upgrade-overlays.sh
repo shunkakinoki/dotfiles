@@ -278,7 +278,7 @@ upgrade_boat_cli() {
 }
 
 upgrade_blacksmith_testbox_cli() {
-  local version current_version latest_dir latest_output latest_checksum latest_actual
+  local version current_version latest_dir latest_checksum latest_actual
   local linux_x86_64 linux_arm64 darwin_arm64 darwin_x86_64
   local probe_os probe_arch probe_asset
 
@@ -311,10 +311,15 @@ upgrade_blacksmith_testbox_cli() {
       log_error "Checksum verification failed for the latest Blacksmith Testbox CLI"
       exit 1
     fi
-    chmod +x "$latest_dir/blacksmith"
-    latest_output="$("$latest_dir/blacksmith" --version)"
+    # Extract version from Go buildinfo without executing the untrusted binary.
+    version=""
+    if command -v go >/dev/null 2>&1; then
+      version="$(go version -m "$latest_dir/blacksmith" 2>/dev/null | sed -n -E 's/.*-X[[:space:]]+main\.version=v?([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' | head -1)"
+    fi
+    if [ -z "$version" ]; then
+      version="$(strings "$latest_dir/blacksmith" | sed -n -E 's/.*-X[[:space:]]+main\.version=v?([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' | head -1)"
+    fi
     rm -rf "$latest_dir"
-    version="$(printf '%s\n' "$latest_output" | sed -n 's/^blacksmith version \([0-9][0-9.]*\)$/\1/p')"
   fi
 
   if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then

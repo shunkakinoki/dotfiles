@@ -42,6 +42,9 @@ rec {
   # Detect if running on viper (VM)
   isViper = isHost "viper";
 
+  # Detect if running on RunPod GPU cloud host
+  isPod = isHost "pod";
+
   # Independent single-node k3s servers. Workload selection remains GitOps-owned.
   k3sHostConfigs = k3sHosts;
   isK3sServer = isAndor || isKyber;

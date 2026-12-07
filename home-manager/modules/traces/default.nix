@@ -15,6 +15,8 @@ let
     pkgs.stdenv.hostPlatform.isLinux
     && builtins.pathExists secretFile
     && (import ../../../named-hosts/pubkeys.nix) ? ${host.nodeName};
+  agentsPrdSecretFile = ../../../named-hosts/agents-prd/keys + "/${host.nodeName}.age";
+  agentsPrdEnabled = pkgs.stdenv.hostPlatform.isLinux && builtins.pathExists agentsPrdSecretFile;
   herdrNeedsKey = enabled && (host.isBeskar || host.isKamino || host.isMatic || host.isKyber);
   homeDir = config.home.homeDirectory;
   envFile = "${homeDir}/.config/agenix/traces.env";
@@ -22,7 +24,8 @@ let
     if host.isKamino then "/etc/ssh/ssh_host_ed25519_key" else "${homeDir}/.ssh/id_ed25519";
 in
 {
-  age.identityPaths = lib.mkIf enabled (lib.mkDefault [ identityPath ]);
+  # Avoid duplicate mkDefault entries when agents-prd already registers the same identityPath.
+  age.identityPaths = lib.mkIf (enabled && !agentsPrdEnabled) (lib.mkDefault [ identityPath ]);
   age.secrets."traces.env" = lib.mkIf enabled {
     file = secretFile;
     path = envFile;
