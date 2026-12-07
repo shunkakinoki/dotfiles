@@ -59,7 +59,9 @@ jobs:
       - name: Enable Auto-Merge
         if: steps.cpr.outputs.pull-request-number
         run: |
-          gh pr merge "$UPGRADE_PR" --squash --auto || true
+          if ! result=$(gh pr merge "$UPGRADE_PR" --squash --auto 2>&1); then
+            printf 'warning: could not enable auto-merge for PR #%s: %s\n' "$UPGRADE_PR" "$result" >&2
+          fi
         env:
           GH_TOKEN: ${{ secrets.PAT_TOKEN }}
           UPGRADE_PR: ${{ steps.cpr.outputs.pull-request-number }}
