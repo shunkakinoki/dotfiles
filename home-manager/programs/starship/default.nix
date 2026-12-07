@@ -5,15 +5,12 @@
   ...
 }:
 let
+  exe = lib.getExe config.programs.starship.package;
+  promptExe = pkgs.writeShellScript "starship" (
+    builtins.readFile (pkgs.replaceVars ./starship-prompt.sh { starship = exe; })
+  );
   # Home Manager's integration spawns starship once or twice per shell just to
   # print an init script that only depends on the starship build.
-  exe = lib.getExe config.programs.starship.package;
-  # Prompt scans must never take index.lock, or they race `git checkout` in
-  # large repos. The env var reaches every git child starship spawns.
-  promptExe = pkgs.writeShellScript "starship" ''
-    export GIT_OPTIONAL_LOCKS=0
-    exec ${exe} "$@"
-  '';
   init =
     shell:
     pkgs.runCommand "starship-init-${shell}" { } ''
