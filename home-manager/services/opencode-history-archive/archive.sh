@@ -467,7 +467,8 @@ main() {
   HARNESS_PRUNE_LOCAL="${HARNESS_ARCHIVE_PRUNE_LOCAL:-1}"
   HARNESS_HISTORY_SPECS="${HARNESS_HISTORY_SPECS:-pi:${HOME}/.pi/agent/sessions;codex:${HOME}/.codex/sessions;codex-t3:${HOME}/.codex-t3/sessions;claude:${HOME}/.claude/projects;claude-t3:${HOME}/.claude-t3/projects;claude-cliproxy:${HOME}/.claude-cliproxy/projects}"
 
-  HOST_NAME="${OPENCODE_ARCHIVE_HOST:-$(hostname -s 2>/dev/null || hostname)}"
+  raw_host="$(hostname -s 2>/dev/null || hostname 2>/dev/null || uname -n)"
+  HOST_NAME="${OPENCODE_ARCHIVE_HOST:-${raw_host%%.*}}"
 
   if [ -z "$ACCESS_KEY" ] || [ -z "$SECRET_KEY" ] || [ -z "$ENDPOINT" ]; then
     echo "opencode-history-archive: missing TRACES_R2_ACCESS_KEY_ID/TRACES_R2_SECRET_ACCESS_KEY/endpoint; skipping" >&2

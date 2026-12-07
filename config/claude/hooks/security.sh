@@ -192,6 +192,9 @@ for segment in "${segments[@]}"; do
   done
 
   for pattern in "${deny_patterns[@]}"; do
+    # Destructive git clean is enforced above by is_destructive_git_clean so
+    # dry-run invocations (`git clean -n` / `--dry-run`) stay allowed.
+    [[ $pattern == "Bash(git clean:*)" ]] && continue
     if matches_pattern "$segment" "$pattern"; then
       echo "BLOCKED by security.sh: Command '$segment' matches deny pattern '$pattern'" >&2
       exit 2

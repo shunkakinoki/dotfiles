@@ -266,4 +266,24 @@ The path "${MOCK_R2}/objects/traces/harness-history/testhost/codex/2024/01/old.j
 The path "${MOCK_R2}/objects/traces/harness-history/testhost/claude/proj-b/mid.jsonl.zst" should be file
 Assert grep -Fq 'https://cfacct999.r2.cloudflarestorage.com' "${MOCK_R2}/aws.log"
 End
+
+It 'falls back to uname -n when hostname is unavailable on PATH (NixOS)'
+unset OPENCODE_ARCHIVE_HOST
+cat >"$ENV_FILE" <<'EOF'
+TRACES_R2_ACCESS_KEY_ID=test-ak
+TRACES_R2_SECRET_ACCESS_KEY=test-sk
+CLOUDFLARE_ACCOUNT_ID=cfacct999
+EOF
+restricted_bin="${TEST_ROOT}/no-hostname-bin"
+mkdir -p "$restricted_bin"
+for cmd in aws bash cat cp cut date find grep head jq mktemp mv rm sed sort sqlite3 stat tail touch tr uname zstd; do
+  target="$(command -v "$cmd" 2>/dev/null || true)"
+  [ -n "$target" ] && ln -sf "$target" "${restricted_bin}/${cmd}"
+done
+expected_host="$(uname -n)"
+expected_host="${expected_host%%.*}"
+When run env PATH="$restricted_bin" bash "$SCRIPT"
+The status should be success
+The stderr should include "opencode-history-archive: host=${expected_host} "
+End
 End
