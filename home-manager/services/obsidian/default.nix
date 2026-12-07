@@ -63,6 +63,11 @@ lib.mkIf host.isKyber {
       RestartSec = 10;
       NoNewPrivileges = true;
       UMask = "0077";
+      LimitCORE = 0;
+      LockPersonality = true;
+      RestrictRealtime = true;
+      RestrictSUIDSGID = true;
+      RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6 AF_NETLINK";
     };
     Install = {
       WantedBy = [ "default.target" ];
@@ -80,6 +85,12 @@ lib.mkIf host.isKyber {
       ExecStart = "${wikiGitSync}/bin/wiki-git-sync";
       NoNewPrivileges = true;
       UMask = "0077";
+      LimitCORE = 0;
+      LockPersonality = true;
+      RestrictRealtime = true;
+      RestrictSUIDSGID = true;
+      MemoryDenyWriteExecute = true;
+      RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6 AF_NETLINK";
     };
   };
 

@@ -58,6 +58,11 @@ lib.mkIf enabled {
       ];
       NoNewPrivileges = true;
       UMask = "0077";
+      LimitCORE = 0;
+      LockPersonality = true;
+      RestrictRealtime = true;
+      RestrictSUIDSGID = true;
+      RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6 AF_NETLINK";
     };
     Install = {
       WantedBy = [ "default.target" ];

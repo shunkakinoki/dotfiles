@@ -72,7 +72,11 @@ docker run -d --rm \
   --name "$standby" \
   --network host \
   --security-opt=no-new-privileges:true \
+  --cap-drop=ALL \
+  --cap-add=DAC_OVERRIDE \
+  --cap-add=CHOWN \
   --pids-limit 512 \
+  --ulimit core=0:0 \
   --ulimit nofile=65536:65536 \
   -v "$standby_config:/CLIProxyAPI/config.yaml:ro" \
   -v "$config_dir:/root/.cli-proxy-api" \

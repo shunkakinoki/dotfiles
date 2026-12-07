@@ -46,6 +46,7 @@ lib.mkIf host.isKyber {
       ];
       WorkingDirectory = "${homeDir}/.hermes";
       UMask = "0077";
+      LimitCORE = 0;
       StandardOutput = "journal";
       StandardError = "journal";
     };
@@ -74,6 +75,12 @@ lib.mkIf host.isKyber {
       ];
       WorkingDirectory = "${homeDir}/.hermes";
       UMask = "0077";
+      NoNewPrivileges = true;
+      LimitCORE = 0;
+      LockPersonality = true;
+      RestrictRealtime = true;
+      RestrictSUIDSGID = true;
+      RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6 AF_NETLINK";
       StandardOutput = "journal";
       StandardError = "journal";
     };
@@ -97,6 +104,12 @@ lib.mkIf host.isKyber {
       RestartSec = "5s";
       UMask = "0077";
       NoNewPrivileges = true;
+      LimitCORE = 0;
+      LockPersonality = true;
+      RestrictRealtime = true;
+      RestrictSUIDSGID = true;
+      MemoryDenyWriteExecute = true;
+      RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6 AF_NETLINK";
       MemoryMax = "256M";
       TasksMax = 64;
       X-SwitchMethod = "restart";

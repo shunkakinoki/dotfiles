@@ -45,8 +45,19 @@ net.ipv4.conf.default.accept_source_route = 0
 net.ipv6.conf.all.accept_source_route = 0
 net.ipv6.conf.default.accept_source_route = 0
 net.ipv4.conf.all.log_martians = 1
-kernel.kptr_restrict = 1
+kernel.io_uring_disabled = 2
+kernel.unprivileged_bpf_disabled = 1
+net.core.bpf_jit_harden = 2
+kernel.kptr_restrict = 2
 kernel.dmesg_restrict = 1
+kernel.yama.ptrace_scope = 1
+kernel.perf_event_paranoid = 3
+kernel.kexec_load_disabled = 1
+dev.tty.ldisc_autoload = 0
+kernel.sysrq = 0
+fs.suid_dumpable = 0
+fs.protected_regular = 2
+fs.protected_fifos = 2
 fs.protected_hardlinks = 1
 fs.protected_symlinks = 1
 EOF
@@ -56,4 +67,4 @@ if [ "$(cat "$SYSCTL_CONF" 2>/dev/null || true)" != "$sysctl_content" ]; then
   printf '%s\n' "$sysctl_content" | run_root tee "$SYSCTL_CONF" >/dev/null
   run_root chmod 0644 "$SYSCTL_CONF"
 fi
-run_root sysctl -q -p "$SYSCTL_CONF"
+run_root sysctl -q -e -p "$SYSCTL_CONF"

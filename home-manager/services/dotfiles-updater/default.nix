@@ -87,6 +87,7 @@ in
       ++ lib.optional (canonicalHost != null) "HOST=${canonicalHost}";
       Nice = 19;
       IOSchedulingPriority = 7;
+      LimitCORE = 0;
       # A oneshot unit has no start timeout by default, so a hung install would
       # hold the unit activating and the timer could never start another run.
       TimeoutStartSec = "2h";

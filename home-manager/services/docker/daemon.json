@@ -11,5 +11,13 @@
     "max-file": "3"
   },
   "live-restore": true,
-  "no-new-privileges": true
+  "no-new-privileges": true,
+  "icc": false,
+  "default-ulimits": {
+    "core": {
+      "Name": "core",
+      "Hard": 0,
+      "Soft": 0
+    }
+  }
 }

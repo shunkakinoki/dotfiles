@@ -102,12 +102,27 @@ import ../../hosts/nixos {
           "tpm2-device=auto"
         ];
 
-        # Filesystem hardening
+        # Filesystem, network, and kernel LPE zero-day hardening
         boot.kernel.sysctl = {
           "fs.protected_regular" = 2;
           "fs.protected_fifos" = 2;
           "fs.protected_symlinks" = 1;
           "fs.protected_hardlinks" = 1;
+          "fs.suid_dumpable" = 0;
+
+          # Kernel exploit-mitigation sysctls (disable io_uring, unprivileged BPF,
+          # kernel pointer leaks, TTY line-discipline autoload, and kexec; keep
+          # ptrace_scope=1 so parent-child dev debuggers still work while blocking
+          # arbitrary same-UID credential scraping).
+          "kernel.io_uring_disabled" = 2;
+          "kernel.unprivileged_bpf_disabled" = 1;
+          "net.core.bpf_jit_harden" = 2;
+          "kernel.kptr_restrict" = 2;
+          "kernel.dmesg_restrict" = 1;
+          "kernel.yama.ptrace_scope" = 1;
+          "kernel.perf_event_paranoid" = 3;
+          "kernel.kexec_load_disabled" = 1;
+          "dev.tty.ldisc_autoload" = 0;
 
           # Network stack hardening (loose rp_filter=2 keeps Tailscale routing working)
           "net.ipv4.conf.all.accept_redirects" = 0;
@@ -154,12 +169,25 @@ import ../../hosts/nixos {
           sliceConfig.MemoryMax = "80%";
         };
 
-        # AMD power management kernel params
+        # Prevent crashing processes from writing secret-bearing memory dumps to disk
+        systemd.coredump.settings.Coredump = {
+          Storage = "none";
+          ProcessSizeMax = 0;
+        };
+
+        # AMD power management & kernel heap/stack zero-day mitigations
+        # (hibernation stays enabled for lid-switch; avoid nohibernate/protectKernelImage)
         boot.kernelParams = [
           "amdgpu.abmlevel=3" # auto backlight management
           "amdgpu.runpm=1" # runtime power management for GPU
           "amd_pstate=active" # AMD P-state driver (better than acpi-cpufreq)
           "amdgpu.dcdebugmask=0x410" # disable PSR and REPLAY to fix screen flickering
+          "slab_nomerge" # prevent cross-cache slab merging in heap UAF exploits
+          "init_on_alloc=1" # zero newly allocated kernel pages/slabs
+          "init_on_free=1" # zero freed kernel pages/slabs
+          "page_alloc.shuffle=1" # randomize page allocator freelists
+          "vsyscall=none" # remove fixed-address legacy vsyscall ROP page
+          "randomize_kstack_offset=on" # randomize kernel stack offset per syscall
         ];
 
         # Networking
@@ -266,6 +294,10 @@ import ../../hosts/nixos {
             "-a exit,always -F arch=b64 -S execve -k exec"
             "-a exit,always -F arch=b32 -S execve -k exec"
             "-a exit,always -F arch=b64 -S setuid,setgid,setresuid,setresgid -k priv_esc"
+            "-a exit,always -F arch=b64 -S init_module,finit_module,delete_module -k kernel_modules"
+            "-a exit,always -F arch=b32 -S init_module,finit_module,delete_module -k kernel_modules"
+            "-a exit,always -F arch=b64 -S ptrace -k ptrace"
+            "-a exit,always -F arch=b32 -S ptrace -k ptrace"
             "-w /etc/sudoers -p wa -k sudoers"
             "-w /etc/passwd -p wa -k identity"
             "-w /etc/shadow -p wa -k identity"
