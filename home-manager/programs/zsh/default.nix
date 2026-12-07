@@ -9,6 +9,20 @@
     enable = true;
     dotDir = "${config.xdg.configHome}/zsh";
     enableCompletion = true;
+    # compinit's compaudit pass stats every fpath file (~40ms per shell). The
+    # resolved fpath only changes on a profile switch, so audit and rebuild the
+    # dump then and trust it otherwise.
+    completionInit = ''
+      autoload -U compinit
+      () {
+        local dump=''${ZDOTDIR:-$HOME}/.zcompdump key=''${(j.:.)''${fpath:A}}
+        if [[ -s $dump && -r $dump.fpath && "$(<$dump.fpath)" == "$key" ]]; then
+          compinit -C -d $dump
+        else
+          compinit -d $dump && print -r -- $key >| $dump.fpath
+        fi
+      }
+    '';
     autocd = true;
     autosuggestion.enable = true;
     syntaxHighlighting.enable = true;
@@ -118,8 +132,30 @@
       eval "$(fnm env --use-on-cd --shell zsh)"
 
       # Worktrunk shell init
-      if command -v wt >/dev/null 2>&1; then
-        eval "$(wt config shell init zsh)"
+      # `wt config shell init` costs ~10ms; its output only changes with the binary.
+      if (( $+commands[wt] )); then
+        # The init script is sourced outside this function so its typesets
+        # stay global.
+        () {
+          zmodload -F zsh/stat b:zstat
+          local -a mtime
+          zstat -A mtime +mtime -- $commands[wt] || return
+          local cache=$HOME/.cache/zsh/wt-init-$mtime[1].zsh stale
+          typeset -g _wt_cache=$cache
+          if [[ ! -s $cache ]]; then
+            mkdir -p $HOME/.cache/zsh
+            if wt config shell init zsh >$cache.$$; then
+              mv -f $cache.$$ $cache
+            else
+              rm -f $cache.$$
+            fi
+            for stale in $HOME/.cache/zsh/wt-init-*.zsh(N); do
+              [[ $stale == $cache ]] || rm -f $stale
+            done
+          fi
+        }
+        [[ -s $_wt_cache ]] && source $_wt_cache
+        unset _wt_cache
       fi
     '';
   };
