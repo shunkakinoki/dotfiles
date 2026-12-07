@@ -1,0 +1,22 @@
+set fn (status dirname)/../../home-manager/programs/fish/functions
+source $fn/_git_index_lock_wait.fish
+source $fn/_gco_function.fish
+
+set call_log (mktemp)
+
+function git
+    echo $argv >> $call_log
+    switch "$argv[1]"
+        case symbolic-ref
+            echo "refs/remotes/origin/main"
+        case config
+            printf '\n!bun -e "broken"\n'
+    end
+end
+
+_gco_function
+
+@test "overrides local GitHub credential helper on checkout" (grep -c "^-c credential.https://github.com.helper= -c credential.https://github.com.helper=!gh auth git-credential checkout main\$" $call_log) -eq 1
+@test "overrides local GitHub credential helper on pull" (grep -c "^-c credential.https://github.com.helper= -c credential.https://github.com.helper=!gh auth git-credential pull\$" $call_log) -eq 1
+
+rm -f $call_log
