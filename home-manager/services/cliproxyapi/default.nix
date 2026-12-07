@@ -127,6 +127,10 @@ let
         ExecStart = "${pkgs.bash}/bin/bash ${kaminoTunnelScript} ${toString index}";
         Restart = "on-failure";
         RestartSec = "5s";
+        UMask = "0077";
+        NoNewPrivileges = true;
+        MemoryMax = "128M";
+        TasksMax = 32;
       };
       Install.WantedBy = [ "default.target" ];
     };
@@ -209,6 +213,7 @@ in
       TimeoutStopSec = 45;
       Restart = "always";
       RestartSec = 3;
+      UMask = "0077";
     };
     Install.WantedBy = [ "default.target" ];
   };
@@ -233,6 +238,10 @@ in
       ExecStart = "${pkgs.bash}/bin/bash ${ingressScript}";
       Restart = "always";
       RestartSec = 5;
+      UMask = "0077";
+      NoNewPrivileges = true;
+      MemoryMax = "512M";
+      TasksMax = 256;
     };
     Install.WantedBy = [ "default.target" ];
   };
@@ -266,6 +275,8 @@ in
     Service = {
       Type = "oneshot";
       ExecStart = "${pkgs.systemd}/bin/systemctl --user try-reload-or-restart cliproxyapi.service";
+      UMask = "0077";
+      NoNewPrivileges = true;
     };
   };
 

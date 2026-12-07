@@ -2,4 +2,4 @@ pre-commit:
   parallel: true
   commands:
     gitleaks:
-      run: gitleaks git --staged --redact --verbose
+      run: gitleaks git --staged --config .gitleaks.toml --redact --verbose

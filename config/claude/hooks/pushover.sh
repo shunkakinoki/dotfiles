@@ -46,11 +46,16 @@ send_notification() {
   # Skip if no message
   [ -z "$message" ] && return
 
+  # Pass Pushover credentials via curl config file descriptor so tokens never appear in argv.
+  local escaped_token="${PUSHOVER_API_TOKEN//\\/\\\\}"
+  escaped_token="${escaped_token//\"/\\\"}"
+  local escaped_user="${PUSHOVER_USER_KEY//\\/\\\\}"
+  escaped_user="${escaped_user//\"/\\\"}"
+
   curl -s \
     --max-time 5 \
     --connect-timeout 3 \
-    --form-string "token=${PUSHOVER_API_TOKEN}" \
-    --form-string "user=${PUSHOVER_USER_KEY}" \
+    --config <(printf 'form-string = "token=%s"\nform-string = "user=%s"\n' "$escaped_token" "$escaped_user") \
     --form-string "message=${message}" \
     --form-string "priority=${priority}" \
     --form-string "title=Claude Code" \

@@ -160,13 +160,13 @@ The output should not include '# api-keys:'
 The status should be success
 End
 
-It 'script uncomments api-keys on every platform'
-When run bash -c "grep -A 6 'require the client key on every host' '$SCRIPT'"
+It 'script uncomments api-keys on every platform without exposing key in argv'
+When run bash -c "sed -n '/^render_secret_placeholders() {/,/^}/p' '$SCRIPT'"
 # shellcheck disable=SC2016
-The output should include 'if [ -n "${CLIPROXY_API_KEY:-}" ]; then'
+The output should include 'ENVIRON["CLIPROXY_API_KEY"]'
 The output should not include 'uname'
-The output should include 's|^# api-keys:|api-keys:|'
-The output should include 'CLIPROXY_API_KEY'
+The output should include 'if (line == "# api-keys:")'
+The output should include 'line = "api-keys:"'
 End
 
 It 'keeps api-keys commented when CLIPROXY_API_KEY is empty'
@@ -224,7 +224,7 @@ End
 
 Describe 'Alibaba Cloud Token Plan provider'
 It 'hydrates the dedicated environment key into the runtime config'
-When run bash -c "grep 's|__ALIYUN_TOKEN_PLAN_API_KEY__|.*ALIYUN_TOKEN_PLAN_API_KEY' '$SCRIPT'"
+When run bash -c "grep '__ALIYUN_TOKEN_PLAN_API_KEY__.*ALIYUN_TOKEN_PLAN_API_KEY' '$SCRIPT'"
 The output should include '__ALIYUN_TOKEN_PLAN_API_KEY__'
 The output should include 'ALIYUN_TOKEN_PLAN_API_KEY'
 The status should be success
@@ -247,7 +247,7 @@ End
 
 Describe 'Morph DeepSeek provider'
 It 'hydrates the dedicated environment key into the runtime config'
-When run bash -c "grep 's|__MORPH_API_KEY__|.*MORPH_API_KEY' '$SCRIPT'"
+When run bash -c "grep '__MORPH_API_KEY__.*MORPH_API_KEY' '$SCRIPT'"
 The output should include '__MORPH_API_KEY__'
 The output should include 'MORPH_API_KEY'
 The status should be success
@@ -256,7 +256,7 @@ End
 
 Describe 'Verboo DeepSeek provider'
 It 'hydrates the dedicated environment key into the runtime config'
-When run bash -c "grep 's|__VERBOO_API_KEY__|.*VERBOO_API_KEY' '$SCRIPT'"
+When run bash -c "grep '__VERBOO_API_KEY__.*VERBOO_API_KEY' '$SCRIPT'"
 The output should include '__VERBOO_API_KEY__'
 The output should include 'VERBOO_API_KEY'
 The status should be success
@@ -275,7 +275,7 @@ End
 
 Describe 'Command Code provider'
 It 'hydrates the dedicated environment key into the runtime config'
-When run bash -c "grep 's|__COMMANDCODE_API_KEY__|.*COMMANDCODE_API_KEY' '$SCRIPT'"
+When run bash -c "grep '__COMMANDCODE_API_KEY__.*COMMANDCODE_API_KEY' '$SCRIPT'"
 The output should include '__COMMANDCODE_API_KEY__'
 The output should include 'COMMANDCODE_API_KEY'
 The status should be success
@@ -303,7 +303,7 @@ The status should be success
 End
 
 It 'hydrates the shared Surplus key into the general Surplus route'
-When run bash -c "grep 's|__SURPLUS_API_KEY__|.*SURPLUS_API_KEY' '$SCRIPT'"
+When run bash -c "grep '__SURPLUS_API_KEY__.*SURPLUS_API_KEY' '$SCRIPT'"
 The output should include '__SURPLUS_API_KEY__'
 The output should include 'SURPLUS_API_KEY'
 The status should be success
@@ -326,7 +326,7 @@ The status should be success
 End
 
 It 'hydrates the dedicated Luna key into the runtime config'
-When run bash -c "grep 's|__OPENROUTER_BYOK_API_KEY__|.*OPENROUTER_BYOK_API_KEY' '$SCRIPT'"
+When run bash -c "grep '__OPENROUTER_BYOK_API_KEY__.*OPENROUTER_BYOK_API_KEY' '$SCRIPT'"
 The output should include '__OPENROUTER_BYOK_API_KEY__'
 The output should include 'OPENROUTER_BYOK_API_KEY'
 The status should be success
@@ -340,8 +340,8 @@ The status should be success
 End
 End
 
-It 'renders a key with a trailing newline and sed metacharacters intact'
-When run bash -c "source <(sed -n '/^sed_value() {/,/^}/p' '$SCRIPT'); printf 'api-key: \"__K__\"\n' | sed -e \"s|__K__|\$(sed_value \$'ab|c&d\\\\\\\\e\\n')|g\""
+It 'renders a key with a trailing newline and metacharacters intact via ENVIRON'
+When run bash -c "source <(sed -n '/^render_secret_placeholders() {/,/^}/p' '$SCRIPT' | sed 's|@awk@|awk|g'); OPENROUTER_API_KEY=\$'ab|c&d\\\\\\\\e\\n' render_secret_placeholders <<<'api-key: \"__OPENROUTER_API_KEY__\"'"
 The output should equal 'api-key: "ab|c&d\\e"'
 The status should be success
 End
@@ -913,7 +913,7 @@ setup_render() {
   printf 'VERBOO_API_KEY=DUMMY_ONE\n' >"$TEMP_HOME/dotfiles/.env"
   sed -e 's|@objectstore_enabled@|false|' -e 's|@objectstore_prefix@||' -e 's|@aws@|false|g' \
     "$PWD/home-manager/services/cliproxyapi/scripts/common.sh" >"$TEMP_HOME/common.sh"
-  sed -e "s|@common@|$TEMP_HOME/common.sh|" -e 's|@sed@|sed|g' -e 's|@jq@|jq|g' \
+  sed -e "s|@common@|$TEMP_HOME/common.sh|" -e 's|@sed@|sed|g' -e 's|@awk@|awk|g' -e 's|@jq@|jq|g' \
     -e 's|@flock@|flock|g' -e 's|@aws@|false|g' "$SCRIPT" >"$TEMP_HOME/start.sh"
 }
 cleanup_render() { rm -rf "$TEMP_HOME"; }
@@ -1153,8 +1153,8 @@ done'
 The status should be success
 End
 
-It 'keeps behavior-changing official examples inactive'
-When run bash -c "grep -Fq '  # antigravity-credits: true' config/cliproxyapi/config.template.yaml && grep -Fq 'ws-auth: false' config/cliproxyapi/config.template.yaml"
+It 'keeps behavior-changing official examples inactive and enforces ws-auth'
+When run bash -c "grep -Fq '  # antigravity-credits: true' config/cliproxyapi/config.template.yaml && grep -Fq 'ws-auth: true' config/cliproxyapi/config.template.yaml && grep -Fq 'disable-auto-update-panel: true' config/cliproxyapi/config.template.yaml"
 The status should be success
 End
 End
@@ -1249,7 +1249,7 @@ render_proxy_fixture() (
       'TEMPLATE="$HOME/.cli-proxy-api/config.template.yaml"' \
       'CONFIG="$HOME/.cli-proxy-api/config.yaml"' \
       'KAMINO_MAPPING_FILE="$HOME/.config/cliproxyapi/kamino-tunnels.json"'
-    sed -n '/^resolve_bind_host() {/,/^}/p; /^resolve_allow_remote_management() {/,/^}/p; /^render_bind_settings() {/,/^}/p; /^render_proxy_url() {/,/^}/p; /^render_api_key_entries() {/,/^}/p; /^sed_value() {/,/^}/p; /^if \[ -f "$TEMPLATE" \]; then/,/^fi/p' "$SCRIPT" | sed 's|@jq@|jq|g; s|@sed@|sed|g'
+    sed -n '/^resolve_bind_host() {/,/^}/p; /^resolve_allow_remote_management() {/,/^}/p; /^render_bind_settings() {/,/^}/p; /^render_proxy_url() {/,/^}/p; /^render_api_key_entries() {/,/^}/p; /^render_secret_placeholders() {/,/^}/p; /^if \[ -f "$TEMPLATE" \]; then/,/^fi/p' "$SCRIPT" | sed 's|@jq@|jq|g; s|@sed@|sed|g; s|@awk@|awk|g'
   } >"$temp_home/render.sh"
   HOME="$temp_home" bash "$temp_home/render.sh" "$PWD/home-manager/services/cliproxyapi/scripts/common.sh"
   actual=$(sed -n 's/^proxy-url: //p' "$temp_home/.cli-proxy-api/config.yaml")
@@ -1758,6 +1758,33 @@ End
 It 'sets CLIPROXY_HOST=0.0.0.0 only on kyber in the systemd unit'
 When run bash -c "sed -n '/systemd.user.services.cliproxyapi =/,/Install.WantedBy/p' '$PWD/home-manager/services/cliproxyapi/default.nix'"
 The output should include 'lib.optional host.isKyber "CLIPROXY_HOST=0.0.0.0"'
+The status should be success
+End
+
+It 'fails closed when binding non-loopback without CLIPROXY_API_KEY'
+When run bash -c '
+  home=$(mktemp -d)
+  trap "rm -rf \"$home\"" EXIT
+  mkdir -p "$home/.cli-proxy-api" "$home/dotfiles"
+  printf "host: \"127.0.0.1\"\nport: 8317\n" >"$home/.cli-proxy-api/config.template.yaml"
+  : >"$home/dotfiles/.env"
+  sed -e "s|@objectstore_enabled@|false|" -e "s|@objectstore_prefix@||" -e "s|@aws@|false|g" \
+    "$PWD/home-manager/services/cliproxyapi/scripts/common.sh" >"$home/common.sh"
+  sed -e "s|@common@|$home/common.sh|" -e "s|@sed@|sed|g" -e "s|@awk@|awk|g" -e "s|@jq@|jq|g" \
+    -e "s|@flock@|flock|g" -e "s|@aws@|false|g" "'"$SCRIPT"'" >"$home/start.sh"
+  env -u CLIPROXY_API_KEY CLIPROXY_HOST=0.0.0.0 HOME="$home" bash "$home/start.sh" render
+'
+The status should be failure
+The error should include 'CLIPROXY_API_KEY is required when binding non-loopback host'
+End
+
+It 'passes MANAGEMENT_PASSWORD to docker via environment instead of argv'
+When run bash -c "grep -q -- '-e MANAGEMENT_PASSWORD \\\\' '$SCRIPT' && ! grep -q -- '-e MANAGEMENT_PASSWORD=' '$SCRIPT'"
+The status should be success
+End
+
+It 'passes management key to curl via --config instead of Authorization header argv'
+When run bash -c "! grep -q -- '-H \"Authorization: Bearer' '$SCRIPT' && grep -q -- '--config <(printf' '$SCRIPT'"
 The status should be success
 End
 

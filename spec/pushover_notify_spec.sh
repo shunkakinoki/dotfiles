@@ -33,11 +33,14 @@ cleanup() {
 Before 'setup'
 After 'cleanup'
 
-It 'calls curl with correct parameters'
+It 'calls curl with correct parameters without exposing secrets in argv'
 When run bash -c "PUSHOVER_API_TOKEN=test_token PUSHOVER_USER_KEY=test_user bash '$SCRIPT' 'My Title' 'Hello world' 1; cat \"\$MOCK_LOG\""
 The status should be success
 The output should include 'curl'
 The output should include 'api.pushover.net'
+The output should include '--config'
+The output should not include 'test_token'
+The output should not include 'test_user'
 End
 End
 End

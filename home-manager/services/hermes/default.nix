@@ -47,6 +47,7 @@ lib.mkIf host.isKyber {
         "NPM_CONFIG_IGNORE_SCRIPTS=false"
       ];
       WorkingDirectory = "${homeDir}/.hermes";
+      UMask = "0077";
       StandardOutput = "journal";
       StandardError = "journal";
     };
@@ -76,6 +77,7 @@ lib.mkIf host.isKyber {
         "NPM_CONFIG_IGNORE_SCRIPTS=false"
       ];
       WorkingDirectory = "${homeDir}/.hermes";
+      UMask = "0077";
       StandardOutput = "journal";
       StandardError = "journal";
     };
@@ -92,11 +94,15 @@ lib.mkIf host.isKyber {
     };
     Service = {
       Type = "simple";
-      ExecStartPre = "${pkgs.coreutils}/bin/mkdir -p /tmp/hermes-dashboard-proxy";
+      ExecStartPre = "${pkgs.coreutils}/bin/install -d -m 700 /tmp/hermes-dashboard-proxy";
       ExecStart = "${pkgs.nginx}/bin/nginx -c ${./hermes-dashboard-proxy.conf} -p /tmp/hermes-dashboard-proxy -g 'daemon off;'";
       ExecStop = "${pkgs.nginx}/bin/nginx -c ${./hermes-dashboard-proxy.conf} -p /tmp/hermes-dashboard-proxy -s quit";
       Restart = "always";
       RestartSec = "5s";
+      UMask = "0077";
+      NoNewPrivileges = true;
+      MemoryMax = "256M";
+      TasksMax = 64;
       X-SwitchMethod = "restart";
     };
     Install = {

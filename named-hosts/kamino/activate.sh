@@ -150,9 +150,10 @@ sshd-key-only)
   # sshd keeps the first value it reads, and cloud-init's 50-cloud-init.conf
   # enables passwords, so this drop-in must sort before it.
   dropin="${2:?sshd_config.d file required}"
-  content=$'PasswordAuthentication no\nKbdInteractiveAuthentication no'
+  content=$'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitEmptyPasswords no\nPermitRootLogin prohibit-password\nPubkeyAuthentication yes\nAuthenticationMethods publickey\nMaxAuthTries 3\nX11Forwarding no\nAllowAgentForwarding no'
   if [ ! -f "$dropin" ] || [ "$(cat "$dropin")" != "$content" ]; then
     printf '%s\n' "$content" >"$dropin"
+    chmod 0644 "$dropin"
     echo "Wrote $dropin."
   fi
   if ! sshd -t; then

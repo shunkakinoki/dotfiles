@@ -3,10 +3,12 @@
 # Mode is set by nix: "gateway" for Kyber, "client" for macOS
 # shellcheck source=/dev/null
 set -euo pipefail
+umask 077
 
 MODE="@mode@"
 STATE_DIR="${HOME}/.hermes"
 mkdir -p "$STATE_DIR"
+chmod 700 "$STATE_DIR"
 CONFIG_TEMPLATE="@configTemplate@"
 ENV_TEMPLATE="@envTemplate@"
 SOUL_SOURCE="@soul@"
@@ -74,23 +76,77 @@ if [ -z "${GATEWAY_TOKEN}" ]; then
   exit 0
 fi
 
-# Hydrate config.yaml
-@sed@ \
-  -e "s|__CLIPROXY_API_KEY__|${CLIPROXY_API_KEY}|g" \
-  -e "s|__WEBHOOK_SECRET__|${WEBHOOK_SECRET}|g" \
-  "$CONFIG_TEMPLATE" >"${STATE_DIR}/config.yaml"
-chmod 600 "${STATE_DIR}/config.yaml"
+# Hydrate config.yaml and .env atomically without passing secrets in argv.
+TMP_CONFIG="$(mktemp "${STATE_DIR}/.config.yaml.XXXXXX")"
+TMP_ENV="$(mktemp "${STATE_DIR}/.env.XXXXXX")"
+trap 'rm -f "$TMP_CONFIG" "$TMP_ENV"' EXIT
 
-# Hydrate .env
-@sed@ \
-  -e "s|__TELEGRAM_TOKEN__|${TELEGRAM_TOKEN}|g" \
-  -e "s|__WHATSAPP_ALLOW_FROM__|${WHATSAPP_ALLOW_FROM}|g" \
-  -e "s|__GATEWAY_TOKEN__|${GATEWAY_TOKEN}|g" \
-  -e "s|__CLIPROXY_API_KEY__|${CLIPROXY_API_KEY}|g" \
-  -e "s|__VERCEL_TOKEN__|${VERCEL_TOKEN}|g" \
-  -e "s|__VERCEL_TEAM_ID__|${VERCEL_TEAM_ID}|g" \
-  "$ENV_TEMPLATE" >"${STATE_DIR}/.env"
-chmod 600 "${STATE_DIR}/.env"
+# shellcheck disable=SC2016
+CLIPROXY_API_KEY="$CLIPROXY_API_KEY" \
+  WEBHOOK_SECRET="$WEBHOOK_SECRET" \
+  @awk@ '
+    function replace_lit(str, needle, val,    pos, out, nlen) {
+      nlen = length(needle)
+      out = ""
+      while ((pos = index(str, needle)) > 0) {
+        out = out substr(str, 1, pos - 1) val
+        str = substr(str, pos + nlen)
+      }
+      return out str
+    }
+    BEGIN {
+      k1 = ENVIRON["CLIPROXY_API_KEY"]; gsub(/[\r\n]/, "", k1)
+      k2 = ENVIRON["WEBHOOK_SECRET"]; gsub(/[\r\n]/, "", k2)
+    }
+    {
+      line = $0
+      line = replace_lit(line, "__CLIPROXY_API_KEY__", k1)
+      line = replace_lit(line, "__WEBHOOK_SECRET__", k2)
+      print line
+    }
+  ' "$CONFIG_TEMPLATE" >"$TMP_CONFIG"
+chmod 600 "$TMP_CONFIG"
+mv -f "$TMP_CONFIG" "${STATE_DIR}/config.yaml"
+
+# shellcheck disable=SC2016
+TELEGRAM_TOKEN="$TELEGRAM_TOKEN" \
+  WHATSAPP_ALLOW_FROM="$WHATSAPP_ALLOW_FROM" \
+  GATEWAY_TOKEN="$GATEWAY_TOKEN" \
+  CLIPROXY_API_KEY="$CLIPROXY_API_KEY" \
+  VERCEL_TOKEN="$VERCEL_TOKEN" \
+  VERCEL_TEAM_ID="$VERCEL_TEAM_ID" \
+  @awk@ '
+    function replace_lit(str, needle, val,    pos, out, nlen) {
+      nlen = length(needle)
+      out = ""
+      while ((pos = index(str, needle)) > 0) {
+        out = out substr(str, 1, pos - 1) val
+        str = substr(str, pos + nlen)
+      }
+      return out str
+    }
+    BEGIN {
+      t = ENVIRON["TELEGRAM_TOKEN"]; gsub(/[\r\n]/, "", t)
+      w = ENVIRON["WHATSAPP_ALLOW_FROM"]; gsub(/[\r\n]/, "", w)
+      g = ENVIRON["GATEWAY_TOKEN"]; gsub(/[\r\n]/, "", g)
+      c = ENVIRON["CLIPROXY_API_KEY"]; gsub(/[\r\n]/, "", c)
+      vt = ENVIRON["VERCEL_TOKEN"]; gsub(/[\r\n]/, "", vt)
+      vi = ENVIRON["VERCEL_TEAM_ID"]; gsub(/[\r\n]/, "", vi)
+    }
+    {
+      line = $0
+      line = replace_lit(line, "__TELEGRAM_TOKEN__", t)
+      line = replace_lit(line, "__WHATSAPP_ALLOW_FROM__", w)
+      line = replace_lit(line, "__GATEWAY_TOKEN__", g)
+      line = replace_lit(line, "__CLIPROXY_API_KEY__", c)
+      line = replace_lit(line, "__VERCEL_TOKEN__", vt)
+      line = replace_lit(line, "__VERCEL_TEAM_ID__", vi)
+      print line
+    }
+  ' "$ENV_TEMPLATE" >"$TMP_ENV"
+chmod 600 "$TMP_ENV"
+mv -f "$TMP_ENV" "${STATE_DIR}/.env"
+trap - EXIT
 
 # Sync SOUL.md from dotfiles root (single source of truth)
 install -m 600 "$SOUL_SOURCE" "${STATE_DIR}/SOUL.md"

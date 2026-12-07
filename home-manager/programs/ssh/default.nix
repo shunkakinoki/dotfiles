@@ -43,6 +43,7 @@ in
     extraOptionOverrides.Include = "~/.namespace/ssh/*.ssh";
     settings = {
       "*" = {
+        ForwardAgent = "no";
         ServerAliveInterval = 60;
         IdentityFile = lib.mkForce [ "~/.ssh/id_ed25519" ];
         SetEnv = {

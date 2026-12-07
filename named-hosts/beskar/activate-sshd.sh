@@ -14,11 +14,14 @@ LEGACY_FILE="${DROP_IN_DIR}/99-kyber-hardening.conf"
 CONTENT='# BEGIN beskar-hardening
 PasswordAuthentication no
 KbdInteractiveAuthentication no
+PermitEmptyPasswords no
 PermitRootLogin prohibit-password
 PubkeyAuthentication yes
 AllowUsers root ubuntu
 MaxAuthTries 3
 AuthenticationMethods publickey
+X11Forwarding no
+AllowAgentForwarding no
 # END beskar-hardening'
 
 if [ "$(id -u)" -ne 0 ]; then

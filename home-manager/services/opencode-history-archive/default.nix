@@ -40,6 +40,10 @@ in
       IOSchedulingClass = "best-effort";
       IOSchedulingPriority = 7;
       TimeoutStartSec = "30m";
+      UMask = "0077";
+      NoNewPrivileges = true;
+      MemoryMax = "1G";
+      TasksMax = 64;
       ExecStart = "${pkgs.bash}/bin/bash ${./archive.sh}";
     };
   };

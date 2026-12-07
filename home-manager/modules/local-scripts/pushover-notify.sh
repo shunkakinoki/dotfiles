@@ -28,11 +28,16 @@ if [[ -z ${PUSHOVER_API_TOKEN:-} ]] || [[ -z ${PUSHOVER_USER_KEY:-} ]]; then
   exit 0
 fi
 
+# Pass Pushover credentials via curl config file descriptor so tokens never appear in argv.
+escaped_token="${PUSHOVER_API_TOKEN//\\/\\\\}"
+escaped_token="${escaped_token//\"/\\\"}"
+escaped_user="${PUSHOVER_USER_KEY//\\/\\\\}"
+escaped_user="${escaped_user//\"/\\\"}"
+
 curl -s \
   --max-time 5 \
   --connect-timeout 3 \
-  --form-string "token=${PUSHOVER_API_TOKEN}" \
-  --form-string "user=${PUSHOVER_USER_KEY}" \
+  --config <(printf 'form-string = "token=%s"\nform-string = "user=%s"\n' "$escaped_token" "$escaped_user") \
   --form-string "message=${message}" \
   --form-string "priority=${priority}" \
   --form-string "title=${title}" \

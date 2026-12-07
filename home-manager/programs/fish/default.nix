@@ -362,6 +362,7 @@
         "_tzo_function"
         "_update_local_binaries_function"
         "_vpn_function"
+        "fish_should_add_to_history"
         "fish_user_key_bindings"
       ]
   );

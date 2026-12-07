@@ -258,6 +258,10 @@ inputs.home-manager.lib.homeManagerConfiguration {
             # Also covers boot before tailscaled has an address.
             Restart = "always";
             RestartSec = "5s";
+            UMask = "0077";
+            NoNewPrivileges = true;
+            MemoryMax = "128M";
+            TasksMax = 64;
           };
           Install.WantedBy = [ "default.target" ];
         };

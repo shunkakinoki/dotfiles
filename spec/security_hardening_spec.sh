@@ -1,0 +1,204 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2016,SC2329
+
+Describe 'repository security hardening invariants'
+
+Describe 'Makefile Doppler targets'
+setup_doppler() {
+  TEMP_DIR="$(mktemp -d)"
+  mkdir -p "$TEMP_DIR/bin"
+  git -C "$TEMP_DIR" init -q
+  cp "$PWD/Makefile" "$TEMP_DIR/Makefile"
+  cat >"$TEMP_DIR/bin/doppler" <<'EOF'
+#!/usr/bin/env bash
+printf 'OPENROUTER_API_KEY=remote_secret_never_print\nONLY_IN_DOPPLER=doppler_only_secret\nUNCHANGED=same_value\n'
+EOF
+  chmod +x "$TEMP_DIR/bin/doppler"
+}
+
+cleanup_doppler() {
+  rm -rf "$TEMP_DIR"
+}
+
+Before 'setup_doppler'
+After 'cleanup_doppler'
+
+It 'writes .env with 0600 permissions atomically in doppler-sync'
+When run bash -c '
+      cd "'"$TEMP_DIR"'"
+      umask 022
+      PATH="'"$TEMP_DIR"'/bin:$PATH" make doppler-sync >/dev/null 2>&1
+      mode=$(stat -c "%a" .env 2>/dev/null || stat -f "%Lp" .env)
+      printf "mode=%s\n" "$mode"
+    '
+The status should be success
+The output should equal 'mode=600'
+End
+
+It 'reports key drift in doppler-diff without printing secret values'
+printf 'OPENROUTER_API_KEY=local_secret_never_print\nONLY_IN_LOCAL=local_only_secret\nUNCHANGED=same_value\n' >"$TEMP_DIR/.env"
+chmod 600 "$TEMP_DIR/.env"
+When run bash -c 'cd "'"$TEMP_DIR"'" && PATH="'"$TEMP_DIR"'/bin:$PATH" make doppler-diff 2>/dev/null'
+The status should be success
+The output should include '+ ONLY_IN_DOPPLER (only in Doppler)'
+The output should include '~ OPENROUTER_API_KEY (value differs)'
+The output should include '- ONLY_IN_LOCAL (only in local .env)'
+The output should not include 'remote_secret_never_print'
+The output should not include 'local_secret_never_print'
+The output should not include 'doppler_only_secret'
+The output should not include 'local_only_secret'
+End
+End
+
+Describe 'gitleaks secret-scanning rules'
+It 'detects bare OpenRouter API keys and Doppler tokens while passing cleanly on the repo'
+When run bash -c '
+      gitleaks dir "'"$PWD"'" --config "'"$PWD"'/.gitleaks.toml" --no-banner --redact >/dev/null 2>&1 || exit 1
+      tmp=$(mktemp -d)
+      trap "rm -rf \"$tmp\"" EXIT
+      or_prefix="sk-or-v1-"
+      dp_prefix="dp.st.prd."
+      printf "%s%s\n" "$or_prefix" "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2" >"$tmp/or.txt"
+      printf "%s%s\n" "$dp_prefix" "aB9kLm2PqR7vXy4Wz1Cd8Ef3Gh6Jk0Mn5NpQrStUvWx" >"$tmp/dp.txt"
+      ! gitleaks dir "$tmp/or.txt" --config "'"$PWD"'/.gitleaks.toml" --no-banner --redact >/dev/null 2>&1 || exit 2
+      ! gitleaks dir "$tmp/dp.txt" --config "'"$PWD"'/.gitleaks.toml" --no-banner --redact >/dev/null 2>&1 || exit 3
+      ! gitleaks dir "$tmp/or.txt" --config "'"$PWD"'/config/gitleaks/config.toml" --no-banner --redact >/dev/null 2>&1 || exit 4
+      ! gitleaks dir "$tmp/dp.txt" --config "'"$PWD"'/config/gitleaks/config.toml" --no-banner --redact >/dev/null 2>&1 || exit 5
+      echo ok
+    '
+The status should be success
+The output should include 'ok'
+End
+
+It 'configures lefthook and GitHub Actions CI to scan with .gitleaks.toml'
+When run bash -c '
+      grep -Fq -- "--config .gitleaks.toml" "'"$PWD"'/lefthook.yml" &&
+      grep -Fq -- "--config .gitleaks.toml" "'"$PWD"'/.github/workflows/secret-scan.yml"
+    '
+The status should be success
+End
+End
+
+Describe 'shell history secret exclusions'
+It 'ignores secret-bearing commands in bash, zsh, and atuin configs'
+When run bash -c '
+      grep -Fq "\"*sk-or-v1-*\"" "'"$PWD"'/home-manager/programs/bash/default.nix" &&
+      grep -Fq "\"*dp.st.*\"" "'"$PWD"'/home-manager/programs/bash/default.nix" &&
+      grep -Fq "ignoreSpace = true;" "'"$PWD"'/home-manager/programs/zsh/default.nix" &&
+      grep -Fq "\"*sk-or-v1-*\"" "'"$PWD"'/home-manager/programs/zsh/default.nix" &&
+      grep -Fq "secrets_filter = true;" "'"$PWD"'/home-manager/programs/atuin/default.nix" &&
+      grep -Fq "sk-or-v1-" "'"$PWD"'/home-manager/programs/atuin/default.nix" &&
+      grep -Fq "doppler" "'"$PWD"'/home-manager/programs/atuin/default.nix"
+    '
+The status should be success
+End
+
+It 'blocks secret-bearing commands in fish_should_add_to_history'
+When run bash -c '
+      fish --no-config -c "
+        source \"'"$PWD"'/home-manager/programs/fish/functions/fish_should_add_to_history.fish\"
+        set or_tok (string join \"\" \"sk-or-v1-\" \"a1b2c3d4e5f6a7b8c9d0\")
+        set dp_tok (string join \"\" \"dp.st.\" \"prd.aB9kLm2PqR7vXy4Wz1Cd8Ef3Gh6Jk0Mn5\")
+        fish_should_add_to_history \"git status\" || exit 1
+        not fish_should_add_to_history \"OPENROUTER_API_KEY=\$or_tok echo hi\" || exit 2
+        not fish_should_add_to_history \"doppler secrets download --project dotfiles --config prd\" || exit 3
+        not fish_should_add_to_history \"echo \$dp_tok\" || exit 4
+        not fish_should_add_to_history \"curl -H Authorization: Bearer secret123 https://example.com\" || exit 5
+        echo ok
+      "
+    '
+The status should be success
+The output should equal 'ok'
+End
+End
+
+Describe 'SSH hardening across client and hosts'
+It 'disables SSH agent forwarding by default in client config'
+When run grep -Fq 'ForwardAgent = "no";' "$PWD/home-manager/programs/ssh/default.nix"
+The status should be success
+End
+
+It 'hardens sshd across kyber, beskar, kamino, and matic'
+When run bash -c '
+      for f in named-hosts/kyber/activate-sshd.sh named-hosts/beskar/activate-sshd.sh named-hosts/kamino/activate.sh; do
+        grep -Fq "PermitEmptyPasswords no" "'"$PWD"'/$f" || exit 1
+        grep -Fq "X11Forwarding no" "'"$PWD"'/$f" || exit 2
+        grep -Fq "AllowAgentForwarding no" "'"$PWD"'/$f" || exit 3
+      done
+      grep -Fq "PermitEmptyPasswords = false;" "'"$PWD"'/named-hosts/matic/default.nix" &&
+      grep -Fq "X11Forwarding = false;" "'"$PWD"'/named-hosts/matic/default.nix" &&
+      grep -Fq "AllowAgentForwarding = false;" "'"$PWD"'/named-hosts/matic/default.nix"
+    '
+The status should be success
+End
+End
+
+Describe 'secret-bearing service script hardening'
+It 'passes crabbox postgres password via stdin instead of psql --command argv'
+When run bash -c '
+      ! grep -Fq -- "--command=\"ALTER ROLE crabbox" "'"$PWD"'/home-manager/services/crabbox/start.sh" &&
+      grep -Fq -- "--file=-" "'"$PWD"'/home-manager/services/crabbox/start.sh"
+    '
+The status should be success
+End
+
+It 'deploys agenix secrets with 0700 parent dir and 0600 file permissions'
+When run bash -c '
+      tmp=$(mktemp -d)
+      trap "rm -rf \"$tmp\"" EXIT
+      printf "encrypted\n" >"$tmp/secret.age"
+      cat >"$tmp/rage" <<'"'"'EOF'"'"'
+#!/usr/bin/env bash
+out=""
+while [ $# -gt 0 ]; do
+  if [ "$1" = "-o" ]; then out="$2"; shift 2; else shift; fi
+done
+printf "SECRET=value\n" >"$out"
+EOF
+      chmod +x "$tmp/rage"
+      umask 022
+      bash "'"$PWD"'/home-manager/activation/deploy-agenix-secret.sh" "$tmp/dest/sub/secret.env" "$tmp/secret.age" "$tmp/id" "$tmp/rage" >/dev/null
+      mode() { stat -c "%a" "$1" 2>/dev/null || stat -f "%Lp" "$1"; }
+      printf "dir=%s file=%s\n" "$(mode "$tmp/dest/sub")" "$(mode "$tmp/dest/sub/secret.env")"
+    '
+The status should be success
+The output should equal 'dir=700 file=600'
+End
+
+It 'preserves 0600 permissions when kamino-tunnel.sh rewrites OAuth auth files'
+When run bash -c '
+      tmp=$(mktemp -d)
+      trap "rm -rf \"$tmp\"" EXIT
+      mkdir -p "$tmp/.config/cliproxyapi" "$tmp/.cli-proxy-api/objectstore/auths"
+      sed "s|@jq@|jq|g; s|@flock@|:|g; s|@ssh@|echo ssh|g" "'"$PWD"'/home-manager/services/cliproxyapi/scripts/kamino-tunnel.sh" >"$tmp/tunnel.sh"
+      printf "{\"type\":\"claude\",\"proxy_url\":\"\"}\n" >"$tmp/.cli-proxy-api/objectstore/auths/acc.json"
+      chmod 600 "$tmp/.cli-proxy-api/objectstore/auths/acc.json"
+      printf "[{\"credential\":\"acc.json\",\"host\":\"kamino2\",\"port\":1082}]\n" >"$tmp/.config/cliproxyapi/kamino-tunnels.json"
+      umask 022
+      HOME="$tmp" bash "$tmp/tunnel.sh" 2 >/dev/null
+      stat -c "%a" "$tmp/.cli-proxy-api/objectstore/auths/acc.json" 2>/dev/null || stat -f "%Lp" "$tmp/.cli-proxy-api/objectstore/auths/acc.json"
+    '
+The status should be success
+The output should equal '600'
+End
+End
+
+Describe 'systemd service hardening'
+It 'enforces UMask 0077 and NoNewPrivileges on proxy, tunnel, and archive units'
+When run bash -c '
+      grep -Fq "UMask = \"0077\";" "'"$PWD"'/home-manager/services/cliproxyapi/default.nix" &&
+      grep -Fq "NoNewPrivileges = true;" "'"$PWD"'/home-manager/services/cliproxyapi/default.nix" &&
+      grep -Fq "UMask = \"0077\";" "'"$PWD"'/home-manager/services/opencode-history-archive/default.nix" &&
+      grep -Fq "NoNewPrivileges = true;" "'"$PWD"'/home-manager/services/opencode-history-archive/default.nix" &&
+      grep -Fq "UMask = \"0077\";" "'"$PWD"'/home-manager/services/hermes/default.nix" &&
+      grep -Fq "NoNewPrivileges = true;" "'"$PWD"'/home-manager/services/hermes/default.nix" &&
+      grep -Fq "install -d -m 700 /tmp/hermes-dashboard-proxy" "'"$PWD"'/home-manager/services/hermes/default.nix" &&
+      grep -Fq "UMask = \"0077\";" "'"$PWD"'/home-manager/services/openclaw/default.nix" &&
+      grep -Fq "UMask = \"0077\";" "'"$PWD"'/named-hosts/kamino/default.nix" &&
+      grep -Fq "NoNewPrivileges = true;" "'"$PWD"'/named-hosts/kamino/default.nix"
+    '
+The status should be success
+End
+End
+
+End

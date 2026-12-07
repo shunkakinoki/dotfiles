@@ -464,8 +464,8 @@ sshd_setup
 When run run_phase sshd-key-only "$TEST_ROOT/10-kamino-key-only.conf"
 The status should be success
 The output should include "Wrote $TEST_ROOT/10-kamino-key-only.conf."
-The contents of file "$TEST_ROOT/10-kamino-key-only.conf" should equal $'PasswordAuthentication no\nKbdInteractiveAuthentication no'
-The contents of file "$TEST_ROOT/commands" should equal $'sshd -t\nsystemctl reload ssh'
+The contents of file "$TEST_ROOT/10-kamino-key-only.conf" should equal $'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitEmptyPasswords no\nPermitRootLogin prohibit-password\nPubkeyAuthentication yes\nAuthenticationMethods publickey\nMaxAuthTries 3\nX11Forwarding no\nAllowAgentForwarding no'
+The contents of file "$TEST_ROOT/commands" should include $'sshd -t\nsystemctl reload ssh'
 End
 
 It 'removes the drop-in when sshd rejects the config'

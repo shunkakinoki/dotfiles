@@ -193,7 +193,11 @@ import ../../hosts/nixos {
           settings = {
             KbdInteractiveAuthentication = false;
             PasswordAuthentication = false;
+            PermitEmptyPasswords = false;
             PermitRootLogin = "no";
+            MaxAuthTries = 3;
+            X11Forwarding = false;
+            AllowAgentForwarding = false;
           };
         };
         users.users.${username}.openssh.authorizedKeys.keys = sshAuthorizedKeys.matic;

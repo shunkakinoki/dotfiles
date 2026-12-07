@@ -170,12 +170,19 @@ When run bash -c 'unset CLIPROXY_API_KEY HERMES_GATEWAY_TOKEN GATEWAY_TOKEN HERM
 The status should be success
 The output should include 'repo'
 End
+It 'writes config.yaml and .env with 0600 permissions and 0700 state dir'
+# shellcheck disable=SC2016
+When run bash -c 'unset CLIPROXY_API_KEY HERMES_GATEWAY_TOKEN GATEWAY_TOKEN HERMES_TELEGRAM_TOKEN TELEGRAM_TOKEN WHATSAPP_ALLOW_FROM VERCEL_TOKEN VERCEL_TEAM_ID; umask 022; HOME="'"$TEMP_HOME"'" bash "'"$PREPROCESSED_SCRIPT"'" >/dev/null 2>&1; mode() { stat -c "%a" "$1" 2>/dev/null || stat -f "%Lp" "$1"; }; printf "dir=%s cfg=%s env=%s\n" "$(mode "'"$TEMP_HOME"'/.hermes")" "$(mode "'"$TEMP_HOME"'/.hermes/config.yaml")" "$(mode "'"$TEMP_HOME"'/.hermes/.env")"'
+The status should be success
+The output should equal 'dir=700 cfg=600 env=600'
+End
 End
 
 Describe 'config generation'
-It 'uses sed to substitute values in template'
-When run bash -c "grep '@sed@' '$SCRIPT'"
-The output should include '@sed@'
+It 'uses awk ENVIRON to substitute secret values without exposing them in argv'
+When run bash -c "grep '@awk@' '$SCRIPT' && grep 'ENVIRON\[' '$SCRIPT' && ! grep '@sed@' '$SCRIPT'"
+The output should include '@awk@'
+The output should include 'ENVIRON['
 End
 
 It 'substitutes CLIPROXY_API_KEY in config template'

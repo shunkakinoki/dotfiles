@@ -252,12 +252,19 @@ The output should include '"transport": "direct"'
 The output should include '"url": "wss://kyber.tail950b36.ts.net"'
 The output should not include '18789'
 End
+It 'writes openclaw.json with 0600 permissions and 0700 state dir'
+# shellcheck disable=SC2016
+When run bash -c 'umask 022; HOME="'"$TEMP_HOME"'" OPENCLAW_CONFIG_PATH="'"$TEMP_HOME"'/.openclaw/openclaw.json" bash "'"$PREPROCESSED_SCRIPT"'" >/dev/null 2>&1; mode() { stat -c "%a" "$1" 2>/dev/null || stat -f "%Lp" "$1"; }; printf "dir=%s cfg=%s\n" "$(mode "'"$TEMP_HOME"'/.openclaw")" "$(mode "'"$TEMP_HOME"'/.openclaw/openclaw.json")"'
+The status should be success
+The output should equal 'dir=700 cfg=600'
+End
 End
 
 Describe 'config generation'
-It 'uses sed to substitute values in template'
-When run bash -c "grep '@sed@' '$SCRIPT'"
-The output should include '@sed@'
+It 'uses awk ENVIRON to substitute secret values without exposing them in argv'
+When run bash -c "grep '@awk@' '$SCRIPT' && grep 'ENVIRON\[' '$SCRIPT' && ! grep '@sed@' '$SCRIPT'"
+The output should include '@awk@'
+The output should include 'ENVIRON['
 End
 
 It 'substitutes CLIPROXY_API_KEY in template'
