@@ -106,6 +106,15 @@ https://kyber.tail950b36.ts.net (tailnet only)
 |-- / proxy http://127.0.0.1:37730
 EOF
       ;;
+    beskar-both)
+      cat <<'EOF'
+https://beskar.tail950b36.ts.net (tailnet only)
+|-- / proxy http://127.0.0.1:3773
+
+https://beskar.tail950b36.ts.net:8317 (tailnet only)
+|-- / proxy http://127.0.0.1:8317
+EOF
+      ;;
     *)
       cat <<'EOF'
 https://kyber.tail950b36.ts.net (tailnet only)
@@ -159,6 +168,19 @@ It 'publishes every missing route in one invocation'
 When run bash -c "bash '$RENDERED' 8443 3773 9443 9120 >/dev/null 2>&1; cat '$MOCK_LOG'"
 The output should include 'serve --yes --bg --https=8443 http://127.0.0.1:3773'
 The output should include 'serve --yes --bg --https=9443 http://127.0.0.1:9120'
+The status should be success
+End
+
+It 'publishes :8317 without touching an existing :443 route'
+When run bash -c "bash '$RENDERED' 8317 8317 >/dev/null 2>&1; cat '$MOCK_LOG'"
+The output should include 'serve --yes --bg --https=8317 http://127.0.0.1:8317'
+The output should not include '--https=443'
+The status should be success
+End
+
+It 'does nothing when a non-443 route is already served alongside :443'
+When run bash -c "MOCK_SERVE_STATUS=beskar-both bash '$RENDERED' 8317 8317 >/dev/null 2>&1; cat '$MOCK_LOG'"
+The output should not include 'serve --yes --bg'
 The status should be success
 End
 End

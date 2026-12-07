@@ -719,6 +719,18 @@ let
         assert cfg.systemd.user.services.kamino-tunnel-1.Service.UMask == "0077";
         assert cfg.systemd.user.services.kamino-tunnel-1.Service.NoNewPrivileges;
         assert !(cfg.systemd.user.services ? cpa-manager-plus);
+        assert lib.length tailscaleServeRoutes.beskar == 2;
+        assert
+          map (route: route.name) tailscaleServeRoutes.beskar == [
+            "t3"
+            "cliproxyapi"
+          ];
+        assert lib.hasInfix " 8317 8317" cfg.home.activation.tailscaleServeRoutes.data;
+        assert !(lib.hasInfix " 443 3773" cfg.home.activation.tailscaleServeRoutes.data);
+        assert lib.hasInfix "Environment=T3CODE_TAILSCALE_SERVE=true"
+          cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
+        assert lib.hasInfix "Environment=T3CODE_TAILSCALE_SERVE_PORT=443"
+          cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
         mkEvalCheck "home-beskar" beskar.activationPackage;
       eval-home-kyber =
         let
