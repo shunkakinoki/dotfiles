@@ -1043,7 +1043,7 @@ openai-compatibility:
       # serves it, so an empty surplus wallet takes the whole model down.
       - name: "openai/gpt-6-luna"
         alias: "gpt-6-luna"
-      - name: "google/gemma-4-31b-it"
+      - name: "openrouter/free"
         alias: "gemma-4-31b-it"
       - name: "anthropic/claude-haiku-5.5"
         alias: "claude-haiku"
