@@ -4,22 +4,42 @@
 set -euo pipefail
 export PATH="${PATH:-}:/usr/sbin:/usr/bin:/sbin:/bin"
 
-SUDO_CMD=""
-if [ "$(id -u)" -eq 0 ]; then
-  SUDO_CMD=""
-elif command -v sudo >/dev/null 2>&1; then
-  SUDO_CMD="sudo"
-elif [ -x /run/wrappers/bin/sudo ]; then
-  SUDO_CMD="/run/wrappers/bin/sudo"
-elif [ -x /usr/bin/sudo ]; then
-  SUDO_CMD="/usr/bin/sudo"
-elif command -v doas >/dev/null 2>&1; then
-  SUDO_CMD="doas"
-elif [ -x /usr/bin/doas ]; then
-  SUDO_CMD="/usr/bin/doas"
-else
-  echo "Andor kernel hardening requires root privileges, but sudo/doas is not available." >&2
+SYSCTL_CONF="${ANDOR_NET_SYSCTL_CONF:-/etc/sysctl.d/60-andor-net-hardening.conf}"
+
+case "$SYSCTL_CONF" in
+*..* | *"//"*)
+  echo "Refusing unsafe sysctl path: $SYSCTL_CONF" >&2
   exit 1
+  ;;
+esac
+
+SUDO_CMD=""
+if [ "${ANDOR_SKIP_SUDO:-0}" = "1" ]; then
+  SUDO_CMD=""
+else
+  case "$SYSCTL_CONF" in
+  /etc/sysctl.d/*.conf) ;;
+  *)
+    echo "Refusing privileged write outside /etc/sysctl.d/*.conf: $SYSCTL_CONF" >&2
+    exit 1
+    ;;
+  esac
+  if [ "$(id -u)" -eq 0 ]; then
+    SUDO_CMD=""
+  elif command -v sudo >/dev/null 2>&1; then
+    SUDO_CMD="sudo"
+  elif [ -x /run/wrappers/bin/sudo ]; then
+    SUDO_CMD="/run/wrappers/bin/sudo"
+  elif [ -x /usr/bin/sudo ]; then
+    SUDO_CMD="/usr/bin/sudo"
+  elif command -v doas >/dev/null 2>&1; then
+    SUDO_CMD="doas"
+  elif [ -x /usr/bin/doas ]; then
+    SUDO_CMD="/usr/bin/doas"
+  else
+    echo "Andor kernel hardening requires root privileges, but sudo/doas is not available." >&2
+    exit 1
+  fi
 fi
 
 run_root() {
@@ -29,8 +49,6 @@ run_root() {
     "$@"
   fi
 }
-
-SYSCTL_CONF="${ANDOR_NET_SYSCTL_CONF:-/etc/sysctl.d/60-andor-net-hardening.conf}"
 
 sysctl_content=$(
   cat <<'EOF'

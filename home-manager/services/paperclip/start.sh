@@ -108,6 +108,7 @@ docker_args=(
   --cap-add=SETGID
   --cap-add=SETUID
   --pids-limit 2048
+  --ulimit core=0:0
   -v "$DATA_DIR:/paperclip"
   -e "HOST=0.0.0.0"
   -e "PORT=3100"

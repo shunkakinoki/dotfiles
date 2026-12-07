@@ -905,20 +905,34 @@ When run bash -c '
         grep -Fq "fs.suid_dumpable = 0" "'"$PWD"'/$f" || { echo "missing suid_dumpable in $f"; exit 7; }
         grep -Fq "sysctl -q -e -p" "'"$PWD"'/$f" || { echo "missing sysctl -e in $f"; exit 8; }
       done
-      grep -Fq "\"kernel.io_uring_disabled\" = 2;" "'"$PWD"'/named-hosts/matic/default.nix" || exit 9
+      for k in \
+        "\"kernel.io_uring_disabled\" = 2;" \
+        "\"kernel.unprivileged_bpf_disabled\" = 1;" \
+        "\"net.core.bpf_jit_harden\" = 2;" \
+        "\"kernel.kptr_restrict\" = 2;" \
+        "\"kernel.dmesg_restrict\" = 1;" \
+        "\"kernel.yama.ptrace_scope\" = 1;" \
+        "\"kernel.perf_event_paranoid\" = 3;" \
+        "\"kernel.kexec_load_disabled\" = 1;" \
+        "\"dev.tty.ldisc_autoload\" = 0;" \
+        "\"fs.suid_dumpable\" = 0;"; do
+        grep -Fq "$k" "'"$PWD"'/named-hosts/matic/default.nix" || { echo "missing $k in matic"; exit 9; }
+      done
       grep -Fq "\"slab_nomerge\"" "'"$PWD"'/named-hosts/matic/default.nix" || exit 10
       grep -Fq "\"init_on_alloc=1\"" "'"$PWD"'/named-hosts/matic/default.nix" || exit 11
       grep -Fq "\"init_on_free=1\"" "'"$PWD"'/named-hosts/matic/default.nix" || exit 12
       grep -Fq "\"randomize_kstack_offset=on\"" "'"$PWD"'/named-hosts/matic/default.nix" || exit 13
       grep -Fq "Storage = \"none\";" "'"$PWD"'/named-hosts/matic/default.nix" || exit 14
-      grep -Fq "activate-net-hardening.sh" "'"$PWD"'/named-hosts/andor/default.nix" || exit 15
+      grep -Fq "arch=b32 -S init_module,finit_module,delete_module" "'"$PWD"'/named-hosts/matic/default.nix" || exit 15
+      grep -Fq "arch=b32 -S ptrace" "'"$PWD"'/named-hosts/matic/default.nix" || exit 16
+      grep -Fq "activate-net-hardening.sh" "'"$PWD"'/named-hosts/andor/default.nix" || exit 17
       echo ok
     '
 The status should be success
 The output should equal 'ok'
 End
 
-It 'converges Andor kernel hardening sysctls via activate-net-hardening.sh'
+It 'converges Andor kernel hardening sysctls via activate-net-hardening.sh and blocks unsafe privileged overrides'
 When run bash -c '
       tmp=$(mktemp -d)
       trap "rm -rf \"$tmp\"" EXIT
@@ -926,30 +940,44 @@ When run bash -c '
 #!/usr/bin/env bash
 printf "sysctl %s\n" "$*" >>"$CALL_LOG"
 EOF
-      cat >"$tmp/sudo" <<'"'"'EOF'"'"'
-#!/usr/bin/env bash
-exec "$@"
-EOF
-      chmod +x "$tmp/sysctl" "$tmp/sudo"
+      chmod +x "$tmp/sysctl"
       : >"$tmp/called.log"
-      CALL_LOG="$tmp/called.log" ANDOR_NET_SYSCTL_CONF="$tmp/60-andor.conf" PATH="$tmp:$PATH" bash "'"$PWD"'/named-hosts/andor/activate-net-hardening.sh" >/dev/null
-      grep -Fq "kernel.io_uring_disabled = 2" "$tmp/60-andor.conf" &&
-      grep -Fq "kernel.kptr_restrict = 2" "$tmp/60-andor.conf" &&
-      grep -Fq "sysctl -q -e -p $tmp/60-andor.conf" "$tmp/called.log" &&
+      if ANDOR_NET_SYSCTL_CONF="$tmp/escape.conf" PATH="$tmp:$PATH" bash "'"$PWD"'/named-hosts/andor/activate-net-hardening.sh" >/dev/null 2>&1; then
+        echo "failed to reject privileged path outside /etc/sysctl.d/"
+        exit 1
+      fi
+      CALL_LOG="$tmp/called.log" ANDOR_SKIP_SUDO=1 ANDOR_NET_SYSCTL_CONF="$tmp/60-andor.conf" PATH="$tmp:$PATH" bash "'"$PWD"'/named-hosts/andor/activate-net-hardening.sh" >/dev/null
+      for expected in \
+        "kernel.io_uring_disabled = 2" \
+        "kernel.unprivileged_bpf_disabled = 1" \
+        "net.core.bpf_jit_harden = 2" \
+        "kernel.kptr_restrict = 2" \
+        "kernel.dmesg_restrict = 1" \
+        "kernel.yama.ptrace_scope = 1" \
+        "kernel.perf_event_paranoid = 3" \
+        "kernel.kexec_load_disabled = 1" \
+        "dev.tty.ldisc_autoload = 0" \
+        "fs.suid_dumpable = 0"; do
+        grep -Fq "$expected" "$tmp/60-andor.conf" || { echo "missing $expected"; exit 2; }
+      done
+      grep -Fq "sysctl -q -e -p $tmp/60-andor.conf" "$tmp/called.log" || exit 3
       echo ok
     '
 The status should be success
 The output should equal 'ok'
 End
 
-It 'hardens Docker daemon ICC, container capabilities, Renovate digest tracking, Obsidian CDP, k3s and systemd core/exploit limits'
+It 'hardens Docker daemon ICC, container capabilities, core ulimits, Renovate digest tracking, Obsidian CDP, k3s and systemd exploit limits'
 When run bash -c '
-      jq -e ".icc == false" "'"$PWD"'/home-manager/services/docker/daemon.json" >/dev/null || exit 1
+      jq -e ".icc == false and .\"default-ulimits\".core.Hard == 0 and .\"default-ulimits\".core.Soft == 0" "'"$PWD"'/home-manager/services/docker/daemon.json" >/dev/null || exit 1
       for f in \
+        home-manager/services/cliproxyapi/scripts/start.sh \
         home-manager/services/cliproxyapi/scripts/swap.sh \
+        home-manager/services/cpa-manager-plus/start.sh \
         home-manager/services/docker-postgres/start-postgres.sh \
         home-manager/services/paperclip/start.sh; do
         grep -Fq -- "--cap-drop=ALL" "'"$PWD"'/$f" || { echo "missing cap-drop in $f"; exit 2; }
+        grep -Fq -- "--ulimit core=0:0" "'"$PWD"'/$f" || { echo "missing core ulimit in $f"; exit 2; }
       done
       jq -e ".customManagers | map(.managerFilePatterns[]) | index(\"/^home-manager/services/paperclip/start\\\\.sh$/\") != null and index(\"/^home-manager/services/docker-postgres/start-postgres\\\\.sh$/\") != null" "'"$PWD"'/renovate.json" >/dev/null || exit 3
       ! grep -Fq -- "--remote-debugging-port=9222" "'"$PWD"'/home-manager/services/obsidian/obsidian-headless.sh" || exit 4
@@ -972,6 +1000,14 @@ When run bash -c '
         grep -Fq "RestrictSUIDSGID = true;" "'"$PWD"'/$f" || { echo "missing RestrictSUIDSGID in $f"; exit 9; }
       done
       grep -Fq "MemoryDenyWriteExecute = true;" "'"$PWD"'/named-hosts/beskar/default.nix" || exit 10
+      # Ensure JIT-backed units never enable MemoryDenyWriteExecute.
+      ! sed -n "/systemd.user.services.openclaw-state-maintenance =/,/^  };/p" "'"$PWD"'/home-manager/services/openclaw/default.nix" | grep -Fq "MemoryDenyWriteExecute" || exit 11
+      ! sed -n "/systemd.user.services.openclaw-gateway =/,/^  };/p" "'"$PWD"'/home-manager/services/openclaw/default.nix" | grep -Fq "MemoryDenyWriteExecute" || exit 12
+      ! sed -n "/systemd.user.services.obsidian =/,/^  };/p" "'"$PWD"'/home-manager/services/obsidian/default.nix" | grep -Fq "MemoryDenyWriteExecute" || exit 13
+      ! sed -n "/systemd.user.services.hermes-gateway =/,/^  };/p" "'"$PWD"'/home-manager/services/hermes/default.nix" | grep -Fq "MemoryDenyWriteExecute" || exit 14
+      ! sed -n "/systemd.user.services.hermes-dashboard =/,/^  };/p" "'"$PWD"'/home-manager/services/hermes/default.nix" | grep -Fq "MemoryDenyWriteExecute" || exit 15
+      ! grep -Fq "MemoryDenyWriteExecute" "'"$PWD"'/home-manager/services/qmd/default.nix" || exit 16
+      ! grep -Fq "MemoryDenyWriteExecute" "'"$PWD"'/home-manager/services/crabbox/default.nix" || exit 17
       echo ok
     '
 The status should be success

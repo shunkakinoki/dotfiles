@@ -72,6 +72,7 @@ docker_args=(
   --security-opt=no-new-privileges:true
   --cap-drop=ALL
   --pids-limit=512
+  --ulimit core=0:0
   --ulimit nofile=65536:65536
   -v "$DATA_DIR:/data"
   # Kubernetes reaches this host port through a selectorless Service. CPA

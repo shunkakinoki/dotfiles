@@ -32,10 +32,17 @@ wait_for_docker() {
 
 ensure_container() {
   if docker container inspect "$CONTAINER_NAME" >/dev/null 2>&1; then
-    local state binding trust
+    local state binding trust cap_drop pids_limit core_ulimit
     binding=$(docker container inspect --format '{{range (index .HostConfig.PortBindings "5432/tcp")}}{{.HostIp}}:{{.HostPort}}{{"\n"}}{{end}}' "$CONTAINER_NAME")
     trust=$(docker container inspect --format '{{range .Config.Env}}{{if eq . "POSTGRES_HOST_AUTH_METHOD=trust"}}trust{{end}}{{end}}' "$CONTAINER_NAME")
-    if [ "$binding" != "127.0.0.1:${HOST_PORT}" ] || [ "$trust" = trust ]; then
+    cap_drop=$(docker container inspect --format '{{range .HostConfig.CapDrop}}{{.}}{{"\n"}}{{end}}' "$CONTAINER_NAME")
+    pids_limit=$(docker container inspect --format '{{.HostConfig.PidsLimit}}' "$CONTAINER_NAME")
+    core_ulimit=$(docker container inspect --format '{{range .HostConfig.Ulimits}}{{if eq .Name "core"}}{{.Soft}}:{{.Hard}}{{"\n"}}{{end}}{{end}}' "$CONTAINER_NAME")
+    if [ "$binding" != "127.0.0.1:${HOST_PORT}" ] ||
+      [ "$trust" = trust ] ||
+      ! printf '%s\n' "$cap_drop" | grep -qx 'ALL' ||
+      ! [[ $pids_limit =~ ^[1-9][0-9]*$ ]] ||
+      [ "$core_ulimit" != "0:0" ]; then
       log "ERROR: Existing container requires a storage-preserving security migration; see docker-postgres/README.md"
       return 1
     fi
@@ -66,6 +73,7 @@ ensure_container() {
       --cap-add=SETGID \
       --cap-add=SETUID \
       --pids-limit 512 \
+      --ulimit core=0:0 \
       -p "127.0.0.1:${HOST_PORT}:${CONTAINER_PORT}" \
       --mount "type=volume,src=${DATA_VOLUME},dst=/var/lib/postgresql" \
       --mount "type=bind,src=${PASSWORD_FILE},dst=/run/secrets/postgres-password,readonly" \

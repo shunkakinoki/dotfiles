@@ -7,10 +7,15 @@ The password file defaults to `$XDG_STATE_HOME/docker-postgres/password`, or
 `POSTGRES_PASSWORD_FILE` to use an existing protected file, and
 `POSTGRES_DATA_VOLUME` to reuse an existing Docker volume.
 
-An existing container with unrestricted publishing or trust authentication is
-reported as an error and left intact. Routine startup never deletes, recreates,
-or migrates an existing database. Health checks also reject live network trust
-rules and authentication-rule inspection failures.
+An existing container with unrestricted publishing, trust authentication, or
+missing container hardening (`--cap-drop=ALL`, positive `--pids-limit`, and
+`--ulimit core=0:0`) is reported as an error and left intact. Routine startup
+never deletes, recreates, or migrates an existing database. Health checks also
+reject live network trust rules and authentication-rule inspection failures.
+
+If your container is already loopback-bound with SCRAM authentication and only
+needs the updated capability drop, PID limit, or `core=0:0` ulimit, follow
+steps 1, 2, 5, 6, and 7 below (no role or HBA changes required).
 
 ## Migrate an existing database
 
