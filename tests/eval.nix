@@ -212,6 +212,7 @@ let
         ];
       assert lib.hasInfix " 443 3773" hm.home.activation.tailscaleServeRoutes.data;
       assert !hm.programs.atuin.settings.auto_sync;
+      assert hm.programs.atuin.settings.sync.mode == "upload";
       assert hm.systemd.user.timers ? atuin-push;
       assert hm.systemd.user.timers ? atuin-prune-foreign;
       mkEvalCheck "nixos-matic" cfg.system.build.toplevel;
@@ -755,6 +756,10 @@ let
           cfg.home.file.".config/systemd/user/atuin-daemon.service.d/20-storage.conf".source
           == ../config/k3s/atuin-storage.conf;
         assert cfg.home.file.".config/k3s/atuin-storage-guard.sh".executable;
+        assert !cfg.programs.atuin.settings.auto_sync;
+        assert cfg.programs.atuin.settings.sync.mode == "upload";
+        assert cfg.systemd.user.timers ? atuin-push;
+        assert cfg.systemd.user.timers ? atuin-prune-foreign;
         assert activationPosition "linkGeneration" < activationPosition "authorizeFleetSsh";
         assert lib.hasInfix "/bin/ssh-keygen" cfg.home.activation.authorizeFleetSsh.data;
         assert lib.hasInfix "authorize-ssh-keys.sh" cfg.home.activation.authorizeFleetSsh.data;
