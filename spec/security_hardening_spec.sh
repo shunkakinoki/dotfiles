@@ -353,4 +353,29 @@ The output should equal 'ok'
 End
 End
 
+Describe 'Wave 5 GitHub Actions SHA pinning and macOS sudoers least privilege'
+It 'pins every third-party GitHub Action to a 40-char commit SHA and avoids curl|bash in git-ai.yaml'
+When run bash -c '
+      unpinned=$(grep -rhE "uses:[[:space:]]*[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+@" "'"$PWD"'/.github/workflows/" | grep -Ev "@[0-9a-f]{40}([[:space:]]|$)" || true)
+      [ -z "$unpinned" ] || { echo "unpinned: $unpinned"; exit 1; }
+      ! grep -Eq "curl.*\|[[:space:]]*(sh|bash)" "'"$PWD"'/.github/workflows/git-ai.yaml" || exit 2
+      grep -Fq "sha256sum -c -" "'"$PWD"'/.github/workflows/git-ai.yaml" || exit 3
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+
+It 'removes wildcard NOPASSWD: ALL from nix-darwin security.nix while preserving Touch ID'
+When run bash -c '
+      ! grep -Ev "^[[:space:]]*#" "'"$PWD"'/nix-darwin/config/security.nix" | grep -Eq "NOPASSWD:[[:space:]]*ALL" &&
+      grep -Fq "touchIdAuth = true;" "'"$PWD"'/nix-darwin/config/security.nix" &&
+      grep -Fq "darwin-rebuild switch *" "'"$PWD"'/nix-darwin/config/security.nix" &&
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+End
+
 End
