@@ -90,11 +90,15 @@ EOF
 {"live-restore": true}
 EOF
   cat >"$WORK/etc/sysctl.d/99-docker-inotify.conf" <<'EOF'
-fs.inotify.max_user_instances = 1024
-user.max_inotify_instances = 1024
+fs.inotify.max_user_instances = 8192
+user.max_inotify_instances = 8192
+fs.inotify.max_user_watches = 2097152
+user.max_inotify_watches = 2097152
 EOF
-  echo "1024" >"$WORK/proc/sys/fs/inotify/max_user_instances"
-  echo "1024" >"$WORK/proc/sys/user/max_inotify_instances"
+  echo "8192" >"$WORK/proc/sys/fs/inotify/max_user_instances"
+  echo "8192" >"$WORK/proc/sys/user/max_inotify_instances"
+  echo "2097152" >"$WORK/proc/sys/fs/inotify/max_user_watches"
+  echo "2097152" >"$WORK/proc/sys/user/max_inotify_watches"
   cat >"$WORK/bin/id" <<'EOF'
 #!/usr/bin/env bash
 case "$1" in
@@ -197,6 +201,29 @@ The contents of file "$WORK/etc/systemd/system/docker.service" should include '/
 The contents of file "$WORK/calls.log" should include 'systemctl daemon-reload'
 The contents of file "$WORK/calls.log" should include 'systemctl reload docker'
 The contents of file "$WORK/calls.log" should include 'systemctl restart docker'
+End
+
+It 'raises stale 1024 inotify instance limits and 524288 watch limits in procfs and sysctl.d'
+cp "$WORK/docker.service.new" "$WORK/etc/systemd/system/docker.service"
+cp "$WORK/daemon.json.new" "$WORK/etc/docker/daemon.json"
+printf '%s\n' \
+  'fs.inotify.max_user_instances = 1024' \
+  'user.max_inotify_instances = 1024' \
+  'fs.inotify.max_user_watches = 524288' \
+  'user.max_inotify_watches = 524288' >"$WORK/etc/sysctl.d/99-docker-inotify.conf"
+echo "1024" >"$WORK/proc/sys/fs/inotify/max_user_instances"
+echo "1024" >"$WORK/proc/sys/user/max_inotify_instances"
+echo "524288" >"$WORK/proc/sys/fs/inotify/max_user_watches"
+echo "524288" >"$WORK/proc/sys/user/max_inotify_watches"
+When run env PATH="$WORK/bin:$PATH" MOCK_UID=0 MOCK_DOCKER_ACTIVE=0 bash "$WORK/setup-docker.sh" --non-interactive
+The status should be success
+The output should include 'Increasing fs.inotify.max_user_instances to 8192'
+The output should include 'Increasing fs.inotify.max_user_watches to 2097152'
+The contents of file "$WORK/proc/sys/fs/inotify/max_user_instances" should equal '8192'
+The contents of file "$WORK/proc/sys/user/max_inotify_instances" should equal '8192'
+The contents of file "$WORK/proc/sys/fs/inotify/max_user_watches" should equal '2097152'
+The contents of file "$WORK/proc/sys/user/max_inotify_watches" should equal '2097152'
+The contents of file "$WORK/etc/sysctl.d/99-docker-inotify.conf" should equal $'fs.inotify.max_user_instances = 8192\nuser.max_inotify_instances = 8192\nfs.inotify.max_user_watches = 2097152\nuser.max_inotify_watches = 2097152'
 End
 End
 
