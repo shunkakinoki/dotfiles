@@ -20,9 +20,16 @@ in
 
   # Home Manager's Fish shellAliases are interactive-only. Load these host
   # commands in conf.d as well so `fish -c 'beskar ...'` works consistently.
+  # Plain functions instead of `alias`: fish's alias pipes each definition
+  # through `source`, which cost ~20ms per shell for the full host list.
   xdg.configFile."fish/conf.d/ssh-host-commands.fish".text = lib.concatStringsSep "\n" (
     lib.mapAttrsToList (
-      name: _: "alias ${name} ${lib.escapeShellArg config.home.shellAliases.${name}}"
+      name: _:
+      let
+        body = config.home.shellAliases.${name};
+        prefix = lib.optionalString (lib.head (lib.splitString " " body) == name) "command ";
+      in
+      "function ${name} --wraps ${lib.escapeShellArg body} --description ${lib.escapeShellArg "alias ${name}=${body}"}; ${prefix}${body} $argv; end"
     ) hostAliases
   );
 

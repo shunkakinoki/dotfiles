@@ -22,8 +22,16 @@ in
           set -a keys ~/.ssh/id_ed25519
         end
 
-        # Initialize keychain with found keys
-        if test (count $keys) -gt 0
+        # keychain takes ~150ms even when its agent is already up with keys
+        # loaded, so reuse the agent it recorded while that agent still answers.
+        set -l kc_sh ~/.keychain/$hostname-sh
+        set -l kc_sock
+        test -f $kc_sh; and set kc_sock (string replace -rf '^SSH_AUTH_SOCK=([^;]+);.*' '$1' <$kc_sh)
+        if test -S "$kc_sock"; and SSH_AUTH_SOCK=$kc_sock ssh-add -l >/dev/null 2>&1
+          set -eU SSH_AUTH_SOCK SSH_AGENT_PID 2>/dev/null
+          set -gx SSH_AUTH_SOCK $kc_sock
+          set -gx SSH_AGENT_PID (string replace -rf '^SSH_AGENT_PID=([0-9]+);.*' '$1' <$kc_sh)
+        else if test (count $keys) -gt 0
           # Use --quiet to suppress most output, --eval to set environment variables
           # --confirm will skip keys that need a passphrase in non-interactive contexts
           # keychain picks its output syntax from $SHELL, which keeps the parent's
