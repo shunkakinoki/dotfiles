@@ -249,6 +249,16 @@ When run grep 'KYBER_USER_IO_WRITE_MAX:-150M' "$SCRIPT"
 The output should include 'KYBER_USER_IO_WRITE_MAX:-150M'
 End
 
+It 'caps user.slice memory so bursty user scopes cannot starve system services'
+When run bash -c "grep -q 'user.slice.d/20-kyber-memory-ceiling.conf' '$SCRIPT' && grep -q 'MemoryAccounting=true' '$SCRIPT' && grep -q 'MemoryMax=%s' '$SCRIPT'"
+The status should be success
+End
+
+It 'defaults the memory ceiling to 85% and applies it at runtime'
+When run bash -c "grep -q 'KYBER_USER_MEMORY_MAX:-85%' '$SCRIPT' && grep -q 'apply_runtime_memory_ceiling' '$SCRIPT'"
+The status should be success
+End
+
 It 'selects bfq so IOWeight is not inert under mq-deadline'
 When run bash -c "grep -q 'select_bfq_scheduler' '$SCRIPT' && grep -q 'queue/scheduler' '$SCRIPT'"
 The status should be success
