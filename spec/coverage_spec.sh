@@ -612,6 +612,10 @@ It 'has spec file for home-manager/programs/fnm/activate.sh'
 The path "spec/activate_fnm_spec.sh" should be exist
 End
 
+It 'has spec file for home-manager/programs/starship/starship-prompt.sh'
+The path "spec/starship_prompt_spec.sh" should be exist
+End
+
 It 'has spec file for home-manager/programs/neovim/activate-copy-pack-lock.sh'
 The path "spec/activate_neovim_spec.sh" should be exist
 End
@@ -794,6 +798,7 @@ home-manager/programs/neovim/activate-build-plugins.sh
 home-manager/programs/neovim/activate-copy-pack-lock.sh
 home-manager/programs/neovim/run_tests.sh
 home-manager/programs/ssh/pin-known-hosts.sh
+home-manager/programs/starship/starship-prompt.sh
 home-manager/programs/tmux/session-logger.sh
 home-manager/services/audio-priority/enforce.sh
 home-manager/services/brew-upgrader/upgrade.sh
