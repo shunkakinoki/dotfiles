@@ -532,7 +532,7 @@ openai-compatibility:
   # Repeat priority:free for additional catalog-verified free models.
   - name: "openrouter-priority-free"
     priority: 303
-    base-url: "https://openrouter.ai/api/v1"
+    base-url: "__OPENROUTER_BASE_URL__"
     support-prompt-cache-key: true
     api-key-entries:
       - api-key: "__OPENROUTER_API_KEY__"
@@ -955,7 +955,7 @@ openai-compatibility:
   # traffic ahead of the shared Surplus/OpenRouter routes without changing them.
   - name: "openrouter-presets"
     priority: 200
-    base-url: "https://openrouter.ai/api/v1"
+    base-url: "__OPENROUTER_BASE_URL__"
     support-prompt-cache-key: true
     request-scoped-errors:
       - status: 400
@@ -1129,7 +1129,7 @@ openai-compatibility:
   # them per request (registry sorts by client count then provider name).
   - name: "openrouter-campaign"
     priority: 102
-    base-url: "https://openrouter.ai/api/v1"
+    base-url: "__OPENROUTER_BASE_URL__"
     support-prompt-cache-key: true
     api-key-entries:
       - api-key: "__OPENROUTER_API_KEY__"
@@ -1139,7 +1139,7 @@ openai-compatibility:
         display-name: "Free (union-alpha via openrouter-campaign)"
   - name: "openrouter"
     priority: 100
-    base-url: "https://openrouter.ai/api/v1"
+    base-url: "__OPENROUTER_BASE_URL__"
     support-prompt-cache-key: true
     request-scoped-errors:
       - status: 400
