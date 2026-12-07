@@ -6,7 +6,6 @@ on:
       - 'bun.lock'
       - 'Cargo.toml'
       - 'Cargo.lock'
-      - 'pyproject.toml'
       - '.github/workflows/dependency-audit.yml'
   push:
     branches:
@@ -16,7 +15,6 @@ on:
       - 'bun.lock'
       - 'Cargo.toml'
       - 'Cargo.lock'
-      - 'pyproject.toml'
       - '.github/workflows/dependency-audit.yml'
   schedule:
     - cron: '0 8 * * 1'
@@ -59,7 +57,7 @@ jobs:
             echo "osv-scanner failed with exit code $status" >&2
             exit "$status"
           fi
-          nix run --inputs-from . nixpkgs#osv-scanner -- scan source -L Cargo.lock || true
+          jq -r '.results[]?.packages[]? | .package as $p | .groups[]? | "\($p.name)@\($p.version) [\(.max_severity // "unknown")]: \(.ids | join(", "))"' osv-report.json
           critical=$(jq '[.results[]?.packages[]?.groups[]?.max_severity | select((. | ascii_upcase) == "CRITICAL" or ((. | tonumber? // 0) >= 9.0))] | length' osv-report.json)
           echo "Critical OSV advisories in Cargo.lock: $critical"
           test "$critical" -eq 0
