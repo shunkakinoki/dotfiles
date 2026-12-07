@@ -1,6 +1,9 @@
 #!/bin/bash
 # Source: https://github.com/fatih/dotfiles/blob/f0de3c3818fcc54fea4f64261a52a413a6d6d365/claude/statusline-git.sh
 
+# Keep status polling from taking index.lock and blocking git checkout.
+export GIT_OPTIONAL_LOCKS=0
+
 # Read JSON input from stdin
 input=$(cat)
 

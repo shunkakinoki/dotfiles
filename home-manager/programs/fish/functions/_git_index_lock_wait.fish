@@ -9,17 +9,6 @@ function _git_index_lock_wait --description "Wait for .git/index.lock to clear; 
     return 0
   end
 
-  # A live writer finishes within seconds even on a large index, so poll
-  # briefly before deciding anything.
-  set -l waited 0
-  while test -e "$lock"; and test $waited -lt $max_wait
-    sleep 1
-    set waited (math $waited + 1)
-  end
-  if not test -e "$lock"
-    return 0
-  end
-
   # Git never records the lock owner, so "stale" is inferred: no process has
   # the file open and no git process runs inside this repository. A lock that
   # outlives its writer is left behind only by a killed process (SIGKILL skips
@@ -45,6 +34,22 @@ function _git_index_lock_wait --description "Wait for .git/index.lock to clear; 
     set holders (pgrep -x git)
   end
 
+  if test (count $holders) -gt 0
+    echo "git: index.lock held by the process(es) below; waiting up to $max_wait s:" >&2
+    ps -o pid=,etime=,command= -p (string join , $holders) 2>/dev/null | head -5 >&2
+  end
+
+  # A live writer finishes within seconds even on a large index, so poll
+  # briefly before deciding anything.
+  set -l waited 0
+  while test -e "$lock"; and test $waited -lt $max_wait
+    sleep 1
+    set waited (math $waited + 1)
+  end
+  if not test -e "$lock"
+    return 0
+  end
+
   if test (count $holders) -eq 0
     set -l mtime (stat -c %Y "$lock" 2>/dev/null; or stat -f %m "$lock" 2>/dev/null)
     set -l age (math (date +%s) - $mtime)
@@ -53,7 +58,6 @@ function _git_index_lock_wait --description "Wait for .git/index.lock to clear; 
     return 0
   end
 
-  echo "git: index.lock is held by a running process; wait or stop it first:" >&2
-  ps -o pid=,etime=,command= -p (string join , $holders) 2>/dev/null | head -5 >&2
+  echo "git: index.lock still held after $max_wait s; stop PID(s) "(string join ' ' $holders)" or retry" >&2
   return 1
 end
