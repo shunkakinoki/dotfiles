@@ -95,6 +95,59 @@ secret_path_patterns=(
 )
 
 # Split command at logical operators
+is_destructive_git_clean() {
+  local seg="$1"
+  local -a words=()
+  local old_noglob=0
+  [[ $- == *f* ]] && old_noglob=1
+  set -f
+  # shellcheck disable=SC2206
+  words=($seg)
+  [[ $old_noglob -eq 0 ]] && set +f
+  local i=0 n=${#words[@]} w
+  while ((i < n)); do
+    w="${words[$i]}"
+    case "$w" in
+    env | command | nohup | time) i=$((i + 1)) ;;
+    -u | --unset | -C | --chdir | -S | --split-string) i=$((i + 2)) ;;
+    -- | -* | [A-Za-z_]*=*) i=$((i + 1)) ;;
+    *) break ;;
+    esac
+  done
+  ((i < n)) && [[ ${words[$i]} == "git" ]] || return 1
+  i=$((i + 1))
+  while ((i < n)); do
+    w="${words[$i]}"
+    case "$w" in
+    -C | -c | --git-dir | --work-tree | --namespace | --super-prefix | --config-env | --exec-path) i=$((i + 2)) ;;
+    --)
+      i=$((i + 1))
+      break
+      ;;
+    -*) i=$((i + 1)) ;;
+    *) break ;;
+    esac
+  done
+  ((i < n)) && [[ ${words[$i]} == "clean" ]] || return 1
+  i=$((i + 1))
+  local has_dry_run=0 has_force=0
+  while ((i < n)); do
+    w="${words[$i]}"
+    [[ $w == "--" ]] && break
+    case "$w" in
+    --dry-run) has_dry_run=1 ;;
+    --force) has_force=1 ;;
+    --*) ;;
+    -*)
+      [[ $w == *n* ]] && has_dry_run=1
+      [[ $w == *f* ]] && has_force=1
+      ;;
+    esac
+    i=$((i + 1))
+  done
+  [[ $has_dry_run -eq 0 || $has_force -eq 1 ]]
+}
+
 IFS=$'\n' read -r -d '' -a segments < <(echo "$command" | sed -E 's/[;&|]+/\n/g' && printf '\0') || true
 
 for segment in "${segments[@]}"; do
@@ -102,6 +155,11 @@ for segment in "${segments[@]}"; do
   segment="${segment#"${segment%%[![:space:]]*}"}"
   segment="${segment%"${segment##*[![:space:]]}"}"
   [[ -z $segment ]] && continue
+
+  if is_destructive_git_clean "$segment"; then
+    echo "BLOCKED by security.sh: Command '$segment' runs destructive git clean" >&2
+    exit 2
+  fi
 
   if [[ $segment =~ (^|[[:space:]])doppler[[:space:]]+secrets([[:space:]]|$) ]]; then
     echo "BLOCKED by security.sh: Command '$segment' accesses Doppler secrets" >&2
