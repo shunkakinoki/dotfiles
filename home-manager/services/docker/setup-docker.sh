@@ -125,10 +125,15 @@ if [ "$NEEDS_RELOAD" = true ]; then
   run_root "$SYSTEMCTL" daemon-reload
 fi
 
-# Ensure inotify limits are high enough for Docker containers (e.g. cliproxyapi file watchers)
-DESIRED_INOTIFY_INSTANCES=1024
+# Ensure inotify limits are high enough for Docker containers and concurrent
+# systemd user .path units / agent worktrees (1024 instances / 524k-1M watches
+# exhaust under concurrent lanes with ENOSPC).
+DESIRED_INOTIFY_INSTANCES=8192
+DESIRED_INOTIFY_WATCHES=2097152
 CURRENT_INOTIFY_INSTANCES=$(cat /proc/sys/fs/inotify/max_user_instances 2>/dev/null || echo 0)
 CURRENT_USERNS_INSTANCES=$(cat /proc/sys/user/max_inotify_instances 2>/dev/null || echo 0)
+CURRENT_INOTIFY_WATCHES=$(cat /proc/sys/fs/inotify/max_user_watches 2>/dev/null || echo 0)
+CURRENT_USERNS_WATCHES=$(cat /proc/sys/user/max_inotify_watches 2>/dev/null || echo 0)
 if [ "$CURRENT_INOTIFY_INSTANCES" -lt "$DESIRED_INOTIFY_INSTANCES" ]; then
   echo "Increasing fs.inotify.max_user_instances to $DESIRED_INOTIFY_INSTANCES..."
   echo "$DESIRED_INOTIFY_INSTANCES" | run_root "$TEE" /proc/sys/fs/inotify/max_user_instances >/dev/null
@@ -137,11 +142,26 @@ if [ "$CURRENT_USERNS_INSTANCES" -lt "$DESIRED_INOTIFY_INSTANCES" ]; then
   echo "Increasing user.max_inotify_instances to $DESIRED_INOTIFY_INSTANCES..."
   echo "$DESIRED_INOTIFY_INSTANCES" | run_root "$TEE" /proc/sys/user/max_inotify_instances >/dev/null
 fi
+if [ "$CURRENT_INOTIFY_WATCHES" -lt "$DESIRED_INOTIFY_WATCHES" ]; then
+  echo "Increasing fs.inotify.max_user_watches to $DESIRED_INOTIFY_WATCHES..."
+  echo "$DESIRED_INOTIFY_WATCHES" | run_root "$TEE" /proc/sys/fs/inotify/max_user_watches >/dev/null
+fi
+if [ "$CURRENT_USERNS_WATCHES" -lt "$DESIRED_INOTIFY_WATCHES" ]; then
+  echo "Increasing user.max_inotify_watches to $DESIRED_INOTIFY_WATCHES..."
+  echo "$DESIRED_INOTIFY_WATCHES" | run_root "$TEE" /proc/sys/user/max_inotify_watches >/dev/null
+fi
 # Persist sysctl across reboots
-SYSCTL_CONTENT="fs.inotify.max_user_instances = $DESIRED_INOTIFY_INSTANCES"
-if [ ! -f "$SYSCTL_CONF" ] || ! "$GREP" -qF "$SYSCTL_CONTENT" "$SYSCTL_CONF" 2>/dev/null; then
+SYSCTL_INSTANCES="fs.inotify.max_user_instances = $DESIRED_INOTIFY_INSTANCES"
+SYSCTL_WATCHES="fs.inotify.max_user_watches = $DESIRED_INOTIFY_WATCHES"
+if [ ! -f "$SYSCTL_CONF" ] ||
+  ! "$GREP" -qF "$SYSCTL_INSTANCES" "$SYSCTL_CONF" 2>/dev/null ||
+  ! "$GREP" -qF "$SYSCTL_WATCHES" "$SYSCTL_CONF" 2>/dev/null; then
   echo "Persisting inotify sysctl settings..."
-  printf '%s\n%s\n' "$SYSCTL_CONTENT" "user.max_inotify_instances = $DESIRED_INOTIFY_INSTANCES" | run_root "$TEE" "$SYSCTL_CONF" >/dev/null
+  printf '%s\n%s\n%s\n%s\n' \
+    "$SYSCTL_INSTANCES" \
+    "user.max_inotify_instances = $DESIRED_INOTIFY_INSTANCES" \
+    "$SYSCTL_WATCHES" \
+    "user.max_inotify_watches = $DESIRED_INOTIFY_WATCHES" | run_root "$TEE" "$SYSCTL_CONF" >/dev/null
 fi
 
 # Start or restart Docker as needed

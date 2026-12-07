@@ -110,6 +110,14 @@ import ../../hosts/nixos {
           "fs.protected_hardlinks" = 1;
           "fs.suid_dumpable" = 0;
 
+          # Keep NixOS's high inotify instance ceiling and raise watch limits above
+          # 524,288 so concurrent agent worktrees and Docker watchers never
+          # exhaust systemd .path units with ENOSPC.
+          "fs.inotify.max_user_instances" = 524288;
+          "user.max_inotify_instances" = 524288;
+          "fs.inotify.max_user_watches" = 2097152;
+          "user.max_inotify_watches" = 2097152;
+
           # Kernel exploit-mitigation sysctls (disable io_uring, unprivileged BPF,
           # kernel pointer leaks, TTY line-discipline autoload, and kexec; keep
           # ptrace_scope=1 so parent-child dev debuggers still work while blocking
