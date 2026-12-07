@@ -42,6 +42,13 @@ MaxAuthTries 3
 AuthenticationMethods publickey
 X11Forwarding no
 AllowAgentForwarding no
+PermitTunnel no
+LoginGraceTime 30
+ClientAliveInterval 300
+ClientAliveCountMax 2
+KexAlgorithms sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org
+Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com
+MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com,umac-128-etm@openssh.com
 ${MARKER_END}
 EOF
 )

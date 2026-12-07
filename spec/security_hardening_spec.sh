@@ -575,4 +575,38 @@ The output should equal 'ok'
 End
 End
 
+Describe 'Wave 10 fleet SSH trust scoping and sshd server crypto hardening'
+It 'scopes beskar, galactica, and matic authorized_keys to coordinators only'
+When run bash -c '
+      grep -Fq "beskar = coordinatorPeersOf \"beskar\";" "'"$PWD"'/named-hosts/ssh-authorized-keys.nix" || exit 1
+      grep -Fq "galactica = coordinatorPeersOf \"galactica\";" "'"$PWD"'/named-hosts/ssh-authorized-keys.nix" || exit 2
+      grep -Fq "matic = coordinatorPeersOf \"matic\";" "'"$PWD"'/named-hosts/ssh-authorized-keys.nix" || exit 3
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+
+It 'enforces PermitTunnel no, timeouts, and modern AEAD/EtM crypto across all sshd configs'
+When run bash -c '
+      for f in \
+        named-hosts/beskar/activate-sshd.sh \
+        named-hosts/kyber/activate-sshd.sh \
+        named-hosts/kamino/activate.sh; do
+        grep -Fq "PermitTunnel no" "'"$PWD"'/$f" || { echo "missing PermitTunnel in $f"; exit 1; }
+        grep -Fq "LoginGraceTime 30" "'"$PWD"'/$f" || { echo "missing LoginGraceTime in $f"; exit 2; }
+        grep -Fq "ClientAliveInterval 300" "'"$PWD"'/$f" || { echo "missing ClientAliveInterval in $f"; exit 3; }
+        grep -Fq "chacha20-poly1305@openssh.com" "'"$PWD"'/$f" || { echo "missing Ciphers in $f"; exit 4; }
+        grep -Fq "hmac-sha2-512-etm@openssh.com" "'"$PWD"'/$f" || { echo "missing MACs in $f"; exit 5; }
+        grep -Fq "sntrup761x25519-sha512@openssh.com" "'"$PWD"'/$f" || { echo "missing KexAlgorithms in $f"; exit 6; }
+      done
+      grep -Fq "PermitTunnel = false;" "'"$PWD"'/named-hosts/matic/default.nix" || exit 7
+      grep -Fq "chacha20-poly1305@openssh.com" "'"$PWD"'/named-hosts/matic/default.nix" || exit 8
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+End
+
 End

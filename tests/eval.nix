@@ -10,11 +10,13 @@ let
   publicKeys = import ../named-hosts/pubkeys.nix;
   sshAuthorizedKeys = import ../named-hosts/ssh-authorized-keys.nix;
   managedKnownHosts = import ../home-manager/programs/ssh/known-hosts.nix;
-  fleetPublicKeys = [
+  coordinatorPublicKeys = [
     publicKeys.beskar
     publicKeys.galactica
     publicKeys.kyber
     publicKeys.matic
+  ];
+  fleetPublicKeys = coordinatorPublicKeys ++ [
     publicKeys.kamino1
     publicKeys.kamino2
     publicKeys.kamino3
@@ -28,6 +30,8 @@ let
     publicKeys.kamino9
     publicKeys.kamino10
   ];
+  coordinatorPeerKeysOf =
+    host: builtins.filter (key: key != publicKeys.${host}) coordinatorPublicKeys;
   fleetPeerKeysOf = host: builtins.filter (key: key != publicKeys.${host}) fleetPublicKeys;
 
   # Helper: reconstruct a darwin configuration from hosts/darwin
@@ -109,8 +113,8 @@ let
         ];
       assert
         galactica.config.users.users.shunkakinoki.openssh.authorizedKeys.keys
-        == fleetPeerKeysOf "galactica";
-      assert sshAuthorizedKeys.galactica == fleetPeerKeysOf "galactica";
+        == coordinatorPeerKeysOf "galactica";
+      assert sshAuthorizedKeys.galactica == coordinatorPeerKeysOf "galactica";
       mkEvalCheck "darwin-galactica" galactica.system;
   };
 
@@ -177,8 +181,8 @@ let
       assert cfg.services.openssh.settings.MaxAuthTries == 3;
       assert cfg.services.openssh.settings.X11Forwarding == false;
       assert cfg.services.openssh.settings.AllowAgentForwarding == false;
-      assert cfg.users.users.shunkakinoki.openssh.authorizedKeys.keys == fleetPeerKeysOf "matic";
-      assert sshAuthorizedKeys.matic == fleetPeerKeysOf "matic";
+      assert cfg.users.users.shunkakinoki.openssh.authorizedKeys.keys == coordinatorPeerKeysOf "matic";
+      assert sshAuthorizedKeys.matic == coordinatorPeerKeysOf "matic";
       assert hm.systemd.user.services.roborev.Service.CPUQuota == "250%";
       assert hm.systemd.user.services.roborev.Service.CPUWeight == 20;
       assert hm.systemd.user.services.roborev.Service.IOWeight == 20;
@@ -700,7 +704,7 @@ let
         assert !(cfg.home.activation ? authorizeFleetRootSsh);
         assert lib.elem "HOST=beskar" cfg.systemd.user.services.dotfiles-updater.Service.Environment;
         assert !(cfg.systemd.user.services.dotfiles-updater.Service ? CPUWeight);
-        assert sshAuthorizedKeys.beskar == fleetPeerKeysOf "beskar";
+        assert sshAuthorizedKeys.beskar == coordinatorPeerKeysOf "beskar";
         assert lib.hasInfix "authorize-ssh-keys.sh" cfg.home.activation.authorizeFleetSsh.data;
         assert lib.hasInfix "/root/.ssh" cfg.home.activation.authorizeFleetSsh.data;
         assert lib.hasInfix "setup-docker\" --non-interactive" cfg.home.activation.setupDocker.data;
