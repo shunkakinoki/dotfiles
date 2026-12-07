@@ -611,11 +611,17 @@ End
 
 It 'supports a locally built canary image without pulling over it'
 When run bash -c "sed -n '/CLIPROXYAPI_IMAGE/,/\"\$docker_image\" >\/dev\/null/p' '$SCRIPT'"
-The output should include 'CLIPROXYAPI_IMAGE:-eceasy/cli-proxy-api:latest'
+The output should include 'CLIPROXYAPI_IMAGE:-eceasy/cli-proxy-api:latest@sha256:'
 The output should include 'CLIPROXYAPI_SKIP_PULL:-false'
 The output should include '[ "${CLIPROXYAPI_SKIP_PULL:-false}" != "true" ]'
 The output should include 'docker pull "$docker_image"'
 The output should include '"$docker_image" >/dev/null'
+The status should be success
+End
+
+It 'pins the default cliproxyapi Docker image by SHA256 digest'
+When run grep -E 'CLIPROXYAPI_IMAGE:-eceasy/cli-proxy-api:latest@sha256:[0-9a-f]{64}' "$SCRIPT"
+The output should include 'eceasy/cli-proxy-api:latest@sha256:'
 The status should be success
 End
 

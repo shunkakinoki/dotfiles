@@ -36,9 +36,9 @@ The output should include '/run/wrappers/bin/sg'
 The output should include '/usr/bin/sg'
 End
 
-It 'runs the published manager image on the host network'
-When run grep -E 'seakee/cpa-manager-plus:latest|--network host' "$START_SCRIPT"
-The output should include 'seakee/cpa-manager-plus:latest'
+It 'runs the published manager image pinned by digest on the host network'
+When run grep -E 'seakee/cpa-manager-plus:latest@sha256:[0-9a-f]{64}|--network host' "$START_SCRIPT"
+The output should include 'seakee/cpa-manager-plus:latest@sha256:'
 The output should include '--network host'
 End
 
