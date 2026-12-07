@@ -414,7 +414,7 @@ When run bash -c '
   printf "%s\n" "$ds_bulk" | grep -Fq "support-prompt-cache-key: false" &&
   printf "%s\n" "$ds_bulk" | grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" &&
   printf "%s\n" "$ds_bulk" | grep -Fq "name: \"glm-5.3\"" &&
-  printf "%s\n" "$ds_bulk" | grep -Fq "name: \"qwen-3-8-27b\"" &&
+  printf "%s\n" "$ds_bulk" | grep -Fq "name: \"gemini-3-flash-preview\"" &&
   for alias in deepseek-v4.1-flash-1017 deepseek-v4.1-flash deepseek-v4-flash; do
     printf "%s\n" "$ds_bulk" | grep -Fq "alias: \"$alias\"" || exit 1
     printf "%s\n" "$openrouter" | grep -Fq "alias: \"$alias\"" || exit 1
