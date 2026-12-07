@@ -57,6 +57,7 @@ in
       CPUQuota = "200%";
       MemoryMax = "2G";
       TasksMax = 128;
+      NoNewPrivileges = true;
       UMask = "0077";
       Environment = "PATH=${servicePath}";
     };

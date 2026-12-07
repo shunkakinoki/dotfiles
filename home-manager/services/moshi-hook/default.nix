@@ -27,6 +27,8 @@ in
       ExecStart = "${pkgs.moshi-hook}/bin/moshi-hook serve";
       Restart = "always";
       RestartSec = 5;
+      NoNewPrivileges = true;
+      UMask = "0077";
     };
     Install = {
       WantedBy = [ "default.target" ];

@@ -56,6 +56,8 @@ lib.mkIf enabled {
         "HOME=${homeDir}"
         "PATH=${homeDir}/.local/bin:${homeDir}/.bun/bin:${homeDir}/.nix-profile/bin:${homeDir}/.local/share/pnpm:${homeDir}/.local/share/fnm/current/bin:${homeDir}/.npm-global/bin:/usr/local/bin:/usr/bin:/bin"
       ];
+      NoNewPrivileges = true;
+      UMask = "0077";
     };
     Install = {
       WantedBy = [ "default.target" ];

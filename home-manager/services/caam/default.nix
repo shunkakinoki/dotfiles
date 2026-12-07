@@ -79,6 +79,8 @@ in
         "HOME=${homeDir}"
         "PATH=${pathEnv}"
       ];
+      NoNewPrivileges = true;
+      UMask = "0077";
     };
     Install = {
       WantedBy = [ "default.target" ];
@@ -99,6 +101,8 @@ in
         "HOME=${homeDir}"
         "PATH=${pathEnv}"
       ];
+      NoNewPrivileges = true;
+      UMask = "0077";
     };
   };
 

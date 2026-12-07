@@ -468,4 +468,53 @@ The output should equal 'ok'
 End
 End
 
+Describe 'Wave 8 shared hook secret-path guards, Gemini hooks, and systemd service hardening'
+It 'blocks shell commands targeting host secret stores and wrapped doppler secrets in shared security.sh'
+When run bash -c '
+      check_block() {
+        local tool="$1" cmd="$2"
+        if jq -n --arg tool "$tool" --arg cmd "$cmd" "{tool_name: \$tool, tool_input: {command: \$cmd}}" | bash "'"$PWD"'/config/shared/hooks/security.sh" 2>/dev/null; then
+          echo "FAILED TO BLOCK: $tool :: $cmd"
+          exit 1
+        fi
+      }
+      check_block "Bash" "cat ~/.cli-proxy-api/config.yaml"
+      check_block "Bash" "head ~/.config/agenix/agents-prd.env"
+      check_block "Bash" "cat ~/.t3/userdata/secrets/token"
+      check_block "Bash" "cat ~/.ssh/id_ed25519"
+      check_block "Bash" "cat /etc/rancher/k3s/k3s.yaml"
+      check_block "Bash" "env FOO=1 doppler secrets download"
+      check_block "run_shell_command" "cat ~/.doppler/.doppler.yaml"
+      jq -n "{tool_name: \"run_shell_command\", tool_input: {command: \"git status\"}}" | bash "'"$PWD"'/config/shared/hooks/security.sh" || exit 2
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+
+It 'wires security.sh and secret-guard.sh into Gemini settings and enforces 0600 mode'
+When run bash -c '
+      jq -e ".hooks.BeforeTool[] | select(.command == \"\$HOME/dotfiles/config/shared/hooks/security.sh\" and .matcher == \"run_shell_command\")" "'"$PWD"'/config/gemini/settings.json" >/dev/null || exit 1
+      jq -e ".hooks.BeforeTool[] | select(.command == \"\$HOME/dotfiles/config/shared/hooks/secret-guard.sh\" and .matcher == \"write_file|replace\")" "'"$PWD"'/config/gemini/settings.json" >/dev/null || exit 2
+      grep -Fq "chmod 600" "'"$PWD"'/config/gemini/activate.sh" || exit 3
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+
+It 'enforces NoNewPrivileges and UMask 0077 across hardened background systemd user services'
+When run bash -c '
+      for s in caam cass code-syncer cpa-manager-plus crabbox disk-cleanup docker-postgres mempalace-exporter moshi-hook neverssl-keepalive obsidian ollama paperclip qmd reasonix roborev screenshot-clipboard tmux-session-logger tokscale; do
+        f="'"$PWD"'/home-manager/services/$s/default.nix"
+        grep -Fq "NoNewPrivileges = true;" "$f" || { echo "missing NoNewPrivileges in $s"; exit 1; }
+        grep -Fq "UMask = \"0077\";" "$f" || { echo "missing UMask in $s"; exit 2; }
+      done
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+End
+
 End

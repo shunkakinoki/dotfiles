@@ -22,7 +22,7 @@ input=$(cat)
 # Cursor sends only .command without a tool_name → empty passes through.
 tool_name=$(echo "$input" | jq -r '.tool.name // .tool_name // .toolName // empty' 2>/dev/null)
 case "$tool_name" in
-"" | Bash | bash | Execute | execute | exec | shell) ;;
+"" | Bash | bash | Execute | execute | exec | shell | run_shell_command) ;;
 *) exit 0 ;;
 esac
 
@@ -72,6 +72,20 @@ deny_patterns=(
 # are intentionally excluded, along with other arguments or environment values.
 galactica_switch="sudo -n env HOMEBREW_NO_AUTO_UPDATE=1 HOST=galactica HOSTNAME=galactica NIXPKGS_ALLOW_UNFREE=1 /run/current-system/sw/bin/darwin-rebuild switch --flake $HOME/dotfiles#galactica --impure --no-update-lock-file"
 
+# Host secret-store paths that agents must never read or dump via shell commands.
+# Kept separate from deny_patterns so sync-codex-security.sh never overwrites it.
+secret_path_patterns=(
+  ".cli-proxy-api/"
+  ".config/agenix/"
+  ".t3/userdata/secrets/"
+  ".doppler/"
+  ".ssh/id_"
+  ".gnupg/private-keys"
+  "/etc/rancher/k3s/k3s.yaml"
+  "/var/lib/rancher/k3s/server/cred/"
+  "/var/lib/rancher/k3s/server/db/state.db"
+)
+
 # Split command at logical operators
 IFS=$'\n' read -r -d '' -a segments < <(echo "$command" | sed -E 's/[;&|]+/\n/g' && printf '\0') || true
 
@@ -80,6 +94,18 @@ for segment in "${segments[@]}"; do
   segment="${segment#"${segment%%[![:space:]]*}"}"
   segment="${segment%"${segment##*[![:space:]]}"}"
   [[ -z $segment ]] && continue
+
+  if [[ $segment =~ (^|[[:space:]])doppler[[:space:]]+secrets([[:space:]]|$) ]]; then
+    echo "BLOCKED by security.sh: Command '$segment' accesses Doppler secrets" >&2
+    exit 2
+  fi
+
+  for secret_path in "${secret_path_patterns[@]}"; do
+    if [[ $segment == *"$secret_path"* ]]; then
+      echo "BLOCKED by security.sh: Command '$segment' references protected secret path '$secret_path'" >&2
+      exit 2
+    fi
+  done
 
   for pattern in "${deny_patterns[@]}"; do
     if [[ $segment == $pattern* ]]; then

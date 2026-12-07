@@ -61,6 +61,8 @@ lib.mkIf host.isKyber {
       ExecStart = "${obsidianHeadless}/bin/obsidian";
       Restart = "always";
       RestartSec = 10;
+      NoNewPrivileges = true;
+      UMask = "0077";
     };
     Install = {
       WantedBy = [ "default.target" ];
@@ -76,6 +78,8 @@ lib.mkIf host.isKyber {
     Service = {
       Type = "oneshot";
       ExecStart = "${wikiGitSync}/bin/wiki-git-sync";
+      NoNewPrivileges = true;
+      UMask = "0077";
     };
   };
 

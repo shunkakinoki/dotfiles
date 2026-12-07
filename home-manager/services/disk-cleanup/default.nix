@@ -30,6 +30,8 @@ in
       IOSchedulingClass = "best-effort";
       IOSchedulingPriority = 6;
       ExecStart = "${pkgs.bash}/bin/bash ${./cleanup.sh}";
+      NoNewPrivileges = true;
+      UMask = "0077";
     };
   };
 
