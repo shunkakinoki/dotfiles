@@ -284,7 +284,7 @@ The status should be success
 The output should equal 'ok'
 End
 
-It 'converges Beskar network sysctls and rate-limited UFW baseline'
+It 'converges Beskar network sysctls without opening public UFW ports'
 When run bash -c '
       tmp=$(mktemp -d)
       trap "rm -rf \"$tmp\"" EXIT
@@ -301,9 +301,7 @@ EOF
       CALL_LOG="$tmp/called.log" BESKAR_NET_SYSCTL_CONF="$tmp/60-beskar.conf" PATH="$tmp:$PATH" bash "'"$PWD"'/named-hosts/beskar/activate-net-hardening.sh" >/dev/null
       grep -Fq "net.ipv4.conf.all.send_redirects = 0" "$tmp/60-beskar.conf" &&
       grep -Fq "net.ipv4.conf.all.rp_filter = 2" "$tmp/60-beskar.conf" &&
-      grep -Fq "ufw default deny incoming" "$tmp/called.log" &&
-      grep -Fq "ufw limit 22/tcp" "$tmp/called.log" &&
-      grep -Fq "ufw delete allow 22/tcp" "$tmp/called.log" &&
+      ! grep -Fq "ufw " "$tmp/called.log" &&
       echo ok
     '
 The status should be success
@@ -785,11 +783,12 @@ The status should be success
 The output should equal 'ok'
 End
 
-It 'extends WAN firewall and sshd hardening to andor'
+It 'extends WAN firewall and sshd hardening to andor and Tailscale-only UFW firewall to beskar and kamino'
 When run bash -c '
-      grep -Fq "lib.mkIf (host.isKyber || host.isKamino || host.isAndor)" "'"$PWD"'/home-manager/services/firewall/default.nix" || exit 1
-      sed -n "/activation\.hardenSshd =/,/};/p" "'"$PWD"'/named-hosts/andor/default.nix" | grep -Fq "activate-sshd.sh" || exit 2
-      grep -Fq "00-andor-hardening.conf" "'"$PWD"'/named-hosts/andor/activate-sshd.sh" || exit 3
+      grep -Fq "lib.mkIf (host.isKyber || host.isKamino || host.isAndor || host.isBeskar)" "'"$PWD"'/home-manager/services/firewall/default.nix" || exit 1
+      grep -Fq "manageUfw = host.isBeskar || host.isKamino;" "'"$PWD"'/home-manager/services/firewall/default.nix" || exit 2
+      sed -n "/activation\.hardenSshd =/,/};/p" "'"$PWD"'/named-hosts/andor/default.nix" | grep -Fq "activate-sshd.sh" || exit 3
+      grep -Fq "00-andor-hardening.conf" "'"$PWD"'/named-hosts/andor/activate-sshd.sh" || exit 4
       echo ok
     '
 The status should be success

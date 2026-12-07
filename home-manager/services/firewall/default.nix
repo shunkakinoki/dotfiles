@@ -7,14 +7,16 @@
 }:
 let
   inherit (inputs) host;
+  manageUfw = host.isBeskar || host.isKamino;
   activateScript = pkgs.replaceVars ./activate.sh {
     iptables = "${pkgs.iptables}/bin/iptables";
     ip6tables = "${pkgs.iptables}/bin/ip6tables";
     ip = "${pkgs.iproute2}/bin/ip";
     awk = "${pkgs.gawk}/bin/awk";
+    manageUfw = if manageUfw then "1" else "0";
   };
 in
-lib.mkIf (host.isKyber || host.isKamino || host.isAndor) {
+lib.mkIf (host.isKyber || host.isKamino || host.isAndor || host.isBeskar) {
   home.activation.setupFirewall = config.lib.dag.entryAfter [ "writeBoundary" ] ''
     $DRY_RUN_CMD ${pkgs.bash}/bin/bash "${activateScript}"
   '';
