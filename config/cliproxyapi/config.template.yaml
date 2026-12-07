@@ -1268,8 +1268,6 @@ openai-compatibility:
 # through to OpenRouter, which rejects Claude Code's system prompt.
 oauth-model-alias:
   antigravity:
-    # llm-update.sh expands the canonical gemini-neon model into the
-    # thinking tiers exposed by the CLIProxy Antigravity catalog.
     - name: "gemini-4-neon-low"
       alias: "gemini-4-neon-low"
       display-name: "Gemini 4 Neon (Low)"
@@ -1290,6 +1288,8 @@ oauth-model-alias:
       alias: "gemini-4-neon"
       display-name: "Gemini 4 Neon"
       force-mapping: true
+  # llm-update.sh expands the canonical gemini-neon model into the
+  # thinking tiers exposed by the CLIProxy Antigravity catalog.
   claude:
     - name: "claude-haiku-5-5"
       alias: "claude-haiku"

@@ -65,9 +65,9 @@ When run bash -c "grep 'git fetch origin main' '$SCRIPT'"
 The output should include 'git fetch origin main'
 End
 
-It 'fast-forwards to origin/main'
-When run bash -c "grep 'git merge --ff-only origin/main' '$SCRIPT'"
-The output should include 'git merge --ff-only origin/main'
+It 'fast-forwards to the verified remote commit'
+When run bash -c "grep 'git merge --ff-only \"\$REMOTE_COMMIT\"' '$SCRIPT'"
+The output should include 'git merge --ff-only "$REMOTE_COMMIT"'
 End
 End
 
@@ -130,6 +130,7 @@ setup() {
   export XDG_STATE_HOME="$WORK/state"
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
   export GIT_ALLOW_PROTOCOL=file GIT_TERMINAL_PROMPT=0
+  export DOTFILES_SKIP_SIG_VERIFY_FOR_TESTS=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
   mkdir -p "$HOME" "$WORK/src" "$WORK/stub"
   # The EXIT trap starts timers; keep it off the host's systemd user manager.

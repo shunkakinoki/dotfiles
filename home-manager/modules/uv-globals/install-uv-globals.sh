@@ -100,9 +100,14 @@ if [ -n "$DEPS" ]; then
     req_version=$(echo "$pkg" | sed -n 's/.*>=\([0-9][0-9.]*\).*/\1/p')
     installed_version=$(echo "$INSTALLED" | sed -n "s/^${name} v\([0-9][0-9.]*\).*/\1/p")
 
-    extra_flags=""
+    # Enforce a 7-day release-age cooldown matching pyproject.toml's exclude-newer = "1 week".
+    if ! exclude_newer="$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-7d +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)" || [ -z "$exclude_newer" ]; then
+      echo "Unable to determine uv release cutoff, skipping $pkg" >&2
+      continue
+    fi
+    install_flags=(--python "$PYTHON_VERSION" --force --exclude-newer "$exclude_newer")
     if echo "$PRERELEASE_PKGS" | grep -qx "$name"; then
-      extra_flags="--prerelease=allow"
+      install_flags+=(--prerelease=allow)
     fi
 
     if [ -n "$installed_version" ] && [ -n "$req_version" ]; then
@@ -110,39 +115,50 @@ if [ -n "$DEPS" ]; then
         echo "$name $installed_version already installed, skipping"
       else
         echo "Installing $pkg..."
-        uv tool install "$pkg" --python "$PYTHON_VERSION" --force $extra_flags 2>/dev/null || echo "Failed to install $pkg, skipping..."
+        uv tool install "$pkg" "${install_flags[@]}" 2>/dev/null || echo "Failed to install $pkg, skipping..."
       fi
     else
       echo "Installing $pkg..."
-      uv tool install "$pkg" --python "$PYTHON_VERSION" --force $extra_flags 2>/dev/null || echo "Failed to install $pkg, skipping..."
+      uv tool install "$pkg" "${install_flags[@]}" 2>/dev/null || echo "Failed to install $pkg, skipping..."
     fi
 
     write_tool_python_wrapper "$name"
   done
 fi
 
-# Git-sourced tools (e.g. Agent-Reach) — install from git URL, skip if already present
+# Git-sourced tools (e.g. Agent-Reach) — install from pinned git URL, reinstall if spec changed
 if [ -n "$GIT_TOOLS" ]; then
-  echo "$GIT_TOOLS" | while IFS= read -r entry; do
-    if [ -z "$entry" ]; then
-      continue
-    fi
-    name="${entry%%=*}"
-    url="${entry#*=}"
-    if [ -z "$name" ] || [ -z "$url" ] || [ "$name" = "$entry" ]; then
-      echo "Skipping malformed git-tools entry: $entry"
-      continue
-    fi
+  if ! git_exclude_newer="$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-7d +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)" || [ -z "$git_exclude_newer" ]; then
+    echo "Unable to determine uv release cutoff, skipping git tools" >&2
+  else
+    echo "$GIT_TOOLS" | while IFS= read -r entry; do
+      if [ -z "$entry" ]; then
+        continue
+      fi
+      name="${entry%%=*}"
+      url="${entry#*=}"
+      if [ -z "$name" ] || [ -z "$url" ] || [ "$name" = "$entry" ]; then
+        echo "Skipping malformed git-tools entry: $entry"
+        continue
+      fi
 
-    if echo "$INSTALLED" | grep -qE "^${name}( |$)"; then
-      echo "$name already installed from git, skipping"
-    else
-      echo "Installing $name from $url..."
-      uv tool install "$url" --python "$PYTHON_VERSION" --force 2>/dev/null || echo "Failed to install $name from git, skipping..."
-    fi
+      spec_marker="${HOME}/.local/share/uv/tools/${name}/.dotfiles-git-spec"
+      recorded_url="$(cat "$spec_marker" 2>/dev/null || true)"
+      if echo "$INSTALLED" | grep -qE "^${name}( |$)" && [ "$recorded_url" = "$url" ]; then
+        echo "$name already installed from pinned git spec, skipping"
+      else
+        echo "Installing $name from $url..."
+        if uv tool install "$url" --python "$PYTHON_VERSION" --force --exclude-newer "$git_exclude_newer" 2>/dev/null; then
+          mkdir -p "$(dirname "$spec_marker")"
+          printf '%s\n' "$url" >"$spec_marker"
+        else
+          echo "Failed to install $name from git, skipping..."
+        fi
+      fi
 
-    write_tool_python_wrapper "$name"
-  done
+      write_tool_python_wrapper "$name"
+    done
+  fi
 fi
 
 # Write a dispatcher so `python3 -m <tool>` uses that tool's isolated Python

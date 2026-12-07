@@ -477,7 +477,7 @@ End
 
 Describe 'backup scheduling'
 It 'keeps the auth backup running through token refresh bursts'
-When run bash -c "sed -n '/systemd.user.services.cliproxyapi-backup-auth =/,/^  };/p' '$NIX_MODULE'; sed -n '/systemd.user.timers.cliproxyapi-backup-auth =/,/^  };/p' '$NIX_MODULE'"
+When run bash -c "sed -n '/systemd.user.services.cliproxyapi-backup-auth =/,/^    };/p' '$NIX_MODULE'; sed -n '/systemd.user.timers.cliproxyapi-backup-auth =/,/^    };/p' '$NIX_MODULE'"
 The status should be success
 The output should include 'StartLimitIntervalSec = 0;'
 The output should include 'OnUnitActiveSec = "15min"'
@@ -485,7 +485,7 @@ The output should include 'pkgs.docker'
 End
 
 It 'runs the drift check hourly on kyber only'
-When run bash -c "sed -n '/systemd.user.timers.cliproxyapi-backup-check =/,/^  };/p' '$NIX_MODULE'; grep 'cliproxyapi-backup-check = lib.mkIf objectstoreEnabled' '$NIX_MODULE'"
+When run bash -c "sed -n '/systemd.user.timers.cliproxyapi-backup-check =/,/^    };/p' '$NIX_MODULE'; grep 'cliproxyapi-backup-check = lib.mkIf objectstoreEnabled' '$NIX_MODULE'"
 The status should be success
 The output should include 'OnCalendar = "*:30"'
 The output should include 'Unit = "cliproxyapi-backup-check.service"'
@@ -494,14 +494,14 @@ The output should include 'systemd.user.timers.cliproxyapi-backup-check = lib.mk
 End
 
 It 'gives the drift check the host systemctl'
-When run bash -c "sed -n '/systemd.user.services.cliproxyapi-backup-check =/,/^  };/p' '$NIX_MODULE'"
+When run bash -c "sed -n '/systemd.user.services.cliproxyapi-backup-check =/,/^    };/p' '$NIX_MODULE'"
 The status should be success
 The output should include '}:/usr/bin";'
 The output should not include 'pkgs.systemd'
 End
 
 It 'gives the auth-file watchers the auth-only entrypoint'
-When run bash -c "sed -n '/systemd.user.services.cliproxyapi-backup-auth =/,/^  };/p' '$NIX_MODULE'"
+When run bash -c "sed -n '/systemd.user.services.cliproxyapi-backup-auth =/,/^    };/p' '$NIX_MODULE'"
 The status should be success
 The output should include '${backupScript} auth'
 The output should not include 'pkgs.sqlite'
@@ -509,20 +509,20 @@ The output should not include 'pkgs.gnutar'
 End
 
 It 'points the Linux path unit at the auth-only service'
-When run bash -c "sed -n '/systemd.user.paths.cliproxyapi-backup-auth =/,/^  };/p' '$NIX_MODULE'"
+When run bash -c "sed -n '/systemd.user.paths.cliproxyapi-backup-auth =/,/^    };/p' '$NIX_MODULE'"
 The status should be success
 The output should include 'PathChanged'
 The output should include 'cliproxyapi-backup-auth.service'
 End
 
 It 'bounds the analytics backup so a stuck snapshot surfaces as a failure'
-When run bash -c "sed -n '/systemd.user.services.cliproxyapi-backup =/,/^  };/p' '$NIX_MODULE'"
+When run bash -c "sed -n '/systemd.user.services.cliproxyapi-backup =/,/^    };/p' '$NIX_MODULE'"
 The status should be success
 The output should include 'TimeoutStartSec = "2h";'
 End
 
 It 'keeps the analytics snapshot on wall-clock schedules only'
-When run bash -c "sed -n '/systemd.user.services.cliproxyapi-backup =/,/^  };/p' '$NIX_MODULE'; sed -n '/systemd.user.timers.cliproxyapi-backup =/,/^  };/p' '$NIX_MODULE'"
+When run bash -c "sed -n '/systemd.user.services.cliproxyapi-backup =/,/^    };/p' '$NIX_MODULE'; sed -n '/systemd.user.timers.cliproxyapi-backup =/,/^    };/p' '$NIX_MODULE'"
 The status should be success
 The output should include 'OnCalendar = "*-*-* 04:00:00 UTC"'
 The output should include '${backupScript} full'
@@ -531,7 +531,7 @@ The output should not include 'PathChanged'
 End
 
 It 'does not throttle the analytics snapshot below its own interval'
-When run bash -c "sed -n '/systemd.user.services.cliproxyapi-backup =/,/^  };/p' '$NIX_MODULE'"
+When run bash -c "sed -n '/systemd.user.services.cliproxyapi-backup =/,/^    };/p' '$NIX_MODULE'"
 The status should be success
 The output should not include 'IOReadBandwidthMax'
 The output should not include 'IOReadIOPSMax'

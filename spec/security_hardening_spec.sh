@@ -796,4 +796,96 @@ The output should equal 'ok'
 End
 End
 
+Describe 'Wave 13 supply-chain pinning, dotfiles-updater signature gate, and container/keyring hardening'
+It 'pins Cargo git deps, enforces --locked, pins Agent-Reach, passes --exclude-newer, and pins nixos-rebuild'
+When run bash -c '
+      ! grep -Eq "branch[[:space:]]*=" "'"$PWD"'/Cargo.toml" || exit 1
+      grep -F "git = \"" "'"$PWD"'/Cargo.toml" | grep -Fv "rev = \"" && exit 2
+      grep -Fq "rev = \"" "'"$PWD"'/Cargo.toml" || exit 2
+      grep -Eq "cargo install \"\\\$NAME\" --version \"\\\$VERSION\" --locked[[:space:]]+2>&1" "'"$PWD"'/home-manager/modules/cargo-globals/install-cargo-globals.sh" || exit 3
+      grep -Eq "cargo install \"\\\$NAME\" \"\\\$\{INSTALL_ARGS\[@\]\}\" --locked[[:space:]]+2>&1" "'"$PWD"'/home-manager/modules/cargo-globals/install-cargo-globals.sh" || exit 4
+      ! grep -E "cargo install " "'"$PWD"'/home-manager/modules/cargo-globals/install-cargo-globals.sh" | grep -Ev -- "--list|--locked" >/dev/null || exit 5
+      grep -Eq "Agent-Reach\\.git@[0-9a-f]{40}" "'"$PWD"'/pyproject.toml" || exit 6
+      [ "$(grep -c -- "--exclude-newer" "'"$PWD"'/home-manager/modules/uv-globals/install-uv-globals.sh")" -ge 2 ] || exit 7
+      grep -F "nixpkgs#nixos-rebuild" "'"$PWD"'/Makefile" | grep -Fv -- "--inputs-from ." && exit 8
+      grep -Fq -- "--inputs-from . nixpkgs#nixos-rebuild" "'"$PWD"'/Makefile" || exit 9
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+
+It 'rejects unsigned commits and accepts validly signed commits in dotfiles-updater'
+When run bash -c '
+      tmp=$(mktemp -d)
+      trap "rm -rf \"$tmp\"" EXIT
+      mkdir -p "$tmp/stub"
+      printf "#!/usr/bin/env bash\nexit 0\n" >"$tmp/stub/systemctl"
+      chmod +x "$tmp/stub/systemctl"
+      git init -q --bare "$tmp/origin.git"
+      git init -q -b main "$tmp/dotfiles"
+      git -C "$tmp/dotfiles" config user.email "test@example.com"
+      git -C "$tmp/dotfiles" config user.name "Test"
+      mkdir -p "$tmp/dotfiles/home-manager/activation"
+      printf "#!/usr/bin/env bash\nexit 0\n" >"$tmp/dotfiles/home-manager/activation/check-host-identity.sh"
+      printf ".PHONY: install dotagents-switch-sync\ninstall:\n\t@touch %s/installed\ndotagents-switch-sync:\n\t@:\n" "$tmp" >"$tmp/dotfiles/Makefile"
+      printf "v1\n" >"$tmp/dotfiles/file"
+      git -C "$tmp/dotfiles" add file Makefile home-manager/activation/check-host-identity.sh
+      git -C "$tmp/dotfiles" -c commit.gpgsign=false commit -q -m init
+      git -C "$tmp/dotfiles" remote add origin "$tmp/origin.git"
+      git -C "$tmp/dotfiles" push -q origin main
+      printf "v2\n" >"$tmp/dotfiles/file"
+      git -C "$tmp/dotfiles" add file
+      git -C "$tmp/dotfiles" -c commit.gpgsign=false commit -q -m unsigned
+      git -C "$tmp/dotfiles" push -q origin main
+      git -C "$tmp/dotfiles" reset -q --hard HEAD~1
+      status=0
+      PATH="$tmp/stub:$PATH" HOME="$tmp" HOST=beskar DOTFILES_TRUSTED_SIGNERS_KEYRING="'"$PWD"'/home-manager/services/dotfiles-updater/trusted-signers.asc" bash "'"$PWD"'/home-manager/services/dotfiles-updater/update.sh" >/dev/null 2>"$tmp/err.log" || status=$?
+      [ "$status" -ne 0 ] || { echo "expected rejection of unsigned commit"; exit 1; }
+      grep -Fq "commit signature verification failed" "$tmp/err.log" || { echo "missing signature failure message"; exit 2; }
+      [ "$(git -C "$tmp/dotfiles" rev-parse HEAD)" != "$(git -C "$tmp/dotfiles" rev-parse origin/main)" ] || { echo "merged unsigned commit"; exit 3; }
+
+      # Positive case: verify a commit signed by a trusted key in an ephemeral keyring fast-forwards cleanly.
+      mkdir -p "$tmp/gnupg"
+      chmod 700 "$tmp/gnupg"
+      GNUPGHOME="$tmp/gnupg" gpg --batch --passphrase "" --quick-generate-key "Test Signer <test@example.com>" ed25519 sign never >/dev/null 2>&1
+      fpr=$(GNUPGHOME="$tmp/gnupg" gpg --list-keys --with-colons 2>/dev/null | awk -F: "\$1==\"fpr\"{print \$10; exit}")
+      GNUPGHOME="$tmp/gnupg" gpg --batch --armor --export "$fpr" >"$tmp/test-signers.asc" 2>/dev/null
+      printf "v3\n" >"$tmp/dotfiles/file"
+      git -C "$tmp/dotfiles" add file
+      GNUPGHOME="$tmp/gnupg" git -C "$tmp/dotfiles" -c gpg.format=openpgp -c user.signingkey="$fpr" -c commit.gpgsign=true commit -q -m signed
+      git -C "$tmp/dotfiles" push -q --force origin main
+      git -C "$tmp/dotfiles" reset -q --hard HEAD~1
+      XDG_STATE_HOME="$tmp/state" PATH="$tmp/stub:$PATH" HOME="$tmp" HOST=beskar DOTFILES_TRUSTED_SIGNERS_KEYRING="$tmp/test-signers.asc" bash "'"$PWD"'/home-manager/services/dotfiles-updater/update.sh" >/dev/null 2>&1 || { echo "rejected validly signed commit"; exit 4; }
+      [ "$(git -C "$tmp/dotfiles" rev-parse HEAD)" = "$(git -C "$tmp/dotfiles" rev-parse origin/main)" ] || { echo "did not fast-forward signed commit"; exit 5; }
+      [ -f "$tmp/installed" ] || { echo "did not run install on signed commit"; exit 6; }
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+
+It 'hardens cliproxyapi capabilities, Hermes auto_source_bashrc, matic keyring peer check, and Lua PR CI'
+When run bash -c '
+      grep -Fq -- "--cap-drop=ALL" "'"$PWD"'/home-manager/services/cliproxyapi/scripts/start.sh" || exit 1
+      grep -Fq -- "--cap-add=DAC_OVERRIDE" "'"$PWD"'/home-manager/services/cliproxyapi/scripts/start.sh" || exit 2
+      grep -Fq -- "--cap-add=CHOWN" "'"$PWD"'/home-manager/services/cliproxyapi/scripts/start.sh" || exit 2
+      for f in config/hermes/config.tpl.yaml config/hermes/config.template.yaml; do
+        grep -Fq "auto_source_bashrc: false" "'"$PWD"'/$f" || exit 3
+      done
+      grep -Fq "SO_PEERCRED" "'"$PWD"'/named-hosts/matic/unlock-gnome-keyring.py" || exit 4
+      grep -Fq "peer_uid != uid" "'"$PWD"'/named-hosts/matic/unlock-gnome-keyring.py" || exit 5
+      grep -Fq "os.readlink" "'"$PWD"'/named-hosts/matic/unlock-gnome-keyring.py" || exit 6
+      grep -Fq "CAP_IPC_LOCK_BIT" "'"$PWD"'/named-hosts/matic/unlock-gnome-keyring.py" || exit 6
+      grep -Fq "\"gnome-keyring-daemon\"," "'"$PWD"'/named-hosts/matic/unlock-gnome-keyring.py" || exit 7
+      grep -Fq "\".gnome-keyring-daemon-wrapped\"," "'"$PWD"'/named-hosts/matic/unlock-gnome-keyring.py" || exit 7
+      grep -Eq "^  pull_request:$" "'"$PWD"'/.github/workflows/lua.yml" || exit 8
+      grep -Fq "INSTALLED_GIT_REV" "'"$PWD"'/home-manager/modules/cargo-globals/install-cargo-globals.sh" || exit 9
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+End
+
 End

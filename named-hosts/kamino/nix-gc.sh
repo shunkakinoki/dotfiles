@@ -8,7 +8,7 @@ rollout_dirs=(
   "${state_home}/t3-browser-rollout"
 )
 rollout_age_days="${KAMINO_NIX_GC_ROLLOUT_AGE_DAYS:-3}"
-if [[ ! "$rollout_age_days" =~ ^[1-9][0-9]*$ ]]; then
+if [[ ! $rollout_age_days =~ ^[1-9][0-9]*$ ]]; then
   echo "Invalid KAMINO_NIX_GC_ROLLOUT_AGE_DAYS: $rollout_age_days" >&2
   exit 1
 fi

@@ -135,11 +135,11 @@ build_open_paths_snapshot() {
   [ -d "$root_dir" ] || return 0
   if [ -d /proc ]; then
     # Read /proc/*/fd symlinks directly to avoid expensive lsof directory walks.
-    find /proc -maxdepth 3 -path '/proc/[0-9]*/fd/*' -type l -printf '%l\n' 2>/dev/null \
-      | grep -F "${root_dir}/" >>"$out_file" || true
+    find /proc -maxdepth 3 -path '/proc/[0-9]*/fd/*' -type l -printf '%l\n' 2>/dev/null |
+      grep -F "${root_dir}/" >>"$out_file" || true
   elif command -v lsof >/dev/null 2>&1; then
-    lsof -Fn -- "$root_dir" 2>/dev/null \
-      | sed -n 's/^n//p' >>"$out_file" || true
+    lsof -Fn -- "$root_dir" 2>/dev/null |
+      sed -n 's/^n//p' >>"$out_file" || true
   fi
 }
 
@@ -153,9 +153,9 @@ is_path_held() {
 is_db_held() {
   local db="$1"
   local snapshot="$2"
-  is_path_held "$db" "$snapshot" \
-    || is_path_held "${db}-wal" "$snapshot" \
-    || is_path_held "${db}-shm" "$snapshot"
+  is_path_held "$db" "$snapshot" ||
+    is_path_held "${db}-wal" "$snapshot" ||
+    is_path_held "${db}-shm" "$snapshot"
 }
 
 s3_head_size() {

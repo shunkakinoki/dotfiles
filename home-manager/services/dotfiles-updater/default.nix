@@ -34,6 +34,7 @@ in
         PATH = "${
           lib.makeBinPath [
             pkgs.git
+            pkgs.gnupg
             pkgs.bash
             pkgs.bun
             pkgs.coreutils
@@ -42,6 +43,7 @@ in
           ]
         }:/nix/var/nix/profiles/default/bin:/run/current-system/sw/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
         AUTOMATED_UPDATE = "true";
+        DOTFILES_TRUSTED_SIGNERS_KEYRING = "${./trusted-signers.asc}";
       };
       StartInterval = 10800;
       StandardOutPath = "${config.home.homeDirectory}/Library/Logs/dotfiles-updater.log";
@@ -70,6 +72,7 @@ in
             pkgs.git
             pkgs.gnugrep
             pkgs.gnumake
+            pkgs.gnupg
             pkgs.gnused
             pkgs.jq
             pkgs.nix
@@ -79,6 +82,7 @@ in
           ]
         }:/run/current-system/sw/bin:/usr/bin:/bin"
         "AUTOMATED_UPDATE=true"
+        "DOTFILES_TRUSTED_SIGNERS_KEYRING=${./trusted-signers.asc}"
       ]
       ++ lib.optional (canonicalHost != null) "HOST=${canonicalHost}";
       Nice = 19;

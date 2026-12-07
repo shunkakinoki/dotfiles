@@ -66,13 +66,18 @@ fi
 # Get currently installed packages (cargo's native cache)
 INSTALLED=$(cargo install --list 2>/dev/null || true)
 declare -A INSTALLED_MAP=()
+declare -A INSTALLED_GIT_REV=()
 
 while read -r line; do
   case "$line" in
   "" | " "*) continue ;;
   *)
-    if [[ $line =~ ^([^[:space:]]+)[[:space:]]v([^:]+): ]]; then
-      INSTALLED_MAP["${BASH_REMATCH[1]}"]="${BASH_REMATCH[2]}"
+    if [[ $line =~ ^([^[:space:]]+)[[:space:]]v([^[:space:]:]+) ]]; then
+      pkg="${BASH_REMATCH[1]}"
+      INSTALLED_MAP["$pkg"]="${BASH_REMATCH[2]}"
+      if [[ $line =~ \#([0-9a-fA-F]+)\):$ ]]; then
+        INSTALLED_GIT_REV["$pkg"]="${BASH_REMATCH[1]}"
+      fi
     fi
     ;;
   esac
@@ -94,9 +99,7 @@ while read -r dep; do
       fi
       echo "Installing $NAME@$VERSION..."
       if ! cargo install "$NAME" --version "$VERSION" --locked 2>&1; then
-        if ! cargo install "$NAME" --version "$VERSION" 2>&1; then
-          echo "Failed to install $NAME@$VERSION, skipping..."
-        fi
+        echo "Failed to install $NAME@$VERSION with --locked, skipping..."
       fi
     fi
     ;;
@@ -106,23 +109,32 @@ while read -r dep; do
     TAG=$(echo "$dep" | jq -r '.value.tag // empty')
     REV=$(echo "$dep" | jq -r '.value.rev // empty')
     if [ -n "$NAME" ] && [ -n "$GIT_URL" ]; then
+      INSTALLED_REV="${INSTALLED_GIT_REV[$NAME]:-}"
       if [ -n "${INSTALLED_MAP[$NAME]:-}" ]; then
-        echo "$NAME already installed (git), skipping"
-        continue
+        if [ -z "$REV" ]; then
+          echo "$NAME already installed (git), skipping"
+          continue
+        elif [ "${#INSTALLED_REV}" -ge 7 ] && [ "${#REV}" -ge 7 ] && { [[ ${REV,,} == "${INSTALLED_REV,,}"* ]] || [[ ${INSTALLED_REV,,} == "${REV,,}"* ]]; }; then
+          echo "$NAME@$INSTALLED_REV already installed (git), skipping"
+          continue
+        fi
+        echo "$NAME installed at ${INSTALLED_REV:-unknown}, updating to ${REV:0:8}..."
+      else
+        echo "Installing $NAME from $GIT_URL..."
       fi
-      echo "Installing $NAME from $GIT_URL..."
       INSTALL_ARGS=(--git "$GIT_URL")
       if [ -n "$REV" ]; then
         INSTALL_ARGS+=(--rev "$REV")
+        if [ -n "${INSTALLED_MAP[$NAME]:-}" ]; then
+          INSTALL_ARGS+=(--force)
+        fi
       elif [ -n "$TAG" ]; then
         INSTALL_ARGS+=(--tag "$TAG")
       elif [ -n "$BRANCH" ]; then
         INSTALL_ARGS+=(--branch "$BRANCH")
       fi
       if ! cargo install "$NAME" "${INSTALL_ARGS[@]}" --locked 2>&1; then
-        if ! cargo install "$NAME" "${INSTALL_ARGS[@]}" 2>&1; then
-          echo "Failed to install $NAME from git, skipping..."
-        fi
+        echo "Failed to install $NAME from git with --locked, skipping..."
       fi
     fi
     ;;

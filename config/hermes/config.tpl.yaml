@@ -47,7 +47,7 @@ terminal:
   timeout: 180
   env_passthrough: []
   shell_init_files: []
-  auto_source_bashrc: true
+  auto_source_bashrc: false
   docker_image: nikolaik/python-nodejs:python3.11-nodejs20
   docker_forward_env: []
   docker_env: {}

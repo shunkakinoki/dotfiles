@@ -86,10 +86,10 @@ if ! neon_model="$(jq -er '."gemini-neon" // empty' "$MODELS")" || [[ -z $neon_m
   exit 1
 fi
 case "$neon_model" in
-  *[!A-Za-z0-9._-]*)
-    echo "ERROR: gemini-neon contains unsupported characters" >&2
-    exit 1
-    ;;
+*[!A-Za-z0-9._-]*)
+  echo "ERROR: gemini-neon contains unsupported characters" >&2
+  exit 1
+  ;;
 esac
 
 neon_aliases_file="$(mktemp)"
@@ -100,10 +100,10 @@ for tier in low medium high xhigh; do
   tier_model="${neon_model}-${tier}"
   tier_alias="$tier_model"
   case "$tier" in
-    low) tier_title="Low" ;;
-    medium) tier_title="Medium" ;;
-    high) tier_title="High" ;;
-    xhigh) tier_title="XHigh" ;;
+  low) tier_title="Low" ;;
+  medium) tier_title="Medium" ;;
+  high) tier_title="High" ;;
+  xhigh) tier_title="XHigh" ;;
   esac
   tier_display="${neon_display} (${tier_title})"
   printf '    - name: "%s"\n      alias: "%s"\n      display-name: "%s"\n      force-mapping: true\n' \
@@ -207,6 +207,9 @@ for src in "${!TEMPLATES[@]}"; do
   expanded_tmp="$(mktemp "$ROOT/.llm-update.XXXXXX")"
   if ! awk -v marker='__GEMINI_NEON_ANTIGRAVITY_ALIASES__' -v block="$neon_aliases_file" '
     index($0, marker) {
+      prefix = substr($0, 1, index($0, marker) - 1)
+      sub(/[[:space:]]+$/, "", prefix)
+      if (prefix != "") print prefix
       while ((getline line < block) > 0) print line
       close(block)
       next

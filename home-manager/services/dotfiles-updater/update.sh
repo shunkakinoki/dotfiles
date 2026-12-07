@@ -97,7 +97,40 @@ if ! git merge-base --is-ancestor HEAD origin/main; then
   exit 1
 fi
 
-git merge --ff-only origin/main
+# Verify the exact captured REMOTE_COMMIT carries a valid GPG signature from the
+# immutable Nix-store trusted-signers keyring (personal key or GitHub web-flow
+# merge key) before fast-forwarding or running `make install`. Fail closed when
+# no keyring is configured unless explicitly opted out for unsigned unit tests.
+if [ "${DOTFILES_SKIP_SIG_VERIFY_FOR_TESTS:-0}" != "1" ]; then
+  SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  TRUSTED_SIGNERS="${DOTFILES_TRUSTED_SIGNERS_KEYRING:-${SCRIPT_DIR}/trusted-signers.asc}"
+  if [ -z "$TRUSTED_SIGNERS" ] || [ ! -r "$TRUSTED_SIGNERS" ]; then
+    echo "ERROR: Trusted signers keyring is missing or unreadable: ${TRUSTED_SIGNERS:-<unset>}" >&2
+    exit 1
+  fi
+  if ! command -v gpg >/dev/null 2>&1; then
+    echo "ERROR: gpg is required to verify commit signature." >&2
+    exit 1
+  fi
+  verify_gnupg="$(mktemp -d)"
+  chmod 700 "$verify_gnupg"
+  verify_status=0
+  if ! GNUPGHOME="$verify_gnupg" gpg --batch --quiet --import "$TRUSTED_SIGNERS" >/dev/null 2>&1 ||
+    ! GNUPGHOME="$verify_gnupg" git -c gpg.format=openpgp verify-commit "$REMOTE_COMMIT" >/dev/null 2>&1; then
+    verify_status=1
+  fi
+  rm -rf "$verify_gnupg"
+  if [ "$verify_status" -ne 0 ]; then
+    echo "ERROR: Refusing to deploy ${REMOTE_COMMIT:0:8}: commit signature verification failed." >&2
+    exit 1
+  fi
+fi
+
+git merge --ff-only "$REMOTE_COMMIT"
+if [ "$(git rev-parse HEAD)" != "$REMOTE_COMMIT" ]; then
+  echo "ERROR: HEAD does not match verified commit ${REMOTE_COMMIT:0:8}; aborting." >&2
+  exit 1
+fi
 
 # Check if there are any changes
 if [ "$INSTALLED_COMMIT" = "$REMOTE_COMMIT" ]; then
@@ -118,7 +151,7 @@ MIN_FREE_FOR_LOCAL_BUILD_KIB=$((64 * 1024 * 1024))
 MIN_EXECUTOR_RESERVE_KIB=$((42 * 1024 * 1024))
 KYBER_MIN_FREE_FOR_LOCAL_BUILD_KIB=$((100 * 1024 * 1024))
 KYBER_MIN_KUBELET_RESERVE_KIB=$((55 * 1024 * 1024))
-if [ "${AUTOMATED_UPDATE:-}" = true ] && { [[ "$HOST" =~ ^kamino[0-9]+$ ]] || [ "$HOST" = "kyber" ]; }; then
+if [ "${AUTOMATED_UPDATE:-}" = true ] && { [[ $HOST =~ ^kamino[0-9]+$ ]] || [ "$HOST" = "kyber" ]; }; then
   if [ "$HOST" = "kyber" ]; then
     HOST_LABEL="Kyber"
     RESERVE_KIB="$KYBER_MIN_KUBELET_RESERVE_KIB"
@@ -131,7 +164,7 @@ if [ "${AUTOMATED_UPDATE:-}" = true ] && { [[ "$HOST" =~ ^kamino[0-9]+$ ]] || [ 
     BUILD_MIN_KIB="$MIN_FREE_FOR_LOCAL_BUILD_KIB"
   fi
   AVAILABLE_KIB=$(df -Pk / 2>/dev/null | awk 'NR == 2 { print $4 }')
-  if [[ ! "$AVAILABLE_KIB" =~ ^[0-9]+$ ]]; then
+  if [[ ! $AVAILABLE_KIB =~ ^[0-9]+$ ]]; then
     echo "Deferring automated ${HOST_LABEL} install: root free space could not be read; installed marker is unchanged." >&2
     exit 0
   fi
@@ -167,7 +200,7 @@ fi
 # Kamino7 is the dedicated RoboRev review host. Cap nix-daemon local build
 # parallelism during automated updates so cache-miss Rust builds cannot starve
 # RoboRev's serialized git worktree operations across all host cores.
-if [ "${AUTOMATED_UPDATE:-}" = true ] && [ "${HOST:-}" = "kamino7" ] && [[ "${NIX_CONFIG:-}" != *"max-jobs = 0"* ]]; then
+if [ "${AUTOMATED_UPDATE:-}" = true ] && [ "${HOST:-}" = "kamino7" ] && [[ ${NIX_CONFIG:-} != *"max-jobs = 0"* ]]; then
   NIX_CONFIG="${NIX_CONFIG:-}"
   if [ -n "$NIX_CONFIG" ]; then
     NIX_CONFIG+=$'\n'
