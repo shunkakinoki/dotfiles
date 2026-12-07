@@ -109,6 +109,23 @@ import ../../hosts/nixos {
           "fs.protected_symlinks" = 1;
           "fs.protected_hardlinks" = 1;
 
+          # Network stack hardening (loose rp_filter=2 keeps Tailscale routing working)
+          "net.ipv4.conf.all.accept_redirects" = 0;
+          "net.ipv4.conf.default.accept_redirects" = 0;
+          "net.ipv6.conf.all.accept_redirects" = 0;
+          "net.ipv6.conf.default.accept_redirects" = 0;
+          "net.ipv4.conf.all.send_redirects" = 0;
+          "net.ipv4.conf.default.send_redirects" = 0;
+          "net.ipv4.conf.all.accept_source_route" = 0;
+          "net.ipv4.conf.default.accept_source_route" = 0;
+          "net.ipv6.conf.all.accept_source_route" = 0;
+          "net.ipv6.conf.default.accept_source_route" = 0;
+          "net.ipv4.tcp_syncookies" = 1;
+          "net.ipv4.icmp_echo_ignore_broadcasts" = 1;
+          "net.ipv4.icmp_ignore_bogus_error_responses" = 1;
+          "net.ipv4.conf.all.rp_filter" = 2;
+          "net.ipv4.conf.default.rp_filter" = 2;
+
           # A hang otherwise leaves the machine frozen until someone power
           # cycles it, with nothing in the journal. Panicking lets efi_pstore
           # keep the dmesg, which systemd-pstore copies to
@@ -166,7 +183,10 @@ import ../../hosts/nixos {
         # Release that override on matic so resolved can install its stub and
         # Tailscale can register the tailnet's split-DNS route through D-Bus.
         environment.etc."resolv.conf".text = lib.mkForce null;
-        services.resolved.enable = true;
+        services.resolved = {
+          enable = true;
+          settings.Resolve.LLMNR = "false";
+        };
 
         networking.firewall = {
           enable = true;

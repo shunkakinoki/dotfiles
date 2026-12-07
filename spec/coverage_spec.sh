@@ -408,10 +408,6 @@ It 'has spec file for config/codex/activate.sh'
 The path "spec/activate_config_spec.sh" should be exist
 End
 
-It 'has spec file for config/openfactor/install.sh'
-The path "spec/openfactor_spec.sh" should be exist
-End
-
 It 'has spec file for config/herdr/install-integrations.sh'
 The path "spec/activate_config_spec.sh" should be exist
 End
@@ -670,7 +666,6 @@ home-manager/programs/atuin/prune-foreign.sh
 home-manager/services/reasonix/start.sh
 config/codex/hooks/notify.sh
 config/codex/hooks/pushover.sh
-config/openfactor/install.sh
 config/opencode/service-env.sh
 config/shared/hooks/block-gh-settings.sh
 config/shared/hooks/block-git-push.sh

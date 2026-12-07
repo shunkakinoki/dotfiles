@@ -373,7 +373,10 @@ let
           ];
         assert cfg.programs.ssh.settings.matic.data.IdentitiesOnly == "yes";
         assert !(cfg.home.activation ? hardenSshd);
-        assert !(cfg.home.activation ? setKaminoSshdKeyOnly);
+        assert cfg.home.activation ? setKaminoSshdKeyOnly;
+        assert cfg.home.activation ? setupFirewall;
+        assert cfg.home.activation ? setKaminoNetHardening;
+        assert cfg.systemd.user.services ? wan-firewall;
         assert lib.hasInfix "key: /etc/ssh/ssh_host_ed25519_key"
           cfg.xdg.configFile."crabbox/config.yaml".text;
         assert !(cfg.home.activation ? setupK3s);

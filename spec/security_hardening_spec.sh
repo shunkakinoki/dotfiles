@@ -252,4 +252,36 @@ The output should equal 'ok'
 End
 End
 
+Describe 'Wave 3 attack-surface cleanup and network hardening'
+It 'removes OpenFactor auto-installer and unused flake inputs'
+When run bash -c '
+      [ ! -e "'"$PWD"'/config/openfactor" ] &&
+      ! grep -Fq "./openfactor" "'"$PWD"'/config/default.nix" &&
+      ! grep -Fq "OpenFactor.app" "'"$PWD"'/nix-darwin/config/dock.nix" &&
+      ! grep -Fq "nixpkgs-stable =" "'"$PWD"'/flake.nix" &&
+      ! grep -Fq "nix2container =" "'"$PWD"'/flake.nix" &&
+      ! grep -Fq "mk-shell-bin =" "'"$PWD"'/flake.nix" &&
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+
+It 'enables WAN firewall and network sysctl hardening across Kyber, Kamino, and Matic'
+When run bash -c '
+      grep -Fq "host.isKyber || host.isKamino" "'"$PWD"'/home-manager/services/firewall/default.nix" &&
+      grep -Fq "systemd.user.services.wan-firewall" "'"$PWD"'/home-manager/services/firewall/default.nix" &&
+      grep -Fq "ipv6-icmp" "'"$PWD"'/home-manager/services/firewall/activate.sh" &&
+      grep -Fq "net-hardening)" "'"$PWD"'/named-hosts/kamino/activate.sh" &&
+      grep -Fq "net.ipv4.conf.all.rp_filter = 2" "'"$PWD"'/named-hosts/kamino/activate.sh" &&
+      grep -Fq "setKaminoNetHardening" "'"$PWD"'/named-hosts/kamino/default.nix" &&
+      grep -Fq "settings.Resolve.LLMNR = \"false\";" "'"$PWD"'/named-hosts/matic/default.nix" &&
+      grep -Fq "\"net.ipv4.tcp_syncookies\" = 1;" "'"$PWD"'/named-hosts/matic/default.nix" &&
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+End
+
 End
