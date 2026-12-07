@@ -494,9 +494,9 @@ codex-header-defaults:
   beta-features: "multi_agent"
 # OpenAI compatibility providers
 openai-compatibility:
-  # Morph's DeepSeek Flash endpoints are the highest-priority DeepSeek routes.
-  # Keep them isolated from campaign providers so their key and upstream
-  # models remain explicit in routing and quota reports.
+  # Morph is reserved for the explicit uncensored DeepSeek route.
+  # Keep it isolated from ordinary DeepSeek traffic and campaign providers
+  # so normal requests never consume the uncensored upstream.
   - name: "morph-deepseek"
     priority: 304
     base-url: "https://api.morphllm.com/v1"
@@ -509,22 +509,6 @@ openai-compatibility:
       - api-key: "__MORPH_API_KEY__"
         proxy-url: "direct"
     models:
-      # Keep Morph's upstream response models under the public DeepSeek aliases.
-      - name: "morph-dsv41flash-1017"
-        alias: "__DEEPSEEK_FLASH__"
-        force-mapping: true
-      - name: "morph-dsv41flash-1017"
-        alias: "deepseek-v4.1-flash"
-        force-mapping: true
-      - name: "morph-dsv41flash-1017"
-        alias: "deepseek-v4-flash"
-        force-mapping: true
-      - name: "morph-dsv41flash"
-        alias: "deepseek-v4.1-flash"
-        force-mapping: true
-      - name: "morph-dsv41flash"
-        alias: "deepseek-v4-flash"
-        force-mapping: true
       - name: "morph-dsv41flash-abliterated"
         alias: "__DEEPSEEK_FLASH_UNCENSORED__"
         force-mapping: true

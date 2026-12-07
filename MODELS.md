@@ -210,7 +210,7 @@ above it is cooling down or unavailable.
 
 | Provider | Priority | DeepSeek / Surplus models served |
 | --- | --- | --- |
-| `morph-deepseek` | 304 | `morph-dsv41flash-1017` -> `deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash`, `deepseek-v4-flash`; `morph-dsv41flash` -> `deepseek-v4.1-flash`, `deepseek-v4-flash`; `morph-dsv41flash-abliterated` -> `deepseek-v4.1-flash-uncensored` |
+| `morph-deepseek` | 304 | `morph-dsv41flash-abliterated` -> `deepseek-v4.1-flash-uncensored` only |
 | `surplus-bulk` | 302 | `/min99/v1` 8-model pool (`qwen-3-8-27b`, `openai-gpt-oss-120b`, `gemini-3.1-flash-lite`, `gemma-4-26b-a4b-it`, `gemini-3-flash-preview`, `gemini-3.8-flash`, `glm-5.3`, `glm-5.3-flash`) exposed under each exact model ID (for per-model tokscale attribution) and `surplus-bulk` |
 | `surplus-deepseek-min95` | 302 | `/min95/v1` `deepseek-v4.1-flash` and `deepseek-v4.1-flash-1017` aliased to `deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash`, `deepseek-v4-flash` |
 | `surplus-deepseek` | 301 | `/min90/v1` `deepseek-v4.1-flash` and `deepseek-v4.1-flash-1017` aliased to `deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash`, `deepseek-v4-flash` |
@@ -220,11 +220,10 @@ above it is cooling down or unavailable.
 | `openrouter` | 100 | `deepseek/deepseek-v4.1-flash` aliased to `deepseek-v4.1-flash-1017` |
 | `opencode` | 90 | `deepseek-v4-flash` aliased to `deepseek-v4.1-flash-1017` |
 | `surplus` | 150 | `openai-gpt-oss-120b`, `gpt-6-luna`, `deepseek-v4.1-flash-uncensored` (explicit uncensored alias only), and standard `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1017`, `deepseek-v4-flash` spillover |
-So `deepseek-v4.1-flash-1017` requests use Morph's `morph-dsv41flash-1017` at
-priority 304 first; Surplus `/min95/v1` (`surplus-deepseek-min95`, priority 302)
-and `/min90/v1` (`surplus-deepseek`, priority 301) serve both `deepseek-v4.1-flash`
-and `deepseek-v4.1-flash-1017` before lower tiers (`ollama-cloud`, `aliyun`, etc.)
-take over. Standard DeepSeek aliases never spill into `deepseek-v4.1-flash-uncensored`.
+Standard `deepseek-v4.1-flash-1017` requests now start at Surplus `/min95/v1`
+(`surplus-deepseek-min95`, priority 302) and `/min90/v1` (`surplus-deepseek`,
+priority 301), before lower tiers (`ollama-cloud`, `aliyun`, etc.) take over.
+Standard DeepSeek aliases never spill into `deepseek-v4.1-flash-uncensored`.
 `deepseek-v4.1-flash-uncensored` uses Morph's `morph-dsv41flash-abliterated` first,
 with the existing Surplus route as its lower-priority fallback.
 
