@@ -130,6 +130,10 @@ TOML
 #!/usr/bin/env bash
 exit 0
 SH
+  cat >"$tmp/bin/dasel" <<'"'"'SH'"'"'
+#!/usr/bin/env bash
+printf "{\"git-ai\":{\"git\":\"https://github.com/git-ai-project/git-ai\",\"rev\":\"d479d827d3a18a7252c16bc7679f5efdf3fabc20\"},\"rtk\":{\"git\":\"https://github.com/rtk-ai/rtk\",\"rev\":\"e001f773f80b22b7dc4c7a79521b30e35aaef026\"}}\n"
+SH
   cat >"$tmp/bin/cargo" <<'"'"'SH'"'"'
 #!/usr/bin/env bash
 if [ "$1" = "install" ] && [ "$2" = "--list" ]; then
@@ -139,7 +143,7 @@ if [ "$1" = "install" ] && [ "$2" = "--list" ]; then
 fi
 printf "%s\n" "$*" >>"$CARGO_LOG"
 SH
-  chmod +x "$tmp/bin/timeout" "$tmp/bin/cargo"
+  chmod +x "$tmp/bin/timeout" "$tmp/bin/dasel" "$tmp/bin/cargo"
   : >"$tmp/cargo.log"
   HOME="$tmp" CARGO_LOG="$tmp/cargo.log" PATH="$tmp/bin:$PATH" bash "'"$SCRIPT"'" >/dev/null
   grep -Fq "install git-ai --git https://github.com/git-ai-project/git-ai --rev d479d827d3a18a7252c16bc7679f5efdf3fabc20 --force --locked" "$tmp/cargo.log" || { echo "missing git-ai update: $(cat "$tmp/cargo.log")"; exit 1; }
