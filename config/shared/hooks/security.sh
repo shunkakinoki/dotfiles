@@ -95,8 +95,11 @@ secret_path_patterns=(
   "/var/lib/rancher/k3s/server/db/state.db"
 )
 
-# Split command at logical operators
-is_destructive_git_clean() {
+# Classify a command segment for `git clean`:
+#   0 -> destructive / unsafe / unparseable git clean (BLOCK)
+#   1 -> not a git clean invocation (defer to other rules)
+#   2 -> positively recognized safe dry-run git clean (ALLOW)
+classify_git_clean() {
   local seg="$1"
   local -a words=()
   local old_noglob=0
@@ -105,21 +108,26 @@ is_destructive_git_clean() {
   # shellcheck disable=SC2206
   words=($seg)
   [[ $old_noglob -eq 0 ]] && set +f
-  local i=0 n=${#words[@]} w
+  local i=0 n=${#words[@]} w uw
   while ((i < n)); do
     w="${words[$i]}"
-    case "$w" in
+    uw="${w//[\'\"\\]/}"
+    case "$uw" in
     env | command | nohup | time) i=$((i + 1)) ;;
     -u | --unset | -C | --chdir | -S | --split-string) i=$((i + 2)) ;;
     -- | -* | [A-Za-z_]*=*) i=$((i + 1)) ;;
     *) break ;;
     esac
   done
-  ((i < n)) && [[ ${words[$i]} == "git" ]] || return 1
+  ((i < n)) || return 1
+  local git_word="${words[$i]}"
+  uw="${git_word//[\'\"\\]/}"
+  [[ $uw == "git" ]] || return 1
   i=$((i + 1))
   while ((i < n)); do
     w="${words[$i]}"
-    case "$w" in
+    uw="${w//[\'\"\\]/}"
+    case "$uw" in
     -C | -c | --git-dir | --work-tree | --namespace | --super-prefix | --config-env | --exec-path) i=$((i + 2)) ;;
     --)
       i=$((i + 1))
@@ -129,24 +137,69 @@ is_destructive_git_clean() {
     *) break ;;
     esac
   done
-  ((i < n)) && [[ ${words[$i]} == "clean" ]] || return 1
+  ((i < n)) || return 1
+  local sub_word="${words[$i]}"
+  uw="${sub_word//[\'\"\\]/}"
+  [[ $uw == "clean" ]] || return 1
+
+  # Fail closed on quoted command/subcommand tokens or shell expansion/redirection syntax.
+  if [[ $git_word != "git" || $sub_word != "clean" ]]; then
+    return 0
+  fi
+  if [[ $seg == *'$'* || $seg == *'`'* || $seg == *'<'* || $seg == *'>'* || $seg == *'('* || $seg == *')'* ]]; then
+    return 0
+  fi
+
   i=$((i + 1))
-  local has_dry_run=0 has_force=0
+  local dry_run=0 has_force=0 j len ch
   while ((i < n)); do
     w="${words[$i]}"
     [[ $w == "--" ]] && break
-    case "$w" in
-    --dry-run) has_dry_run=1 ;;
-    --force) has_force=1 ;;
-    --*) ;;
-    -*)
-      [[ $w == *n* ]] && has_dry_run=1
-      [[ $w == *f* ]] && has_force=1
-      ;;
-    esac
+    if [[ $w == --* ]]; then
+      case "$w" in
+      --dry-run) dry_run=1 ;;
+      --no-dry-run) dry_run=0 ;;
+      --force) has_force=1 ;;
+      --quiet | --no-quiet) ;;
+      --exclude)
+        i=$((i + 1))
+        ((i < n)) || return 0
+        ;;
+      --exclude=*) ;;
+      *) return 0 ;;
+      esac
+    elif [[ $w == -* && $w != "-" ]]; then
+      len=${#w}
+      j=1
+      while ((j < len)); do
+        ch="${w:$j:1}"
+        case "$ch" in
+        n) dry_run=1 ;;
+        f) has_force=1 ;;
+        d | q | x | X) ;;
+        e)
+          if ((j + 1 < len)); then
+            break
+          fi
+          i=$((i + 1))
+          ((i < n)) || return 0
+          break
+          ;;
+        *) return 0 ;;
+        esac
+        j=$((j + 1))
+      done
+    elif [[ $w == *[\'\"\\]* ]]; then
+      uw="${w//[\'\"\\]/}"
+      [[ $uw == -* ]] && return 0
+    fi
     i=$((i + 1))
   done
-  [[ $has_dry_run -eq 0 || $has_force -eq 1 ]]
+
+  if [[ $dry_run -eq 1 && $has_force -eq 0 ]]; then
+    return 2
+  fi
+  return 0
 }
 
 IFS=$'\n' read -r -d '' -a segments < <(echo "$command" | sed -E 's/[;&|]+/\n/g' && printf '\0') || true
@@ -157,7 +210,9 @@ for segment in "${segments[@]}"; do
   segment="${segment%"${segment##*[![:space:]]}"}"
   [[ -z $segment ]] && continue
 
-  if is_destructive_git_clean "$segment"; then
+  git_clean_rc=0
+  classify_git_clean "$segment" || git_clean_rc=$?
+  if [[ $git_clean_rc -eq 0 ]]; then
     echo "BLOCKED by security.sh: Command '$segment' runs destructive git clean" >&2
     exit 2
   fi
@@ -186,9 +241,8 @@ for segment in "${segments[@]}"; do
   done
 
   for pattern in "${deny_patterns[@]}"; do
-    # Destructive git clean is enforced above by is_destructive_git_clean so
-    # dry-run invocations (`git clean -n` / `--dry-run`) stay allowed.
-    [[ $pattern == "git clean" ]] && continue
+    # Only exempt positively recognized safe dry-run `git clean` invocations.
+    [[ $pattern == "git clean" && $git_clean_rc -eq 2 ]] && continue
     if [[ $segment == $pattern* ]]; then
       echo "BLOCKED by security.sh: Command '$segment' matches deny pattern '$pattern'" >&2
       exit 2

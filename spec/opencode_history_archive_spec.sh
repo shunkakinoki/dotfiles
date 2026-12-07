@@ -286,4 +286,22 @@ When run env PATH="$restricted_bin" bash "$SCRIPT"
 The status should be success
 The stderr should include "opencode-history-archive: host=${expected_host} "
 End
+
+It 'skips hostname and uname lookups when OPENCODE_ARCHIVE_HOST is explicitly set'
+export OPENCODE_ARCHIVE_HOST="custom-host"
+cat >"$ENV_FILE" <<'EOF'
+TRACES_R2_ACCESS_KEY_ID=test-ak
+TRACES_R2_SECRET_ACCESS_KEY=test-sk
+CLOUDFLARE_ACCOUNT_ID=cfacct999
+EOF
+restricted_bin="${TEST_ROOT}/no-host-tools-bin"
+mkdir -p "$restricted_bin"
+for cmd in aws bash cat cp cut date find grep head jq mktemp mv rm sed sort sqlite3 stat tail touch tr zstd; do
+  target="$(command -v "$cmd" 2>/dev/null || true)"
+  [ -n "$target" ] && ln -sf "$target" "${restricted_bin}/${cmd}"
+done
+When run env PATH="$restricted_bin" bash "$SCRIPT"
+The status should be success
+The stderr should include "opencode-history-archive: host=custom-host "
+End
 End
