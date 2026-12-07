@@ -1875,6 +1875,78 @@ When run bash -c '
 The output should equal '    base-url: "https://gateway.ai.cloudflare.com/v1/acct-123/cliproxy/openrouter"'
 The status should be success
 End
+
+It 'injects cf-aig-authorization into all 4 OpenRouter providers when gateway URL and token are set'
+When run bash -c '
+  source <(sed -n "/^render_secret_placeholders() {/,/^}/p" "'"$SCRIPT"'" | sed "s|@awk@|awk|g")
+  rendered=$(OPENROUTER_BASE_URL="https://gateway.ai.cloudflare.com/v1/acct-123/cliproxy/openrouter" \
+    CLOUDFLARE_AI_GATEWAY_TOKEN=$'\''cf-token-123\r\n'\'' \
+    render_secret_placeholders <"$PWD/config/cliproxyapi/config.template.yaml")
+  count=$(printf "%s\n" "$rendered" | grep -Fc '\''      cf-aig-authorization: "Bearer cf-token-123"'\'')
+  [ "$count" -eq 4 ] || { echo "expected 4 headers, got $count"; exit 1; }
+  for provider in openrouter-priority-free openrouter-presets openrouter-campaign openrouter; do
+    block=$(printf "%s\n" "$rendered" | awk -v p="$provider" '\''
+      $0 == "  - name: \"" p "\"" { active = 1; next }
+      active && (/^  - name: "/ || /^[^ #]/) { exit }
+      active { print }
+    '\'')
+    printf "%s\n" "$block" | grep -Fq '\''    headers:'\'' || { echo "missing headers in $provider"; exit 1; }
+    printf "%s\n" "$block" | grep -Fq '\''      cf-aig-authorization: "Bearer cf-token-123"'\'' || { echo "missing auth header in $provider"; exit 1; }
+  done
+  # Ensure non-OpenRouter providers (e.g. opencode) are not given cf-aig-authorization
+  opencode_block=$(printf "%s\n" "$rendered" | awk '\''
+    $0 == "  - name: \"opencode\"" { active = 1; next }
+    active && (/^  - name: "/ || /^[^ #]/) { exit }
+    active { print }
+  '\'')
+  ! printf "%s\n" "$opencode_block" | grep -Fq '\''cf-aig-authorization'\'' || { echo "unexpected auth header in opencode"; exit 1; }
+'
+The status should be success
+End
+
+It 'preserves existing headers on OpenRouter providers when injecting cf-aig-authorization'
+When run bash -c '
+  source <(sed -n "/^render_secret_placeholders() {/,/^}/p" "'"$SCRIPT"'" | sed "s|@awk@|awk|g")
+  OPENROUTER_API_KEY="test-or-key" \
+    OPENROUTER_BASE_URL="https://gateway.ai.cloudflare.com/v1/acct-123/cliproxy/openrouter" \
+    CLOUDFLARE_AI_GATEWAY_TOKEN="cf-token-abc" \
+    render_secret_placeholders <<'\''YAML'\''
+openai-compatibility:
+  - name: "openrouter"
+    priority: 100
+    base-url: "__OPENROUTER_BASE_URL__"
+    headers:
+      HTTP-Referer: "https://example.com"
+      X-Title: "CLIProxy"
+    api-key-entries:
+      - api-key: "__OPENROUTER_API_KEY__"
+YAML
+'
+The output should equal 'openai-compatibility:
+  - name: "openrouter"
+    priority: 100
+    base-url: "https://gateway.ai.cloudflare.com/v1/acct-123/cliproxy/openrouter"
+    headers:
+      cf-aig-authorization: "Bearer cf-token-abc"
+      HTTP-Referer: "https://example.com"
+      X-Title: "CLIProxy"
+    api-key-entries:
+      - api-key: "test-or-key"'
+The status should be success
+End
+
+It 'omits cf-aig-authorization when token is unset or base URL is not Cloudflare AI Gateway'
+When run bash -c '
+  source <(sed -n "/^render_secret_placeholders() {/,/^}/p" "'"$SCRIPT"'" | sed "s|@awk@|awk|g")
+  out_no_token=$(env -u CLOUDFLARE_AI_GATEWAY_TOKEN OPENROUTER_BASE_URL="https://gateway.ai.cloudflare.com/v1/acct-123/cliproxy/openrouter" \
+    bash -c "$(declare -f render_secret_placeholders); render_secret_placeholders" <"$PWD/config/cliproxyapi/config.template.yaml")
+  out_default_url=$(env -u OPENROUTER_BASE_URL CLOUDFLARE_AI_GATEWAY_TOKEN="cf-token-123" \
+    bash -c "$(declare -f render_secret_placeholders); render_secret_placeholders" <"$PWD/config/cliproxyapi/config.template.yaml")
+  ! printf "%s\n" "$out_no_token" | grep -Fq "cf-aig-authorization" || { echo "injected without token"; exit 1; }
+  ! printf "%s\n" "$out_default_url" | grep -Fq "cf-aig-authorization" || { echo "injected for non-gateway URL"; exit 1; }
+'
+The status should be success
+End
 End
 
 End
