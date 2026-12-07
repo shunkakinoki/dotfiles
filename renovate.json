@@ -42,6 +42,21 @@
   "git-submodules": {
     "enabled": true
   },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Update digest-pinned Docker images in service scripts and Makefile",
+      "managerFilePatterns": [
+        "/^home-manager/services/cliproxyapi/scripts/start\\.sh$/",
+        "/^home-manager/services/cpa-manager-plus/start\\.sh$/",
+        "/^Makefile$/"
+      ],
+      "matchStrings": [
+        "(?:CLIPROXYAPI_IMAGE|CPA_MANAGER_PLUS_IMAGE):-(?<depName>[a-z0-9._/-]+):(?<currentValue>[a-zA-Z0-9._-]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ],
   "packageRules": [
     {
       "matchDepTypes": [
@@ -147,6 +162,21 @@
       "groupSlug": "all-major",
       "matchUpdateTypes": [
         "major"
+      ],
+      "automerge": true,
+      "platformAutomerge": true,
+      "schedule": [
+        "at any time"
+      ]
+    },
+    {
+      "groupName": "Docker Digests",
+      "groupSlug": "docker-digests",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchUpdateTypes": [
+        "digest"
       ],
       "automerge": true,
       "platformAutomerge": true,
