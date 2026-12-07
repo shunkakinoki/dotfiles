@@ -82,8 +82,8 @@
       fi
 
       # Set XDG_RUNTIME_DIR on Linux for consistent socket paths (e.g., zellij)
-      if [ "$(uname)" = "Linux" ]; then
-          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+      if [ "${pkgs.stdenv.hostPlatform.uname.system}" = "Linux" ]; then
+          export XDG_RUNTIME_DIR="/run/user/$UID"
 
           # OpenSSL for cargo builds (rust crates like openssl-sys)
           export PKG_CONFIG_PATH="${pkgs.openssl.dev}/lib/pkgconfig''${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
@@ -149,8 +149,8 @@
       fi
 
       # OpenSSL for cargo builds on Linux (available in login shells)
-      if [ "$(uname)" = "Linux" ]; then
-          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+      if [ "${pkgs.stdenv.hostPlatform.uname.system}" = "Linux" ]; then
+          export XDG_RUNTIME_DIR="/run/user/''${UID:-$(id -u)}"
           export PKG_CONFIG_PATH="${pkgs.openssl.dev}/lib/pkgconfig''${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
           export OPENSSL_DIR="${pkgs.openssl.dev}"
           export OPENSSL_LIB_DIR="${pkgs.openssl.out}/lib"

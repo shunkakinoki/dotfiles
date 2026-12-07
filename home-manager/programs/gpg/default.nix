@@ -36,6 +36,8 @@ in
     maxCacheTtl = lib.mkDefault 2147483647;
     pinentry.package = lib.mkDefault pkgs.pinentry-curses;
     enableSshSupport = false;
+    # fish's shellInit already sets GPG_TTY without spawning `tty`.
+    enableFishIntegration = false;
   };
 
 }
