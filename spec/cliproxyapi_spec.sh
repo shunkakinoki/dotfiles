@@ -385,19 +385,24 @@ When run bash -c '
 The status should be success
 End
 
-It 'instant-fails over Surplus /min99 bulk aliases to live /min99 workhorses and OpenRouter free'
+It 'instant-fails over Surplus /min99 bulk aliases across 5 deterministic /min99 workhorse tiers and OpenRouter free'
 When run bash -c '
   fallback=$(sed -n '\''/name: "surplus-bulk-fallback"/,/name: "surplus-deepseek"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
   openrouter=$(sed -n '\''/name: "openrouter"/,/name: "z-ai"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
   printf "%s\n" "$fallback" | grep -Fq "priority: 301" &&
+  printf "%s\n" "$fallback" | grep -Fq "priority: 299" &&
+  printf "%s\n" "$fallback" | grep -Fq "priority: 298" &&
+  printf "%s\n" "$fallback" | grep -Fq "priority: 297" &&
+  printf "%s\n" "$fallback" | grep -Fq "priority: 296" &&
   printf "%s\n" "$fallback" | grep -Fq "base-url: \"https://api.surplusintelligence.ai/min99/v1\"" &&
   printf "%s\n" "$fallback" | grep -Fq "support-prompt-cache-key: false" &&
   printf "%s\n" "$fallback" | grep -Fq "disable-cooling: true" &&
   printf "%s\n" "$fallback" | grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" &&
-  printf "%s\n" "$fallback" | grep -Fq "name: \"glm-5.3\"" &&
-  printf "%s\n" "$fallback" | grep -Fq "name: \"gemini-3-flash-preview\"" &&
   for model in qwen-3-8-27b openai-gpt-oss-120b qwen3-235b-a22b-2507 kimi-k2-thinking qwen3.5-flash nvidia-nemotron-3-nano-30b-a3b gemini-3.1-flash-lite gemma-4-26b-a4b-it gemini-3-flash-preview gemini-3.8-flash glm-5.3 glm-5.3-flash; do
-    printf "%s\n" "$fallback" | grep -Fq "alias: \"$model\"" || exit 1
+    for workhorse in qwen-3-8-27b openai-gpt-oss-120b qwen3-235b-a22b-2507 glm-5.3 gemini-3-flash-preview; do
+      [ "$model" = "$workhorse" ] && continue
+      printf "%s\n" "$fallback" | grep -B 1 "alias: \"$model\"" | grep -Fq "name: \"$workhorse\"" || exit 1
+    done
     printf "%s\n" "$openrouter" | grep -Fq "alias: \"$model\"" || exit 1
   done &&
   printf "%s\n" "$openrouter" | grep -Fq "alias: \"surplus-bulk\""
@@ -405,18 +410,22 @@ When run bash -c '
 The status should be success
 End
 
-It 'spills exhausted Surplus DeepSeek aliases into /min99 bulk pool and OpenRouter free'
+It 'spills exhausted Surplus DeepSeek aliases across 5 deterministic /min99 workhorse tiers and OpenRouter free'
 When run bash -c '
   ds_bulk=$(sed -n '\''/name: "surplus-deepseek-bulk-fallback"/,/name: "openrouter-campaign"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
   openrouter=$(sed -n '\''/name: "openrouter"/,/name: "z-ai"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
   printf "%s\n" "$ds_bulk" | grep -Fq "priority: 140" &&
+  printf "%s\n" "$ds_bulk" | grep -Fq "priority: 139" &&
+  printf "%s\n" "$ds_bulk" | grep -Fq "priority: 138" &&
+  printf "%s\n" "$ds_bulk" | grep -Fq "priority: 137" &&
+  printf "%s\n" "$ds_bulk" | grep -Fq "priority: 136" &&
   printf "%s\n" "$ds_bulk" | grep -Fq "base-url: \"https://api.surplusintelligence.ai/min99/v1\"" &&
   printf "%s\n" "$ds_bulk" | grep -Fq "support-prompt-cache-key: false" &&
   printf "%s\n" "$ds_bulk" | grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" &&
-  printf "%s\n" "$ds_bulk" | grep -Fq "name: \"glm-5.3\"" &&
-  printf "%s\n" "$ds_bulk" | grep -Fq "name: \"gemini-3-flash-preview\"" &&
   for alias in deepseek-v4.1-flash-1017 deepseek-v4.1-flash deepseek-v4-flash; do
-    printf "%s\n" "$ds_bulk" | grep -Fq "alias: \"$alias\"" || exit 1
+    for workhorse in qwen-3-8-27b openai-gpt-oss-120b qwen3-235b-a22b-2507 glm-5.3 gemini-3-flash-preview; do
+      printf "%s\n" "$ds_bulk" | grep -B 1 "alias: \"$alias\"" | grep -Fq "name: \"$workhorse\"" || exit 1
+    done
     printf "%s\n" "$openrouter" | grep -Fq "alias: \"$alias\"" || exit 1
   done
 '
@@ -755,6 +764,10 @@ opencode-campaign
 surplus-bulk
 surplus-deepseek-min95
 surplus-bulk-fallback
+surplus-bulk-fallback-2
+surplus-bulk-fallback-3
+surplus-bulk-fallback-4
+surplus-bulk-fallback-5
 surplus-deepseek
 nvidia
 opencode
@@ -765,6 +778,10 @@ verboo
 commandcode
 surplus
 surplus-deepseek-bulk-fallback
+surplus-deepseek-bulk-fallback-2
+surplus-deepseek-bulk-fallback-3
+surplus-deepseek-bulk-fallback-4
+surplus-deepseek-bulk-fallback-5
 openrouter-campaign
 openrouter
 z-ai
