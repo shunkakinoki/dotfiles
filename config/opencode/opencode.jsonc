@@ -7,6 +7,34 @@
   // large monorepo checkout costs a core per session; sessions run in git
   // worktrees, so git already records their changes.
   "snapshot": false,
+  "permission": {
+    "read": {
+      "*": "allow",
+      "**/.env": "deny",
+      "**/.env.*": "deny",
+      "**/.env.example": "allow",
+      "**/.cli-proxy-api/**": "deny",
+      "**/.config/agenix/**": "deny",
+      "**/.ssh/**": "deny",
+      "**/.aws/**": "deny",
+      "**/.hermes/.env": "deny",
+      "**/.hermes/config.yaml": "deny",
+      "**/.openclaw/openclaw.json": "deny",
+      "**/.roborev/config.toml": "deny",
+      "**/.codex/auth.json": "deny",
+      "**/.t3/userdata/secrets/**": "deny",
+      "**/.paperclip/generated.env": "deny",
+      "**/.local/state/docker-postgres/password": "deny",
+      "**/.docker/config.json": "deny",
+      "**/.netrc": "deny",
+      "**/.git-credentials": "deny",
+      "**/.kube/config": "deny"
+    },
+    "bash": {
+      "*": "allow",
+      "doppler secrets*": "deny"
+    }
+  },
   "agent": {
     "code-reviewer": {
       "description": "Reviews code for best practices and potential issues",

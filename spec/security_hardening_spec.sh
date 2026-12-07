@@ -378,4 +378,45 @@ The output should equal 'ok'
 End
 End
 
+Describe 'Wave 6 Git, SSH client, Docker daemon, and OpenCode hardening'
+It 'enables Git fsckObjects and restricts protocol.file.allow to user'
+When run bash -c '
+      grep -Fq "fsckObjects = true;" "'"$PWD"'/home-manager/programs/git/default.nix" &&
+      grep -Fq "\"protocol \\\"file\\\"\"" "'"$PWD"'/home-manager/programs/git/default.nix" &&
+      grep -Fq "allow = \"user\";" "'"$PWD"'/home-manager/programs/git/default.nix" &&
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+
+It 'hardens global SSH client defaults and Docker daemon no-new-privileges'
+When run bash -c '
+      grep -Fq "ForwardX11 = \"no\";" "'"$PWD"'/home-manager/programs/ssh/default.nix" &&
+      grep -Fq "ForwardX11Trusted = \"no\";" "'"$PWD"'/home-manager/programs/ssh/default.nix" &&
+      grep -Fq "IdentitiesOnly = \"yes\";" "'"$PWD"'/home-manager/programs/ssh/default.nix" &&
+      grep -Fq "chacha20-poly1305@openssh.com" "'"$PWD"'/home-manager/programs/ssh/default.nix" &&
+      ! grep -Fq "StrictHostKeyChecking = \"false\";" "'"$PWD"'/home-manager/programs/ssh/default.nix" &&
+      jq -e ".\"no-new-privileges\" == true" "'"$PWD"'/home-manager/services/docker/daemon.json" >/dev/null &&
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+
+It 'blocks reading host secret stores and doppler secrets in OpenCode configs'
+When run bash -c '
+      for f in config/opencode/opencode.tpl.jsonc config/opencode/opencode.jsonc; do
+        grep -Fq "\"**/.cli-proxy-api/**\": \"deny\"" "'"$PWD"'/$f" || exit 1
+        grep -Fq "\"**/.config/agenix/**\": \"deny\"" "'"$PWD"'/$f" || exit 2
+        grep -Fq "\"**/.t3/userdata/secrets/**\": \"deny\"" "'"$PWD"'/$f" || exit 3
+        grep -Fq "\"doppler secrets*\": \"deny\"" "'"$PWD"'/$f" || exit 4
+      done
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+End
+
 End
