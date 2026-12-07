@@ -44,6 +44,24 @@ let
     ];
     text = builtins.readFile ./prune-foreign.sh;
   };
+  # `atuin init` output depends on the build and settings (threads add key
+  # bindings), so render it once with the generated config instead of spawning
+  # atuin through its wrapper in every shell.
+  init =
+    shell:
+    pkgs.runCommand "atuin-init-${shell}"
+      {
+        nativeBuildInputs = [ pkgs.writableTmpDirAsHomeHook ];
+        ATUIN_CONFIG_DIR = "atuin-config";
+      }
+      ''
+        export ATUIN_CONFIG_DIR="$TMPDIR/$ATUIN_CONFIG_DIR"
+        mkdir -p "$ATUIN_CONFIG_DIR"
+        ln -s ${
+          (pkgs.formats.toml { }).generate "atuin-init-config.toml" config.programs.atuin.settings
+        } "$ATUIN_CONFIG_DIR/config.toml"
+        ${lib.getExe config.programs.atuin.package} init ${shell} ${lib.escapeShellArgs config.programs.atuin.flags} >$out
+      '';
 in
 lib.mkIf enabled {
   assertions = [
@@ -67,12 +85,27 @@ lib.mkIf enabled {
     ''
   );
 
+  # Same guards as Home Manager's integration.
+  programs.bash.initExtra = ''
+    if [[ :$SHELLOPTS: =~ :(vi|emacs): ]]; then
+      source "${pkgs.bash-preexec}/share/bash/bash-preexec.sh"
+      source ${init "bash"}
+    fi
+  '';
+
+  programs.zsh.initContent = ''
+    if [[ $options[zle] = on ]]; then
+      source ${init "zsh"}
+    fi
+  '';
+
   programs.atuin = {
     enable = true;
     package = boundedAtuin;
-    enableBashIntegration = true;
+    enableBashIntegration = false;
+    # Home Manager already prerenders the fish integration.
     enableFishIntegration = true;
-    enableZshIntegration = true;
+    enableZshIntegration = false;
     # Threads are captured by the daemon, which also takes over syncing.
     daemon.enable = true;
     settings = {

@@ -22,7 +22,7 @@
       # fish _caam_exec_function wrapper forces codex rotation to this profile
       # instead of caam's arbitrary recommendation. .env may override via
       # CAAM_CODEX_PROFILE.
-      switch (hostname)
+      switch $hostname
         case matic
           set -gx CAAM_CODEX_PROFILE shunkakinoki@shunkakinoki.com
         case galactica
@@ -32,8 +32,9 @@
       end
 
       # Set XDG_RUNTIME_DIR on Linux for consistent socket paths (e.g., zellij)
-      if test (uname) = "Linux"
-          set -gx XDG_RUNTIME_DIR /run/user/(id -u)
+      # shellInit runs for every `fish -c`, so it avoids spawning uname and id.
+      if test "${pkgs.stdenv.hostPlatform.uname.system}" = "Linux"
+          set -gx XDG_RUNTIME_DIR /run/user/(string match -rg '^Uid:\s+(\d+)' </proc/self/status)
 
           # OpenSSL for cargo builds (rust crates like openssl-sys)
           set -gx PKG_CONFIG_PATH "${pkgs.openssl.dev}/lib/pkgconfig" $PKG_CONFIG_PATH
@@ -54,9 +55,15 @@
       # Foundry configuration
       set -gx FOUNDRY_DISABLE_NIGHTLY_WARNING 1
 
-      set -gx GPG_TTY (tty)
-
-      direnv hook fish | source
+      # Same values `tty` prints, without spawning it. Interactive shells also
+      # rely on this because the gpg-agent fish integration is off.
+      if not test -t 0
+          set -gx GPG_TTY "not a tty"
+      else if test -e /proc/self/fd/0
+          set -gx GPG_TTY (path resolve /proc/self/fd/0)
+      else
+          set -gx GPG_TTY (tty)
+      end
 
       # Agents and wake jobs run through non-interactive `fish -c`; loading .env
       # only for interactive shells left them without provider keys.
