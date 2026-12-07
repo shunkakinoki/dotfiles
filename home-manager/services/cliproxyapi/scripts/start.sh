@@ -18,6 +18,75 @@ MANAGEMENT_PASSWORD="${CLIPROXY_MANAGEMENT_PASSWORD:-}"
 MANAGEMENT_KEY="${CLIPROXY_MANAGEMENT_PASSWORD:-${CLIPROXY_MANAGEMENT_KEY:-}}"
 export OBJECTSTORE_ENDPOINT OBJECTSTORE_BUCKET OBJECTSTORE_ACCESS_KEY OBJECTSTORE_SECRET_KEY OBJECTSTORE_LOCAL_PATH MANAGEMENT_PASSWORD
 
+resolve_bind_host() {
+  if [ -n "${CLIPROXY_HOST:-}" ]; then
+    printf '%s' "$CLIPROXY_HOST"
+  elif [ -n "${KUBERNETES_SERVICE_HOST:-}" ]; then
+    printf '%s' '0.0.0.0'
+  else
+    printf '%s' '127.0.0.1'
+  fi
+}
+
+resolve_allow_remote_management() {
+  local bind_host="$1"
+  if [ -n "${CLIPROXY_ALLOW_REMOTE_MANAGEMENT:-}" ]; then
+    case "${CLIPROXY_ALLOW_REMOTE_MANAGEMENT,,}" in
+    true | false)
+      printf '%s' "${CLIPROXY_ALLOW_REMOTE_MANAGEMENT,,}"
+      return 0
+      ;;
+    *)
+      echo "⚠️  CLIPROXY_ALLOW_REMOTE_MANAGEMENT must be true or false, got: ${CLIPROXY_ALLOW_REMOTE_MANAGEMENT}" >&2
+      return 1
+      ;;
+    esac
+  fi
+
+  case "$bind_host" in
+  127.0.0.1 | localhost | ::1)
+    printf '%s' 'false'
+    ;;
+  *)
+    printf '%s' 'true'
+    ;;
+  esac
+}
+
+render_bind_settings() {
+  local bind_host quoted_host allow_remote line in_remote_management=0
+  bind_host="$(resolve_bind_host)" || return
+  quoted_host="$(printf '%s' "$bind_host" | @jq@ -Rs .)" || return
+  allow_remote="$(resolve_allow_remote_management "$bind_host")" || return
+
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+    host:*)
+      in_remote_management=0
+      printf 'host: %s\n' "$quoted_host"
+      ;;
+    remote-management:)
+      in_remote_management=1
+      printf '%s\n' "$line"
+      ;;
+    '  allow-remote:'*)
+      if [ "$in_remote_management" -eq 1 ]; then
+        printf '  allow-remote: %s\n' "$allow_remote"
+      else
+        printf '%s\n' "$line"
+      fi
+      ;;
+    [a-zA-Z0-9_-]*:*)
+      in_remote_management=0
+      printf '%s\n' "$line"
+      ;;
+    *)
+      printf '%s\n' "$line"
+      ;;
+    esac
+  done
+}
+
 render_proxy_url() {
   local line proxy_url
   proxy_url=$(printf '%s' "${CLIPROXY_PROXY_URL:-}" | @jq@ -Rs .) || return
@@ -381,6 +450,7 @@ if [ -f "$TEMPLATE" ]; then
     -e "s|__COMMANDCODE_API_KEY__|$(sed_value "${COMMANDCODE_API_KEY:-}")|g" \
     -e "s|__AMP_UPSTREAM_API_KEY__|$(sed_value "${AMP_UPSTREAM_API_KEY:-}")|g" \
     ${api_key_args[@]+"${api_key_args[@]}"} |
+    render_bind_settings |
     render_proxy_url >"$RENDERED_CONFIG"
 
   # Disable AMP on Linux (causes routing issues with antigravity provider)
