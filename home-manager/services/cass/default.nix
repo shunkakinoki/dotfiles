@@ -54,6 +54,8 @@ in
         "CASS_DAILY_SYNC_TIMEOUT=${syncTimeout}"
         "CASS_DAILY_ANALYTICS_TIMEOUT=${analyticsTimeout}"
       ];
+      NoNewPrivileges = true;
+      UMask = "0077";
     };
   };
 

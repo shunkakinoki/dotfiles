@@ -35,6 +35,8 @@ in
       Type = "oneshot";
       Environment = "PATH=${servicePath}";
       ExecStart = "${pkgs.bash}/bin/bash ${sessionLoggerScript}";
+      NoNewPrivileges = true;
+      UMask = "0077";
     };
   };
 

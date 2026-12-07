@@ -44,6 +44,8 @@ in
         ]
       }";
       ExecStart = "${pkgs.bash}/bin/bash ${./keepalive.sh}";
+      NoNewPrivileges = true;
+      UMask = "0077";
     };
   };
 

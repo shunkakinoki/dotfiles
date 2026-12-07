@@ -62,6 +62,8 @@ lib.mkIf enabled {
         ]
       }";
       ExecStart = "${startPostgresWrapper}";
+      NoNewPrivileges = true;
+      UMask = "0077";
     };
     Install = {
       WantedBy = [ "default.target" ];

@@ -53,6 +53,7 @@ lib.mkIf (isKyber && pkgs.stdenv.hostPlatform.isLinux) {
       Restart = "on-failure";
       RestartSec = 5;
       TimeoutStopSec = 30;
+      NoNewPrivileges = true;
       UMask = "0077";
     };
     Install.WantedBy = [ "default.target" ];
@@ -85,6 +86,7 @@ lib.mkIf (isKyber && pkgs.stdenv.hostPlatform.isLinux) {
         "HOME=${homeDir}"
         "PATH=${homeDir}/.local/share/fnm/current/bin:${homeDir}/.nix-profile/bin:/usr/local/bin:/usr/bin:/bin"
       ];
+      NoNewPrivileges = true;
       UMask = "0077";
     };
     Install.WantedBy = [ "default.target" ];

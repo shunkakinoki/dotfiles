@@ -46,6 +46,7 @@ lib.mkIf (pkgs.stdenv.hostPlatform.isLinux && host.isKyber) {
       TimeoutStopSec = 45;
       Restart = "always";
       RestartSec = 5;
+      NoNewPrivileges = true;
       UMask = "0077";
     };
     Install.WantedBy = [ "default.target" ];

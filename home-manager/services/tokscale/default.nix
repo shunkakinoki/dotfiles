@@ -88,6 +88,8 @@ in
       # owned by another user cannot be opened (fs.protected_regular), and the
       # unit fails before it starts.
       ExecStart = "${pkgs.bash}/bin/bash ${./submit.sh} ${./sync-cursor.py}";
+      NoNewPrivileges = true;
+      UMask = "0077";
     };
   };
 

@@ -61,6 +61,8 @@ lib.mkIf enabled {
       Environment = ollamaEnv;
       Restart = "always";
       RestartSec = 3;
+      NoNewPrivileges = true;
+      UMask = "0077";
     };
     Install = {
       WantedBy = [ "default.target" ];

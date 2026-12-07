@@ -65,6 +65,8 @@ in
       ExecStart = "${pkgs.bash}/bin/bash ${./watch.sh}";
       Restart = "on-failure";
       RestartSec = 30;
+      NoNewPrivileges = true;
+      UMask = "0077";
     };
     Install = {
       WantedBy = [ "graphical-session.target" ];

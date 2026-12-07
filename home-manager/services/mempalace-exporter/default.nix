@@ -35,6 +35,8 @@ in
       Nice = 19;
       IOSchedulingPriority = 7;
       ExecStart = "${pkgs.bash}/bin/bash ${./export.sh}";
+      NoNewPrivileges = true;
+      UMask = "0077";
     };
   };
 

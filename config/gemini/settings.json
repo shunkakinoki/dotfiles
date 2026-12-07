@@ -9,6 +9,14 @@
     ],
     "BeforeTool": [
       {
+        "command": "$HOME/dotfiles/config/shared/hooks/security.sh",
+        "matcher": "run_shell_command"
+      },
+      {
+        "command": "$HOME/dotfiles/config/shared/hooks/secret-guard.sh",
+        "matcher": "write_file|replace"
+      },
+      {
         "command": "$HOME/dotfiles/config/shared/hooks/git-ai-checkpoint.sh gemini",
         "matcher": "write_file|replace"
       },

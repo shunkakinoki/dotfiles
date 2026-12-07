@@ -77,6 +77,8 @@ lib.mkIf enabled {
         "ROBOREV_DATA_DIR=${dataDir}"
         "PATH=${homeDir}/.local/bin:${homeDir}/.bun/bin:/etc/profiles/per-user/${config.home.username}/bin:${homeDir}/.nix-profile/bin:/usr/local/bin:/usr/bin:/bin"
       ];
+      NoNewPrivileges = true;
+      UMask = "0077";
     }
     // lib.optionalAttrs isKamino7 {
       RestartSec = 30;
