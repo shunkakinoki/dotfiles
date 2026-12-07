@@ -42,8 +42,8 @@ The output should include 'tailscaleSetFlags'
 End
 
 It 'uses systemd-resolved for Tailscale MagicDNS'
-When run bash -c "grep -F 'services.resolved.enable = true;' '$CONFIG'"
-The output should include 'services.resolved.enable = true'
+When run bash -c "grep -A2 -F 'services.resolved = {' '$CONFIG'"
+The output should include 'enable = true;'
 End
 
 It 'routes NetworkManager DNS through systemd-resolved'

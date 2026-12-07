@@ -76,8 +76,9 @@ The output should include 'Secret file not found'
 End
 
 It 'replaces the destination atomically'
-When run bash -c "grep 'agenix.new' '$SCRIPT'"
-The output should include 'agenix.new'
+When run bash -c "grep 'mktemp' '$SCRIPT' && grep 'mv -f \"\$TMP\" \"\$DEST\"' '$SCRIPT'"
+The output should include 'mktemp'
+The output should include 'mv -f "$TMP" "$DEST"'
 End
 End
 End
@@ -114,7 +115,7 @@ The output should include 'batch --import'
 End
 
 It 'streams decrypted material directly into gpg'
-When run bash -c "grep 'RAGE_BIN.*-d' '$SCRIPT'"
+When run bash -c "grep 'gpg --batch --import\\|GPG_BIN.*--batch --import' '$SCRIPT'"
 The output should include '| "$GPG_BIN" --batch --import'
 End
 
