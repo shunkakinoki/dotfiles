@@ -90,6 +90,7 @@ let
       assert !galactica.config.home-manager.users.shunkakinoki.nix.enable;
       assert !galactica.config.home-manager.users.shunkakinoki.nix.gc.automatic;
       assert galactica.config.networking.applicationFirewall.enable;
+      assert galactica.config.networking.applicationFirewall.enableStealthMode;
       assert galactica.config.homebrew.onActivation.cleanup == "uninstall";
       assert lib.elem "ollama" packageNames;
       assert !(lib.elem "ollama" (map (brew: brew.name) galactica.config.homebrew.brews));
@@ -731,6 +732,9 @@ let
         assert !(cfg.home.activation ? importGpgKey);
         assert lib.hasInfix "authorize-ssh-keys.sh" cfg.home.activation.authorizeFleetSsh.data;
         assert lib.hasInfix "/root/.ssh" cfg.home.activation.authorizeFleetSsh.data;
+        assert cfg.home.activation ? setupFirewall;
+        assert cfg.systemd.user.services ? wan-firewall;
+        assert cfg.home.activation ? hardenNetwork;
         assert lib.hasInfix "setup-docker\" --non-interactive" cfg.home.activation.setupDocker.data;
         assert herdr.Unit.X-SwitchMethod == "keep-old";
         assert lib.elem "TMPDIR=/var/tmp" herdr.Service.Environment;

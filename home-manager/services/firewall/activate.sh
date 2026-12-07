@@ -5,19 +5,23 @@
 set -euo pipefail
 
 CHAIN="kyber-firewall"
+TAILSCALE_IF="${TAILSCALE_IF:-tailscale0}"
+MANAGE_UFW="${FIREWALL_MANAGE_UFW:-@manageUfw@}"
 
 SUDO_CMD=""
-if command -v sudo >/dev/null 2>&1; then
-  SUDO_CMD="sudo"
-elif [ -x /run/wrappers/bin/sudo ]; then
-  SUDO_CMD="/run/wrappers/bin/sudo"
-elif [ -x /usr/bin/sudo ]; then
-  SUDO_CMD="/usr/bin/sudo"
-elif command -v doas >/dev/null 2>&1; then
-  SUDO_CMD="doas"
-elif [ "$(id -u)" -ne 0 ]; then
-  echo "Firewall setup requires root privileges." >&2
-  exit 1
+if [ "$(id -u)" -ne 0 ]; then
+  if command -v sudo >/dev/null 2>&1; then
+    SUDO_CMD="sudo"
+  elif [ -x /run/wrappers/bin/sudo ]; then
+    SUDO_CMD="/run/wrappers/bin/sudo"
+  elif [ -x /usr/bin/sudo ]; then
+    SUDO_CMD="/usr/bin/sudo"
+  elif command -v doas >/dev/null 2>&1; then
+    SUDO_CMD="doas"
+  else
+    echo "Firewall setup requires root privileges." >&2
+    exit 1
+  fi
 fi
 
 run_root() {
@@ -26,6 +30,57 @@ run_root() {
   else
     "$@"
   fi
+}
+
+tailscale_interface_up() {
+  @ip@ -o link show dev "$TAILSCALE_IF" 2>/dev/null | grep -Eq '<([^>]*,)?UP(,[^>]*)?>'
+}
+
+find_ufw() {
+  if [ -n "${UFW_BIN+x}" ]; then
+    if [ -n "$UFW_BIN" ] && [ -x "$UFW_BIN" ]; then
+      printf '%s\n' "$UFW_BIN"
+    fi
+    return 0
+  fi
+  if command -v ufw >/dev/null 2>&1; then
+    command -v ufw
+  elif [ -x /usr/sbin/ufw ]; then
+    printf '/usr/sbin/ufw\n'
+  elif [ -x /sbin/ufw ]; then
+    printf '/sbin/ufw\n'
+  fi
+}
+
+converge_ufw() {
+  local ufw_bin
+  ufw_bin="$(find_ufw)"
+  if [ -z "$ufw_bin" ]; then
+    echo "Skipping UFW convergence: ufw is not installed."
+    return 0
+  fi
+
+  echo "Converging Tailscale-only UFW policy on $TAILSCALE_IF..."
+  run_root "$ufw_bin" default deny incoming >/dev/null
+  run_root "$ufw_bin" default allow outgoing >/dev/null
+  run_root "$ufw_bin" allow 41641/udp comment "Tailscale" >/dev/null
+  run_root "$ufw_bin" allow in on "$TAILSCALE_IF" comment "Tailscale mesh" >/dev/null
+
+  # Remove any legacy public ingress rules (SSH, Caddy HTTP/HTTPS, cliproxyapi, DBs).
+  local legacy_rule
+  for legacy_rule in \
+    "allow 22/tcp" \
+    "limit 22/tcp" \
+    "allow 80/tcp" \
+    "allow 443/tcp" \
+    "allow 8317/tcp" \
+    "allow 3307/tcp" \
+    "allow 5432/tcp"; do
+    # shellcheck disable=SC2086
+    run_root "$ufw_bin" --force delete $legacy_rule >/dev/null 2>&1 || true
+  done
+
+  run_root "$ufw_bin" --force enable >/dev/null
 }
 
 ipt() {
@@ -101,6 +156,15 @@ ensure_chain() {
   $ipt_cmd -A "$CHAIN" -p udp --dport 41641 -j ACCEPT
   $ipt_cmd -A "$CHAIN" -j DROP
 }
+
+if ! tailscale_interface_up; then
+  echo "Skipping firewall lockdown: $TAILSCALE_IF is not up yet (avoiding SSH lockout before Tailscale joins)."
+  exit 0
+fi
+
+if [ "$MANAGE_UFW" = "1" ]; then
+  converge_ufw
+fi
 
 PUBLIC_IF="$(detect_public_if)"
 
