@@ -33,11 +33,12 @@ The output should include 'stdin.read'
 End
 
 It 'validates socket ownership and Nix-store peer executable via SO_PEERCRED'
-When run bash -c "grep -F 'st.st_uid' '$SCRIPT'; grep -F 'SO_PEERCRED' '$SCRIPT'; grep -F 'peer_exe.startswith(\"/nix/store/\")' '$SCRIPT'; grep -F '\"gnome-keyring-daemon\", \".gnome-keyring-daemon-wrapped\"' '$SCRIPT'; grep -F 'refusing to unlock non-keyring peer' '$SCRIPT'"
+When run bash -c "grep -F 'st.st_uid' '$SCRIPT'; grep -F 'SO_PEERCRED' '$SCRIPT'; grep -F 'peer_exe.startswith(\"/nix/store/\")' '$SCRIPT'; grep -F '\"gnome-keyring-daemon\"' '$SCRIPT'; grep -F '\".gnome-keyring-daemon-wrapped\"' '$SCRIPT'; grep -F 'refusing to unlock non-keyring peer' '$SCRIPT'"
 The output should include 'st.st_uid'
 The output should include 'SO_PEERCRED'
 The output should include 'peer_exe.startswith("/nix/store/")'
-The output should include '"gnome-keyring-daemon", ".gnome-keyring-daemon-wrapped"'
+The output should include '"gnome-keyring-daemon"'
+The output should include '".gnome-keyring-daemon-wrapped"'
 The output should include 'refusing to unlock non-keyring peer'
 End
 End

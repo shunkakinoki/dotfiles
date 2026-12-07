@@ -801,6 +801,7 @@ Describe 'Wave 13 supply-chain pinning, dotfiles-updater signature gate, and con
 It 'pins Cargo git deps, enforces --locked, pins Agent-Reach, passes --exclude-newer, and pins nixos-rebuild'
 When run bash -c '
       ! grep -Eq "branch[[:space:]]*=" "'"$PWD"'/Cargo.toml" || exit 1
+      grep -F "git = \"" "'"$PWD"'/Cargo.toml" | grep -Fv "rev = \"" && exit 2
       grep -Fq "rev = \"" "'"$PWD"'/Cargo.toml" || exit 2
       grep -Eq "cargo install \"\\\$NAME\" --version \"\\\$VERSION\" --locked[[:space:]]+2>&1" "'"$PWD"'/home-manager/modules/cargo-globals/install-cargo-globals.sh" || exit 3
       grep -Eq "cargo install \"\\\$NAME\" \"\\\$\{INSTALL_ARGS\[@\]\}\" --locked[[:space:]]+2>&1" "'"$PWD"'/home-manager/modules/cargo-globals/install-cargo-globals.sh" || exit 4
@@ -875,7 +876,8 @@ When run bash -c '
       grep -Fq "SO_PEERCRED" "'"$PWD"'/named-hosts/matic/unlock-gnome-keyring.py" || exit 4
       grep -Fq "peer_uid != uid" "'"$PWD"'/named-hosts/matic/unlock-gnome-keyring.py" || exit 5
       grep -Fq "peer_exe.startswith(\"/nix/store/\")" "'"$PWD"'/named-hosts/matic/unlock-gnome-keyring.py" || exit 6
-      grep -Fq "\"gnome-keyring-daemon\", \".gnome-keyring-daemon-wrapped\"" "'"$PWD"'/named-hosts/matic/unlock-gnome-keyring.py" || exit 7
+      grep -Fq "\"gnome-keyring-daemon\"," "'"$PWD"'/named-hosts/matic/unlock-gnome-keyring.py" || exit 7
+      grep -Fq "\".gnome-keyring-daemon-wrapped\"," "'"$PWD"'/named-hosts/matic/unlock-gnome-keyring.py" || exit 7
       grep -Eq "^  pull_request:$" "'"$PWD"'/.github/workflows/lua.yml" || exit 8
       echo ok
     '

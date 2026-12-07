@@ -81,6 +81,7 @@ class TestUnlockProtocol(unittest.TestCase):
 
         self.assertEqual(result, 0)
         sock.connect.assert_called_once()
+        mock_realpath.assert_called_with("/proc/4242/exe")
         sock.sendall.assert_called()
 
     @patch(
@@ -160,6 +161,24 @@ class TestUnlockProtocol(unittest.TestCase):
         mock_socket_cls.return_value = sock
 
         with self.assertRaisesRegex(RuntimeError, "non-keyring peer"):
+            unlock("secret-pw")
+        sock.sendall.assert_not_called()
+
+    @patch(
+        "os.path.realpath",
+        return_value="/nix/store/x-gnome-keyring/bin/gnome-keyring-daemon",
+    )
+    @patch("socket.socket")
+    @patch("os.lstat")
+    @patch("os.getuid", return_value=1000)
+    def test_rejects_invalid_peer_pid(
+        self, mock_uid, mock_lstat, mock_socket_cls, mock_realpath
+    ):
+        mock_lstat.return_value = self._make_stat(uid=1000)
+        sock = self._make_socket(result=0, peer_pid=0)
+        mock_socket_cls.return_value = sock
+
+        with self.assertRaisesRegex(RuntimeError, "unexpected socket peer"):
             unlock("secret-pw")
         sock.sendall.assert_not_called()
 
