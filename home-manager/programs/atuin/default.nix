@@ -12,9 +12,10 @@ let
   # Headless Kamino workers run automated agent and cron shells continuously;
   # recording every command and thread there grows multi-GB local SQLite DBs.
   enabled = uploadOnly || !inputs.host.isKamino;
-  # Threads (agent session capture/resume) shipped in 18.24; older builds
-  # silently ignore the [threads] table and stop capturing.
-  minVersion = "18.24.0";
+  # Threads (agent session capture/resume) shipped in 18.24; sync.mode =
+  # "upload" shipped in 18.26 (atuinsh/atuin#4850). Older builds ignore or
+  # reject the key and keep full two-way sync.
+  minVersion = "18.26.0";
   loginSecret = ../../../named-hosts/atuin/login.age;
   hookClient = pkgs.writeShellScriptBin "atuin" (
     lib.replaceStrings
@@ -48,7 +49,7 @@ lib.mkIf enabled {
   assertions = [
     {
       assertion = lib.versionAtLeast pkgs.atuin.version minVersion;
-      message = "atuin ${pkgs.atuin.version} < ${minVersion}: Threads capture needs a newer nixpkgs.";
+      message = "atuin ${pkgs.atuin.version} < ${minVersion}: threads capture and sync.mode=upload need a newer nixpkgs.";
     }
   ];
 
@@ -93,6 +94,7 @@ lib.mkIf enabled {
       local_timeout = 120;
       sync = {
         records = true;
+        mode = lib.mkIf uploadOnly "upload";
       };
       threads = {
         capture = true;
