@@ -101,6 +101,12 @@ docker_args=(
   -p "127.0.0.1:3100:3100"
   --add-host "host.docker.internal:host-gateway"
   --security-opt=no-new-privileges:true
+  --cap-drop=ALL
+  --cap-add=CHOWN
+  --cap-add=DAC_OVERRIDE
+  --cap-add=FOWNER
+  --cap-add=SETGID
+  --cap-add=SETUID
   --pids-limit 2048
   -v "$DATA_DIR:/paperclip"
   -e "HOST=0.0.0.0"

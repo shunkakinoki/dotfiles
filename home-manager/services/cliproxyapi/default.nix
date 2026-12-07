@@ -129,6 +129,12 @@ let
         RestartSec = "5s";
         UMask = "0077";
         NoNewPrivileges = true;
+        LimitCORE = 0;
+        LockPersonality = true;
+        RestrictRealtime = true;
+        RestrictSUIDSGID = true;
+        MemoryDenyWriteExecute = true;
+        RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6 AF_NETLINK";
         MemoryMax = "128M";
         TasksMax = 32;
       };
@@ -227,6 +233,7 @@ in
         Restart = "always";
         RestartSec = 3;
         UMask = "0077";
+        LimitCORE = 0;
       };
       Install.WantedBy = [ "default.target" ];
     };
@@ -253,6 +260,12 @@ in
         RestartSec = 5;
         UMask = "0077";
         NoNewPrivileges = true;
+        LimitCORE = 0;
+        LockPersonality = true;
+        RestrictRealtime = true;
+        RestrictSUIDSGID = true;
+        MemoryDenyWriteExecute = true;
+        RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6 AF_NETLINK";
         MemoryMax = "512M";
         TasksMax = 256;
       };
@@ -290,6 +303,12 @@ in
         ExecStart = "${pkgs.systemd}/bin/systemctl --user try-reload-or-restart cliproxyapi.service";
         UMask = "0077";
         NoNewPrivileges = true;
+        LimitCORE = 0;
+        LockPersonality = true;
+        RestrictRealtime = true;
+        RestrictSUIDSGID = true;
+        MemoryDenyWriteExecute = true;
+        RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6 AF_NETLINK";
       };
     };
 

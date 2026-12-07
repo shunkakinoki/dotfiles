@@ -7,11 +7,23 @@ SYSCTL_CONF="${BESKAR_NET_SYSCTL_CONF:-/etc/sysctl.d/60-beskar-net-hardening.con
 
 sysctl_content=$(
   cat <<'SYSCTL'
-# Beskar network & filesystem hardening (loose rp_filter=2 keeps Tailscale routing working)
+# Beskar network, filesystem, and kernel LPE zero-day hardening
+# (loose rp_filter=2 keeps Tailscale routing working)
 fs.protected_regular = 2
 fs.protected_fifos = 2
 fs.protected_symlinks = 1
 fs.protected_hardlinks = 1
+fs.suid_dumpable = 0
+kernel.io_uring_disabled = 2
+kernel.unprivileged_bpf_disabled = 1
+net.core.bpf_jit_harden = 2
+kernel.kptr_restrict = 2
+kernel.dmesg_restrict = 1
+kernel.yama.ptrace_scope = 1
+kernel.perf_event_paranoid = 3
+kernel.kexec_load_disabled = 1
+dev.tty.ldisc_autoload = 0
+kernel.sysrq = 0
 net.ipv4.conf.all.accept_redirects = 0
 net.ipv4.conf.default.accept_redirects = 0
 net.ipv6.conf.all.accept_redirects = 0
@@ -37,5 +49,5 @@ if [ ! -f "$SYSCTL_CONF" ] || [ "$(cat "$SYSCTL_CONF")" != "$sysctl_content" ]; 
   echo "Wrote $SYSCTL_CONF."
 fi
 if command -v sysctl >/dev/null 2>&1; then
-  sysctl -q -p "$SYSCTL_CONF"
+  sysctl -q -e -p "$SYSCTL_CONF"
 fi

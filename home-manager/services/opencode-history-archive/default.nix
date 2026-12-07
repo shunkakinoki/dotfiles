@@ -42,6 +42,11 @@ in
       TimeoutStartSec = "30m";
       UMask = "0077";
       NoNewPrivileges = true;
+      LimitCORE = 0;
+      LockPersonality = true;
+      RestrictRealtime = true;
+      RestrictSUIDSGID = true;
+      RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6 AF_NETLINK";
       MemoryMax = "1G";
       TasksMax = 64;
       ExecStart = "${pkgs.bash}/bin/bash ${./archive.sh}";

@@ -84,6 +84,7 @@ lib.mkIf host.isKyber {
       ];
       WorkingDirectory = "${homeDir}/.openclaw";
       UMask = "0077";
+      LimitCORE = 0;
       StandardOutput = "append:/tmp/openclaw/openclaw-gateway.log";
       StandardError = "append:/tmp/openclaw/openclaw-gateway.log";
     };
@@ -111,6 +112,12 @@ lib.mkIf host.isKyber {
       RestartSec = "30s";
       UMask = "0077";
       NoNewPrivileges = true;
+      LimitCORE = 0;
+      LockPersonality = true;
+      RestrictRealtime = true;
+      RestrictSUIDSGID = true;
+      MemoryDenyWriteExecute = true;
+      RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6 AF_NETLINK";
       MemoryMax = "256M";
       TasksMax = 64;
     };
@@ -142,6 +149,12 @@ lib.mkIf host.isKyber {
       WorkingDirectory = "${homeDir}/.openclaw";
       UMask = "0077";
       NoNewPrivileges = true;
+      LimitCORE = 0;
+      LockPersonality = true;
+      RestrictRealtime = true;
+      RestrictSUIDSGID = true;
+      MemoryDenyWriteExecute = true;
+      RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6 AF_NETLINK";
       StandardOutput = "append:/tmp/openclaw/openclaw-state-maintenance.log";
       StandardError = "append:/tmp/openclaw/openclaw-state-maintenance.log";
     };

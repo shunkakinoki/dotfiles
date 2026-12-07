@@ -59,6 +59,13 @@ ensure_container() {
       --name "$CONTAINER_NAME" \
       --restart=unless-stopped \
       --security-opt=no-new-privileges:true \
+      --cap-drop=ALL \
+      --cap-add=CHOWN \
+      --cap-add=DAC_OVERRIDE \
+      --cap-add=FOWNER \
+      --cap-add=SETGID \
+      --cap-add=SETUID \
+      --pids-limit 512 \
       -p "127.0.0.1:${HOST_PORT}:${CONTAINER_PORT}" \
       --mount "type=volume,src=${DATA_VOLUME},dst=/var/lib/postgresql" \
       --mount "type=bind,src=${PASSWORD_FILE},dst=/run/secrets/postgres-password,readonly" \

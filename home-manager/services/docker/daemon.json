@@ -11,5 +11,6 @@
     "max-file": "3"
   },
   "live-restore": true,
-  "no-new-privileges": true
+  "no-new-privileges": true,
+  "icc": false
 }

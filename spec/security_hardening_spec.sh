@@ -888,4 +888,95 @@ The output should equal 'ok'
 End
 End
 
+Describe 'Wave 14 zero-day kernel mitigations, container containment, and service exploit hardening'
+It 'enforces kernel LPE zero-day sysctls across matic, beskar, kyber, kamino, and andor'
+When run bash -c '
+      for f in \
+        named-hosts/beskar/activate-net-hardening.sh \
+        named-hosts/kyber/activate-net-hardening.sh \
+        named-hosts/kamino/activate.sh \
+        named-hosts/andor/activate-net-hardening.sh; do
+        grep -Fq "kernel.io_uring_disabled = 2" "'"$PWD"'/$f" || { echo "missing io_uring in $f"; exit 1; }
+        grep -Fq "kernel.unprivileged_bpf_disabled = 1" "'"$PWD"'/$f" || { echo "missing bpf in $f"; exit 2; }
+        grep -Fq "net.core.bpf_jit_harden = 2" "'"$PWD"'/$f" || { echo "missing bpf_jit_harden in $f"; exit 3; }
+        grep -Fq "kernel.kptr_restrict = 2" "'"$PWD"'/$f" || { echo "missing kptr_restrict in $f"; exit 4; }
+        grep -Fq "kernel.yama.ptrace_scope = 1" "'"$PWD"'/$f" || { echo "missing ptrace_scope in $f"; exit 5; }
+        grep -Fq "dev.tty.ldisc_autoload = 0" "'"$PWD"'/$f" || { echo "missing ldisc_autoload in $f"; exit 6; }
+        grep -Fq "fs.suid_dumpable = 0" "'"$PWD"'/$f" || { echo "missing suid_dumpable in $f"; exit 7; }
+        grep -Fq "sysctl -q -e -p" "'"$PWD"'/$f" || { echo "missing sysctl -e in $f"; exit 8; }
+      done
+      grep -Fq "\"kernel.io_uring_disabled\" = 2;" "'"$PWD"'/named-hosts/matic/default.nix" || exit 9
+      grep -Fq "\"slab_nomerge\"" "'"$PWD"'/named-hosts/matic/default.nix" || exit 10
+      grep -Fq "\"init_on_alloc=1\"" "'"$PWD"'/named-hosts/matic/default.nix" || exit 11
+      grep -Fq "\"init_on_free=1\"" "'"$PWD"'/named-hosts/matic/default.nix" || exit 12
+      grep -Fq "\"randomize_kstack_offset=on\"" "'"$PWD"'/named-hosts/matic/default.nix" || exit 13
+      grep -Fq "Storage = \"none\";" "'"$PWD"'/named-hosts/matic/default.nix" || exit 14
+      grep -Fq "activate-net-hardening.sh" "'"$PWD"'/named-hosts/andor/default.nix" || exit 15
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+
+It 'converges Andor kernel hardening sysctls via activate-net-hardening.sh'
+When run bash -c '
+      tmp=$(mktemp -d)
+      trap "rm -rf \"$tmp\"" EXIT
+      cat >"$tmp/sysctl" <<'"'"'EOF'"'"'
+#!/usr/bin/env bash
+printf "sysctl %s\n" "$*" >>"$CALL_LOG"
+EOF
+      cat >"$tmp/sudo" <<'"'"'EOF'"'"'
+#!/usr/bin/env bash
+exec "$@"
+EOF
+      chmod +x "$tmp/sysctl" "$tmp/sudo"
+      : >"$tmp/called.log"
+      CALL_LOG="$tmp/called.log" ANDOR_NET_SYSCTL_CONF="$tmp/60-andor.conf" PATH="$tmp:$PATH" bash "'"$PWD"'/named-hosts/andor/activate-net-hardening.sh" >/dev/null
+      grep -Fq "kernel.io_uring_disabled = 2" "$tmp/60-andor.conf" &&
+      grep -Fq "kernel.kptr_restrict = 2" "$tmp/60-andor.conf" &&
+      grep -Fq "sysctl -q -e -p $tmp/60-andor.conf" "$tmp/called.log" &&
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+
+It 'hardens Docker daemon ICC, container capabilities, Renovate digest tracking, Obsidian CDP, k3s and systemd core/exploit limits'
+When run bash -c '
+      jq -e ".icc == false" "'"$PWD"'/home-manager/services/docker/daemon.json" >/dev/null || exit 1
+      for f in \
+        home-manager/services/cliproxyapi/scripts/swap.sh \
+        home-manager/services/docker-postgres/start-postgres.sh \
+        home-manager/services/paperclip/start.sh; do
+        grep -Fq -- "--cap-drop=ALL" "'"$PWD"'/$f" || { echo "missing cap-drop in $f"; exit 2; }
+      done
+      jq -e ".customManagers | map(.managerFilePatterns[]) | index(\"/^home-manager/services/paperclip/start\\\\.sh$/\") != null and index(\"/^home-manager/services/docker-postgres/start-postgres\\\\.sh$/\") != null" "'"$PWD"'/renovate.json" >/dev/null || exit 3
+      ! grep -Fq -- "--remote-debugging-port=9222" "'"$PWD"'/home-manager/services/obsidian/obsidian-headless.sh" || exit 4
+      grep -Fq "LimitCORE=0" "'"$PWD"'/config/k3s/k3s.service" || exit 5
+      ! grep -Fq "LimitCORE=infinity" "'"$PWD"'/config/k3s/k3s.service" || exit 6
+      for f in \
+        named-hosts/beskar/default.nix \
+        home-manager/services/cliproxyapi/default.nix \
+        home-manager/services/cpa-manager-plus/default.nix \
+        home-manager/services/docker-postgres/default.nix \
+        home-manager/services/paperclip/default.nix \
+        home-manager/services/crabbox/default.nix \
+        home-manager/services/hermes/default.nix \
+        home-manager/services/openclaw/default.nix \
+        home-manager/services/obsidian/default.nix \
+        home-manager/services/qmd/default.nix \
+        home-manager/services/opencode-history-archive/default.nix; do
+        grep -Fq "LimitCORE = 0;" "'"$PWD"'/$f" || { echo "missing LimitCORE in $f"; exit 7; }
+        grep -Fq "LockPersonality = true;" "'"$PWD"'/$f" || { echo "missing LockPersonality in $f"; exit 8; }
+        grep -Fq "RestrictSUIDSGID = true;" "'"$PWD"'/$f" || { echo "missing RestrictSUIDSGID in $f"; exit 9; }
+      done
+      grep -Fq "MemoryDenyWriteExecute = true;" "'"$PWD"'/named-hosts/beskar/default.nix" || exit 10
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+End
+
 End

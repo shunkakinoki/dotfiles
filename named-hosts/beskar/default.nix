@@ -137,6 +137,12 @@ home-manager.lib.homeManagerConfiguration {
             RestartSec = 3;
             UMask = "0077";
             NoNewPrivileges = true;
+            LimitCORE = 0;
+            LockPersonality = true;
+            RestrictRealtime = true;
+            RestrictSUIDSGID = true;
+            MemoryDenyWriteExecute = true;
+            RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6 AF_NETLINK";
           };
           Install.WantedBy = [ "default.target" ];
         };
@@ -149,6 +155,14 @@ home-manager.lib.homeManagerConfiguration {
             Environment = [
               "PATH=${pkgs.coreutils}/bin:/usr/bin:/bin"
             ];
+            UMask = "0077";
+            NoNewPrivileges = true;
+            LimitCORE = 0;
+            LockPersonality = true;
+            RestrictRealtime = true;
+            RestrictSUIDSGID = true;
+            MemoryDenyWriteExecute = true;
+            RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6 AF_NETLINK";
           };
         };
 

@@ -57,6 +57,10 @@ home-manager.lib.homeManagerConfiguration {
             export PATH="/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
             $DRY_RUN_CMD ${pkgs.bash}/bin/bash "${./activate-sshd.sh}"
           '';
+          activation.hardenKernelNet = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+            export PATH="/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
+            $DRY_RUN_CMD ${pkgs.bash}/bin/bash "${./activate-net-hardening.sh}"
+          '';
         };
 
         programs.home-manager.enable = true;
