@@ -201,4 +201,55 @@ The status should be success
 End
 End
 
+Describe 'Wave 2 CI, container, and agent hook hardening'
+It 'declares explicit least-privilege permissions across GitHub Actions workflows and keeps PAT_TOKEN out of ~/.gitconfig'
+When run bash -c '
+      for f in "'"$PWD"'/.github/workflows/"*.yml; do
+        grep -Eq "^permissions:" "$f" || { echo "missing permissions in $f"; exit 1; }
+      done
+      ! grep -Fq "git config --global url." "'"$PWD"'/.github/workflows/upgrade.yml" || exit 2
+      grep -Fq "GIT_CONFIG_KEY_0=\"http.https://github.com/.extraheader\"" "'"$PWD"'/.github/workflows/upgrade.yml" || exit 3
+      grep -Fq "nixpkgs#gitleaks" "'"$PWD"'/.github/workflows/shell.yml" || exit 4
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+
+It 'enforces no-new-privileges on managed Docker service containers'
+When run bash -c '
+      for f in \
+        home-manager/services/cliproxyapi/scripts/start.sh \
+        home-manager/services/cliproxyapi/scripts/swap.sh \
+        home-manager/services/cpa-manager-plus/start.sh \
+        home-manager/services/docker-postgres/start-postgres.sh; do
+        grep -Fq -- "--security-opt=no-new-privileges:true" "'"$PWD"'/$f" || { echo "missing in $f"; exit 1; }
+      done
+      grep -Fq -- "--cap-drop=ALL" "'"$PWD"'/home-manager/services/cpa-manager-plus/start.sh" || exit 2
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+
+It 'filters secret-bearing commands in codex and devin atuin-history hooks'
+When run bash -c '
+      tmp=$(mktemp -d)
+      trap "rm -rf \"$tmp\"" EXIT
+      cat >"$tmp/atuin" <<'"'"'EOF'"'"'
+#!/usr/bin/env bash
+printf "CALLED %s\n" "$*" >>"$CALL_LOG"
+EOF
+      chmod +x "$tmp/atuin"
+      : >"$tmp/called.log"
+      tok="$(printf "%s%s" "sk-or-v1-" "a1b2c3d4e5f6a7b8c9d0")"
+      printf "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"echo %s\"},\"cwd\":\"/tmp\"}\n" "$tok" | CALL_LOG="$tmp/called.log" PATH="$tmp:$PATH" bash "'"$PWD"'/config/codex/hooks/atuin-history.sh"
+      printf "{\"tool_name\":\"exec\",\"tool_input\":{\"command\":\"doppler secrets download\"},\"cwd\":\"/tmp\"}\n" | CALL_LOG="$tmp/called.log" PATH="$tmp:$PATH" bash "'"$PWD"'/config/devin/hooks/atuin-history.sh"
+      [ ! -s "$tmp/called.log" ] && echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+End
+
 End

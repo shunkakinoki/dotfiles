@@ -79,6 +79,24 @@ When run run_hook_and_log '{"cwd":"/tmp","tool_name":"Read","tool_input":{"path"
 The status should be success
 The output should eq ''
 End
+
+It 'skips secret-bearing and leading-space Bash commands'
+or_tok="$(printf '%s%s' 'sk-or-v1-' 'a1b2c3d4e5f6a7b8c9d0')"
+dp_tok="$(printf '%s%s' 'dp.st.prd.' 'aB9kLm2PqR7vXy4Wz1Cd8Ef3Gh6Jk0Mn')"
+When run bash -c '
+  run_one() {
+    printf "%s\n" "$1" | PATH="'"$MOCK_BIN"':$PATH" HOME=/nonexistent bash "'"$HOOK_SCRIPT"'"
+  }
+  run_one "{\"cwd\":\"'"$TEMP_CWD"'\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\" echo secret-space\"},\"tool_result\":{\"exit_code\":0}}"
+  run_one "{\"cwd\":\"'"$TEMP_CWD"'\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"echo '"$or_tok"'\"},\"tool_result\":{\"exit_code\":0}}"
+  run_one "{\"cwd\":\"'"$TEMP_CWD"'\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"echo '"$dp_tok"'\"},\"tool_result\":{\"exit_code\":0}}"
+  run_one "{\"cwd\":\"'"$TEMP_CWD"'\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"doppler secrets download --project dotfiles\"},\"tool_result\":{\"exit_code\":0}}"
+  run_one "{\"cwd\":\"'"$TEMP_CWD"'\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"API_KEY=supersecret curl https://example.com\"},\"tool_result\":{\"exit_code\":0}}"
+  cat "'"$MOCK_LOG"'"
+'
+The status should be success
+The output should eq ''
+End
 End
 
 Describe 'hook wiring'

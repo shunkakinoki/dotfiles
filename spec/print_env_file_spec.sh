@@ -91,12 +91,26 @@ The line 1 of output should equal 'AMP_API_KEY=amp'
 The line 2 of output should equal 'OPENCODE_API_KEY=opencode'
 End
 
-It 'filters out upstream OpenRouter keys while keeping other vars'
+It 'filters out upstream OpenRouter and daemon-only keys while keeping other vars'
 When call print_env 'CLIPROXY_API_KEY=cliproxy-value
-OPENROUTER_API_KEY=sk-or-secret
-OPENROUTER_BYOK_API_KEY=sk-or-byok
-OPENROUTER_BILLING_MANAGEMENT_KEY=sk-or-mgmt
-export OPENROUTER_API_KEY=sk-or-exported
+OPENROUTER_API_KEY=or-val
+OPENROUTER_BYOK_API_KEY=or-byok
+OPENROUTER_BILLING_MANAGEMENT_KEY=or-mgmt
+export OPENROUTER_API_KEY=or-exported
+CLIPROXY_MANAGEMENT_PASSWORD=mgmt-pass
+CLIPROXY_MANAGEMENT_KEY=mgmt-key
+CPA_MANAGER_ADMIN_KEY=cpa-admin
+OBJECTSTORE_ACCESS_KEY=obj-ak
+OBJECTSTORE_SECRET_KEY=obj-sk
+ALIYUN_TOKEN_PLAN_API_KEY=aliyun-key
+VERBOO_API_KEY=verboo-key
+SURPLUS_API_KEY=surplus-key
+SURPLUS_BULK_API_KEYS=surplus-bulk
+SURPLUS_DEEPSEEK_API_KEYS=surplus-ds
+HERMES_GATEWAY_TOKEN=hermes-gw
+OPENCLAW_GATEWAY_TOKEN=openclaw-gw
+OPENCLAW_HOOKS_TOKEN=openclaw-hooks
+GH_FLEET_APP_BOT_PRIVATE_KEY_B64=pem-b64
 AMP_API_KEY=amp-value'
 The line 1 of output should equal 'CLIPROXY_API_KEY=cliproxy-value'
 The line 2 of output should equal 'AMP_API_KEY=amp-value'
