@@ -30,6 +30,8 @@ cat >"$CADDYFILE" <<EOF
 
 ${HOST_NAME} {
 	bind ${BIND_IP}
+	@management path /management.html /v0/management*
+	respond @management 403
 	reverse_proxy ${UPSTREAM} {
 		flush_interval -1
 		transport http {
