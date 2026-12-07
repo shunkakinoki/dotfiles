@@ -277,6 +277,33 @@ When run bash -c '
       grep -Fq "setKaminoNetHardening" "'"$PWD"'/named-hosts/kamino/default.nix" &&
       grep -Fq "settings.Resolve.LLMNR = \"false\";" "'"$PWD"'/named-hosts/matic/default.nix" &&
       grep -Fq "\"net.ipv4.tcp_syncookies\" = 1;" "'"$PWD"'/named-hosts/matic/default.nix" &&
+      grep -Fq "activate-net-hardening.sh" "'"$PWD"'/named-hosts/beskar/default.nix" &&
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+
+It 'converges Beskar network sysctls and rate-limited UFW baseline'
+When run bash -c '
+      tmp=$(mktemp -d)
+      trap "rm -rf \"$tmp\"" EXIT
+      cat >"$tmp/sysctl" <<'"'"'EOF'"'"'
+#!/usr/bin/env bash
+printf "sysctl %s\n" "$*" >>"$CALL_LOG"
+EOF
+      cat >"$tmp/ufw" <<'"'"'EOF'"'"'
+#!/usr/bin/env bash
+printf "ufw %s\n" "$*" >>"$CALL_LOG"
+EOF
+      chmod +x "$tmp/sysctl" "$tmp/ufw"
+      : >"$tmp/called.log"
+      CALL_LOG="$tmp/called.log" BESKAR_NET_SYSCTL_CONF="$tmp/60-beskar.conf" PATH="$tmp:$PATH" bash "'"$PWD"'/named-hosts/beskar/activate-net-hardening.sh" >/dev/null
+      grep -Fq "net.ipv4.conf.all.send_redirects = 0" "$tmp/60-beskar.conf" &&
+      grep -Fq "net.ipv4.conf.all.rp_filter = 2" "$tmp/60-beskar.conf" &&
+      grep -Fq "ufw default deny incoming" "$tmp/called.log" &&
+      grep -Fq "ufw limit 22/tcp" "$tmp/called.log" &&
+      grep -Fq "ufw delete allow 22/tcp" "$tmp/called.log" &&
       echo ok
     '
 The status should be success
