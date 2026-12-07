@@ -311,4 +311,46 @@ The output should equal 'ok'
 End
 End
 
+Describe 'Wave 4 red-team supply-chain, CI, and agent secret-guard hardening'
+It 'scopes pullfrog.yml to OPENROUTER_API_KEY only and sets permissions on git-ai.yaml'
+When run bash -c '
+      ! grep -Eq "(ANTHROPIC_API_KEY|OPENAI_API_KEY|CLAUDE_CODE_OAUTH_TOKEN|GEMINI_API_KEY|XAI_API_KEY|DEEPSEEK_API_KEY|MOONSHOT_API_KEY|OPENCODE_API_KEY):" "'"$PWD"'/.github/workflows/pullfrog.yml" &&
+      grep -Fq "OPENROUTER_API_KEY:" "'"$PWD"'/.github/workflows/pullfrog.yml" &&
+      grep -Eq "^permissions:" "'"$PWD"'/.github/workflows/git-ai.yaml" &&
+      grep -Fq "timeout-minutes:" "'"$PWD"'/.github/workflows/git-ai.yaml" &&
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+
+It 'denies host secret stores and doppler secrets in Claude settings and avoids predictable /tmp paths in Makefile'
+When run bash -c '
+      for f in config/claude/settings.tpl.json config/claude/settings.json; do
+        grep -Fq "Bash(doppler secrets:*)" "'"$PWD"'/$f" || exit 1
+        grep -Fq "**/.cli-proxy-api/**" "'"$PWD"'/$f" || exit 2
+        grep -Fq "**/.config/agenix/**" "'"$PWD"'/$f" || exit 3
+        grep -Fq "**/.t3/userdata/secrets/**" "'"$PWD"'/$f" || exit 4
+      done
+      ! grep -Fq "/tmp/daemon.json" "'"$PWD"'/Makefile" || exit 5
+      ! grep -Fq "/tmp/nvim-check.log" "'"$PWD"'/Makefile" || exit 6
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+
+It 'pins postgres and paperclip images by SHA256 digest and locks cliproxy objectstore to 0700'
+When run bash -c '
+      grep -Eq "IMAGE=\"postgres:18@sha256:[0-9a-f]{64}\"" "'"$PWD"'/home-manager/services/docker-postgres/start-postgres.sh" &&
+      grep -Eq "ghcr\.io/paperclipai/paperclip:latest@sha256:[0-9a-f]{64}" "'"$PWD"'/home-manager/services/paperclip/start.sh" &&
+      grep -Fq -- "--security-opt=no-new-privileges:true" "'"$PWD"'/home-manager/services/paperclip/start.sh" &&
+      grep -Fq "chmod 700 \"\$CONFIG_DIR\" \"\$CONFIG_DIR/objectstore\"" "'"$PWD"'/home-manager/services/cliproxyapi/scripts/start.sh" &&
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+End
+
 End

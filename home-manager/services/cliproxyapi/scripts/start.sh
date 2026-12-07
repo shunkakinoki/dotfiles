@@ -5,8 +5,8 @@ umask 077
 . "@common@"
 
 CONFIG_DIR="${HOME}/.cli-proxy-api"
-mkdir -p "$CONFIG_DIR"
-chmod 700 "$CONFIG_DIR"
+mkdir -p "$CONFIG_DIR" "$CONFIG_DIR/objectstore" "$CONFIG_DIR/objectstore/auths"
+chmod 700 "$CONFIG_DIR" "$CONFIG_DIR/objectstore" "$CONFIG_DIR/objectstore/auths"
 TEMPLATE="$CONFIG_DIR/config.template.yaml"
 CONFIG="$CONFIG_DIR/config.yaml"
 AUTH_DIR="${CONFIG_DIR}/objectstore/auths"
