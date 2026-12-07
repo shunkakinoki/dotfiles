@@ -42,10 +42,18 @@ emit_file() {
 
     case "$key" in
     '' | [0-9]* | *[!A-Za-z0-9_]*) continue ;;
-    # Upstream OpenRouter credentials belong only to services that read
-    # ~/dotfiles/.env directly (e.g. cliproxyapi), never to interactive shells
-    # or the macOS GUI environment where agents can snapshot or log them.
-    OPENROUTER_API_KEY | OPENROUTER_BYOK_API_KEY | OPENROUTER_BILLING_MANAGEMENT_KEY) continue ;;
+    # Upstream provider, proxy admin, objectstore, gateway, and GitHub App
+    # private keys belong only to services/hydrators that read ~/dotfiles/.env
+    # directly, never to interactive shells or the macOS GUI environment where
+    # agents can snapshot or log them.
+    OPENROUTER_API_KEY | OPENROUTER_BYOK_API_KEY | OPENROUTER_BILLING_MANAGEMENT_KEY | \
+      CLIPROXY_MANAGEMENT_PASSWORD | CLIPROXY_MANAGEMENT_KEY | CPA_MANAGER_ADMIN_KEY | \
+      OBJECTSTORE_ACCESS_KEY | OBJECTSTORE_SECRET_KEY | \
+      ALIYUN_TOKEN_PLAN_API_KEY | VERBOO_API_KEY | \
+      SURPLUS_API_KEY | SURPLUS_BULK_API_KEY | SURPLUS_BULK_API_KEYS | \
+      SURPLUS_DEEPSEEK_API_KEY | SURPLUS_DEEPSEEK_API_KEYS | \
+      HERMES_GATEWAY_TOKEN | OPENCLAW_GATEWAY_TOKEN | OPENCLAW_HOOKS_TOKEN | \
+      GH_FLEET_APP_*_PRIVATE_KEY_B64) continue ;;
     esac
     if [ -n "$only_key" ] && [ "$key" != "$only_key" ]; then
       continue

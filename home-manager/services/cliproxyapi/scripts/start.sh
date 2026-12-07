@@ -773,6 +773,8 @@ if [ "$(uname)" = "Linux" ] && command -v docker >/dev/null 2>&1; then
   docker run -d --rm \
     --name cliproxyapi \
     --network host \
+    --security-opt=no-new-privileges:true \
+    --pids-limit 512 \
     --cpu-shares 262144 \
     --blkio-weight 1000 \
     --ulimit nofile=65536:65536 \

@@ -21,6 +21,15 @@ tool_name=$(jq_read '.tool_name // empty')
 bash_command=$(jq_read '.tool_input.command // empty')
 [ -n "$bash_command" ] || exit 0
 
+# Never pass secret-bearing commands to `atuin history start` (both to keep
+# secrets out of process argv/audit logs and out of synced Atuin history).
+case "$bash_command" in
+[[:space:]]*) exit 0 ;;
+esac
+if [[ "$bash_command" =~ (sk-or-v1-[0-9A-Za-z_-]{16,}|sk-ant-[0-9A-Za-z_-]{16,}|dp\.(st|pt|ct|sa|audit|cli)\.[0-9A-Za-z._-]{16,}|(^|[[:space:]])doppler[[:space:]].*secrets|Authorization:[[:space:]]*Bearer[[:space:]]+[^[:space:]]+|x-access-token:[^[:space:]@]+|(API_KEY|TOKEN|SECRET|PASSWORD)=[^[:space:]]+) ]]; then
+  exit 0
+fi
+
 exit_code=$(jq_read '
   (if .tool_response | type == "object" then .tool_response.exit_code else null end)
   // 0

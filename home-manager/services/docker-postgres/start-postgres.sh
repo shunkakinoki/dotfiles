@@ -58,6 +58,7 @@ ensure_container() {
     docker run -d \
       --name "$CONTAINER_NAME" \
       --restart=unless-stopped \
+      --security-opt=no-new-privileges:true \
       -p "127.0.0.1:${HOST_PORT}:${CONTAINER_PORT}" \
       --mount "type=volume,src=${DATA_VOLUME},dst=/var/lib/postgresql" \
       --mount "type=bind,src=${PASSWORD_FILE},dst=/run/secrets/postgres-password,readonly" \

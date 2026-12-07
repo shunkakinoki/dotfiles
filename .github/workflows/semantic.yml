@@ -5,6 +5,8 @@ on:
       - opened
       - edited
       - reopened
+permissions:
+  contents: read
 jobs:
   semantic-pr:
     runs-on: ubuntu-latest

@@ -6,4 +6,22 @@ set -euo pipefail
 . "${HOME}/.config/shell/load-env-file.sh"
 _hm_load_env_file
 
+# Scrub daemon-only secrets that systemd EnvironmentFile=-~/dotfiles/.env may
+# have injected into the unit before this wrapper ran, keeping herdr agent
+# panes aligned with print-env-file.sh exclusions.
+unset \
+  OPENROUTER_API_KEY OPENROUTER_BYOK_API_KEY OPENROUTER_BILLING_MANAGEMENT_KEY \
+  CLIPROXY_MANAGEMENT_PASSWORD CLIPROXY_MANAGEMENT_KEY CPA_MANAGER_ADMIN_KEY \
+  OBJECTSTORE_ACCESS_KEY OBJECTSTORE_SECRET_KEY \
+  ALIYUN_TOKEN_PLAN_API_KEY VERBOO_API_KEY \
+  SURPLUS_API_KEY SURPLUS_BULK_API_KEY SURPLUS_BULK_API_KEYS \
+  SURPLUS_DEEPSEEK_API_KEY SURPLUS_DEEPSEEK_API_KEYS \
+  HERMES_GATEWAY_TOKEN OPENCLAW_GATEWAY_TOKEN OPENCLAW_HOOKS_TOKEN
+for _herdr_env_var in "${!GH_FLEET_APP_@}"; do
+  case "$_herdr_env_var" in
+  *_PRIVATE_KEY_B64) unset "$_herdr_env_var" ;;
+  esac
+done
+unset _herdr_env_var
+
 exec "$1" server

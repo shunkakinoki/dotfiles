@@ -37,6 +37,28 @@ The line 2 of output should equal '$(touch should-not-exist)'
 The line 3 of output should equal 'server'
 End
 
+It 'scrubs daemon-only secrets inherited from systemd EnvironmentFile'
+cat >"$TEMP_HOME/herdr-check" <<'CLI'
+#!/usr/bin/env bash
+printf 'or=%s mgmt=%s obj=%s app=%s ok=%s\n' \
+  "${OPENROUTER_API_KEY:-unset}" \
+  "${CLIPROXY_MANAGEMENT_PASSWORD:-unset}" \
+  "${OBJECTSTORE_SECRET_KEY:-unset}" \
+  "${GH_FLEET_APP_TEST_PRIVATE_KEY_B64:-unset}" \
+  "${HERDR_TEST_VALUE:-unset}"
+CLI
+chmod +x "$TEMP_HOME/herdr-check"
+When run env -u DOTFILES_ENV_FILE -u HM_PRINT_ENV_FILE \
+  HOME="$TEMP_HOME" \
+  OPENROUTER_API_KEY=leaked-or \
+  CLIPROXY_MANAGEMENT_PASSWORD=leaked-mgmt \
+  OBJECTSTORE_SECRET_KEY=leaked-obj \
+  GH_FLEET_APP_TEST_PRIVATE_KEY_B64=leaked-pem \
+  bash "$SCRIPT" "$TEMP_HOME/herdr-check"
+The status should be success
+The output should equal 'or=unset mgmt=unset obj=unset app=unset ok=value with spaces'
+End
+
 Describe 'Herdr package ownership'
 It 'keeps Herdr in the Nix Home Manager package set'
 When run grep -Fx '  pkgs.llm-agents.herdr' "$PACKAGE_CONFIG"
