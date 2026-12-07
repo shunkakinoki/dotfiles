@@ -58,6 +58,6 @@ jobs:
             exit "$status"
           fi
           jq -r '.results[]?.packages[]? | .package as $p | .groups[]? | "\($p.name)@\($p.version) [\(.max_severity // "unknown")]: \(.ids | join(", "))"' osv-report.json
-          critical=$(jq '[.results[]?.packages[]?.groups[]?.max_severity | select((. | ascii_upcase) == "CRITICAL" or ((. | tonumber? // 0) >= 9.0))] | length' osv-report.json)
+          critical=$(jq '[.results[]?.packages[]?.groups[]?.max_severity | select(((. // "") | tostring | ascii_upcase) == "CRITICAL" or ((. | tonumber? // 0) >= 9.0))] | length' osv-report.json)
           echo "Critical OSV advisories in Cargo.lock: $critical"
           test "$critical" -eq 0
