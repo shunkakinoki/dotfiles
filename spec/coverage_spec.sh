@@ -325,6 +325,10 @@ It 'has spec file for scripts/check-nix-inline-scripts.sh'
 The path "spec/check_nix_inline_scripts_spec.sh" should be exist
 End
 
+It 'has spec file for scripts/filter-host-env.sh'
+The path "spec/security_hardening_spec.sh" should be exist
+End
+
 It 'has spec file for scripts/find-built-iso.sh'
 The path "spec/find_built_iso_spec.sh" should be exist
 End
@@ -846,6 +850,7 @@ nix-darwin/config/keyboard/apply-hid-user-key-mappings.sh
 nix-darwin/services/pmset-battery-policy/power-policy.sh
 scripts/build-neovim-plugins.sh
 scripts/check-nix-inline-scripts.sh
+scripts/filter-host-env.sh
 scripts/find-built-iso.sh
 scripts/fishtape-wrapper.sh
 scripts/generate-hooks.sh

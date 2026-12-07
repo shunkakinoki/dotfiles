@@ -17,7 +17,7 @@ KbdInteractiveAuthentication no
 PermitEmptyPasswords no
 PermitRootLogin prohibit-password
 PubkeyAuthentication yes
-AllowUsers root ubuntu
+AllowUsers root
 MaxAuthTries 3
 AuthenticationMethods publickey
 X11Forwarding no

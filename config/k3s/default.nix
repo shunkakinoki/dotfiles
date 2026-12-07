@@ -31,6 +31,7 @@ let
       "infra.shunkakinoki.software/workload-profile=${k3s.workloadProfile}"
     ];
     resolv-conf = "/etc/rancher/k3s/resolv.conf";
+    secrets-encryption = true;
     tls-san = k3s.tlsSans;
   };
   # Authorize galactica on k3s servers so the client activation can scp the

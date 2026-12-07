@@ -419,4 +419,46 @@ The output should equal 'ok'
 End
 End
 
+Describe 'Wave 7 K3s encryption, host-scoped dotenv, and Beskar root-only OpenSSH'
+It 'enables K3s secrets-encryption and restricts Beskar OpenSSH to AllowUsers root'
+When run bash -c '
+      grep -Fq "secrets-encryption = true;" "'"$PWD"'/config/k3s/default.nix" &&
+      grep -Fq "AllowUsers root" "'"$PWD"'/named-hosts/beskar/activate-sshd.sh" &&
+      ! grep -Fq "AllowUsers root ubuntu" "'"$PWD"'/named-hosts/beskar/activate-sshd.sh" &&
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+
+It 'filters host-role secrets cleanly in scripts/filter-host-env.sh'
+When run bash -c '
+      input=$(printf "%s\n" \
+        "CLIPROXY_API_KEY=shared" \
+        "OBJECTSTORE_SECRET_KEY=r2-secret" \
+        "HERMES_GATEWAY_TOKEN=hermes-tok" \
+        "OPENCLAW_GATEWAY_TOKEN=oc-tok" \
+        "CPA_MANAGER_ADMIN_KEY=cpa-admin" \
+        "GH_FLEET_APP_2_PRIVATE_KEY_B64=app2-pem" \
+        "GH_FLEET_APP_11_PRIVATE_KEY_B64=app11-pem")
+      k1=$(printf "%s\n" "$input" | bash "'"$PWD"'/scripts/filter-host-env.sh" kamino1)
+      k7=$(printf "%s\n" "$input" | bash "'"$PWD"'/scripts/filter-host-env.sh" kamino7)
+      bs=$(printf "%s\n" "$input" | bash "'"$PWD"'/scripts/filter-host-env.sh" beskar)
+      ky=$(printf "%s\n" "$input" | bash "'"$PWD"'/scripts/filter-host-env.sh" kyber)
+      [ "$k1" = "CLIPROXY_API_KEY=shared" ] || { echo "bad k1: $k1"; exit 1; }
+      printf "%s\n" "$k7" | grep -Fxq "GH_FLEET_APP_11_PRIVATE_KEY_B64=app11-pem" || exit 2
+      ! printf "%s\n" "$k7" | grep -Fq "GH_FLEET_APP_2_PRIVATE_KEY_B64" || exit 3
+      ! printf "%s\n" "$k7" | grep -Fq "OBJECTSTORE_SECRET_KEY" || exit 4
+      printf "%s\n" "$bs" | grep -Fxq "OBJECTSTORE_SECRET_KEY=r2-secret" || exit 5
+      ! printf "%s\n" "$bs" | grep -Fq "HERMES_GATEWAY_TOKEN" || exit 6
+      ! printf "%s\n" "$bs" | grep -Fq "GH_FLEET_APP_11_PRIVATE_KEY_B64" || exit 7
+      printf "%s\n" "$ky" | grep -Fxq "HERMES_GATEWAY_TOKEN=hermes-tok" || exit 8
+      printf "%s\n" "$ky" | grep -Fxq "GH_FLEET_APP_2_PRIVATE_KEY_B64=app2-pem" || exit 9
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+End
+
 End
