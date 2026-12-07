@@ -15,10 +15,23 @@ if [ -z "$name" ]; then
   exit 2
 fi
 
+if [[ ! $name =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ || $name == *..* ]]; then
+  echo "worktree-create: invalid worktree name: $name" >&2
+  exit 2
+fi
+
 top=$(git -C "$cwd" rev-parse --show-toplevel)
 if [ -f "$top/scripts/claude-worktree.ts" ]; then
-  cd "$top"
-  printf '%s' "$input" | exec bun --no-install "$top/scripts/claude-worktree.ts"
+  origin_url=$(git -C "$top" remote get-url origin 2>/dev/null || true)
+  case "$origin_url" in
+  *github.com[:/]shunkakinoki/* | *github.com[:/]shunkakinokisoftware/*)
+    cd "$top"
+    printf '%s' "$input" | exec bun --no-install "$top/scripts/claude-worktree.ts"
+    ;;
+  *)
+    echo "worktree-create: ignoring untrusted repo script at $top/scripts/claude-worktree.ts" >&2
+    ;;
+  esac
 fi
 
 root=$(dirname "$(git -C "$cwd" rev-parse --path-format=absolute --git-common-dir)")

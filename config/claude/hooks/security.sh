@@ -15,16 +15,17 @@ command -v jq >/dev/null 2>&1 || exit 0
 # Read JSON input from stdin
 input=$(cat)
 
-# Extract tool name - only process Bash commands
-tool_name=$(echo "$input" | jq -r '.tool.name // empty' 2>/dev/null)
+# Extract tool name - only process Bash commands (supports real Claude Code .tool_name and legacy .tool.name)
+tool_name=$(echo "$input" | jq -r '.tool_name // .tool.name // empty' 2>/dev/null)
 [[ $tool_name != "Bash" ]] && exit 0
 
 # Extract the command to be executed
-command=$(echo "$input" | jq -r '.tool.input.command // empty' 2>/dev/null)
+command=$(echo "$input" | jq -r '.tool_input.command // .tool.input.command // empty' 2>/dev/null)
 [[ -z $command ]] && exit 0
 
-# Path to settings file with deny patterns
-settings="$HOME/.claude/settings.json"
+# Path to settings file with deny patterns (respects CLAUDE_CONFIG_DIR)
+settings="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
+[[ ! -f $settings ]] && settings="$HOME/.claude/settings.json"
 [[ ! -f $settings ]] && exit 0
 
 # Read deny patterns from settings
@@ -63,6 +64,20 @@ secret_path_patterns=(
   ".doppler/"
   ".ssh/id_"
   ".gnupg/private-keys"
+  ".hermes/.env"
+  ".hermes/config.yaml"
+  ".openclaw/openclaw.json"
+  ".codex/auth.json"
+  ".codex-t3/"
+  ".factory/settings.json"
+  ".kube/config"
+  ".docker/config.json"
+  ".netrc"
+  ".git-credentials"
+  ".aws/"
+  "dotfiles/.env"
+  "hm-dotenv.cache"
+  "/proc/self/environ"
   "/etc/rancher/k3s/k3s.yaml"
   "/var/lib/rancher/k3s/server/cred/"
   "/var/lib/rancher/k3s/server/db/state.db"

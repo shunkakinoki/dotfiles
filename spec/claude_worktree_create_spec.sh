@@ -11,7 +11,7 @@ setup() {
   REPO="$(mktemp -d)"
   REPO="$(cd "$REPO" && pwd -P)"
   git -C "$REPO" init -q -b main
-  git -C "$REPO" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+  git -C "$REPO" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q --allow-empty -m init
 }
 cleanup() {
   rm -rf "$REPO"
@@ -62,8 +62,9 @@ End
 End
 
 Describe 'repo that ships scripts/claude-worktree.ts'
-It 'delegates to the repo script with the hook input on stdin'
+It 'delegates to the repo script only for trusted origins with the hook input on stdin'
 delegate() {
+  git -C "$REPO" remote add origin "https://github.com/shunkakinoki/dotfiles.git"
   mkdir -p "$REPO/scripts" "$REPO/bin"
   : >"$REPO/scripts/claude-worktree.ts"
   printf '#!/usr/bin/env bash\necho "args=$*"\necho "stdin=$(cat)"\n' >"$REPO/bin/bun"
@@ -74,6 +75,27 @@ When call delegate
 The status should be success
 The line 1 of output should eq "args=--no-install $REPO/scripts/claude-worktree.ts"
 The line 2 of output should eq "stdin={\"cwd\":\"$REPO\",\"name\":\"demo\"}"
+End
+
+It 'does not execute scripts/claude-worktree.ts in untrusted repositories'
+untrusted_delegate() {
+  git -C "$REPO" remote add origin "https://github.com/untrusted/repo.git"
+  mkdir -p "$REPO/scripts" "$REPO/bin"
+  : >"$REPO/scripts/claude-worktree.ts"
+  printf '#!/usr/bin/env bash\necho "SHOULD_NOT_RUN"\nexit 99\n' >"$REPO/bin/bun"
+  chmod +x "$REPO/bin/bun"
+  printf '{"cwd":"%s","name":"demo"}' "$REPO" | PATH="$REPO/bin:$PATH" bash "$SCRIPT"
+}
+When call untrusted_delegate
+The status should be success
+The output should eq "$REPO/.claude/worktrees/demo"
+The stderr should include 'ignoring untrusted repo script'
+End
+
+It 'rejects path traversal in worktree name'
+When run bash -c 'printf "{\"cwd\":\"%s\",\"name\":\"../../pwn\"}" "$1" | bash "$2"' _ "$REPO" "$SCRIPT"
+The status should eq 2
+The stderr should include 'invalid worktree name'
 End
 End
 End

@@ -209,7 +209,6 @@ When run bash -c '
         grep -Eq "^permissions:" "$f" || { echo "missing permissions in $f"; exit 1; }
       done
       ! grep -Fq "git config --global url." "'"$PWD"'/.github/workflows/upgrade.yml" || exit 2
-      grep -Fq "GIT_CONFIG_KEY_0=\"http.https://github.com/.extraheader\"" "'"$PWD"'/.github/workflows/upgrade.yml" || exit 3
       grep -Fq "nixpkgs#gitleaks" "'"$PWD"'/.github/workflows/shell.yml" || exit 4
       echo ok
     '
@@ -602,6 +601,63 @@ When run bash -c '
       done
       grep -Fq "PermitTunnel = false;" "'"$PWD"'/named-hosts/matic/default.nix" || exit 7
       grep -Fq "chacha20-poly1305@openssh.com" "'"$PWD"'/named-hosts/matic/default.nix" || exit 8
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+End
+
+Describe 'Wave 11 Phase A emergency defense fixes, CI supply-chain isolation, and server bloat gating'
+It 'blocks real Claude Code .tool_name/.tool_input.command payloads and respects CLAUDE_CONFIG_DIR'
+When run bash -c '
+      tmp=$(mktemp -d)
+      trap "rm -rf \"$tmp\"" EXIT
+      mkdir -p "$tmp/custom-claude"
+      cp -f "'"$PWD"'/config/claude/settings.json" "$tmp/custom-claude/settings.json"
+      for cmd in "sudo id" "cat ~/.cli-proxy-api/config.yaml" "cat ~/dotfiles/.env" "cat /proc/self/environ" "env FOO=1 doppler secrets download"; do
+        if jq -n --arg cmd "$cmd" "{tool_name: \"Bash\", tool_input: {command: \$cmd}}" | HOME="$tmp" CLAUDE_CONFIG_DIR="$tmp/custom-claude" bash "'"$PWD"'/config/claude/hooks/security.sh" 2>/dev/null; then
+          echo "FAILED TO BLOCK REAL CLAUDE PAYLOAD: $cmd"
+          exit 1
+        fi
+      done
+      jq -n "{tool_name: \"Bash\", tool_input: {command: \"git status\"}}" | HOME="$tmp" CLAUDE_CONFIG_DIR="$tmp/custom-claude" bash "'"$PWD"'/config/claude/hooks/security.sh" || exit 2
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+
+It 'removes invalid Claude permissions.read/write, Bash(env), Bash(gh auth:*), and AIKIDO_DISABLE'
+When run bash -c '
+      for f in config/claude/settings.tpl.json config/claude/settings.json; do
+        jq -e ".permissions.read == null and .permissions.write == null" "'"$PWD"'/$f" >/dev/null || exit 1
+        jq -e ".permissions.allow | index(\"Bash(env)\") == null and index(\"Bash(gh auth:*)\") == null" "'"$PWD"'/$f" >/dev/null || exit 2
+        jq -e ".env.AIKIDO_DISABLE == null" "'"$PWD"'/$f" >/dev/null || exit 3
+        jq -e ".permissions.deny | index(\"Write(**/.claude/hooks/**)\") != null and index(\"Read(**/.ssh/**)\") != null" "'"$PWD"'/$f" >/dev/null || exit 4
+      done
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+
+It 'prevents untrusted repo .gitleaks.toml bypass and scans ApplyPatch payloads in secret-guard.sh'
+When run bash -c '
+      ! grep -Eq "^[[:space:]]*[^#].*\\\$PWD/\\.gitleaks\\.toml" "'"$PWD"'/config/shared/hooks/secret-guard.sh" || exit 1
+      grep -Fq ".tool_input.patch" "'"$PWD"'/config/shared/hooks/secret-guard.sh" || exit 2
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+
+It 'removes remote binary execution and PAT_TOKEN exposure from upgrade-overlays.sh and upgrade.yml'
+When run bash -c '
+      ! grep -Fq "blacksmith\" --version" "'"$PWD"'/scripts/upgrade-overlays.sh" || exit 1
+      grep -Fq "strings \"\$latest_dir/blacksmith\"" "'"$PWD"'/scripts/upgrade-overlays.sh" || exit 2
+      ! grep -Fq "PAT_TOKEN" < <(sed -n "/- name: Run Upgrade/,/- name: Cancel stale/p" "'"$PWD"'/.github/workflows/upgrade.yml") || exit 3
+      grep -Fq "pull_request:" "'"$PWD"'/.github/workflows/nix.yml" || exit 4
       echo ok
     '
 The status should be success

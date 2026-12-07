@@ -39,7 +39,7 @@ let
   photoBoothExport = import ./photo-booth-export { inherit pkgs; };
   reasonix = ./reasonix;
   roborev = ./roborev;
-  screenshotClipboard = import ./screenshot-clipboard { inherit pkgs; };
+  screenshotClipboard = ./screenshot-clipboard;
   sshAgent = ./ssh-agent;
   t3Connect = import ./t3-connect { inherit config inputs pkgs; };
   tmuxSessionLogger = ./tmux-session-logger;

@@ -195,12 +195,14 @@ let
       assert herdr.Unit.X-SwitchMethod == "keep-old";
       assert lib.elem "agenix.service" herdr.Unit.After;
       assert lib.elem "agenix.service" herdr.Unit.Wants;
-      assert lib.hasSuffix "/bin/herdr server" (builtins.head (lib.toList herdr.Service.ExecStart));
+      assert lib.hasInfix "-start.sh " (builtins.head (lib.toList herdr.Service.ExecStart));
+      assert lib.hasSuffix "/bin/herdr" (builtins.head (lib.toList herdr.Service.ExecStart));
       assert herdr.Service.Restart == "on-failure";
       assert
         herdr.Service.EnvironmentFile == [
           "-/home/shunkakinoki/dotfiles/.env"
           "-/home/shunkakinoki/.config/agenix/agents-prd.env"
+          "-/home/shunkakinoki/.config/agenix/traces.env"
         ];
       assert hm.age.secrets."agents-prd.env".mode == "0400";
       assert hm.age.identityPaths == [ "/home/shunkakinoki/.ssh/id_ed25519" ];
@@ -476,6 +478,7 @@ let
           cfg.systemd.user.services.herdr-server.Service.EnvironmentFile == [
             "-/root/dotfiles/.env"
             "-${envFile}"
+            "-/root/.config/agenix/traces.env"
           ];
         mkEvalCheck "home-kamino2-identity" kamino.activationPackage;
       eval-home-kamino7 =

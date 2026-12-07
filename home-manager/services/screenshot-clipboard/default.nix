@@ -1,6 +1,13 @@
-{ pkgs }:
-{ config, lib, ... }:
+{
+  config,
+  inputs,
+  lib,
+  pkgs,
+  ...
+}:
 let
+  inherit (inputs) host;
+  isHeadlessServer = host.isKyber || host.isBeskar || host.isKamino || host.isAndor;
   logDir = "${config.home.homeDirectory}/Library/Logs";
   # clipboard-copy-image goes through osascript, which reloads the AppleScript
   # runtime and takes about a second on the first copy after the agent idles.
@@ -45,31 +52,33 @@ in
     };
   };
 
-  systemd.user.services.screenshot-clipboard = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
-    Unit = {
-      Description = "Auto-copy screenshots to clipboard";
-      PartOf = [ "graphical-session.target" ];
-      After = [ "graphical-session.target" ];
-    };
-    Service = {
-      Type = "simple";
-      Environment = "PATH=${
-        lib.makeBinPath [
-          pkgs.bash
-          pkgs.coreutils
-          pkgs.fswatch
-          pkgs.wl-clipboard
-          pkgs.xclip
-        ]
-      }";
-      ExecStart = "${pkgs.bash}/bin/bash ${./watch.sh}";
-      Restart = "on-failure";
-      RestartSec = 30;
-      NoNewPrivileges = true;
-      UMask = "0077";
-    };
-    Install = {
-      WantedBy = [ "graphical-session.target" ];
-    };
-  };
+  systemd.user.services.screenshot-clipboard =
+    lib.mkIf (pkgs.stdenv.hostPlatform.isLinux && !isHeadlessServer)
+      {
+        Unit = {
+          Description = "Auto-copy screenshots to clipboard";
+          PartOf = [ "graphical-session.target" ];
+          After = [ "graphical-session.target" ];
+        };
+        Service = {
+          Type = "simple";
+          Environment = "PATH=${
+            lib.makeBinPath [
+              pkgs.bash
+              pkgs.coreutils
+              pkgs.fswatch
+              pkgs.wl-clipboard
+              pkgs.xclip
+            ]
+          }";
+          ExecStart = "${pkgs.bash}/bin/bash ${./watch.sh}";
+          Restart = "on-failure";
+          RestartSec = 30;
+          NoNewPrivileges = true;
+          UMask = "0077";
+        };
+        Install = {
+          WantedBy = [ "graphical-session.target" ];
+        };
+      };
 }

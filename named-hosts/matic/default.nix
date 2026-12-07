@@ -687,7 +687,7 @@ import ../../hosts/nixos {
                 X-SwitchMethod = "keep-old";
               };
               Service = {
-                ExecStart = "${pkgs.llm-agents.herdr}/bin/herdr server";
+                ExecStart = "${pkgs.bash}/bin/bash ${../../home-manager/services/herdr/start.sh} ${pkgs.llm-agents.herdr}/bin/herdr";
                 Restart = "on-failure";
                 RestartSec = "5s";
                 Environment = [

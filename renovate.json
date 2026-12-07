@@ -74,8 +74,8 @@
       "matchDepTypes": [
         "flake-inputs"
       ],
-      "automerge": true,
-      "platformAutomerge": true,
+      "automerge": false,
+      "platformAutomerge": false,
       "schedule": [
         "at any time"
       ]
@@ -102,8 +102,8 @@
         "minor",
         "patch"
       ],
-      "automerge": true,
-      "platformAutomerge": true,
+      "automerge": false,
+      "platformAutomerge": false,
       "schedule": [
         "at any time"
       ]
@@ -127,8 +127,8 @@
       "matchManagers": [
         "git-submodules"
       ],
-      "automerge": true,
-      "platformAutomerge": true,
+      "automerge": false,
+      "platformAutomerge": false,
       "schedule": [
         "at any time"
       ]
@@ -163,8 +163,8 @@
       "matchUpdateTypes": [
         "major"
       ],
-      "automerge": true,
-      "platformAutomerge": true,
+      "automerge": false,
+      "platformAutomerge": false,
       "schedule": [
         "at any time"
       ]
@@ -187,7 +187,8 @@
     {
       "description": "Patched packages require a manual patch port and clean-install verification",
       "matchManagers": [
-        "bun"
+        "bun",
+        "npm"
       ],
       "matchPackageNames": [
         "frog",
