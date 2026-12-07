@@ -776,7 +776,12 @@ let
         assert cfg.age.secrets."agents-prd.env".path == "/home/ubuntu/.config/agenix/agents-prd.env";
         assert lib.elem "-/home/ubuntu/.config/agenix/agents-prd.env"
           cfg.systemd.user.services.herdr-server.Service.EnvironmentFile;
+        assert cfg.systemd.user.services.openclaw-gateway.Service.CPUAccounting;
+        assert cfg.systemd.user.services.openclaw-gateway.Service.CPUWeight == 500;
         assert cfg.systemd.user.services.openclaw-gateway.Service.IOAccounting;
+        assert cfg.systemd.user.services.openclaw-gateway.Service.IOWeight == 500;
+        assert cfg.systemd.user.services.openclaw-gateway.Service.MemoryAccounting;
+        assert cfg.systemd.user.services.openclaw-gateway.Service.MemoryLow == "1G";
         assert !(cfg.systemd.user.services.openclaw-gateway.Service ? IOReadBandwidthMax);
         assert !(cfg.systemd.user.services.openclaw-gateway.Service ? IOWriteBandwidthMax);
         assert !(cfg.systemd.user.services.openclaw-gateway.Service ? IOReadIOPSMax);
