@@ -111,5 +111,43 @@ It 'builds an installed version map'
 When run bash -c "grep 'INSTALLED_MAP' '$SCRIPT'"
 The output should include 'INSTALLED_MAP'
 End
+
+It 'reinstalls pinned git dependencies with --force --locked when rev changes and skips when rev matches'
+When run bash -c '
+  tmp=$(mktemp -d)
+  trap "rm -rf \"$tmp\"" EXIT
+  mkdir -p "$tmp/bin" "$tmp/dotfiles"
+  cat >"$tmp/dotfiles/Cargo.toml" <<'"'"'TOML'"'"'
+[package]
+name = "test"
+version = "0.1.0"
+
+[dependencies]
+git-ai = { git = "https://github.com/git-ai-project/git-ai", rev = "d479d827d3a18a7252c16bc7679f5efdf3fabc20" }
+rtk = { git = "https://github.com/rtk-ai/rtk", rev = "e001f773f80b22b7dc4c7a79521b30e35aaef026" }
+TOML
+  cat >"$tmp/bin/timeout" <<'"'"'SH'"'"'
+#!/usr/bin/env bash
+exit 0
+SH
+  cat >"$tmp/bin/cargo" <<'"'"'SH'"'"'
+#!/usr/bin/env bash
+if [ "$1" = "install" ] && [ "$2" = "--list" ]; then
+  printf "git-ai v1.7.7 (https://github.com/git-ai-project/git-ai?branch=main#5420ab90):\n    git-ai\n"
+  printf "rtk v1.2.0 (https://github.com/rtk-ai/rtk?rev=e001f773f80b22b7dc4c7a79521b30e35aaef026#e001f773):\n    rtk\n"
+  exit 0
+fi
+printf "%s\n" "$*" >>"$CARGO_LOG"
+SH
+  chmod +x "$tmp/bin/timeout" "$tmp/bin/cargo"
+  : >"$tmp/cargo.log"
+  HOME="$tmp" CARGO_LOG="$tmp/cargo.log" PATH="$tmp/bin:$PATH" bash "'"$SCRIPT"'" >/dev/null
+  grep -Fq "install git-ai --git https://github.com/git-ai-project/git-ai --rev d479d827d3a18a7252c16bc7679f5efdf3fabc20 --force --locked" "$tmp/cargo.log" || { echo "missing git-ai update: $(cat "$tmp/cargo.log")"; exit 1; }
+  ! grep -Fq "install rtk " "$tmp/cargo.log" || { echo "unexpected rtk reinstall: $(cat "$tmp/cargo.log")"; exit 2; }
+  echo ok
+'
+The status should be success
+The output should equal 'ok'
+End
 End
 End

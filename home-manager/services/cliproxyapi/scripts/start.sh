@@ -776,6 +776,7 @@ if [ "$(uname)" = "Linux" ] && command -v docker >/dev/null 2>&1; then
     --security-opt=no-new-privileges:true \
     --cap-drop=ALL \
     --cap-add=DAC_OVERRIDE \
+    --cap-add=CHOWN \
     --pids-limit 512 \
     --cpu-shares 262144 \
     --blkio-weight 1000 \

@@ -870,15 +870,18 @@ It 'hardens cliproxyapi capabilities, Hermes auto_source_bashrc, matic keyring p
 When run bash -c '
       grep -Fq -- "--cap-drop=ALL" "'"$PWD"'/home-manager/services/cliproxyapi/scripts/start.sh" || exit 1
       grep -Fq -- "--cap-add=DAC_OVERRIDE" "'"$PWD"'/home-manager/services/cliproxyapi/scripts/start.sh" || exit 2
+      grep -Fq -- "--cap-add=CHOWN" "'"$PWD"'/home-manager/services/cliproxyapi/scripts/start.sh" || exit 2
       for f in config/hermes/config.tpl.yaml config/hermes/config.template.yaml; do
         grep -Fq "auto_source_bashrc: false" "'"$PWD"'/$f" || exit 3
       done
       grep -Fq "SO_PEERCRED" "'"$PWD"'/named-hosts/matic/unlock-gnome-keyring.py" || exit 4
       grep -Fq "peer_uid != uid" "'"$PWD"'/named-hosts/matic/unlock-gnome-keyring.py" || exit 5
-      grep -Fq "peer_exe.startswith(\"/nix/store/\")" "'"$PWD"'/named-hosts/matic/unlock-gnome-keyring.py" || exit 6
+      grep -Fq "os.readlink" "'"$PWD"'/named-hosts/matic/unlock-gnome-keyring.py" || exit 6
+      grep -Fq "CAP_IPC_LOCK_BIT" "'"$PWD"'/named-hosts/matic/unlock-gnome-keyring.py" || exit 6
       grep -Fq "\"gnome-keyring-daemon\"," "'"$PWD"'/named-hosts/matic/unlock-gnome-keyring.py" || exit 7
       grep -Fq "\".gnome-keyring-daemon-wrapped\"," "'"$PWD"'/named-hosts/matic/unlock-gnome-keyring.py" || exit 7
       grep -Eq "^  pull_request:$" "'"$PWD"'/.github/workflows/lua.yml" || exit 8
+      grep -Fq "INSTALLED_GIT_REV" "'"$PWD"'/home-manager/modules/cargo-globals/install-cargo-globals.sh" || exit 9
       echo ok
     '
 The status should be success
