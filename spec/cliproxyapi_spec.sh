@@ -1800,4 +1800,39 @@ The status should be success
 End
 End
 
+Describe 'OPENROUTER_BASE_URL override'
+It 'uses __OPENROUTER_BASE_URL__ placeholder for every OpenRouter provider in both templates'
+When run bash -c '
+  for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
+    count=$(grep -Fc '\''    base-url: "__OPENROUTER_BASE_URL__"'\'' "$file")
+    [ "$count" -eq 4 ] || exit 1
+    ! grep -Eq '\''^[^#]*base-url: "https://openrouter\.ai/api/v1"'\'' "$file" || exit 1
+  done
+'
+The status should be success
+End
+
+It 'defaults __OPENROUTER_BASE_URL__ to https://openrouter.ai/api/v1 when unset or empty'
+When run bash -c '
+  source <(sed -n "/^render_secret_placeholders() {/,/^}/p" "'"$SCRIPT"'" | sed "s|@awk@|awk|g")
+  out_unset=$(env -u OPENROUTER_BASE_URL bash -c "$(declare -f render_secret_placeholders); render_secret_placeholders" <<<"    base-url: \"__OPENROUTER_BASE_URL__\"")
+  out_empty=$(OPENROUTER_BASE_URL="" render_secret_placeholders <<<"    base-url: \"__OPENROUTER_BASE_URL__\"")
+  printf "%s\n%s\n" "$out_unset" "$out_empty"
+'
+The line 1 of output should equal '    base-url: "https://openrouter.ai/api/v1"'
+The line 2 of output should equal '    base-url: "https://openrouter.ai/api/v1"'
+The status should be success
+End
+
+It 'overrides __OPENROUTER_BASE_URL__ with Cloudflare AI Gateway URL and trims trailing slashes and newlines'
+When run bash -c '
+  source <(sed -n "/^render_secret_placeholders() {/,/^}/p" "'"$SCRIPT"'" | sed "s|@awk@|awk|g")
+  OPENROUTER_BASE_URL=$'\''https://gateway.ai.cloudflare.com/v1/acct-123/cliproxy/openrouter///\r\n'\'' \
+    render_secret_placeholders <<<"    base-url: \"__OPENROUTER_BASE_URL__\""
+'
+The output should equal '    base-url: "https://gateway.ai.cloudflare.com/v1/acct-123/cliproxy/openrouter"'
+The status should be success
+End
+End
+
 End

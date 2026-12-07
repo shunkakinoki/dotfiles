@@ -132,6 +132,9 @@ CLIPROXY_MANAGEMENT_PASSWORD="..."
 OPENROUTER_API_KEY="sk-or-v1-..."
 # Optional dedicated OpenRouter key for priority-200 preset routes
 OPENROUTER_BYOK_API_KEY="sk-or-v1-..."
+# Optional OpenRouter base URL override (defaults to https://openrouter.ai/api/v1;
+# set to a Cloudflare AI Gateway endpoint for logging, rate limits, and kill-switch)
+# OPENROUTER_BASE_URL="https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/openrouter"
 OPENAI_API_KEY="sk-..."
 QWEN_API_KEY="sk-..."
 ALIYUN_TOKEN_PLAN_API_KEY="sk-sp-..."
