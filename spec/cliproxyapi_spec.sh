@@ -679,16 +679,16 @@ End
 End
 
 Describe 'provider fallback routing'
-It 'declares Morph as the highest-priority DeepSeek upstream'
+It 'reserves Morph for the highest-priority uncensored DeepSeek route'
 When run bash -c "sed -n '/name: \"morph-deepseek\"/,/name: \"openrouter-priority-free\"/p' '$PWD/config/cliproxyapi/config.template.yaml'"
 The output should include 'priority: 304'
 The output should include 'base-url: "https://api.morphllm.com/v1"'
 The output should include 'api-key: "__MORPH_API_KEY__"'
-The output should include 'name: "morph-dsv41flash-1017"'
-The output should include 'name: "morph-dsv41flash"'
-The output should include 'alias: "deepseek-v4.1-flash"'
 The output should include 'name: "morph-dsv41flash-abliterated"'
 The output should include 'alias: "deepseek-v4.1-flash-uncensored"'
+The output should not include 'name: "morph-dsv41flash-1017"'
+The output should not include 'name: "morph-dsv41flash"'
+The output should not include 'alias: "deepseek-v4.1-flash"'
 The output should include 'force-mapping: true'
 The status should be success
 End

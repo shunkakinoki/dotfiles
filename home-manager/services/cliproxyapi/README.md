@@ -194,12 +194,11 @@ OLLAMA_API_KEYS="first-ollama-api-key,second-ollama-api-key"
 
 CLIProxyAPI selects from these entries using the configured routing strategy.
 
-Morph's `morph-dsv41flash-1017` serves the versioned DeepSeek alias and remains
-in the ordinary and legacy alias pools alongside `morph-dsv41flash` at priority 304.
-Morph's `morph-dsv41flash-abliterated` serves
-`deepseek-v4.1-flash-uncensored` at the same priority, above the existing
-Surplus fallback. Set `MORPH_API_KEY` to enable these routes. When a Morph
-model is unavailable, CLIProxy continues through the configured DeepSeek tiers.
+Morph is reserved for `deepseek-v4.1-flash-uncensored`: its
+`morph-dsv41flash-abliterated` upstream runs at priority 304, above the existing
+Surplus fallback. Normal DeepSeek aliases do not use Morph. Set `MORPH_API_KEY`
+to enable the uncensored route. When the Morph model is unavailable, CLIProxy
+continues through the configured DeepSeek tiers.
 
 Clients use `shunkakinoki/deepseek-v4.1-flash` as their provider-qualified
 model name. The client provider removes the `shunkakinoki/` namespace before
