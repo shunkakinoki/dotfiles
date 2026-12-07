@@ -1,6 +1,6 @@
-# Server host/interface to bind to. Default is empty ("") to bind all interfaces (IPv4 + IPv6).
-# Use "127.0.0.1" or "localhost" to restrict access to local machine only.
-host: ""
+# Server host/interface to bind to. Default is "127.0.0.1" to restrict access to local machine only.
+# start.sh renders 0.0.0.0 in Kubernetes or when CLIPROXY_HOST is set.
+host: "127.0.0.1"
 # Server port
 port: 8317
 # TLS settings for HTTPS. When enabled, the server listens with the provided certificate and key.
@@ -12,7 +12,8 @@ tls:
 remote-management:
   # Whether to allow remote (non-localhost) management access.
   # When false, only localhost can access management endpoints (a key is still required).
-  allow-remote: true
+  # start.sh renders false for loopback binds and true for non-loopback binds (or CLIPROXY_ALLOW_REMOTE_MANAGEMENT).
+  allow-remote: false
   # Management key. If a plaintext value is provided here, it will be hashed on startup.
   # All management requests (even from localhost) require this key.
   # Leave empty to disable the Management API entirely (404 for all /v0/management routes).

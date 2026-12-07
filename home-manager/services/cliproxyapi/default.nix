@@ -184,18 +184,24 @@ in
     };
     Service = {
       Type = "simple";
-      Environment = "PATH=${
-        lib.makeBinPath [
-          pkgs.gnused
-          pkgs.bash
-          pkgs.coreutils
-          pkgs.awscli2
-          pkgs.docker
-          pkgs.curl
-          pkgs.gnugrep
-          pkgs.shadow
-        ]
-      }:/usr/bin:/usr/sbin";
+      # Kyber's k3s selectorless Service and tailnet cliproxy-quota reach port 8317
+      # on non-loopback interfaces (WAN is gated by kyber-firewall); all other hosts
+      # default to 127.0.0.1 in start.sh.
+      Environment = [
+        "PATH=${
+          lib.makeBinPath [
+            pkgs.gnused
+            pkgs.bash
+            pkgs.coreutils
+            pkgs.awscli2
+            pkgs.docker
+            pkgs.curl
+            pkgs.gnugrep
+            pkgs.shadow
+          ]
+        }:/usr/bin:/usr/sbin"
+      ]
+      ++ lib.optional host.isKyber "CLIPROXY_HOST=0.0.0.0";
       ExecStart = "${dockerStartScript}";
       ExecReload = "${pkgs.bash}/bin/bash ${startScript} render";
       # Give the start wrapper's TERM trap time to flush usage + docker stop

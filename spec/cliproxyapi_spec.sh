@@ -1673,4 +1673,83 @@ The error should include 'could not determine public IPv4 bind address'
 End
 End
 
+Describe 'bind host and remote-management rendering'
+setup_bind() {
+  TEMP_BIND=$(mktemp -d)
+  sed -n '/^resolve_bind_host() {/,/^render_proxy_url() {/p' "$SCRIPT" | sed '$d; s|@jq@|jq|g' >"$TEMP_BIND/render_bind.sh"
+  cat >"$TEMP_BIND/template.yaml" <<'YAML'
+host: ""
+port: 8317
+remote-management:
+  # keep comment inside remote-management
+  allow-remote: true
+  secret-key: "secret"
+other-section:
+  allow-remote: true
+YAML
+}
+cleanup_bind() {
+  rm -rf "$TEMP_BIND"
+}
+Before 'setup_bind'
+After 'cleanup_bind'
+
+It 'defaults both templates to loopback bind and disabled remote management'
+When run bash -c '
+  for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
+    grep -qx '\''host: "127.0.0.1"'\'' "$file" || exit 1
+    sed -n "/^remote-management:/,/^auth-dir:/p" "$file" | grep -qx "  allow-remote: false" || exit 1
+  done
+  echo ok
+'
+The output should equal 'ok'
+The status should be success
+End
+
+It 'renders 127.0.0.1 and allow-remote false by default on standalone hosts'
+When run env -u CLIPROXY_HOST -u KUBERNETES_SERVICE_HOST -u CLIPROXY_ALLOW_REMOTE_MANAGEMENT bash -c "source '$TEMP_BIND/render_bind.sh'; render_bind_settings <'$TEMP_BIND/template.yaml'"
+The output should include 'host: "127.0.0.1"'
+The output should include '  allow-remote: false'
+The output should include $'other-section:\n  allow-remote: true'
+The status should be success
+End
+
+It 'renders 0.0.0.0 and allow-remote true automatically in Kubernetes pods'
+When run env -u CLIPROXY_HOST -u CLIPROXY_ALLOW_REMOTE_MANAGEMENT KUBERNETES_SERVICE_HOST=10.96.0.1 bash -c "source '$TEMP_BIND/render_bind.sh'; render_bind_settings <'$TEMP_BIND/template.yaml'"
+The output should include 'host: "0.0.0.0"'
+The output should include '  allow-remote: true'
+The status should be success
+End
+
+It 'honors explicit CLIPROXY_HOST and CLIPROXY_ALLOW_REMOTE_MANAGEMENT overrides'
+When run env -u KUBERNETES_SERVICE_HOST CLIPROXY_HOST=0.0.0.0 CLIPROXY_ALLOW_REMOTE_MANAGEMENT=false bash -c "source '$TEMP_BIND/render_bind.sh'; render_bind_settings <'$TEMP_BIND/template.yaml'"
+The output should include 'host: "0.0.0.0"'
+The output should include '  allow-remote: false'
+The status should be success
+End
+
+It 'rejects invalid CLIPROXY_ALLOW_REMOTE_MANAGEMENT values'
+When run env -u KUBERNETES_SERVICE_HOST CLIPROXY_ALLOW_REMOTE_MANAGEMENT=yes bash -c "source '$TEMP_BIND/render_bind.sh'; render_bind_settings <'$TEMP_BIND/template.yaml'"
+The status should be failure
+The error should include 'CLIPROXY_ALLOW_REMOTE_MANAGEMENT must be true or false'
+End
+
+It 'sets CLIPROXY_HOST=0.0.0.0 only on kyber in the systemd unit'
+When run bash -c "sed -n '/systemd.user.services.cliproxyapi =/,/Install.WantedBy/p' '$PWD/home-manager/services/cliproxyapi/default.nix'"
+The output should include 'lib.optional host.isKyber "CLIPROXY_HOST=0.0.0.0"'
+The status should be success
+End
+
+It 'uses only GKE render.sh-supported placeholders in start.sh'
+When run bash -c "grep -oE '@[a-z0-9_]+@' '$SCRIPT' | sort -u"
+The output should equal '@awk@
+@aws@
+@common@
+@flock@
+@jq@
+@sed@'
+The status should be success
+End
+End
+
 End
