@@ -1015,4 +1015,44 @@ The output should equal 'ok'
 End
 End
 
+Describe 'Wave 15 dependency audit, trustedDependencies minimization, and package hygiene'
+It 'minimizes package.json trustedDependencies and pins same-major CVE overrides'
+When run bash -c '
+      jq -e "(.trustedDependencies | length <= 25) and (.trustedDependencies | index(\"node-pty\") == null) and (.trustedDependencies | index(\"typescript\") == null) and (.trustedDependencies | index(\"vite\") == null) and (.trustedDependencies | index(\"oxlint\") == null)" "'"$PWD"'/package.json" >/dev/null || exit 1
+      jq -e ".overrides[\"@hono/node-server@>=1.19.10 <2.1.3\"] == \"^2.1.3\" and .overrides[\"fflate@>=0.8.0 <0.8.3\"] == \"^0.8.3\" and .overrides[\"diff@>=8.0.0 <8.0.3\"] == \"^8.0.4\" and .overrides[\"@ai-sdk/provider-utils@>=4.0.0 <4.0.33\"] == \"^4.0.69\"" "'"$PWD"'/package.json" >/dev/null || exit 2
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+
+It 'removes dead Homebrew taps/duplicates, gates desktop Nix packages off headless servers, and adds dependency-audit CI'
+When run bash -c '
+      ! grep -Fq "entireio/tap" "'"$PWD"'/nix-darwin/config/homebrew.nix" || exit 1
+      ! grep -Fq "\"homebrew/cask\"" "'"$PWD"'/nix-darwin/config/homebrew.nix" || exit 2
+      ! grep -Fq "\"sshpass\"" "'"$PWD"'/nix-darwin/config/homebrew.nix" || exit 3
+      [ "$(grep -c "\"postgresql\"" "'"$PWD"'/nix-darwin/config/homebrew.nix")" -eq 1 ] || exit 4
+      desktop_block=$(sed -n "/stdenv\.hostPlatform\.isLinux && isDesktop/,/^\]$/p" "'"$PWD"'/home-manager/packages/default.nix")
+      linux_block=$(sed -n "/optionals stdenv\.hostPlatform\.isLinux \[$/,/^\]$/p" "'"$PWD"'/home-manager/packages/default.nix")
+      for pkg in blueman fwupd powertop xclip xdg-utils; do
+        printf "%s\n" "$desktop_block" | grep -Eq "^[[:space:]]*${pkg}$" || { echo "missing $pkg in desktop block"; exit 5; }
+        ! printf "%s\n" "$linux_block" | grep -Eq "^[[:space:]]*${pkg}$" || { echo "leaked $pkg in headless linux block"; exit 5; }
+      done
+      ! grep -Fq "pkgs-nightly =" "'"$PWD"'/home-manager/packages/default.nix" || exit 6
+      grep -Fq "pkgs.nightlyPkgs.vscode" "'"$PWD"'/home-manager/packages/default.nix" || exit 7
+      perm_block=$(sed -n "/^permissions:$/,/^[^[:space:]]/p" "'"$PWD"'/.github/workflows/dependency-audit.yml" | sed "\$d")
+      printf "%s\n" "$perm_block" | grep -Eq "^  contents: read$" || exit 8
+      ! printf "%s\n" "$perm_block" | grep -Eq "write|admin" || exit 8
+      [ "$(printf "%s\n" "$perm_block" | grep -cE "^  [a-z-]+:")" -eq 1 ] || exit 8
+      grep -Eq "^[[:space:]]+bun audit --audit-level=critical[[:space:]]*$" "'"$PWD"'/.github/workflows/dependency-audit.yml" || exit 9
+      grep -Fq "nixpkgs#osv-scanner" "'"$PWD"'/.github/workflows/dependency-audit.yml" || exit 10
+      grep -Fq "[ \"\$status\" -ne 0 ] && [ \"\$status\" -ne 1 ]" "'"$PWD"'/.github/workflows/dependency-audit.yml" || exit 10
+      grep -Fq "test \"\$critical\" -eq 0" "'"$PWD"'/.github/workflows/dependency-audit.yml" || exit 10
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+End
+
 End
