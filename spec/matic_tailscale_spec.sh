@@ -24,9 +24,9 @@ When run bash -c "grep -F '\"--accept-dns=true\"' '$CONFIG'"
 The output should include '--accept-dns=true'
 End
 
-It 'enables tailscale SSH explicitly'
-When run bash -c "grep -F '\"--ssh=true\"' '$CONFIG'"
-The output should include '--ssh=true'
+It 'disables tailscale SSH so OpenSSH serves port 22 behind tailscale0'
+When run bash -c "grep -F '\"--ssh=false\"' '$CONFIG'"
+The output should include '--ssh=false'
 End
 
 It 'preserves its live hostname and route policy'

@@ -38,7 +38,10 @@ import ../../hosts/nixos {
           "--accept-dns=true"
           "--accept-routes=false"
           "--operator=${username}"
-          "--ssh=true"
+          # Keep port 22 served by OpenSSH (sshAuthorizedKeys.matic) behind tailscale0
+          # instead of Tailscale SSH, which cannot accept tagged servers on an untagged
+          # personal workstation and intercepts port 22 before OpenSSH.
+          "--ssh=false"
         ];
         sshAuthorizedKeys = import ../ssh-authorized-keys.nix;
 
