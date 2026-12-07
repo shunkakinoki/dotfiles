@@ -167,7 +167,7 @@ let
           "--accept-dns=true"
           "--accept-routes=false"
           "--operator=shunkakinoki"
-          "--ssh=true"
+          "--ssh=false"
         ];
       assert lib.hasInfix "tailscale set" cfg.system.activationScripts.tailscalePreferences.text;
       assert cfg.systemd.slices.user.sliceConfig.MemoryMax == "80%";
