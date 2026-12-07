@@ -117,6 +117,30 @@ home-manager.lib.homeManagerConfiguration {
             Install.WantedBy = [ "default.target" ];
           };
 
+        systemd.user.services.cloudflared-cliproxy = {
+          Unit = {
+            Description = "Cloudflare Tunnel for CLI Proxy API";
+            After = [
+              "network-online.target"
+              "cliproxyapi.service"
+            ];
+            Wants = [
+              "network-online.target"
+              "cliproxyapi.service"
+            ];
+            ConditionPathExists = "%h/.config/cloudflared/beskar-cliproxy.token";
+          };
+          Service = {
+            Type = "simple";
+            ExecStart = "${pkgs.cloudflared}/bin/cloudflared tunnel --no-autoupdate run --token-file %h/.config/cloudflared/beskar-cliproxy.token";
+            Restart = "always";
+            RestartSec = 3;
+            UMask = "0077";
+            NoNewPrivileges = true;
+          };
+          Install.WantedBy = [ "default.target" ];
+        };
+
         systemd.user.services.beskar-root-guard = {
           Unit.Description = "Self-heal Beskar root directory permissions and systemd-resolved DNS";
           Service = {

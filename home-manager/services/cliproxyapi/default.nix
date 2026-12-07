@@ -14,7 +14,7 @@ let
   # of the shared bucket, so neither host pulls the other's credentials back.
   objectstoreEnabled = pkgs.stdenv.hostPlatform.isLinux && (host.isKyber || host.isBeskar);
   objectstorePrefix = if host.isBeskar then "beskar/" else "";
-  ingressEnabled = pkgs.stdenv.hostPlatform.isLinux && host.isBeskar;
+  ingressEnabled = pkgs.stdenv.hostPlatform.isLinux && config.services.cliproxyapi-ingress.enable;
 
   commonScript = pkgs.replaceVars ./scripts/common.sh {
     aws = "${pkgs.awscli2}/bin/aws";
@@ -136,282 +136,7 @@ let
     };
 in
 {
-  # Hydrate auth cache after home-manager switch
-  home.activation.hydrateCliproxyAuths = lib.mkIf objectstoreEnabled (
-    config.lib.dag.entryAfter [ "writeBoundary" ] ''
-      ${pkgs.bash}/bin/bash ${hydrateScript} || true
-    ''
-  );
-
-  home.packages = [ quotaCli ] ++ lib.optional pkgs.stdenv.hostPlatform.isDarwin cliWrapper;
-
-  # Main service
-  launchd.agents.cliproxyapi = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
-    enable = true;
-    config = {
-      ProgramArguments = [
-        "${pkgs.bash}/bin/bash"
-        "${startScript}"
-      ];
-      EnvironmentVariables = {
-        PATH = "${
-          lib.makeBinPath [
-            pkgs.gnused
-            pkgs.coreutils
-            pkgs.awscli2
-          ]
-        }:/opt/homebrew/bin:/usr/local/bin:/usr/bin";
-      };
-      KeepAlive = true;
-      RunAtLoad = true;
-      StandardOutPath = "${config.home.homeDirectory}/Library/Logs/cliproxyapi.log";
-      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/cliproxyapi.error.log";
-    };
-  };
-
-  # Linux systemd
-  systemd.user.services.cliproxyapi = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
-    Unit = {
-      Description = "CLI Proxy API server";
-      After = [
-        "network.target"
-        "docker.service"
-      ];
-      Wants = [ "docker.service" ];
-      # Config and auth changes hot-reload in the running server. Changes to
-      # the start script or image apply on the next explicit restart.
-      X-SwitchMethod = "reload";
-      X-Reload-Triggers = [
-        "${config.home.file.".cli-proxy-api/config.template.yaml".source}"
-      ]
-      ++ lib.optional objectstoreEnabled "${kaminoMapping}";
-    };
-    Service = {
-      Type = "simple";
-      # Kyber's k3s selectorless Service and tailnet cliproxy-quota reach port 8317
-      # on non-loopback interfaces (WAN is gated by kyber-firewall); all other hosts
-      # default to 127.0.0.1 in start.sh.
-      Environment = [
-        "PATH=${
-          lib.makeBinPath [
-            pkgs.gnused
-            pkgs.bash
-            pkgs.coreutils
-            pkgs.awscli2
-            pkgs.docker
-            pkgs.curl
-            pkgs.gnugrep
-            pkgs.shadow
-          ]
-        }:/usr/bin:/usr/sbin"
-      ]
-      ++ lib.optional host.isKyber "CLIPROXY_HOST=0.0.0.0";
-      ExecStart = "${dockerStartScript}";
-      ExecReload = "${pkgs.bash}/bin/bash ${startScript} render";
-      # Give the start wrapper's TERM trap time to flush usage + docker stop
-      # the container cleanly before systemd escalates to SIGKILL.
-      TimeoutStopSec = 45;
-      Restart = "always";
-      RestartSec = 3;
-      UMask = "0077";
-    };
-    Install.WantedBy = [ "default.target" ];
-  };
-
-  # Public HTTPS ingress for cliproxy.shunkakinoki.com on beskar.
-  systemd.user.services.cliproxyapi-ingress = lib.mkIf ingressEnabled {
-    Unit = {
-      Description = "CLI Proxy API public HTTPS ingress (Caddy)";
-      After = [
-        "network-online.target"
-        "cliproxyapi.service"
-      ];
-      Wants = [
-        "network-online.target"
-        "cliproxyapi.service"
-      ];
-      X-SwitchMethod = "restart";
-      X-Restart-Triggers = [ "${ingressScript}" ];
-    };
-    Service = {
-      Type = "simple";
-      ExecStart = "${pkgs.bash}/bin/bash ${ingressScript}";
-      Restart = "always";
-      RestartSec = 5;
-      UMask = "0077";
-      NoNewPrivileges = true;
-      MemoryMax = "512M";
-      TasksMax = 256;
-    };
-    Install.WantedBy = [ "default.target" ];
-  };
-
-  # The rendered config is derived from config.template.yaml, ~/dotfiles/.env,
-  # and the host-local removed-models list, so re-render and hot-reload whenever
-  # any of them changes. Watching config.template.yaml directly guarantees that
-  # a template update still re-renders config.yaml even if activation or
-  # sd-switch skips X-Reload-Triggers.
-  systemd.user.paths.cliproxyapi-env-reload = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
-    Unit.Description = "Watch CLIProxyAPI render inputs (config.template.yaml, .env, removed-models)";
-    Path = {
-      PathChanged = [
-        "%h/.cli-proxy-api/config.template.yaml"
-        "%h/dotfiles/.env"
-        "%h/.config/cliproxyapi/removed-models"
-      ];
-      Unit = "cliproxyapi-env-reload.service";
-    };
-    Install.WantedBy = [ "paths.target" ];
-  };
-
-  # try-reload-or-restart only acts on a running unit, and cliproxyapi defines
-  # ExecReload, so this re-renders config.yaml and the server hot-reloads it
-  # without dropping in-flight requests.
-  systemd.user.services.cliproxyapi-env-reload = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
-    Unit = {
-      Description = "Re-render and hot-reload CLIProxyAPI after a render input changes";
-      X-SwitchMethod = "keep-old";
-    };
-    Service = {
-      Type = "oneshot";
-      ExecStart = "${pkgs.systemd}/bin/systemctl --user try-reload-or-restart cliproxyapi.service";
-      UMask = "0077";
-      NoNewPrivileges = true;
-    };
-  };
-
-  systemd.user.paths.cliproxyapi-backup-auth = lib.mkIf objectstoreEnabled {
-    Unit.Description = "Watch auth directories for changes";
-    Path = {
-      PathChanged = [
-        "%h/.cli-proxy-api/objectstore/auths"
-      ];
-      Unit = "cliproxyapi-backup-auth.service";
-    };
-    Install.WantedBy = [ "paths.target" ];
-  };
-
-  # CLIProxyAPI rewrites auth files on every token refresh, so the path unit
-  # fires many times an hour. It gets the auth-only entrypoint and a PATH
-  # without sqlite/tar so the analytics snapshot cannot ride along.
-  # Token refreshes arrive in bursts, and the default start limit then stops
-  # both this service and its path unit until someone resets them, which
-  # silently leaves S3 behind.
-  systemd.user.services.cliproxyapi-backup-auth = lib.mkIf objectstoreEnabled {
-    Unit.Description = "CLIProxyAPI auth backup";
-    Unit.X-SwitchMethod = "keep-old";
-    Unit.StartLimitIntervalSec = 0;
-    Service = {
-      Type = "oneshot";
-      ExecStart = "${pkgs.bash}/bin/bash ${backupScript} auth";
-      Environment = "PATH=${
-        lib.makeBinPath [
-          pkgs.bash
-          pkgs.awscli2
-          pkgs.coreutils
-          pkgs.docker
-        ]
-      }";
-      UMask = "0077";
-    };
-  };
-
-  systemd.user.services.cliproxyapi-backup = lib.mkIf objectstoreEnabled {
-    Unit.Description = "CLIProxyAPI auth and CPA Manager Plus analytics backup";
-    Unit.X-SwitchMethod = "keep-old";
-    Service = {
-      Type = "oneshot";
-      # The analytics snapshot pauses cpa-manager-plus while it reads the
-      # database once into a compressed archive. Throttling it to 5 MB/s made
-      # the hourly run outlive its own interval, which pinned the WAL
-      # permanently and left an 84 GB -wal on kyber's root disk (2026-10-19).
-      IOAccounting = true;
-      IOWeight = 10;
-      # A hung snapshot holds the unit in "activating", which stops the hourly
-      # timer without ever failing, so the drift check cannot see it.
-      TimeoutStartSec = "2h";
-      ExecStart = "${pkgs.bash}/bin/bash ${backupScript} full";
-      # kyber's /tmp is a 32 GB tmpfs shared with everything else, too small
-      # for the archive, so stage on the root disk.
-      Environment = [
-        "PATH=${
-          lib.makeBinPath [
-            pkgs.bash
-            pkgs.awscli2
-            pkgs.coreutils
-            pkgs.gnutar
-            pkgs.gzip
-            pkgs.sqlite
-            pkgs.docker
-          ]
-        }:/usr/bin:/usr/sbin"
-        "CLIPROXY_BACKUP_STAGING_DIR=%h/.local/state/cliproxyapi-backup"
-      ];
-      UMask = "0077";
-    };
-  };
-
-  systemd.user.timers.cliproxyapi-backup = lib.mkIf objectstoreEnabled {
-    Unit.Description = "Daily CLIProxyAPI and CPA Manager Plus backup";
-    Timer = {
-      OnBootSec = "5min";
-      # Daily, not hourly: the analytics snapshot reads the whole database and
-      # pauses the manager while it does, so it belongs in a quiet window
-      # rather than 24 times a day.
-      OnCalendar = "*-*-* 04:00:00 UTC";
-      Persistent = true;
-      Unit = "cliproxyapi-backup.service";
-    };
-    Install.WantedBy = [ "timers.target" ];
-  };
-
-  # The path unit can miss events, so push the auth cache on a clock as well.
-  systemd.user.timers.cliproxyapi-backup-auth = lib.mkIf objectstoreEnabled {
-    Unit.Description = "Periodically back up CLIProxyAPI auth files";
-    Timer = {
-      OnBootSec = "2min";
-      OnUnitActiveSec = "15min";
-      Unit = "cliproxyapi-backup-auth.service";
-    };
-    Install.WantedBy = [ "timers.target" ];
-  };
-
-  # systemctl comes from the host: a newer Nix client cannot reach kyber's
-  # older user manager, and its failed queries read as "unit not failed".
-  systemd.user.services.cliproxyapi-backup-check = lib.mkIf objectstoreEnabled {
-    Unit.Description = "Alert when the CLIProxyAPI S3 auth backup is stale";
-    Unit.X-SwitchMethod = "keep-old";
-    Service = {
-      Type = "oneshot";
-      ExecStart = "${pkgs.bash}/bin/bash ${backupCheckScript}";
-      Environment = "PATH=${
-        lib.makeBinPath [
-          pkgs.bash
-          pkgs.awscli2
-          pkgs.coreutils
-          pkgs.findutils
-          pkgs.curl
-        ]
-      }:/usr/bin";
-      UMask = "0077";
-    };
-  };
-
-  systemd.user.timers.cliproxyapi-backup-check = lib.mkIf objectstoreEnabled {
-    Unit.Description = "Hourly CLIProxyAPI S3 auth backup drift check";
-    Timer = {
-      OnBootSec = "20min";
-      OnCalendar = "*:30";
-      Persistent = true;
-      Unit = "cliproxyapi-backup-check.service";
-    };
-    Install.WantedBy = [ "timers.target" ];
-  };
-
-  # The tunnels only run on kyber, so other hosts must not route keys to them.
-  xdg.configFile."cliproxyapi/kamino-tunnels.json" = lib.mkIf objectstoreEnabled {
-    source = kaminoMapping;
-  };
+  options.services.cliproxyapi-ingress.enable = lib.mkEnableOption "legacy Caddy public HTTPS ingress for CLIProxyAPI";
 
   # One SOCKS tunnel per kamino node named in kamino-tunnels.json. Nix rejects
   # a literal systemd.user.services next to the generated set, hence the import.
@@ -422,4 +147,283 @@ in
       );
     }
   ];
+
+  config = {
+    # Hydrate auth cache after home-manager switch
+    home.activation.hydrateCliproxyAuths = lib.mkIf objectstoreEnabled (
+      config.lib.dag.entryAfter [ "writeBoundary" ] ''
+        ${pkgs.bash}/bin/bash ${hydrateScript} || true
+      ''
+    );
+
+    home.packages = [ quotaCli ] ++ lib.optional pkgs.stdenv.hostPlatform.isDarwin cliWrapper;
+
+    # Main service
+    launchd.agents.cliproxyapi = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
+      enable = true;
+      config = {
+        ProgramArguments = [
+          "${pkgs.bash}/bin/bash"
+          "${startScript}"
+        ];
+        EnvironmentVariables = {
+          PATH = "${
+            lib.makeBinPath [
+              pkgs.gnused
+              pkgs.coreutils
+              pkgs.awscli2
+            ]
+          }:/opt/homebrew/bin:/usr/local/bin:/usr/bin";
+        };
+        KeepAlive = true;
+        RunAtLoad = true;
+        StandardOutPath = "${config.home.homeDirectory}/Library/Logs/cliproxyapi.log";
+        StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/cliproxyapi.error.log";
+      };
+    };
+
+    # Linux systemd
+    systemd.user.services.cliproxyapi = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
+      Unit = {
+        Description = "CLI Proxy API server";
+        After = [
+          "network.target"
+          "docker.service"
+        ];
+        Wants = [ "docker.service" ];
+        # Config and auth changes hot-reload in the running server. Changes to
+        # the start script or image apply on the next explicit restart.
+        X-SwitchMethod = "reload";
+        X-Reload-Triggers = [
+          "${config.home.file.".cli-proxy-api/config.template.yaml".source}"
+        ]
+        ++ lib.optional objectstoreEnabled "${kaminoMapping}";
+      };
+      Service = {
+        Type = "simple";
+        # Kyber's k3s selectorless Service and tailnet cliproxy-quota reach port 8317
+        # on non-loopback interfaces (WAN is gated by kyber-firewall); all other hosts
+        # default to 127.0.0.1 in start.sh.
+        Environment = [
+          "PATH=${
+            lib.makeBinPath [
+              pkgs.gnused
+              pkgs.bash
+              pkgs.coreutils
+              pkgs.awscli2
+              pkgs.docker
+              pkgs.curl
+              pkgs.gnugrep
+              pkgs.shadow
+            ]
+          }:/usr/bin:/usr/sbin"
+        ]
+        ++ lib.optional host.isKyber "CLIPROXY_HOST=0.0.0.0";
+        ExecStart = "${dockerStartScript}";
+        ExecReload = "${pkgs.bash}/bin/bash ${startScript} render";
+        # Give the start wrapper's TERM trap time to flush usage + docker stop
+        # the container cleanly before systemd escalates to SIGKILL.
+        TimeoutStopSec = 45;
+        Restart = "always";
+        RestartSec = 3;
+        UMask = "0077";
+      };
+      Install.WantedBy = [ "default.target" ];
+    };
+
+    # Public HTTPS ingress for cliproxy.shunkakinoki.com (opt-in legacy Caddy).
+    systemd.user.services.cliproxyapi-ingress = lib.mkIf ingressEnabled {
+      Unit = {
+        Description = "CLI Proxy API public HTTPS ingress (Caddy)";
+        After = [
+          "network-online.target"
+          "cliproxyapi.service"
+        ];
+        Wants = [
+          "network-online.target"
+          "cliproxyapi.service"
+        ];
+        X-SwitchMethod = "restart";
+        X-Restart-Triggers = [ "${ingressScript}" ];
+      };
+      Service = {
+        Type = "simple";
+        ExecStart = "${pkgs.bash}/bin/bash ${ingressScript}";
+        Restart = "always";
+        RestartSec = 5;
+        UMask = "0077";
+        NoNewPrivileges = true;
+        MemoryMax = "512M";
+        TasksMax = 256;
+      };
+      Install.WantedBy = [ "default.target" ];
+    };
+
+    # The rendered config is derived from config.template.yaml, ~/dotfiles/.env,
+    # and the host-local removed-models list, so re-render and hot-reload whenever
+    # any of them changes. Watching config.template.yaml directly guarantees that
+    # a template update still re-renders config.yaml even if activation or
+    # sd-switch skips X-Reload-Triggers.
+    systemd.user.paths.cliproxyapi-env-reload = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
+      Unit.Description = "Watch CLIProxyAPI render inputs (config.template.yaml, .env, removed-models)";
+      Path = {
+        PathChanged = [
+          "%h/.cli-proxy-api/config.template.yaml"
+          "%h/dotfiles/.env"
+          "%h/.config/cliproxyapi/removed-models"
+        ];
+        Unit = "cliproxyapi-env-reload.service";
+      };
+      Install.WantedBy = [ "paths.target" ];
+    };
+
+    # try-reload-or-restart only acts on a running unit, and cliproxyapi defines
+    # ExecReload, so this re-renders config.yaml and the server hot-reloads it
+    # without dropping in-flight requests.
+    systemd.user.services.cliproxyapi-env-reload = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
+      Unit = {
+        Description = "Re-render and hot-reload CLIProxyAPI after a render input changes";
+        X-SwitchMethod = "keep-old";
+      };
+      Service = {
+        Type = "oneshot";
+        ExecStart = "${pkgs.systemd}/bin/systemctl --user try-reload-or-restart cliproxyapi.service";
+        UMask = "0077";
+        NoNewPrivileges = true;
+      };
+    };
+
+    systemd.user.paths.cliproxyapi-backup-auth = lib.mkIf objectstoreEnabled {
+      Unit.Description = "Watch auth directories for changes";
+      Path = {
+        PathChanged = [
+          "%h/.cli-proxy-api/objectstore/auths"
+        ];
+        Unit = "cliproxyapi-backup-auth.service";
+      };
+      Install.WantedBy = [ "paths.target" ];
+    };
+
+    # CLIProxyAPI rewrites auth files on every token refresh, so the path unit
+    # fires many times an hour. It gets the auth-only entrypoint and a PATH
+    # without sqlite/tar so the analytics snapshot cannot ride along.
+    # Token refreshes arrive in bursts, and the default start limit then stops
+    # both this service and its path unit until someone resets them, which
+    # silently leaves S3 behind.
+    systemd.user.services.cliproxyapi-backup-auth = lib.mkIf objectstoreEnabled {
+      Unit.Description = "CLIProxyAPI auth backup";
+      Unit.X-SwitchMethod = "keep-old";
+      Unit.StartLimitIntervalSec = 0;
+      Service = {
+        Type = "oneshot";
+        ExecStart = "${pkgs.bash}/bin/bash ${backupScript} auth";
+        Environment = "PATH=${
+          lib.makeBinPath [
+            pkgs.bash
+            pkgs.awscli2
+            pkgs.coreutils
+            pkgs.docker
+          ]
+        }";
+        UMask = "0077";
+      };
+    };
+
+    systemd.user.services.cliproxyapi-backup = lib.mkIf objectstoreEnabled {
+      Unit.Description = "CLIProxyAPI auth and CPA Manager Plus analytics backup";
+      Unit.X-SwitchMethod = "keep-old";
+      Service = {
+        Type = "oneshot";
+        # The analytics snapshot pauses cpa-manager-plus while it reads the
+        # database once into a compressed archive. Throttling it to 5 MB/s made
+        # the hourly run outlive its own interval, which pinned the WAL
+        # permanently and left an 84 GB -wal on kyber's root disk (2026-10-19).
+        IOAccounting = true;
+        IOWeight = 10;
+        # A hung snapshot holds the unit in "activating", which stops the hourly
+        # timer without ever failing, so the drift check cannot see it.
+        TimeoutStartSec = "2h";
+        ExecStart = "${pkgs.bash}/bin/bash ${backupScript} full";
+        # kyber's /tmp is a 32 GB tmpfs shared with everything else, too small
+        # for the archive, so stage on the root disk.
+        Environment = [
+          "PATH=${
+            lib.makeBinPath [
+              pkgs.bash
+              pkgs.awscli2
+              pkgs.coreutils
+              pkgs.gnutar
+              pkgs.gzip
+              pkgs.sqlite
+              pkgs.docker
+            ]
+          }:/usr/bin:/usr/sbin"
+          "CLIPROXY_BACKUP_STAGING_DIR=%h/.local/state/cliproxyapi-backup"
+        ];
+        UMask = "0077";
+      };
+    };
+
+    systemd.user.timers.cliproxyapi-backup = lib.mkIf objectstoreEnabled {
+      Unit.Description = "Daily CLIProxyAPI and CPA Manager Plus backup";
+      Timer = {
+        OnBootSec = "5min";
+        # Daily, not hourly: the analytics snapshot reads the whole database and
+        # pauses the manager while it does, so it belongs in a quiet window
+        # rather than 24 times a day.
+        OnCalendar = "*-*-* 04:00:00 UTC";
+        Persistent = true;
+        Unit = "cliproxyapi-backup.service";
+      };
+      Install.WantedBy = [ "timers.target" ];
+    };
+
+    # The path unit can miss events, so push the auth cache on a clock as well.
+    systemd.user.timers.cliproxyapi-backup-auth = lib.mkIf objectstoreEnabled {
+      Unit.Description = "Periodically back up CLIProxyAPI auth files";
+      Timer = {
+        OnBootSec = "2min";
+        OnUnitActiveSec = "15min";
+        Unit = "cliproxyapi-backup-auth.service";
+      };
+      Install.WantedBy = [ "timers.target" ];
+    };
+
+    # systemctl comes from the host: a newer Nix client cannot reach kyber's
+    # older user manager, and its failed queries read as "unit not failed".
+    systemd.user.services.cliproxyapi-backup-check = lib.mkIf objectstoreEnabled {
+      Unit.Description = "Alert when the CLIProxyAPI S3 auth backup is stale";
+      Unit.X-SwitchMethod = "keep-old";
+      Service = {
+        Type = "oneshot";
+        ExecStart = "${pkgs.bash}/bin/bash ${backupCheckScript}";
+        Environment = "PATH=${
+          lib.makeBinPath [
+            pkgs.bash
+            pkgs.awscli2
+            pkgs.coreutils
+            pkgs.findutils
+            pkgs.curl
+          ]
+        }:/usr/bin";
+        UMask = "0077";
+      };
+    };
+
+    systemd.user.timers.cliproxyapi-backup-check = lib.mkIf objectstoreEnabled {
+      Unit.Description = "Hourly CLIProxyAPI S3 auth backup drift check";
+      Timer = {
+        OnBootSec = "20min";
+        OnCalendar = "*:30";
+        Persistent = true;
+        Unit = "cliproxyapi-backup-check.service";
+      };
+      Install.WantedBy = [ "timers.target" ];
+    };
+
+    # The tunnels only run on kyber, so other hosts must not route keys to them.
+    xdg.configFile."cliproxyapi/kamino-tunnels.json" = lib.mkIf objectstoreEnabled {
+      source = kaminoMapping;
+    };
+  };
 }
