@@ -282,7 +282,7 @@ mattermost:
 approvals:
   mode: manual
   timeout: 60
-  cron_mode: ask
+  cron_mode: deny
 command_allowlist: []
 quick_commands: {}
 hooks: {}

@@ -371,7 +371,7 @@ When run bash -c '
       ! grep -Ev "^[[:space:]]*#" "'"$PWD"'/nix-darwin/config/security.nix" | grep -Eq "NOPASSWD:[[:space:]]*ALL" &&
       ! grep -Fq "darwin-rebuild switch *" "'"$PWD"'/nix-darwin/config/security.nix" &&
       grep -Fq "touchIdAuth = true;" "'"$PWD"'/nix-darwin/config/security.nix" &&
-      grep -Fq "darwin-rebuild switch --flake /Users/\${username}/dotfiles#galactica --impure" "'"$PWD"'/nix-darwin/config/security.nix" &&
+      grep -Fq "darwin-rebuild switch --flake /Users/\${username}/dotfiles\\#galactica --impure" "'"$PWD"'/nix-darwin/config/security.nix" &&
       echo ok
     '
 The status should be success
@@ -744,12 +744,14 @@ End
 Describe 'Wave 12 Phase B trust boundaries, GPG scoping, and service quarantine'
 It 'restricts gpg.age ciphertext and secrets.nix to galactica and matic only'
 When run bash -c '
-      rcount=$(grep -c "^-> " "'"$PWD"'/named-hosts/galactica/keys/gpg.age")
-      [ "$rcount" -eq 2 ] || { echo "expected 2 gpg.age recipients, got $rcount"; exit 1; }
-      ! grep -Fq "builtins.attrValues" "'"$PWD"'/named-hosts/galactica/secrets.nix" || exit 2
-      ! grep -Fq "builtins.attrValues" "'"$PWD"'/named-hosts/matic/secrets.nix" || exit 3
-      ! grep -Fq "gpg.age" "'"$PWD"'/named-hosts/kyber/secrets.nix" || exit 4
-      grep -Fq "isPersonalWorkstation" "'"$PWD"'/home-manager/programs/gpg/default.nix" || exit 5
+      grep -aFq -- "-> ssh-ed25519 r30SSg" "'"$PWD"'/named-hosts/galactica/keys/gpg.age" || exit 1
+      grep -aFq -- "-> ssh-ed25519 buXuHQ" "'"$PWD"'/named-hosts/galactica/keys/gpg.age" || exit 2
+      rcount=$(grep -ac "^-> " "'"$PWD"'/named-hosts/galactica/keys/gpg.age")
+      [ "$rcount" -eq 2 ] || { echo "expected 2 gpg.age recipients, got $rcount"; exit 3; }
+      ! grep -Fq "builtins.attrValues" "'"$PWD"'/named-hosts/galactica/secrets.nix" || exit 4
+      ! grep -Fq "builtins.attrValues" "'"$PWD"'/named-hosts/matic/secrets.nix" || exit 5
+      ! grep -Fq "gpg.age" "'"$PWD"'/named-hosts/kyber/secrets.nix" || exit 6
+      grep -Fq "isPersonalWorkstation" "'"$PWD"'/home-manager/programs/gpg/default.nix" || exit 7
       echo ok
     '
 The status should be success
@@ -771,7 +773,7 @@ It 'hardens Hermes config, proxy isolation, unit immutability, and removes runti
 When run bash -c '
       for f in config/hermes/config.tpl.yaml config/hermes/config.template.yaml; do
         grep -Fq "guard_agent_created: true" "'"$PWD"'/$f" || exit 1
-        grep -Fq "cron_mode: ask" "'"$PWD"'/$f" || exit 2
+        grep -Fq "cron_mode: deny" "'"$PWD"'/$f" || exit 2
         sed -n "/^telegram:/,/^slack:/p" "'"$PWD"'/$f" | grep -Fq "require_mention: true" || exit 3
       done
       ! grep -Fq "172.17.0.1:9119" "'"$PWD"'/home-manager/services/hermes/hermes-dashboard-proxy.conf" || exit 4
@@ -785,8 +787,9 @@ End
 
 It 'extends WAN firewall and sshd hardening to andor'
 When run bash -c '
-      grep -Fq "host.isAndor" "'"$PWD"'/home-manager/services/firewall/default.nix" || exit 1
-      grep -Fq "activate-sshd.sh" "'"$PWD"'/named-hosts/andor/default.nix" || exit 2
+      grep -Fq "lib.mkIf (host.isKyber || host.isKamino || host.isAndor)" "'"$PWD"'/home-manager/services/firewall/default.nix" || exit 1
+      sed -n "/activation\.hardenSshd =/,/};/p" "'"$PWD"'/named-hosts/andor/default.nix" | grep -Fq "activate-sshd.sh" || exit 2
+      grep -Fq "00-andor-hardening.conf" "'"$PWD"'/named-hosts/andor/activate-sshd.sh" || exit 3
       echo ok
     '
 The status should be success

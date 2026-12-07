@@ -9,7 +9,14 @@
 let
   inherit (pkgs.stdenv.hostPlatform) isLinux;
   host = inputs.host or { };
-  isPersonalWorkstation = (host.isGalactica or false) || (host.isMatic or false);
+  isHeadlessServer =
+    (host.isKyber or false)
+    || (host.isBeskar or false)
+    || (host.isKamino or false)
+    || (host.isAndor or false)
+    || (host.isPod or false);
+  isPersonalWorkstation =
+    !isHeadlessServer && ((host.isGalactica or false) || (host.isMatic or false));
   identityKey =
     if config.home.username == "root" then
       "/etc/ssh/ssh_host_ed25519_key"

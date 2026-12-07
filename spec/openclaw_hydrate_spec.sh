@@ -310,7 +310,7 @@ The status should be success
 End
 
 It 'disables raw GitHub webhook prompt-injection mappings to the main agent'
-When run bash -c "jq -e '(.hooks.mappings | length == 0)' '$PWD/config/openclaw/openclaw.tpl.json' '$PWD/config/openclaw/openclaw.template.json' >/dev/null"
+When run bash -c "jq -se 'all(.hooks.mappings | length == 0)' '$PWD/config/openclaw/openclaw.tpl.json' '$PWD/config/openclaw/openclaw.template.json' >/dev/null"
 The status should be success
 End
 

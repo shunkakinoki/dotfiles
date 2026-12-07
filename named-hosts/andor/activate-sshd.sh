@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Install declarative OpenSSH hardening drop-in for Andor.
 set -euo pipefail
+export PATH="/usr/sbin:/usr/bin:/sbin:/bin:${PATH:-}"
 
 DROP_IN_DIR="${SSHD_CONFIG_DIR:-/etc/ssh/sshd_config.d}"
-DROP_IN_FILE="${DROP_IN_DIR}/99-andor-hardening.conf"
+DROP_IN_FILE="${DROP_IN_DIR}/00-andor-hardening.conf"
 MARKER_BEGIN="# BEGIN andor-hardening"
 MARKER_END="# END andor-hardening"
 
@@ -80,7 +81,11 @@ run_root mv -f "$STAGED" "$DROP_IN_FILE"
 
 if run_root sshd -t; then
   if command -v systemctl >/dev/null 2>&1; then
-    run_root systemctl reload ssh 2>/dev/null || run_root systemctl reload sshd 2>/dev/null || true
+    if ! run_root systemctl reload ssh 2>/dev/null && ! run_root systemctl reload sshd 2>/dev/null; then
+      echo "Failed to reload ssh/sshd after writing $DROP_IN_FILE; restoring previous drop-in." >&2
+      restore
+      exit 1
+    fi
   fi
   echo "sshd hardening applied."
 else

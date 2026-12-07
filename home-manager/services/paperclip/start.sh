@@ -15,6 +15,13 @@ IMAGE="${PAPERCLIP_IMAGE:-ghcr.io/paperclipai/paperclip:latest@sha256:ab6ee18e02
 DATA_DIR="${PAPERCLIP_DATA_DIR:-${HOME}/.paperclip}"
 PUBLIC_URL="${PAPERCLIP_PUBLIC_URL:-https://paperclip.shunkakinoki.com}"
 CLIPROXY_URL="${PAPERCLIP_CLIPROXY_URL:-http://host.docker.internal:8317}"
+# Normalize legacy host-networking loopback overrides so bridge-networked containers
+# still reach CLIProxyAPI on the host instead of looping back into the container.
+case "$CLIPROXY_URL" in
+http://127.0.0.1:* | http://localhost:*)
+  CLIPROXY_URL="http://host.docker.internal:${CLIPROXY_URL##*:}"
+  ;;
+esac
 GENERATED_ENV="${DATA_DIR}/generated.env"
 
 umask 077

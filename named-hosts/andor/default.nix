@@ -30,6 +30,8 @@ home-manager.lib.homeManagerConfiguration {
       host = baseHost // {
         isAndor = true;
         isKyber = false;
+        isGalactica = false;
+        isMatic = false;
         isK3sServer = true;
         k3s = baseHost.k3sHostConfigs.andor;
         nodeName = "andor";
@@ -52,6 +54,7 @@ home-manager.lib.homeManagerConfiguration {
             '';
           };
           activation.hardenSshd = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+            export PATH="/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
             $DRY_RUN_CMD ${pkgs.bash}/bin/bash "${./activate-sshd.sh}"
           '';
         };

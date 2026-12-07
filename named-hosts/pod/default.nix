@@ -23,6 +23,8 @@ home-manager.lib.homeManagerConfiguration {
     inputs = inputs // {
       host = (import ../../lib/host.nix) // {
         isPod = true;
+        isGalactica = false;
+        isMatic = false;
         isDesktop = false;
       };
     };
