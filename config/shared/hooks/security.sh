@@ -53,6 +53,7 @@ deny_patterns=(
   "dd if="
   "docker system prune -a"
   "docker system prune -f"
+  "doppler secrets"
   "git push --force origin main"
   "git push --force origin master"
   "git push --force-with-lease origin main"
