@@ -13,14 +13,20 @@ jobs:
       contents: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
       - name: Install git-ai
         run: |
-          curl -fsSL https://usegitai.com/install.sh | bash
-          echo "$HOME/.git-ai/bin" >> $GITHUB_PATH
+          mkdir -p "$HOME/.git-ai/bin"
+          curl -fsSL -o "$HOME/.git-ai/bin/git-ai" \
+            "https://github.com/git-ai-project/git-ai/releases/download/v1.7.7/git-ai-linux-x64"
+          printf '%s  %s\n' \
+            "d24b14e6b4cb255e979c3017464bdcc442caf9e61d8eec4085ba7850999c0707" \
+            "$HOME/.git-ai/bin/git-ai" | sha256sum -c -
+          chmod 0755 "$HOME/.git-ai/bin/git-ai"
+          echo "$HOME/.git-ai/bin" >> "$GITHUB_PATH"
       - name: Run git-ai
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
