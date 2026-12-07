@@ -1066,12 +1066,12 @@ done'
 The status should be success
 End
 
-It 'serves gemma-4-31b-it from NVIDIA and OpenRouter'
-When run bash -c "sed -n '/name: \"nvidia\"/,/name: \"opencode\"/p;/name: \"openrouter\"\$/,/name: \"z-ai\"/p' '$PWD/config/cliproxyapi/config.template.yaml' | grep -A1 'name: \"google/gemma-4-31b-it\"'"
+It 'serves gemma-4-31b-it from NVIDIA and falls back to openrouter/free'
+When run bash -c "sed -n '/name: \"nvidia\"/,/name: \"opencode\"/p' '$PWD/config/cliproxyapi/config.template.yaml' | grep -A1 'name: \"google/gemma-4-31b-it\"'; sed -n '/name: \"openrouter\"\$/,/name: \"z-ai\"/p' '$PWD/config/cliproxyapi/config.template.yaml' | grep -B1 'alias: \"gemma-4-31b-it\"'"
 The line 1 of output should equal '      - name: "google/gemma-4-31b-it"'
 The line 2 of output should equal '        alias: "gemma-4-31b-it"'
-The line 4 of output should equal '      - name: "google/gemma-4-31b-it"'
-The line 5 of output should equal '        alias: "gemma-4-31b-it"'
+The line 3 of output should equal '      - name: "openrouter/free"'
+The line 4 of output should equal '        alias: "gemma-4-31b-it"'
 The status should be success
 End
 
