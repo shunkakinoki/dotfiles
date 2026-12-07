@@ -3,7 +3,7 @@
     "enabled": true,
     "executablePath": "__CHROMIUM_PATH__",
     "headless": true,
-    "noSandbox": true
+    "noSandbox": false
   },
   "models": {
     "mode": "merge",
@@ -380,19 +380,7 @@
     "allowedSessionKeyPrefixes": [
       "hook:"
     ],
-    "mappings": [
-      {
-        "match": {
-          "path": "github"
-        },
-        "action": "agent",
-        "agentId": "main",
-        "wakeMode": "now",
-        "name": "GitHub",
-        "sessionKey": "hook:github:{{repository.full_name}}",
-        "messageTemplate": "GitHub {{headers.x-github-event}} event on {{repository.full_name}}:\n\nAction: {{action}}\nSender: {{sender.login}}\n\n{{pull_request.title}}{{issue.title}}\n\n{{pull_request.html_url}}{{issue.html_url}}"
-      }
-    ]
+    "mappings": []
   },
   "gateway": {
     "mode": "local",
@@ -467,7 +455,7 @@
       "acpx": {
         "enabled": true,
         "config": {
-          "permissionMode": "approve-all",
+          "permissionMode": "approve-reads",
           "nonInteractivePermissions": "deny"
         }
       },

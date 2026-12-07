@@ -14,9 +14,12 @@ in
     publicKeys = allMachines;
   };
 
-  # GPG key (shared with all machines for commit signing)
+  # Personal GPG signing key: restricted to personal workstations only (never servers/workers).
   "keys/gpg.age" = {
     file = ./keys/gpg.age;
-    publicKeys = builtins.attrValues (import ../pubkeys.nix);
+    publicKeys = [
+      galactica
+      matic
+    ];
   };
 }

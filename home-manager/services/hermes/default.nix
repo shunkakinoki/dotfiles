@@ -43,8 +43,6 @@ lib.mkIf host.isKyber {
       Environment = [
         "HOME=${homeDir}"
         "PATH=${hermesNode}/bin:${homeDir}/.local/bin:${homeDir}/.nix-profile/bin:/usr/local/bin:/usr/bin:/bin"
-        "NPM_CONFIG_INCLUDE=optional"
-        "NPM_CONFIG_IGNORE_SCRIPTS=false"
       ];
       WorkingDirectory = "${homeDir}/.hermes";
       UMask = "0077";
@@ -73,8 +71,6 @@ lib.mkIf host.isKyber {
       Environment = [
         "HOME=${homeDir}"
         "PATH=${hermesNode}/bin:${homeDir}/.local/bin:${homeDir}/.nix-profile/bin:/usr/local/bin:/usr/bin:/bin"
-        "NPM_CONFIG_INCLUDE=optional"
-        "NPM_CONFIG_IGNORE_SCRIPTS=false"
       ];
       WorkingDirectory = "${homeDir}/.hermes";
       UMask = "0077";

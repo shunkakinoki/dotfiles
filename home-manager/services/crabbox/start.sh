@@ -70,7 +70,9 @@ fi
 
 export DATABASE_URL="postgresql://crabbox:${POSTGRES_PASSWORD}@127.0.0.1:${POSTGRES_PORT}/crabbox?sslmode=disable"
 export PORT="@coordinatorPort@"
-export CRABBOX_TRUSTED_PROXY_CIDRS="${CRABBOX_TRUSTED_PROXY_CIDRS:-127.0.0.1/32,10.42.1.0/24}"
+# Trust only K3s/Cloudflare Tunnel pod CIDR — never loopback, which would let
+# any local process spoof Cf-Access-Authenticated-User-Email directly.
+export CRABBOX_TRUSTED_PROXY_CIDRS="${CRABBOX_TRUSTED_PROXY_CIDRS:-10.42.1.0/24}"
 export CRABBOX_TRUSTED_USER_HEADER="${CRABBOX_TRUSTED_USER_HEADER:-Cf-Access-Authenticated-User-Email}"
 export CRABBOX_TRUSTED_USER_ORG="${CRABBOX_TRUSTED_USER_ORG:-${CRABBOX_DEFAULT_ORG:-personal}}"
 export CRABBOX_ACCESS_TEAM_DOMAIN="${CRABBOX_ACCESS_TEAM_DOMAIN:-shunkakinoki.cloudflareaccess.com}"

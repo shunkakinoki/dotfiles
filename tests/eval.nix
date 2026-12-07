@@ -30,8 +30,12 @@ let
     publicKeys.kamino9
     publicKeys.kamino10
   ];
-  coordinatorPeerKeysOf =
-    host: builtins.filter (key: key != publicKeys.${host}) coordinatorPublicKeys;
+  personalWorkstationKeys = [
+    publicKeys.galactica
+    publicKeys.matic
+  ];
+  workstationPeerKeysOf =
+    host: builtins.filter (key: key != publicKeys.${host}) personalWorkstationKeys;
   fleetPeerKeysOf = host: builtins.filter (key: key != publicKeys.${host}) fleetPublicKeys;
 
   # Helper: reconstruct a darwin configuration from hosts/darwin
@@ -113,8 +117,8 @@ let
         ];
       assert
         galactica.config.users.users.shunkakinoki.openssh.authorizedKeys.keys
-        == coordinatorPeerKeysOf "galactica";
-      assert sshAuthorizedKeys.galactica == coordinatorPeerKeysOf "galactica";
+        == workstationPeerKeysOf "galactica";
+      assert sshAuthorizedKeys.galactica == workstationPeerKeysOf "galactica";
       mkEvalCheck "darwin-galactica" galactica.system;
   };
 
@@ -181,8 +185,9 @@ let
       assert cfg.services.openssh.settings.MaxAuthTries == 3;
       assert cfg.services.openssh.settings.X11Forwarding == false;
       assert cfg.services.openssh.settings.AllowAgentForwarding == false;
-      assert cfg.users.users.shunkakinoki.openssh.authorizedKeys.keys == coordinatorPeerKeysOf "matic";
-      assert sshAuthorizedKeys.matic == coordinatorPeerKeysOf "matic";
+      assert cfg.users.users.shunkakinoki.openssh.authorizedKeys.keys == workstationPeerKeysOf "matic";
+      assert sshAuthorizedKeys.matic == workstationPeerKeysOf "matic";
+      assert hm.home.activation ? importGpgKey;
       assert hm.systemd.user.services.roborev.Service.CPUQuota == "250%";
       assert hm.systemd.user.services.roborev.Service.CPUWeight == 20;
       assert hm.systemd.user.services.roborev.Service.IOWeight == 20;
@@ -336,7 +341,7 @@ let
         assert cfg.home.homeDirectory == "/root";
         assert !cfg.nix.enable;
         assert cfg.programs.gpg.settings.default-key == cfg.programs.git.signing.key;
-        assert lib.hasInfix "/etc/ssh/ssh_host_ed25519_key" cfg.home.activation.importGpgKey.data;
+        assert !(cfg.home.activation ? importGpgKey);
         assert !cfg.nix.gc.automatic;
         assert !(cfg.xdg.configFile ? "nix/nix.conf");
         assert !cfg.programs.atuin.enable;
@@ -606,7 +611,7 @@ let
         assert cfg.home.username == "root";
         assert cfg.home.homeDirectory == "/root";
         assert cfg.xdg.configFile."kamino/name".text == "kamino100\n";
-        assert lib.hasInfix "/etc/ssh/ssh_host_ed25519_key" cfg.home.activation.importGpgKey.data;
+        assert !(cfg.home.activation ? importGpgKey);
         assert cfg.programs.tmux.enable;
         assert lib.elem "herdr" packageNames;
         assert lib.elem "zellij" packageNames;
@@ -722,7 +727,8 @@ let
         assert !(cfg.home.activation ? authorizeFleetRootSsh);
         assert lib.elem "HOST=beskar" cfg.systemd.user.services.dotfiles-updater.Service.Environment;
         assert !(cfg.systemd.user.services.dotfiles-updater.Service ? CPUWeight);
-        assert sshAuthorizedKeys.beskar == coordinatorPeerKeysOf "beskar";
+        assert sshAuthorizedKeys.beskar == personalWorkstationKeys;
+        assert !(cfg.home.activation ? importGpgKey);
         assert lib.hasInfix "authorize-ssh-keys.sh" cfg.home.activation.authorizeFleetSsh.data;
         assert lib.hasInfix "/root/.ssh" cfg.home.activation.authorizeFleetSsh.data;
         assert lib.hasInfix "setup-docker\" --non-interactive" cfg.home.activation.setupDocker.data;

@@ -822,12 +822,12 @@ nix-switch: ## Activate Nix configuration.
 		elif [ "$(OS)" = "Darwin" ]; then \
 			if [ -n "$(HOST)" ]; then \
 				echo "Switching named host: $(HOST)"; \
-				HOST=$(HOST) HOSTNAME=$(HOST) $(NIX_ALLOW_UNFREE) $(SUDO) $(DARWIN_REBUILD) switch --flake .#$(HOST) --impure; \
+				HOST=$(HOST) HOSTNAME=$(HOST) $(NIX_ALLOW_UNFREE) $(SUDO) $(DARWIN_REBUILD) switch --flake "$(CURDIR)#$(HOST)" --impure; \
 			elif [ -n "$(DETECTED_HOST)" ]; then \
 				echo "Auto-detected host: $(DETECTED_HOST)"; \
-				HOST=$(DETECTED_HOST) HOSTNAME=$(DETECTED_HOST) $(NIX_ALLOW_UNFREE) $(SUDO) $(DARWIN_REBUILD) switch --flake .#$(DETECTED_HOST) --impure; \
+				HOST=$(DETECTED_HOST) HOSTNAME=$(DETECTED_HOST) $(NIX_ALLOW_UNFREE) $(SUDO) $(DARWIN_REBUILD) switch --flake "$(CURDIR)#$(DETECTED_HOST)" --impure; \
 			else \
-				HOST=$(NIX_SYSTEM) HOSTNAME=$(NIX_SYSTEM) $(NIX_ALLOW_UNFREE) $(SUDO) $(DARWIN_REBUILD) switch --flake .#$(NIX_SYSTEM) --impure; \
+				HOST=$(NIX_SYSTEM) HOSTNAME=$(NIX_SYSTEM) $(NIX_ALLOW_UNFREE) $(SUDO) $(DARWIN_REBUILD) switch --flake "$(CURDIR)#$(NIX_SYSTEM)" --impure; \
 			fi; \
 		elif [ "$(NIX_CONFIG_TYPE)" = "nixosConfigurations" ]; then \
 			if [ -n "$(HOST)" ]; then \

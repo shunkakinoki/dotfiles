@@ -14,7 +14,7 @@ let
     awk = "${pkgs.gawk}/bin/awk";
   };
 in
-lib.mkIf (host.isKyber || host.isKamino) {
+lib.mkIf (host.isKyber || host.isKamino || host.isAndor) {
   home.activation.setupFirewall = config.lib.dag.entryAfter [ "writeBoundary" ] ''
     $DRY_RUN_CMD ${pkgs.bash}/bin/bash "${activateScript}"
   '';
