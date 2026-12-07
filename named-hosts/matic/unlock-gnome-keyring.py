@@ -31,7 +31,9 @@ def unlock(password):
         s.connect(sock_path)
         # Verify the peer listening on the user-owned socket is the genuine
         # gnome-keyring-daemon before transmitting the TPM2 master password.
-        creds = s.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+        creds = s.getsockopt(
+            socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i")
+        )
         peer_pid, peer_uid, _peer_gid = struct.unpack("3i", creds)
         if peer_uid != uid or peer_pid <= 0:
             raise RuntimeError(f"unexpected socket peer uid={peer_uid} pid={peer_pid}")
