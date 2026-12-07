@@ -394,6 +394,9 @@ When run bash -c '
   printf "%s\n" "$fallback" | grep -Fq "support-prompt-cache-key: false" &&
   printf "%s\n" "$fallback" | grep -Fq "disable-cooling: true" &&
   printf "%s\n" "$fallback" | grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" &&
+  printf "%s\n" "$fallback" | grep -Fq "name: \"qwen-3-8-27b\"" &&
+  printf "%s\n" "$fallback" | grep -Fq "name: \"openai-gpt-oss-120b\"" &&
+  printf "%s\n" "$fallback" | grep -Fq "name: \"qwen3-235b-a22b-2507\"" &&
   printf "%s\n" "$fallback" | grep -Fq "name: \"glm-5.3\"" &&
   printf "%s\n" "$fallback" | grep -Fq "name: \"gemini-3-flash-preview\"" &&
   for model in qwen-3-8-27b openai-gpt-oss-120b qwen3-235b-a22b-2507 kimi-k2-thinking qwen3.5-flash nvidia-nemotron-3-nano-30b-a3b gemini-3.1-flash-lite gemma-4-26b-a4b-it gemini-3-flash-preview gemini-3.8-flash glm-5.3 glm-5.3-flash; do
@@ -413,6 +416,9 @@ When run bash -c '
   printf "%s\n" "$ds_bulk" | grep -Fq "base-url: \"https://api.surplusintelligence.ai/min99/v1\"" &&
   printf "%s\n" "$ds_bulk" | grep -Fq "support-prompt-cache-key: false" &&
   printf "%s\n" "$ds_bulk" | grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" &&
+  printf "%s\n" "$ds_bulk" | grep -Fq "name: \"qwen-3-8-27b\"" &&
+  printf "%s\n" "$ds_bulk" | grep -Fq "name: \"openai-gpt-oss-120b\"" &&
+  printf "%s\n" "$ds_bulk" | grep -Fq "name: \"qwen3-235b-a22b-2507\"" &&
   printf "%s\n" "$ds_bulk" | grep -Fq "name: \"glm-5.3\"" &&
   printf "%s\n" "$ds_bulk" | grep -Fq "name: \"gemini-3-flash-preview\"" &&
   for alias in deepseek-v4.1-flash-1017 deepseek-v4.1-flash deepseek-v4-flash; do
