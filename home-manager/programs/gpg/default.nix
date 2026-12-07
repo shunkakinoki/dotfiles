@@ -1,5 +1,6 @@
 {
   config,
+  inputs,
   lib,
   pkgs,
   isRunner ? false,
@@ -7,6 +8,8 @@
 }:
 let
   inherit (pkgs.stdenv.hostPlatform) isLinux;
+  host = inputs.host or { };
+  isPersonalWorkstation = (host.isGalactica or false) || (host.isMatic or false);
   identityKey =
     if config.home.username == "root" then
       "/etc/ssh/ssh_host_ed25519_key"
@@ -19,7 +22,9 @@ in
     settings.default-key = "shunkakinoki@gmail.com";
   };
 
-  home.activation.importGpgKey = lib.mkIf (!isRunner) (
+  # Import the personal GPG signing key only on personal workstations (galactica, matic).
+  # Servers and worker fleets must never hold the personal signing identity.
+  home.activation.importGpgKey = lib.mkIf (!isRunner && isPersonalWorkstation) (
     config.lib.dag.entryAfter [ "linkGeneration" ] ''
       $DRY_RUN_CMD ${pkgs.bash}/bin/bash "${../../activation/import-gpg-key.sh}" \
         "${config.home.homeDirectory}/dotfiles/named-hosts/galactica/keys/gpg.age" \

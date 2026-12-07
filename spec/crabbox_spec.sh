@@ -79,11 +79,11 @@ The output should include '/v1/health'
 The output should include '/v1/ready'
 End
 
-It 'lets Cloudflare own the public portal origin and trusts only the Kyber proxy paths'
+It 'lets Cloudflare own the public portal origin and trusts only the Kyber K3s proxy CIDR'
 When run bash -c "cat '$START'"
 The output should not include 'CRABBOX_PUBLIC_URL'
 The output should include 'CRABBOX_TRUSTED_PROXY_CIDRS'
-The output should include '127.0.0.1/32,10.42.1.0/24'
+The output should not include '127.0.0.1/32'
 The output should include '10.42.1.0/24'
 The output should include 'CRABBOX_TRUSTED_USER_HEADER'
 The output should include 'Cf-Access-Authenticated-User-Email'

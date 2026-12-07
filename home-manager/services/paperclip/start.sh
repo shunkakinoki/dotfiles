@@ -14,7 +14,7 @@ fi
 IMAGE="${PAPERCLIP_IMAGE:-ghcr.io/paperclipai/paperclip:latest@sha256:ab6ee18e02ff5ea985339753dff3c1d5aec0318f1024be8e450d6f5ea71c0c57}"
 DATA_DIR="${PAPERCLIP_DATA_DIR:-${HOME}/.paperclip}"
 PUBLIC_URL="${PAPERCLIP_PUBLIC_URL:-https://paperclip.shunkakinoki.com}"
-CLIPROXY_URL="${PAPERCLIP_CLIPROXY_URL:-http://127.0.0.1:8317}"
+CLIPROXY_URL="${PAPERCLIP_CLIPROXY_URL:-http://host.docker.internal:8317}"
 GENERATED_ENV="${DATA_DIR}/generated.env"
 
 umask 077
@@ -89,9 +89,10 @@ docker_args=(
   # drops privileges, so the bind-mounted home stays owned by the service user.
   -e "USER_UID=$(id -u)"
   -e "USER_GID=$(id -g)"
-  # Host networking reaches CLIProxyAPI on loopback. The WAN firewall keeps
-  # port 3100 off the public internet.
-  --network host
+  # Isolate Paperclip on bridge networking so container workloads cannot reach
+  # host loopback services; publish UI only on loopback and reach CLIProxyAPI via host-gateway.
+  -p "127.0.0.1:3100:3100"
+  --add-host "host.docker.internal:host-gateway"
   --security-opt=no-new-privileges:true
   --pids-limit 2048
   -v "$DATA_DIR:/paperclip"

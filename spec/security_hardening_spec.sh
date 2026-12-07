@@ -366,11 +366,12 @@ The status should be success
 The output should equal 'ok'
 End
 
-It 'removes wildcard NOPASSWD: ALL from nix-darwin security.nix while preserving Touch ID'
+It 'removes wildcard NOPASSWD: ALL and wildcard darwin-rebuild from nix-darwin security.nix while preserving Touch ID'
 When run bash -c '
       ! grep -Ev "^[[:space:]]*#" "'"$PWD"'/nix-darwin/config/security.nix" | grep -Eq "NOPASSWD:[[:space:]]*ALL" &&
+      ! grep -Fq "darwin-rebuild switch *" "'"$PWD"'/nix-darwin/config/security.nix" &&
       grep -Fq "touchIdAuth = true;" "'"$PWD"'/nix-darwin/config/security.nix" &&
-      grep -Fq "darwin-rebuild switch *" "'"$PWD"'/nix-darwin/config/security.nix" &&
+      grep -Fq "darwin-rebuild switch --flake /Users/\${username}/dotfiles#galactica --impure" "'"$PWD"'/nix-darwin/config/security.nix" &&
       echo ok
     '
 The status should be success
@@ -575,11 +576,11 @@ End
 End
 
 Describe 'Wave 10 fleet SSH trust scoping and sshd server crypto hardening'
-It 'scopes beskar, galactica, and matic authorized_keys to coordinators only'
+It 'enforces one-way personal-workstation SSH trust for beskar, galactica, and matic'
 When run bash -c '
-      grep -Fq "beskar = coordinatorPeersOf \"beskar\";" "'"$PWD"'/named-hosts/ssh-authorized-keys.nix" || exit 1
-      grep -Fq "galactica = coordinatorPeersOf \"galactica\";" "'"$PWD"'/named-hosts/ssh-authorized-keys.nix" || exit 2
-      grep -Fq "matic = coordinatorPeersOf \"matic\";" "'"$PWD"'/named-hosts/ssh-authorized-keys.nix" || exit 3
+      grep -Fq "beskar = keysFor personalWorkstations;" "'"$PWD"'/named-hosts/ssh-authorized-keys.nix" || exit 1
+      grep -Fq "galactica = workstationPeersOf \"galactica\";" "'"$PWD"'/named-hosts/ssh-authorized-keys.nix" || exit 2
+      grep -Fq "matic = workstationPeersOf \"matic\";" "'"$PWD"'/named-hosts/ssh-authorized-keys.nix" || exit 3
       echo ok
     '
 The status should be success
@@ -589,6 +590,7 @@ End
 It 'enforces PermitTunnel no, timeouts, and modern AEAD/EtM crypto across all sshd configs'
 When run bash -c '
       for f in \
+        named-hosts/andor/activate-sshd.sh \
         named-hosts/beskar/activate-sshd.sh \
         named-hosts/kyber/activate-sshd.sh \
         named-hosts/kamino/activate.sh; do
@@ -732,6 +734,59 @@ When run bash -c '
       grep -Fq "go version -m \"\$latest_dir/blacksmith\"" "'"$PWD"'/scripts/upgrade-overlays.sh" || exit 2
       ! grep -Fq "PAT_TOKEN" < <(sed -n "/- name: Run Upgrade/,/- name: Cancel stale/p" "'"$PWD"'/.github/workflows/upgrade.yml") || exit 3
       grep -Eq "^  pull_request:$" "'"$PWD"'/.github/workflows/nix.yml" || exit 4
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+End
+
+Describe 'Wave 12 Phase B trust boundaries, GPG scoping, and service quarantine'
+It 'restricts gpg.age ciphertext and secrets.nix to galactica and matic only'
+When run bash -c '
+      rcount=$(grep -c "^-> " "'"$PWD"'/named-hosts/galactica/keys/gpg.age")
+      [ "$rcount" -eq 2 ] || { echo "expected 2 gpg.age recipients, got $rcount"; exit 1; }
+      ! grep -Fq "builtins.attrValues" "'"$PWD"'/named-hosts/galactica/secrets.nix" || exit 2
+      ! grep -Fq "builtins.attrValues" "'"$PWD"'/named-hosts/matic/secrets.nix" || exit 3
+      ! grep -Fq "gpg.age" "'"$PWD"'/named-hosts/kyber/secrets.nix" || exit 4
+      grep -Fq "isPersonalWorkstation" "'"$PWD"'/home-manager/programs/gpg/default.nix" || exit 5
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+
+It 'hardens OpenClaw browser sandbox, acpx permissionMode, and disables raw GitHub webhook mapping'
+When run bash -c '
+      for f in config/openclaw/openclaw.tpl.json config/openclaw/openclaw.template.json; do
+        jq -e ".browser.noSandbox == false and .plugins.entries.acpx.config.permissionMode == \"approve-reads\" and (.hooks.mappings | length == 0)" "'"$PWD"'/$f" >/dev/null || exit 1
+      done
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+
+It 'hardens Hermes config, proxy isolation, unit immutability, and removes runtime ignore-scripts override'
+When run bash -c '
+      for f in config/hermes/config.tpl.yaml config/hermes/config.template.yaml; do
+        grep -Fq "guard_agent_created: true" "'"$PWD"'/$f" || exit 1
+        grep -Fq "cron_mode: ask" "'"$PWD"'/$f" || exit 2
+        sed -n "/^telegram:/,/^slack:/p" "'"$PWD"'/$f" | grep -Fq "require_mention: true" || exit 3
+      done
+      ! grep -Fq "172.17.0.1:9119" "'"$PWD"'/home-manager/services/hermes/hermes-dashboard-proxy.conf" || exit 4
+      ! grep -Fq "Replaced symlink" "'"$PWD"'/home-manager/services/hermes/activate.sh" || exit 5
+      ! grep -Fq "NPM_CONFIG_IGNORE_SCRIPTS=false" "'"$PWD"'/home-manager/services/hermes/default.nix" || exit 6
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+
+It 'extends WAN firewall and sshd hardening to andor'
+When run bash -c '
+      grep -Fq "host.isAndor" "'"$PWD"'/home-manager/services/firewall/default.nix" || exit 1
+      grep -Fq "activate-sshd.sh" "'"$PWD"'/named-hosts/andor/default.nix" || exit 2
       echo ok
     '
 The status should be success

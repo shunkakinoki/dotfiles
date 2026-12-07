@@ -259,7 +259,7 @@ skills:
   template_vars: true
   inline_shell: false
   inline_shell_timeout: 10
-  guard_agent_created: false
+  guard_agent_created: true
 honcho: {}
 timezone: ''
 discord:
@@ -273,7 +273,7 @@ discord:
 whatsapp: {}
 telegram:
   channel_prompts: {}
-  require_mention: false
+  require_mention: true
   group_allowed_chats: '-1003813578232'
 slack:
   channel_prompts: {}
@@ -282,7 +282,7 @@ mattermost:
 approvals:
   mode: manual
   timeout: 60
-  cron_mode: allow
+  cron_mode: ask
 command_allowlist: []
 quick_commands: {}
 hooks: {}

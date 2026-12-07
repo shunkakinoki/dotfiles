@@ -17,10 +17,4 @@ in
     file = ../galactica/keys/id_ed25519.age;
     publicKeys = allMachines;
   };
-
-  # Shared GPG signing key (synced from galactica). Same blast-radius note as above.
-  "keys/gpg.age" = {
-    file = ../galactica/keys/gpg.age;
-    publicKeys = builtins.attrValues (import ../pubkeys.nix);
-  };
 }

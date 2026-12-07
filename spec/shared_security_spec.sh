@@ -35,9 +35,10 @@ check_command() {
     SECURITY_TEST_OS="${2:-Darwin}" SECURITY_TEST_HOST="${3:-galactica}" bash "$SCRIPT"
 }
 
-It 'allows the exact noninteractive Galactica activation'
+It 'blocks sudo darwin-rebuild even on Galactica (no agent root escalation bypass)'
 When call check_command "$galactica_switch"
-The status should be success
+The status should eq 2
+The stderr should include 'BLOCKED'
 End
 
 It 'blocks the Galactica activation on Linux'

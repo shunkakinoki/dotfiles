@@ -51,6 +51,9 @@ home-manager.lib.homeManagerConfiguration {
               ${pkgs.bash}/bin/bash "${../../hosts/linux/activate-backup-files.sh}" "$newGenPath/home-files"
             '';
           };
+          activation.hardenSshd = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+            $DRY_RUN_CMD ${pkgs.bash}/bin/bash "${./activate-sshd.sh}"
+          '';
         };
 
         programs.home-manager.enable = true;

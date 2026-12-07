@@ -12,8 +12,12 @@ in
     publicKeys = allMachines;
   };
 
+  # Personal GPG signing key: restricted to personal workstations only.
   "keys/gpg.age" = {
     file = ../galactica/keys/gpg.age;
-    publicKeys = builtins.attrValues (import ../pubkeys.nix);
+    publicKeys = [
+      galactica
+      matic
+    ];
   };
 }

@@ -18,16 +18,18 @@ The output should include 'X-SwitchMethod = "restart";'
 The output should include 'cpa-manager-plus/docker-start.sh'
 End
 
-It 'runs the upstream image on the host network with a persistent home'
-When run grep -E 'ghcr.io/paperclipai/paperclip:latest|--network host|DATA_DIR:/paperclip' "$START_SCRIPT"
+It 'runs the upstream image on bridge networking bound to loopback with a persistent home'
+When run grep -E 'ghcr.io/paperclipai/paperclip:latest|127\.0\.0\.1:3100:3100|host\.docker\.internal:host-gateway|--network host|DATA_DIR:/paperclip' "$START_SCRIPT"
 The output should include 'ghcr.io/paperclipai/paperclip:latest'
-The output should include '--network host'
+The output should include '127.0.0.1:3100:3100'
+The output should include 'host.docker.internal:host-gateway'
+The output should not include '--network host'
 The output should include '$DATA_DIR:/paperclip'
 End
 
-It 'routes agent CLIs through the local CLIProxyAPI without exposing the key on the command line'
+It 'routes agent CLIs through host-gateway CLIProxyAPI without exposing the key on the command line'
 When run grep -E 'PAPERCLIP_CLIPROXY_URL|ANTHROPIC_BASE_URL|ANTHROPIC_AUTH_TOKEN|ANTHROPIC_API_KEY=|OPENAI_BASE_URL|-e OPENAI_API_KEY' "$START_SCRIPT"
-The output should include 'http://127.0.0.1:8317'
+The output should include 'http://host.docker.internal:8317'
 The output should include '-e ANTHROPIC_AUTH_TOKEN'
 The output should include '"ANTHROPIC_API_KEY="'
 The output should include '"OPENAI_BASE_URL=${CLIPROXY_URL}/v1"'

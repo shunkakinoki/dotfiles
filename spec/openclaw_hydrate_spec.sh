@@ -309,10 +309,8 @@ When run bash -c "jq -e '.plugins.entries[\"memory-wiki\"].config.context.includ
 The status should be success
 End
 
-It 'reuses one GitHub hook session per repository'
-When run bash -c "jq -r '.hooks.mappings[] | select(.match.path == \"github\") | .sessionKey' '$PWD/config/openclaw/openclaw.tpl.json' '$PWD/config/openclaw/openclaw.template.json'"
-The output should include 'hook:github:{{repository.full_name}}'
-The output should not include '{{delivery}}'
+It 'disables raw GitHub webhook prompt-injection mappings to the main agent'
+When run bash -c "jq -e '(.hooks.mappings | length == 0)' '$PWD/config/openclaw/openclaw.tpl.json' '$PWD/config/openclaw/openclaw.template.json' >/dev/null"
 The status should be success
 End
 
