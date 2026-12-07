@@ -32,15 +32,28 @@ wait_for_docker() {
 
 ensure_container() {
   if docker container inspect "$CONTAINER_NAME" >/dev/null 2>&1; then
-    local state binding trust cap_drop pids_limit core_ulimit
+    local state binding trust cap_drop cap_add pids_limit core_ulimit
+    local cap cap_drop_all=0 cap_add_ok=1
     binding=$(docker container inspect --format '{{range (index .HostConfig.PortBindings "5432/tcp")}}{{.HostIp}}:{{.HostPort}}{{"\n"}}{{end}}' "$CONTAINER_NAME")
     trust=$(docker container inspect --format '{{range .Config.Env}}{{if eq . "POSTGRES_HOST_AUTH_METHOD=trust"}}trust{{end}}{{end}}' "$CONTAINER_NAME")
     cap_drop=$(docker container inspect --format '{{range .HostConfig.CapDrop}}{{.}}{{"\n"}}{{end}}' "$CONTAINER_NAME")
+    cap_add=$(docker container inspect --format '{{range .HostConfig.CapAdd}}{{.}}{{"\n"}}{{end}}' "$CONTAINER_NAME")
     pids_limit=$(docker container inspect --format '{{.HostConfig.PidsLimit}}' "$CONTAINER_NAME")
     core_ulimit=$(docker container inspect --format '{{range .HostConfig.Ulimits}}{{if eq .Name "core"}}{{.Soft}}:{{.Hard}}{{"\n"}}{{end}}{{end}}' "$CONTAINER_NAME")
+    while IFS= read -r cap; do
+      [ "$cap" = "ALL" ] && cap_drop_all=1
+    done <<<"$cap_drop"
+    while IFS= read -r cap; do
+      [ -z "$cap" ] && continue
+      case "$cap" in
+      CHOWN | DAC_OVERRIDE | FOWNER | SETGID | SETUID | CAP_CHOWN | CAP_DAC_OVERRIDE | CAP_FOWNER | CAP_SETGID | CAP_SETUID) ;;
+      *) cap_add_ok=0 ;;
+      esac
+    done <<<"$cap_add"
     if [ "$binding" != "127.0.0.1:${HOST_PORT}" ] ||
       [ "$trust" = trust ] ||
-      ! printf '%s\n' "$cap_drop" | grep -qx 'ALL' ||
+      [ "$cap_drop_all" -ne 1 ] ||
+      [ "$cap_add_ok" -ne 1 ] ||
       ! [[ $pids_limit =~ ^[1-9][0-9]*$ ]] ||
       [ "$core_ulimit" != "0:0" ]; then
       log "ERROR: Existing container requires a storage-preserving security migration; see docker-postgres/README.md"

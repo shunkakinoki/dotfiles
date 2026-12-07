@@ -20,6 +20,7 @@ case "$1 $2" in
       *PortBindings*) printf '%s\n' "${BINDING:-127.0.0.1:5432}" ;;
       *Config.Env*) [ "$SCENARIO" != trust-env ] || printf 'trust\n' ;;
       *HostConfig.CapDrop*) printf '%s\n' "${CAP_DROP-ALL}" ;;
+      *HostConfig.CapAdd*) printf '%s\n' "${CAP_ADD-CHOWN}" ;;
       *HostConfig.PidsLimit*) printf '%s\n' "${PIDS_LIMIT-512}" ;;
       *HostConfig.Ulimits*) printf '%s\n' "${CORE_ULIMIT-0:0}" ;;
     esac
@@ -119,6 +120,15 @@ End
 
 It 'refuses an existing container missing capability drop, PID limit, or core ulimit'
 export SCENARIO=existing CAP_DROP='' PIDS_LIMIT=0 CORE_ULIMIT=''
+When run bash "$SCRIPT"
+The status should be failure
+The output should include 'storage-preserving security migration'
+The contents of file "$DOCKER_LOG" should not include 'run -d'
+The contents of file "$DOCKER_LOG" should not include 'start postgres'
+End
+
+It 'refuses an existing container with disallowed added capabilities'
+export SCENARIO=existing CAP_DROP=ALL CAP_ADD=SYS_ADMIN PIDS_LIMIT=512 CORE_ULIMIT=0:0
 When run bash "$SCRIPT"
 The status should be failure
 The output should include 'storage-preserving security migration'
