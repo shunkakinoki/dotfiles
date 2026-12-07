@@ -152,15 +152,21 @@ OLLAMA_API_KEY="..."
 NVIDIA_API_KEY="..."
 ```
 
-`SURPLUS_BULK_API_KEYS` (or singular `SURPLUS_BULK_API_KEY`) is optional and
-feeds the priority-302 `surplus-bulk` `/min99/v1` 8-model pool (`qwen-3-8-27b`,
+`SURPLUS_BULK_API_KEYS` (or singular `SURPLUS_BULK_API_KEY`) plus any
+`SURPLUS_BULK_API_KEY_*` env vars are optional (falling back to the shared
+`SURPLUS_API_KEYS`/`SURPLUS_API_KEY` + `SURPLUS_API_KEY_*` pool when unset) and
+feed the priority-302 `surplus-bulk` `/min99/v1` 8-model pool (`qwen-3-8-27b`,
 `openai-gpt-oss-120b`, `gemini-3.1-flash-lite`, `gemma-4-26b-a4b-it`,
 `gemini-3-flash-preview`, `gemini-3.8-flash`, `glm-5.3`, `glm-5.3-flash`) so
-multiple keys shard past the 1,200 RPM per-key ceiling.
-`SURPLUS_DEEPSEEK_API_KEYS` (or singular `SURPLUS_DEEPSEEK_API_KEY`) is
-optional and feeds the priority-302 `surplus-deepseek-min95` (`/min95/v1`) and
-priority-301 `surplus-deepseek` (`/min90/v1`) routes. When unset, either falls
-back to `SURPLUS_API_KEY`.
+multiple accounts/keys shard past the 1,200 RPM per-key ceiling.
+`SURPLUS_DEEPSEEK_API_KEYS` (or singular `SURPLUS_DEEPSEEK_API_KEY`) plus any
+`SURPLUS_DEEPSEEK_API_KEY_*` env vars feed the priority-302
+`surplus-deepseek-min95` (`/min95/v1`) and priority-301 `surplus-deepseek`
+(`/min90/v1`) routes. When unset, either falls back to the shared
+`SURPLUS_API_KEYS` / `SURPLUS_API_KEY` + `SURPLUS_API_KEY_*` pool (which also
+feeds the general `surplus` provider). Suffixed env vars (`*_API_KEY_*`) are
+sorted deterministically and deduplicated into each pool, and the same pattern
+applies to `OPENCODE_API_KEY_*` and `NVIDIA_API_KEY_*`.
 
 NVIDIA serves `deepseek-v4.1-flash`, `deepseek-v4-flash`, and `gemma-4-31b-it`
 at priority 120, after every other DeepSeek provider except OpenRouter. The

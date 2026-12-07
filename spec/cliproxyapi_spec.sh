@@ -915,6 +915,8 @@ setup_render() {
     '    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__' \
     '  - name: "surplus-deepseek"' \
     '    api-key-entries: __SURPLUS_DEEPSEEK_API_KEY_ENTRIES__' \
+    '  - name: "surplus"' \
+    '    api-key-entries: __SURPLUS_API_KEY_ENTRIES__' \
     'surplus: __SURPLUS_API_KEY__' >"$TEMP_HOME/.cli-proxy-api/config.template.yaml"
   printf 'VERBOO_API_KEY=DUMMY_ONE\n' >"$TEMP_HOME/dotfiles/.env"
   sed -e 's|@objectstore_enabled@|false|' -e 's|@objectstore_prefix@||' -e 's|@aws@|false|g' \
@@ -974,7 +976,7 @@ When run bash -c '
   printf "%s\\n" "SURPLUS_BULK_API_KEY=BULK_SINGLE" "SURPLUS_DEEPSEEK_API_KEY=DS_SINGLE" "SURPLUS_API_KEY=SHARED" >"$1/dotfiles/.env"
   env -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_DEEPSEEK_API_KEYS -u SURPLUS_DEEPSEEK_API_KEY -u SURPLUS_API_KEY HOME="$1" bash "$1/start.sh" render
   bulk=$(sed -n '\''/name: "surplus-bulk"/,/name: "surplus-deepseek"/p'\'' "$1/.cli-proxy-api/config.yaml")
-  deepseek=$(sed -n '\''/name: "surplus-deepseek"/,/surplus:/p'\'' "$1/.cli-proxy-api/config.yaml")
+  deepseek=$(sed -n '\''/name: "surplus-deepseek"/,/name: "surplus"/p'\'' "$1/.cli-proxy-api/config.yaml")
   printf "%s\n" "$bulk" | grep -Fq -- '\''- api-key: "BULK_SINGLE"'\'' &&
   ! printf "%s\n" "$bulk" | grep -Fq -- '\''- api-key: "SHARED"'\'' &&
   printf "%s\n" "$deepseek" | grep -Fq -- '\''- api-key: "DS_SINGLE"'\'' &&
@@ -994,7 +996,7 @@ When run bash -c '
     "SURPLUS_API_KEY=SHARED" >"$1/dotfiles/.env"
   env -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_DEEPSEEK_API_KEYS -u SURPLUS_DEEPSEEK_API_KEY -u SURPLUS_API_KEY HOME="$1" bash "$1/start.sh" render
   bulk=$(sed -n '\''/name: "surplus-bulk"/,/name: "surplus-deepseek"/p'\'' "$1/.cli-proxy-api/config.yaml")
-  deepseek=$(sed -n '\''/name: "surplus-deepseek"/,/surplus:/p'\'' "$1/.cli-proxy-api/config.yaml")
+  deepseek=$(sed -n '\''/name: "surplus-deepseek"/,/name: "surplus"/p'\'' "$1/.cli-proxy-api/config.yaml")
   printf "%s\n" "$bulk" | grep -Fq -- '\''- api-key: "BULK_ONE"'\'' &&
   printf "%s\n" "$bulk" | grep -Fq -- '\''- api-key: "BULK_TWO"'\'' &&
   ! printf "%s\n" "$bulk" | grep -Fq -- '\''BULK_IGNORED'\'' &&
@@ -1010,9 +1012,34 @@ When run bash -c '
   printf "%s\\n" "SURPLUS_API_KEY=SHARED" >"$1/dotfiles/.env"
   env -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_DEEPSEEK_API_KEYS -u SURPLUS_DEEPSEEK_API_KEY -u SURPLUS_API_KEY HOME="$1" bash "$1/start.sh" render
   bulk=$(sed -n '\''/name: "surplus-bulk"/,/name: "surplus-deepseek"/p'\'' "$1/.cli-proxy-api/config.yaml")
-  deepseek=$(sed -n '\''/name: "surplus-deepseek"/,/surplus:/p'\'' "$1/.cli-proxy-api/config.yaml")
+  deepseek=$(sed -n '\''/name: "surplus-deepseek"/,/name: "surplus"/p'\'' "$1/.cli-proxy-api/config.yaml")
   printf "%s\n" "$bulk" | grep -Fq -- '\''- api-key: "SHARED"'\'' &&
   printf "%s\n" "$deepseek" | grep -Fq -- '\''- api-key: "SHARED"'\''
+' _ "$TEMP_HOME"
+The status should be success
+End
+
+It 'rotates Surplus accounts from CSV pools and suffixed env-pattern keys'
+When run bash -c '
+  printf "%s\\n" \
+    "SURPLUS_API_KEYS=SHARED_1,SHARED_CSV" \
+    "SURPLUS_API_KEY=SHARED_IGNORED" \
+    "SURPLUS_API_KEY_ALT=SHARED_3" \
+    "SURPLUS_API_KEY_2=SHARED_2" \
+    "SURPLUS_BULK_API_KEY=BULK_1" \
+    "SURPLUS_BULK_API_KEY_2=BULK_2" \
+    "SURPLUS_BULK_API_KEY_DUP=BULK_1" >"$1/dotfiles/.env"
+  env -u SURPLUS_API_KEYS -u SURPLUS_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_DEEPSEEK_API_KEYS -u SURPLUS_DEEPSEEK_API_KEY HOME="$1" bash "$1/start.sh" render
+  bulk=$(sed -n '\''/name: "surplus-bulk"/,/name: "surplus-deepseek"/p'\'' "$1/.cli-proxy-api/config.yaml")
+  deepseek=$(sed -n '\''/name: "surplus-deepseek"/,/name: "surplus"/p'\'' "$1/.cli-proxy-api/config.yaml")
+  shared=$(sed -n '\''/name: "surplus"/,/surplus:/p'\'' "$1/.cli-proxy-api/config.yaml")
+  shared_keys=$(printf "%s\n" "$shared" | sed -n '\''s/^      - api-key: "\(.*\)"/\1/p'\'' | paste -sd, -)
+  bulk_keys=$(printf "%s\n" "$bulk" | sed -n '\''s/^      - api-key: "\(.*\)"/\1/p'\'' | paste -sd, -)
+  deepseek_keys=$(printf "%s\n" "$deepseek" | sed -n '\''s/^      - api-key: "\(.*\)"/\1/p'\'' | paste -sd, -)
+  [ "$bulk_keys" = "BULK_1,BULK_2" ] &&
+  [ "$shared_keys" = "SHARED_1,SHARED_CSV,SHARED_2,SHARED_3" ] &&
+  [ "$deepseek_keys" = "SHARED_1,SHARED_CSV,SHARED_2,SHARED_3" ] &&
+  ! printf "%s\n" "$shared" | grep -Fq -- '\''- api-key: "SHARED_IGNORED"'\''
 ' _ "$TEMP_HOME"
 The status should be success
 End
@@ -1184,7 +1211,7 @@ openai-compatibility:
 YAML
   sed -n '/^render_api_key_entries() {/,/^}/p' "$SCRIPT" >"$TEMP_POOL/render.sh"
   cat >>"$TEMP_POOL/render.sh" <<'BASH'
-render_api_key_entries __OPENCODE_API_KEY_ENTRIES__ "${OPENCODE_API_KEYS:-${OPENCODE_API_KEY:-}}" <"$1"
+render_api_key_entries __OPENCODE_API_KEY_ENTRIES__ "${OPENCODE_API_KEYS:-${OPENCODE_API_KEY:-}}" "" "OPENCODE_API_KEY" <"$1"
 BASH
 }
 
@@ -1217,7 +1244,7 @@ When run cat "$SCRIPT"
 The output should include 'OPENCODE_API_KEYS:-${OPENCODE_API_KEY:-}'
 The output should include 'api-key-entries: []'
 The output should include 'api_keys+=("$trimmed")'
-The output should include 'render_api_key_entries __OPENCODE_API_KEY_ENTRIES__ "${OPENCODE_API_KEYS:-${OPENCODE_API_KEY:-}}" <"$TEMPLATE" |'
+The output should include 'render_api_key_entries __OPENCODE_API_KEY_ENTRIES__ "${OPENCODE_API_KEYS:-${OPENCODE_API_KEY:-}}" "" "OPENCODE_API_KEY" <"$TEMPLATE" |'
 The output should not include 'SED_CONFIG='
 The status should be success
 End
@@ -1235,6 +1262,15 @@ It 'falls back to the legacy singular key'
 When run env OPENCODE_API_KEYS='' OPENCODE_API_KEY='legacy-key' bash "$TEMP_POOL/render.sh" "$TEMP_POOL/template.yaml"
 The output should include '      - api-key: "legacy-key"'
 The output should not include 'api-key-entries: []'
+The status should be success
+End
+
+It 'expands suffixed OPENCODE_API_KEY_* vars in deterministic sorted order'
+When run bash -c '
+  out=$(env -u OPENCODE_API_KEYS OPENCODE_API_KEY=base-key OPENCODE_API_KEY_ALT=alt-key OPENCODE_API_KEY_2=second-key bash "$1/render.sh" "$1/template.yaml")
+  keys=$(printf "%s\n" "$out" | sed -n '\''s/^      - api-key: "\(.*\)"/\1/p'\'' | paste -sd, -)
+  [ "$keys" = "base-key,second-key,alt-key" ]
+' _ "$TEMP_POOL"
 The status should be success
 End
 End

@@ -105,15 +105,42 @@ render_proxy_url() {
 # Keys mapped to a kamino tunnel get that tunnel as their proxy-url and the rest
 # connect directly. Pass the provider name as the third argument to look up
 # {provider, key_index, port} entries, where key_index is the 1-based position
-# in the deduplicated pool.
+# in the deduplicated pool. Pass colon-separated env prefixes as the fourth
+# argument to rotate plural <PREFIX>S (preferred over singular <PREFIX>) plus
+# any sorted suffixed <PREFIX>_* variables, falling back through each prefix.
 render_api_key_entries() {
   local placeholder="$1"
   local key_source="$2"
   local provider="${3:-}"
+  local env_prefixes="${4:-}"
   local candidate existing_key trimmed escaped line index mapped_index mapped_proxy proxy
   local key_proxies=''
   local -a candidates=()
   local -a api_keys=()
+
+  if [ -n "$env_prefixes" ]; then
+    local -a prefix_list=()
+    local prefix plural_var base var val
+    IFS=':' read -r -a prefix_list <<<"$env_prefixes"
+    key_source=""
+    for prefix in "${prefix_list[@]}"; do
+      [ -n "$prefix" ] || continue
+      plural_var="${prefix}S"
+      base="${!plural_var:-${!prefix:-}}"
+      local -a parts=()
+      [ -n "$base" ] && parts+=("$base")
+      while IFS= read -r var; do
+        [ -n "$var" ] || continue
+        val="${!var:-}"
+        [ -n "$val" ] && parts+=("$val")
+      done < <(compgen -v "${prefix}_" | LC_ALL=C sort)
+      if [ "${#parts[@]}" -gt 0 ]; then
+        local IFS=','
+        key_source="${parts[*]}"
+        break
+      fi
+    done
+  fi
 
   if [ -n "$provider" ] && [ -f "$KAMINO_MAPPING_FILE" ]; then
     # shellcheck disable=SC2016
@@ -505,11 +532,12 @@ if [ -f "$TEMPLATE" ]; then
   RENDERED_CONFIG="$CONFIG.rendered"
   rm -f "$RENDERED_CONFIG" "$RENDERED_CONFIG.filtered"
   # The server can bind every interface, so require the client key on every host.
-  render_api_key_entries __OPENCODE_API_KEY_ENTRIES__ "${OPENCODE_API_KEYS:-${OPENCODE_API_KEY:-}}" <"$TEMPLATE" |
-    render_api_key_entries __NVIDIA_API_KEY_ENTRIES__ "${NVIDIA_API_KEYS:-${NVIDIA_API_KEY:-}}" |
+  render_api_key_entries __OPENCODE_API_KEY_ENTRIES__ "${OPENCODE_API_KEYS:-${OPENCODE_API_KEY:-}}" "" "OPENCODE_API_KEY" <"$TEMPLATE" |
+    render_api_key_entries __NVIDIA_API_KEY_ENTRIES__ "${NVIDIA_API_KEYS:-${NVIDIA_API_KEY:-}}" "" "NVIDIA_API_KEY" |
     render_api_key_entries __OLLAMA_API_KEY_ENTRIES__ "${OLLAMA_API_KEYS:-},${OLLAMA_API_KEY:-}" ollama-cloud |
-    render_api_key_entries __SURPLUS_BULK_API_KEY_ENTRIES__ "${SURPLUS_BULK_API_KEYS:-${SURPLUS_BULK_API_KEY:-${SURPLUS_API_KEY:-}}}" |
-    render_api_key_entries __SURPLUS_DEEPSEEK_API_KEY_ENTRIES__ "${SURPLUS_DEEPSEEK_API_KEYS:-${SURPLUS_DEEPSEEK_API_KEY:-${SURPLUS_API_KEY:-}}}" |
+    render_api_key_entries __SURPLUS_API_KEY_ENTRIES__ "${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}" "" "SURPLUS_API_KEY" |
+    render_api_key_entries __SURPLUS_BULK_API_KEY_ENTRIES__ "${SURPLUS_BULK_API_KEYS:-${SURPLUS_BULK_API_KEY:-${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}}}" "" "SURPLUS_BULK_API_KEY:SURPLUS_API_KEY" |
+    render_api_key_entries __SURPLUS_DEEPSEEK_API_KEY_ENTRIES__ "${SURPLUS_DEEPSEEK_API_KEYS:-${SURPLUS_DEEPSEEK_API_KEY:-${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}}}" "" "SURPLUS_DEEPSEEK_API_KEY:SURPLUS_API_KEY" |
     render_secret_placeholders |
     render_bind_settings |
     render_proxy_url >"$RENDERED_CONFIG"
