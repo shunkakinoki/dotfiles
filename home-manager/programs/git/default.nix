@@ -23,7 +23,8 @@
           precomposeunicode = true;
           ignorecase = false;
           notesRef = "refs/notes/ai";
-          untrackedcache = true;
+          untrackedCache = true;
+          fsmonitor = true;
         };
         feature = {
           manyFiles = true;
