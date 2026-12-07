@@ -588,18 +588,26 @@ When run bash -c '
           "command -- git clean -fdx" \
           "cd /tmp/repo && git clean -fx" \
           "FOO=1 env git --no-pager clean --force" \
-          "git clean -nf"; do
+          "git clean -nf" \
+          "git '\''clean'\'' -fdx" \
+          "git clean\"\" -fd" \
+          "git clean -n\$(git -c clean.requireForce=0 clean -x)" \
+          "git clean -e -n --for" \
+          "git clean -de-n -f" \
+          "git clean -n --no-dry-run --for" \
+          "git clean -n --no-dry-run" \
+          "git clean -n \"-f\""; do
           if jq -n --arg cmd "$cmd" "{tool: {name: \"Bash\", input: {command: \$cmd}}}" | HOME="$tmp" bash "'"$PWD"'/$hook" 2>/dev/null; then
             echo "FAILED TO BLOCK ($hook): $cmd"
             exit 1
           fi
         done
-      done
-      for cmd in "git status" "git clean -n" "git clean --dry-run" "grep \"git clean -fdx\" foo.ts"; do
-        jq -n --arg cmd "$cmd" "{tool: {name: \"Bash\", input: {command: \$cmd}}}" | HOME="$tmp" bash "'"$PWD"'/config/shared/hooks/security.sh" || {
-          echo "FALSE POSITIVE (shared): $cmd"
-          exit 2
-        }
+        for cmd in "git status" "git clean -n" "git clean --dry-run" "git clean --no-dry-run -n" "git clean -nd -e \"*.log\"" "grep \"git clean -fdx\" foo.ts"; do
+          jq -n --arg cmd "$cmd" "{tool: {name: \"Bash\", input: {command: \$cmd}}}" | HOME="$tmp" bash "'"$PWD"'/$hook" || {
+            echo "FALSE POSITIVE ($hook): $cmd"
+            exit 2
+          }
+        done
       done
       grep -Fq "\"Bash(git clean:*)\"" "'"$PWD"'/config/claude/settings.tpl.json" || exit 3
       grep -Fq "\"Bash(git clean:*)\"" "'"$PWD"'/config/claude/settings.json" || exit 4
