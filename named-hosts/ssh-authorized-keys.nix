@@ -1,31 +1,35 @@
 let
   publicKeys = import ./pubkeys.nix;
   keysFor = names: map (name: publicKeys.${name}) names;
-  # Every fleet host accepts every other fleet host's key, so fleet commands
-  # can run from any host on any other.
-  fleetHosts = [
+  # Personal workstations and ingress/control-plane coordinators.
+  coordinatorHosts = [
     "beskar"
     "galactica"
     "kyber"
     "matic"
-  ]
-  ++ map (number: "kamino${toString number}") (builtins.genList (index: index + 1) 7);
+  ];
+  fleetHosts =
+    coordinatorHosts
+    ++ map (number: "kamino${toString number}") (builtins.genList (index: index + 1) 7);
   # kamino8-10 run CI jobs, so only kyber accepts their keys.
   ciWorkerHosts = [
     "kamino8"
     "kamino9"
     "kamino10"
   ];
-  peersOf = host: keysFor (builtins.filter (name: name != host) fleetHosts);
+  coordinatorPeersOf = host: keysFor (builtins.filter (name: name != host) coordinatorHosts);
 in
 {
-  beskar = peersOf "beskar";
-  galactica = peersOf "galactica";
-  # galactica has no access to kyber.
+  # Restrict personal workstations and Beskar ingress to coordinator keys so a
+  # compromised Kamino worker cannot pivot laterally via SSH.
+  beskar = coordinatorPeersOf "beskar";
+  galactica = coordinatorPeersOf "galactica";
+  # galactica has no access to kyber; kamino1-10 remain authorized for live
+  # fleet sync and conductor status reporting into kyber.
   kyber =
     keysFor (builtins.filter (name: name != "kyber" && name != "galactica") fleetHosts)
     ++ keysFor ciWorkerHosts;
-  matic = peersOf "matic";
+  matic = coordinatorPeersOf "matic";
   # One file serves every Kamino host, so it lists the whole fleet.
   kamino = keysFor fleetHosts;
 }
