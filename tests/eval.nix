@@ -210,6 +210,10 @@ let
       assert hm.age.secrets."agents-prd.env".mode == "0400";
       assert hm.age.secrets."traces.env".mode == "0400";
       assert lib.hasSuffix "/traces.env.age" (toString hm.age.secrets."traces.env".file);
+      assert hm.systemd.user.services ? screenshot-clipboard;
+      assert hm.systemd.user.services ? code-syncer;
+      assert hm.systemd.user.services ? neverssl-keepalive;
+      assert hm.systemd.user.services ? make-updater;
       assert hm.age.identityPaths == [ "/home/shunkakinoki/.ssh/id_ed25519" ];
       assert lib.elem "HERDR_ENV=1" herdr.Service.Environment;
       assert
@@ -706,6 +710,10 @@ let
         assert cfg.home.username == "root";
         assert cfg.home.homeDirectory == "/root";
         assert cfg.age.identityPaths == [ "/root/.ssh/id_ed25519" ];
+        assert !(cfg.systemd.user.services ? screenshot-clipboard);
+        assert !(cfg.systemd.user.services ? code-syncer);
+        assert !(cfg.systemd.user.services ? neverssl-keepalive);
+        assert !(cfg.systemd.user.services ? make-updater);
         assert cfg.age.secrets."agents-prd.env".path == "/root/.config/agenix/agents-prd.env";
         assert lib.hasInfix "check-host-identity.sh" cfg.home.activation.verifyHostIdentity.data;
         assert activationPosition "verifyHostIdentity" < activationPosition "backupExistingFiles";

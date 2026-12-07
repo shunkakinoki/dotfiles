@@ -671,6 +671,11 @@ MOCK
       [ "$status" -eq 2 ] || { echo "expected exit 2, got $status"; exit 1; }
       grep -Fq "$tmp/home/.config/gitleaks/config.toml" "$tmp/args.log" || { echo "did not use trusted config"; exit 2; }
       ! grep -Fq "$tmp/repo/.gitleaks.toml" "$tmp/args.log" || { echo "used untrusted repo config"; exit 3; }
+      (
+        cd "$tmp/repo"
+        jq -n "{tool_name: \"ApplyPatch\", tool_input: {patch: \"-TOKEN=FAKE_SECRET_TOKEN_12345\n+TOKEN=<PLACEHOLDER>\"}}" \
+          | env -u GITLEAKS_CONFIG PATH="$tmp/bin:$PATH" HOME="$tmp/home" GITLEAKS_ARGS_LOG="$tmp/args.log" bash "'"$PWD"'/config/shared/hooks/secret-guard.sh" 2>/dev/null
+      ) || { echo "blocked legitimate secret removal patch"; exit 4; }
       echo ok
     '
 The status should be success

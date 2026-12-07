@@ -15,18 +15,28 @@ PAYLOAD=$(cat)
 CONTENT=$(printf '%s' "$PAYLOAD" | jq -r '
   .tool_input.content //
   .tool_input.new_string //
-  .tool_input.patch //
-  .tool_input.input //
   .tool.input.content //
   .tool.input.new_string //
-  .tool.input.patch //
   .toolInput.content //
   .toolInput.new_string //
-  .toolInput.patch //
   (.tool_input.edits // [] | map(.new_string) | join("\n")) //
   (.tool.input.edits // [] | map(.new_string) | join("\n")) //
   empty
 ' 2>/dev/null)
+
+if [[ -z $CONTENT || $CONTENT == "null" ]]; then
+  PATCH=$(printf '%s' "$PAYLOAD" | jq -r '
+    .tool_input.patch //
+    .tool_input.input //
+    .tool.input.patch //
+    .toolInput.patch //
+    empty
+  ' 2>/dev/null)
+  if [[ -n $PATCH && $PATCH != "null" ]]; then
+    # Scan only added patch lines so secret-removal edits (-SECRET) are allowed.
+    CONTENT=$(printf '%s\n' "$PATCH" | awk '/^\+[^+]/ { print substr($0, 2) } /^\+$/ { print "" }')
+  fi
+fi
 
 [[ -z $CONTENT || $CONTENT == "null" ]] && exit 0
 
