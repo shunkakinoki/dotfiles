@@ -100,9 +100,12 @@ if [ -n "$DEPS" ]; then
     req_version=$(echo "$pkg" | sed -n 's/.*>=\([0-9][0-9.]*\).*/\1/p')
     installed_version=$(echo "$INSTALLED" | sed -n "s/^${name} v\([0-9][0-9.]*\).*/\1/p")
 
-    extra_flags=""
+    # Enforce a 7-day release-age cooldown matching pyproject.toml's exclude-newer = "1 week".
+    exclude_newer="$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-7d +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || true)"
+    install_flags=(--python "$PYTHON_VERSION" --force)
+    [ -n "$exclude_newer" ] && install_flags+=(--exclude-newer "$exclude_newer")
     if echo "$PRERELEASE_PKGS" | grep -qx "$name"; then
-      extra_flags="--prerelease=allow"
+      install_flags+=(--prerelease=allow)
     fi
 
     if [ -n "$installed_version" ] && [ -n "$req_version" ]; then
@@ -110,11 +113,11 @@ if [ -n "$DEPS" ]; then
         echo "$name $installed_version already installed, skipping"
       else
         echo "Installing $pkg..."
-        uv tool install "$pkg" --python "$PYTHON_VERSION" --force $extra_flags 2>/dev/null || echo "Failed to install $pkg, skipping..."
+        uv tool install "$pkg" "${install_flags[@]}" 2>/dev/null || echo "Failed to install $pkg, skipping..."
       fi
     else
       echo "Installing $pkg..."
-      uv tool install "$pkg" --python "$PYTHON_VERSION" --force $extra_flags 2>/dev/null || echo "Failed to install $pkg, skipping..."
+      uv tool install "$pkg" "${install_flags[@]}" 2>/dev/null || echo "Failed to install $pkg, skipping..."
     fi
 
     write_tool_python_wrapper "$name"

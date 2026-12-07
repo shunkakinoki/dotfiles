@@ -1267,10 +1267,9 @@ openai-compatibility:
 # name too; a plain alias renames it, and requests for the full name then fall
 # through to OpenRouter, which rejects Claude Code's system prompt.
 oauth-model-alias:
-  antigravity:
-    # llm-update.sh expands the canonical gemini-neon model into the
-    # thinking tiers exposed by the CLIProxy Antigravity catalog.
-    __GEMINI_NEON_ANTIGRAVITY_ALIASES__
+  antigravity: __GEMINI_NEON_ANTIGRAVITY_ALIASES__
+  # llm-update.sh expands the canonical gemini-neon model into the
+  # thinking tiers exposed by the CLIProxy Antigravity catalog.
   claude:
     - name: "__CLAUDE_HAIKU__"
       alias: "claude-haiku"

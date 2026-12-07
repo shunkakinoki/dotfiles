@@ -3,9 +3,9 @@ on:
   push:
     branches:
       - main
-  # pull_request:
-  #   branches:
-  #     - main
+  pull_request:
+    branches:
+      - main
   schedule:
     - cron: '0 4 * * *'
   workflow_dispatch:
@@ -48,6 +48,7 @@ jobs:
       - name: Run Neovim Tests (Dev Shell)
         run: make neovim-test-dev
   lua-hammerspoon:
+    if: github.event_name != 'pull_request'
     runs-on: macos-latest
     timeout-minutes: 300
     steps:
@@ -75,4 +76,5 @@ jobs:
       - name: Alls Green
         uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # release/v1
         with:
+          allowed-skips: lua-hammerspoon
           jobs: ${{ toJSON(needs) }}

@@ -117,96 +117,96 @@ make_sqlite_db() {
 }
 
 It 'skips cleanly without deleting anything when TRACES_R2 credentials are absent'
-  : >"$ENV_FILE"
-  make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-1111.db"
-  touch -t 202401010000 "${OPENCODE_DATA_DIR}/opencode-pass-1111.db"
-  When run bash "$SCRIPT"
-  The status should be success
-  The stderr should include 'missing TRACES_R2_ACCESS_KEY_ID'
-  The path "${OPENCODE_DATA_DIR}/opencode-pass-1111.db" should be file
+: >"$ENV_FILE"
+make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-1111.db"
+touch -t 202401010000 "${OPENCODE_DATA_DIR}/opencode-pass-1111.db"
+When run bash "$SCRIPT"
+The status should be success
+The stderr should include 'missing TRACES_R2_ACCESS_KEY_ID'
+The path "${OPENCODE_DATA_DIR}/opencode-pass-1111.db" should be file
 End
 
 It 'archives and prunes aged pass DBs even with fresh .db-shm, keeps recent and held DBs, and backs up main DB without deleting it'
-  cat >"$ENV_FILE" <<'EOF'
+cat >"$ENV_FILE" <<'EOF'
 TRACES_R2_ACCESS_KEY_ID="test-key"
 TRACES_R2_SECRET_ACCESS_KEY="test-secret"
 R2_ACCOUNT_ID="acct123"
 EOF
 
-  make_sqlite_db "${OPENCODE_DATA_DIR}/opencode.db"
-  make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-old.db"
-  : >"${OPENCODE_DATA_DIR}/opencode-pass-old.db-wal"
-  touch "${OPENCODE_DATA_DIR}/opencode-pass-old.db-shm"
-  touch -t 202402030405 "${OPENCODE_DATA_DIR}/opencode-pass-old.db"
-  # Simulate a read-only SQLite scan bumping `.db-shm` and 0-byte `.db-wal` mtime to now.
-  touch "${OPENCODE_DATA_DIR}/opencode-pass-old.db-shm" "${OPENCODE_DATA_DIR}/opencode-pass-old.db-wal"
+make_sqlite_db "${OPENCODE_DATA_DIR}/opencode.db"
+make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-old.db"
+: >"${OPENCODE_DATA_DIR}/opencode-pass-old.db-wal"
+touch "${OPENCODE_DATA_DIR}/opencode-pass-old.db-shm"
+touch -t 202402030405 "${OPENCODE_DATA_DIR}/opencode-pass-old.db"
+# Simulate a read-only SQLite scan bumping `.db-shm` and 0-byte `.db-wal` mtime to now.
+touch "${OPENCODE_DATA_DIR}/opencode-pass-old.db-shm" "${OPENCODE_DATA_DIR}/opencode-pass-old.db-wal"
 
-  make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-recent.db"
+make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-recent.db"
 
-  make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-held.db"
-  touch -t 202402030405 "${OPENCODE_DATA_DIR}/opencode-pass-held.db"
-  bash -c 'exec 9<"$1"; sleep 30' _ "${OPENCODE_DATA_DIR}/opencode-pass-held.db" >/dev/null 2>&1 </dev/null &
-  HOLDER_PID=$!
-  # Wait briefly until the subshell opens fd 9.
-  for _ in 1 2 3 4 5 6 7 8 9 10; do
-    if [ -e "/proc/${HOLDER_PID}/fd/9" ]; then break; fi
-    sleep 0.05
-  done
+make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-held.db"
+touch -t 202402030405 "${OPENCODE_DATA_DIR}/opencode-pass-held.db"
+bash -c 'exec 9<"$1"; sleep 30' _ "${OPENCODE_DATA_DIR}/opencode-pass-held.db" >/dev/null 2>&1 </dev/null &
+HOLDER_PID=$!
+# Wait briefly until the subshell opens fd 9.
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  if [ -e "/proc/${HOLDER_PID}/fd/9" ]; then break; fi
+  sleep 0.05
+done
 
-  When run bash "$SCRIPT"
-  The status should be success
-  The stderr should include 'archived=1 pruned=1 skipped_recent=1 skipped_held=1 failed=0'
-  The path "${OPENCODE_DATA_DIR}/opencode-pass-old.db" should not be exist
-  The path "${OPENCODE_DATA_DIR}/opencode-pass-old.db-wal" should not be exist
-  The path "${OPENCODE_DATA_DIR}/opencode-pass-old.db-shm" should not be exist
-  The path "${OPENCODE_DATA_DIR}/opencode-pass-recent.db" should be file
-  The path "${OPENCODE_DATA_DIR}/opencode-pass-held.db" should be file
-  The path "${OPENCODE_DATA_DIR}/opencode.db" should be file
-  The path "${MOCK_R2}/objects/traces/opencode-history/testhost/pass/2024/02/03/opencode-pass-old.db.zst" should be file
+When run bash "$SCRIPT"
+The status should be success
+The stderr should include 'archived=1 pruned=1 skipped_recent=1 skipped_held=1 failed=0'
+The path "${OPENCODE_DATA_DIR}/opencode-pass-old.db" should not be exist
+The path "${OPENCODE_DATA_DIR}/opencode-pass-old.db-wal" should not be exist
+The path "${OPENCODE_DATA_DIR}/opencode-pass-old.db-shm" should not be exist
+The path "${OPENCODE_DATA_DIR}/opencode-pass-recent.db" should be file
+The path "${OPENCODE_DATA_DIR}/opencode-pass-held.db" should be file
+The path "${OPENCODE_DATA_DIR}/opencode.db" should be file
+The path "${MOCK_R2}/objects/traces/opencode-history/testhost/pass/2024/02/03/opencode-pass-old.db.zst" should be file
 End
 
 It 'never prunes a pass DB when head-object verification fails or size mismatches'
-  cat >"$ENV_FILE" <<'EOF'
+cat >"$ENV_FILE" <<'EOF'
 TRACES_R2_ACCESS_KEY_ID="test-key"
 TRACES_R2_SECRET_ACCESS_KEY="test-secret"
 TRACES_R2_ENDPOINT="https://example.r2.cloudflarestorage.com"
 EOF
 
-  make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-unverified.db"
-  touch -t 202402030405 "${OPENCODE_DATA_DIR}/opencode-pass-unverified.db"
-  export MOCK_MISMATCH_HEAD=1
+make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-unverified.db"
+touch -t 202402030405 "${OPENCODE_DATA_DIR}/opencode-pass-unverified.db"
+export MOCK_MISMATCH_HEAD=1
 
-  When run bash "$SCRIPT"
-  The status should be success
-  The stderr should include 'upload/verify failed for opencode-pass-unverified.db'
-  The stderr should include 'archived=0 pruned=0'
-  The path "${OPENCODE_DATA_DIR}/opencode-pass-unverified.db" should be file
+When run bash "$SCRIPT"
+The status should be success
+The stderr should include 'upload/verify failed for opencode-pass-unverified.db'
+The stderr should include 'archived=0 pruned=0'
+The path "${OPENCODE_DATA_DIR}/opencode-pass-unverified.db" should be file
 End
 
 It 'bounds pass DB archives per run with OPENCODE_ARCHIVE_MAX_FILES and leaves no staging residue'
-  cat >"$ENV_FILE" <<'EOF'
+cat >"$ENV_FILE" <<'EOF'
 TRACES_R2_ACCESS_KEY_ID="test-key"
 TRACES_R2_SECRET_ACCESS_KEY="test-secret"
 TRACES_R2_ENDPOINT="https://example.r2.cloudflarestorage.com"
 EOF
 
-  make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-a.db"
-  make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-b.db"
-  touch -t 202402030405 "${OPENCODE_DATA_DIR}/opencode-pass-a.db" "${OPENCODE_DATA_DIR}/opencode-pass-b.db"
-  export OPENCODE_ARCHIVE_MAX_FILES=1
+make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-a.db"
+make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-b.db"
+touch -t 202402030405 "${OPENCODE_DATA_DIR}/opencode-pass-a.db" "${OPENCODE_DATA_DIR}/opencode-pass-b.db"
+export OPENCODE_ARCHIVE_MAX_FILES=1
 
-  When run bash "$SCRIPT"
-  The status should be success
-  The stderr should include 'archived=1 pruned=1'
-  The path "${OPENCODE_DATA_DIR}/opencode-pass-a.db" should not be exist
-  The path "${OPENCODE_DATA_DIR}/opencode-pass-b.db" should be file
-  Assert [ -z "$(ls -A "$TMP_STAGE_ROOT")" ]
+When run bash "$SCRIPT"
+The status should be success
+The stderr should include 'archived=1 pruned=1'
+The path "${OPENCODE_DATA_DIR}/opencode-pass-a.db" should not be exist
+The path "${OPENCODE_DATA_DIR}/opencode-pass-b.db" should be file
+Assert [ -z "$(ls -A "$TMP_STAGE_ROOT")" ]
 End
 
 It 'loads TRACES_R2 credentials from Doppler agents/prd and archives pi, codex, and claude JSONL sessions'
-  : >"$ENV_FILE"
-  printf 'DOPPLER_TOKEN="dp.st.test-agents-prd"\n' >"$AGENTS_PRD_ENV_FILE"
-  cat >"$MOCK_BIN/doppler" <<'EOF'
+: >"$ENV_FILE"
+printf 'DOPPLER_TOKEN="dp.st.test-agents-prd"\n' >"$AGENTS_PRD_ENV_FILE"
+cat >"$MOCK_BIN/doppler" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 if [ "${DOPPLER_TOKEN:-}" != "dp.st.test-agents-prd" ]; then
@@ -214,56 +214,56 @@ if [ "${DOPPLER_TOKEN:-}" != "dp.st.test-agents-prd" ]; then
 fi
 printf '{"TRACES_R2_ACCESS_KEY_ID":"agents-key","TRACES_R2_SECRET_ACCESS_KEY":"agents-secret","CLOUDFLARE_ACCOUNT_ID":"cfacct999"}\n'
 EOF
-  chmod +x "$MOCK_BIN/doppler"
+chmod +x "$MOCK_BIN/doppler"
 
-  pi_root="${TEST_ROOT}/pi/sessions"
-  codex_root="${TEST_ROOT}/codex/sessions"
-  claude_root="${TEST_ROOT}/claude/projects"
-  mkdir -p "${pi_root}/proj-a" "${codex_root}/2024/01" "${claude_root}/proj-b"
+pi_root="${TEST_ROOT}/pi/sessions"
+codex_root="${TEST_ROOT}/codex/sessions"
+claude_root="${TEST_ROOT}/claude/projects"
+mkdir -p "${pi_root}/proj-a" "${codex_root}/2024/01" "${claude_root}/proj-b"
 
-  # >14d old pi & codex sessions -> archived and pruned locally
-  printf '{"type":"turn","text":"pi old"}\n' >"${pi_root}/proj-a/old.jsonl"
-  touch -t 202401050000 "${pi_root}/proj-a/old.jsonl"
-  printf '{"type":"turn","text":"codex old"}\n' >"${codex_root}/2024/01/old.jsonl"
-  touch -t 202401050000 "${codex_root}/2024/01/old.jsonl"
+# >14d old pi & codex sessions -> archived and pruned locally
+printf '{"type":"turn","text":"pi old"}\n' >"${pi_root}/proj-a/old.jsonl"
+touch -t 202401050000 "${pi_root}/proj-a/old.jsonl"
+printf '{"type":"turn","text":"codex old"}\n' >"${codex_root}/2024/01/old.jsonl"
+touch -t 202401050000 "${codex_root}/2024/01/old.jsonl"
 
-  # 3d old claude session -> archived, kept locally (<14d), and cached on rerun
-  printf '{"type":"turn","text":"claude mid"}\n' >"${claude_root}/proj-b/mid.jsonl"
-  mid_epoch=$(( $(date -u '+%s') - 3 * 86400 ))
-  touch -d "@${mid_epoch}" "${claude_root}/proj-b/mid.jsonl" 2>/dev/null || touch -t 202612030000 "${claude_root}/proj-b/mid.jsonl"
+# 3d old claude session -> archived, kept locally (<14d), and cached on rerun
+printf '{"type":"turn","text":"claude mid"}\n' >"${claude_root}/proj-b/mid.jsonl"
+mid_epoch=$(($(date -u '+%s') - 3 * 86400))
+touch -d "@${mid_epoch}" "${claude_root}/proj-b/mid.jsonl" 2>/dev/null || touch -t 202612030000 "${claude_root}/proj-b/mid.jsonl"
 
-  # Fresh (<24h) claude session -> skipped
-  printf '{"type":"turn","text":"claude fresh"}\n' >"${claude_root}/proj-b/fresh.jsonl"
+# Fresh (<24h) claude session -> skipped
+printf '{"type":"turn","text":"claude fresh"}\n' >"${claude_root}/proj-b/fresh.jsonl"
 
-  # Held old pi session -> skipped
-  printf '{"type":"turn","text":"pi held"}\n' >"${pi_root}/proj-a/held.jsonl"
-  touch -t 202401050000 "${pi_root}/proj-a/held.jsonl"
-  bash -c 'exec 9<"$1"; sleep 30' _ "${pi_root}/proj-a/held.jsonl" >/dev/null 2>&1 </dev/null &
-  HOLDER_PID=$!
-  for _ in 1 2 3 4 5 6 7 8 9 10; do
-    if [ -e "/proc/${HOLDER_PID}/fd/9" ]; then break; fi
-    sleep 0.05
-  done
+# Held old pi session -> skipped
+printf '{"type":"turn","text":"pi held"}\n' >"${pi_root}/proj-a/held.jsonl"
+touch -t 202401050000 "${pi_root}/proj-a/held.jsonl"
+bash -c 'exec 9<"$1"; sleep 30' _ "${pi_root}/proj-a/held.jsonl" >/dev/null 2>&1 </dev/null &
+HOLDER_PID=$!
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  if [ -e "/proc/${HOLDER_PID}/fd/9" ]; then break; fi
+  sleep 0.05
+done
 
-  export HARNESS_HISTORY_SPECS="pi:${pi_root};codex:${codex_root};claude:${claude_root}"
+export HARNESS_HISTORY_SPECS="pi:${pi_root};codex:${codex_root};claude:${claude_root}"
 
-  run_twice() {
-    bash "$SCRIPT"
-    bash "$SCRIPT"
-  }
+run_twice() {
+  bash "$SCRIPT"
+  bash "$SCRIPT"
+}
 
-  When call run_twice
-  The status should be success
-  The stderr should include 'harness-history-archive: host=testhost bucket=traces archived=3 pruned=2 cached=0 skipped_recent=1 skipped_held=1 failed=0'
-  The stderr should include 'harness-history-archive: host=testhost bucket=traces archived=0 pruned=0 cached=1 skipped_recent=1 skipped_held=1 failed=0'
-  The path "${pi_root}/proj-a/old.jsonl" should not be exist
-  The path "${codex_root}/2024/01/old.jsonl" should not be exist
-  The path "${claude_root}/proj-b/mid.jsonl" should be file
-  The path "${claude_root}/proj-b/fresh.jsonl" should be file
-  The path "${pi_root}/proj-a/held.jsonl" should be file
-  The path "${MOCK_R2}/objects/traces/harness-history/testhost/pi/proj-a/old.jsonl.zst" should be file
-  The path "${MOCK_R2}/objects/traces/harness-history/testhost/codex/2024/01/old.jsonl.zst" should be file
-  The path "${MOCK_R2}/objects/traces/harness-history/testhost/claude/proj-b/mid.jsonl.zst" should be file
-  Assert grep -Fq 'https://cfacct999.r2.cloudflarestorage.com' "${MOCK_R2}/aws.log"
+When call run_twice
+The status should be success
+The stderr should include 'harness-history-archive: host=testhost bucket=traces archived=3 pruned=2 cached=0 skipped_recent=1 skipped_held=1 failed=0'
+The stderr should include 'harness-history-archive: host=testhost bucket=traces archived=0 pruned=0 cached=1 skipped_recent=1 skipped_held=1 failed=0'
+The path "${pi_root}/proj-a/old.jsonl" should not be exist
+The path "${codex_root}/2024/01/old.jsonl" should not be exist
+The path "${claude_root}/proj-b/mid.jsonl" should be file
+The path "${claude_root}/proj-b/fresh.jsonl" should be file
+The path "${pi_root}/proj-a/held.jsonl" should be file
+The path "${MOCK_R2}/objects/traces/harness-history/testhost/pi/proj-a/old.jsonl.zst" should be file
+The path "${MOCK_R2}/objects/traces/harness-history/testhost/codex/2024/01/old.jsonl.zst" should be file
+The path "${MOCK_R2}/objects/traces/harness-history/testhost/claude/proj-b/mid.jsonl.zst" should be file
+Assert grep -Fq 'https://cfacct999.r2.cloudflarestorage.com' "${MOCK_R2}/aws.log"
 End
 End

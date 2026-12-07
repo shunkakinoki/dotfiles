@@ -621,7 +621,7 @@ usage_export() {
   local escaped_key="${MANAGEMENT_KEY//\\/\\\\}"
   escaped_key="${escaped_key//\"/\\\"}"
   if (umask 077 && curl -fsS --max-time 5 \
-    --config <(printf 'header = "Authorization: Bearer %s"\n' "$escaped_key") \
+    --config <(printf 'header = "Authorization: Bearer %s"\n' "$escaped_key" 2>/dev/null || true) \
     "${MANAGEMENT_URL}/usage/export" \
     -o "$tmp") && [ -s "$tmp" ]; then
     chmod 600 "$tmp"
@@ -774,6 +774,7 @@ if [ "$(uname)" = "Linux" ] && command -v docker >/dev/null 2>&1; then
     --name cliproxyapi \
     --network host \
     --security-opt=no-new-privileges:true \
+    --cap-drop=ALL \
     --pids-limit 512 \
     --cpu-shares 262144 \
     --blkio-weight 1000 \

@@ -17,7 +17,7 @@ bash_command=$(jq -r '.tool_input.command // .tool.input.command // empty' <<<"$
 case "$bash_command" in
 [[:space:]]*) exit 0 ;;
 esac
-if [[ "$bash_command" =~ (sk-or-v1-[0-9A-Za-z_-]{16,}|sk-ant-[0-9A-Za-z_-]{16,}|dp\.(st|pt|ct|sa|audit|cli)\.[0-9A-Za-z._-]{16,}|(^|[[:space:]])doppler[[:space:]].*secrets|Authorization:[[:space:]]*Bearer[[:space:]]+[^[:space:]]+|x-access-token:[^[:space:]@]+|(API_KEY|TOKEN|SECRET|PASSWORD)=[^[:space:]]+) ]]; then
+if [[ $bash_command =~ (sk-or-v1-[0-9A-Za-z_-]{16,}|sk-ant-[0-9A-Za-z_-]{16,}|dp\.(st|pt|ct|sa|audit|cli)\.[0-9A-Za-z._-]{16,}|(^|[[:space:]])doppler[[:space:]].*secrets|Authorization:[[:space:]]*Bearer[[:space:]]+[^[:space:]]+|x-access-token:[^[:space:]@]+|(API_KEY|TOKEN|SECRET|PASSWORD)=[^[:space:]]+) ]]; then
   exit 0
 fi
 

@@ -797,4 +797,67 @@ The output should equal 'ok'
 End
 End
 
+Describe 'Wave 13 supply-chain pinning, dotfiles-updater signature gate, and container/keyring hardening'
+It 'pins Cargo git deps, enforces --locked, pins Agent-Reach, passes --exclude-newer, and pins nixos-rebuild'
+When run bash -c '
+      ! grep -Eq "branch[[:space:]]*=" "'"$PWD"'/Cargo.toml" || exit 1
+      grep -Fq "rev = \"" "'"$PWD"'/Cargo.toml" || exit 2
+      ! grep -Eq "cargo install \"\\\$NAME\".*--version.*\"\\\$VERSION\"[[:space:]]+2>&1" "'"$PWD"'/home-manager/modules/cargo-globals/install-cargo-globals.sh" || exit 3
+      ! grep -Eq "cargo install \"\\\$NAME\" \"\\\$\{INSTALL_ARGS\[@\]\}\"[[:space:]]+2>&1" "'"$PWD"'/home-manager/modules/cargo-globals/install-cargo-globals.sh" || exit 4
+      grep -Eq "Agent-Reach\\.git@[0-9a-f]{40}" "'"$PWD"'/pyproject.toml" || exit 5
+      grep -Fq -- "--exclude-newer" "'"$PWD"'/home-manager/modules/uv-globals/install-uv-globals.sh" || exit 6
+      ! grep -Eq "run \\\$\(NIX_FLAGS\) nixpkgs#nixos-rebuild" "'"$PWD"'/Makefile" || exit 7
+      grep -Fq -- "--inputs-from . nixpkgs#nixos-rebuild" "'"$PWD"'/Makefile" || exit 8
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+
+It 'rejects unsigned commits in dotfiles-updater when trusted signers keyring is configured'
+When run bash -c '
+      tmp=$(mktemp -d)
+      trap "rm -rf \"$tmp\"" EXIT
+      git init -q --bare "$tmp/origin.git"
+      git init -q -b main "$tmp/dotfiles"
+      git -C "$tmp/dotfiles" config user.email "test@example.com"
+      git -C "$tmp/dotfiles" config user.name "Test"
+      mkdir -p "$tmp/dotfiles/home-manager/activation"
+      printf "#!/usr/bin/env bash\nexit 0\n" >"$tmp/dotfiles/home-manager/activation/check-host-identity.sh"
+      printf "v1\n" >"$tmp/dotfiles/file"
+      git -C "$tmp/dotfiles" add file home-manager/activation/check-host-identity.sh
+      git -C "$tmp/dotfiles" -c commit.gpgsign=false commit -q -m init
+      git -C "$tmp/dotfiles" remote add origin "$tmp/origin.git"
+      git -C "$tmp/dotfiles" push -q origin main
+      printf "v2\n" >"$tmp/dotfiles/file"
+      git -C "$tmp/dotfiles" add file
+      git -C "$tmp/dotfiles" -c commit.gpgsign=false commit -q -m unsigned
+      git -C "$tmp/dotfiles" push -q origin main
+      git -C "$tmp/dotfiles" reset -q --hard HEAD~1
+      status=0
+      HOME="$tmp" HOST=beskar DOTFILES_TRUSTED_SIGNERS_KEYRING="'"$PWD"'/home-manager/services/dotfiles-updater/trusted-signers.asc" bash "'"$PWD"'/home-manager/services/dotfiles-updater/update.sh" >/dev/null 2>"$tmp/err.log" || status=$?
+      [ "$status" -ne 0 ] || { echo "expected rejection of unsigned commit"; exit 1; }
+      grep -Fq "commit signature verification failed" "$tmp/err.log" || { echo "missing signature failure message"; exit 2; }
+      [ "$(git -C "$tmp/dotfiles" rev-parse HEAD)" != "$(git -C "$tmp/dotfiles" rev-parse origin/main)" ] || { echo "merged unsigned commit"; exit 3; }
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+
+It 'hardens cliproxyapi capabilities, Hermes auto_source_bashrc, matic keyring peer check, and Lua PR CI'
+When run bash -c '
+      grep -Fq -- "--cap-drop=ALL" "'"$PWD"'/home-manager/services/cliproxyapi/scripts/start.sh" || exit 1
+      for f in config/hermes/config.tpl.yaml config/hermes/config.template.yaml; do
+        grep -Fq "auto_source_bashrc: false" "'"$PWD"'/$f" || exit 2
+      done
+      grep -Fq "SO_PEERCRED" "'"$PWD"'/named-hosts/matic/unlock-gnome-keyring.py" || exit 3
+      grep -Eq "^  pull_request:$" "'"$PWD"'/.github/workflows/lua.yml" || exit 4
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+End
+
 End

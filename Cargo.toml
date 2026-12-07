@@ -7,7 +7,7 @@ edition = "2021"
 path = "lib.rs"
 
 [dependencies]
-git-ai = { git = "https://github.com/git-ai-project/git-ai", branch = "main" }
-rtk = { git = "https://github.com/rtk-ai/rtk", branch = "master" }
+git-ai = { git = "https://github.com/git-ai-project/git-ai", rev = "d479d827d3a18a7252c16bc7679f5efdf3fabc20" }
+rtk = { git = "https://github.com/rtk-ai/rtk", rev = "e001f773f80b22b7dc4c7a79521b30e35aaef026" }
 worktrunk = "0.83.0"
 yek = "0.26.0"

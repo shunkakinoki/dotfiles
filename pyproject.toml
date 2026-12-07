@@ -48,7 +48,7 @@ darwin = ["vllm-mlx"]
 #   agent-reach install --env=auto   # read-only check
 #   agent-reach install --system     # needs explicit user approve
 [tool.uv-globals.git-tools]
-agent-reach = "git+https://github.com/Panniantong/Agent-Reach.git"
+agent-reach = "git+https://github.com/Panniantong/Agent-Reach.git@8d9ecc1f5521fe7d223cde782aaa4005695e2671"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

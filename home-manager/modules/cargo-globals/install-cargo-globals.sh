@@ -94,9 +94,7 @@ while read -r dep; do
       fi
       echo "Installing $NAME@$VERSION..."
       if ! cargo install "$NAME" --version "$VERSION" --locked 2>&1; then
-        if ! cargo install "$NAME" --version "$VERSION" 2>&1; then
-          echo "Failed to install $NAME@$VERSION, skipping..."
-        fi
+        echo "Failed to install $NAME@$VERSION with --locked, skipping..."
       fi
     fi
     ;;
@@ -120,9 +118,7 @@ while read -r dep; do
         INSTALL_ARGS+=(--branch "$BRANCH")
       fi
       if ! cargo install "$NAME" "${INSTALL_ARGS[@]}" --locked 2>&1; then
-        if ! cargo install "$NAME" "${INSTALL_ARGS[@]}" 2>&1; then
-          echo "Failed to install $NAME from git, skipping..."
-        fi
+        echo "Failed to install $NAME from git with --locked, skipping..."
       fi
     fi
     ;;

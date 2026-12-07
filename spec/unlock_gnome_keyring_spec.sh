@@ -32,9 +32,11 @@ When run bash -c "grep 'stdin.read' '$SCRIPT'"
 The output should include 'stdin.read'
 End
 
-It 'validates socket ownership'
-When run bash -c "grep 'st.st_uid' '$SCRIPT'"
+It 'validates socket ownership and peer executable via SO_PEERCRED'
+When run bash -c "grep 'st.st_uid' '$SCRIPT'; grep 'SO_PEERCRED' '$SCRIPT'; grep 'gnome-keyring-daemon' '$SCRIPT'"
 The output should include 'st.st_uid'
+The output should include 'SO_PEERCRED'
+The output should include 'gnome-keyring-daemon'
 End
 End
 

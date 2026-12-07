@@ -1,19 +1,19 @@
 -- Keybindings ported from config/ghostty/config.
 
-rex.action{
-  name     = "send_keys",
-  title    = "Send Keys",
-  category = "Ghostty",
-  args     = { keys = "array" },
-  run      = function(ctx, args)
-    for _, k in ipairs(args.keys) do
-      rex.client.queue("pane.send_key", { key = k })
-    end
-  end,
-}
+rex.action({
+	name = "send_keys",
+	title = "Send Keys",
+	category = "Ghostty",
+	args = { keys = "array" },
+	run = function(ctx, args)
+		for _, k in ipairs(args.keys) do
+			rex.client.queue("pane.send_key", { key = k })
+		end
+	end,
+})
 
 local function send(...)
-  return { keys = { ... } }
+	return { keys = { ... } }
 end
 
 -- Clipboard
@@ -52,5 +52,5 @@ rex.bind("cmd+shift+o", "send_keys", send("ctrl+b", "ctrl+s"))
 rex.bind("cmd+o>s", "send_keys", send("ctrl+b", "ctrl+s"))
 rex.bind("cmd+o>t", "send_keys", send("ctrl+b", "ctrl+t"))
 for i = 1, 9 do
-  rex.bind("cmd+o>" .. i, "send_keys", send("ctrl+b", "alt+" .. i))
+	rex.bind("cmd+o>" .. i, "send_keys", send("ctrl+b", "alt+" .. i))
 end

@@ -29,6 +29,15 @@ def unlock(password):
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
         s.settimeout(10)
         s.connect(sock_path)
+        # Verify the peer listening on the user-owned socket is the genuine
+        # gnome-keyring-daemon before transmitting the TPM2 master password.
+        creds = s.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+        peer_pid, peer_uid, _peer_gid = struct.unpack("3i", creds)
+        if peer_uid != uid or peer_pid <= 0:
+            raise RuntimeError(f"unexpected socket peer uid={peer_uid} pid={peer_pid}")
+        peer_exe = os.path.basename(os.path.realpath(f"/proc/{peer_pid}/exe"))
+        if peer_exe not in ("gnome-keyring-daemon", ".gnome-keyring-daemon-wrapped"):
+            raise RuntimeError(f"refusing to unlock non-keyring peer: {peer_exe}")
         s.sendall(b"\x00")
         s.sendall(pkt)
         resp = b""
