@@ -164,8 +164,8 @@ in
       };
       KeepAlive = true;
       RunAtLoad = true;
-      StandardOutPath = "/tmp/cliproxyapi.log";
-      StandardErrorPath = "/tmp/cliproxyapi.error.log";
+      StandardOutPath = "${config.home.homeDirectory}/Library/Logs/cliproxyapi.log";
+      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/cliproxyapi.error.log";
     };
   };
 

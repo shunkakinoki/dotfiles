@@ -517,4 +517,62 @@ The output should equal 'ok'
 End
 End
 
+Describe 'Wave 9 Claude hook parity, Caddy ingress headers, Kyber sysctls, and macOS/tmp hardening'
+It 'blocks host secret stores, wrapped doppler secrets, and unmatched-quote bypasses in Claude security.sh'
+When run bash -c '
+      tmp=$(mktemp -d)
+      trap "rm -rf \"$tmp\"" EXIT
+      mkdir -p "$tmp/.claude"
+      cp -f "'"$PWD"'/config/claude/settings.json" "$tmp/.claude/settings.json"
+      check_block() {
+        local cmd="$1"
+        if jq -n --arg cmd "$cmd" "{tool: {name: \"Bash\", input: {command: \$cmd}}}" | HOME="$tmp" bash "'"$PWD"'/config/claude/hooks/security.sh" 2>/dev/null; then
+          echo "FAILED TO BLOCK: $cmd"
+          exit 1
+        fi
+      }
+      check_block "cat ~/.cli-proxy-api/config.yaml"
+      check_block "cat ~/.config/agenix/agents-prd.env"
+      check_block "cat /etc/rancher/k3s/k3s.yaml"
+      check_block "env FOO=1 doppler secrets download"
+      check_block "sudo rm -rf / # unmatched '\'' quote"
+      jq -n "{tool: {name: \"Bash\", input: {command: \"git status\"}}}" | HOME="$tmp" bash "'"$PWD"'/config/claude/hooks/security.sh" || exit 2
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+
+It 'adds security headers and case-insensitive management blocking to Beskar Caddy ingress'
+When run bash -c '
+      f="'"$PWD"'/home-manager/services/cliproxyapi/scripts/ingress.sh"
+      grep -Fq -- "-Server" "$f" || exit 1
+      grep -Fq "Strict-Transport-Security" "$f" || exit 2
+      grep -Fq "X-Content-Type-Options \"nosniff\"" "$f" || exit 3
+      grep -Fq "X-Frame-Options \"DENY\"" "$f" || exit 4
+      grep -Fq "Referrer-Policy \"no-referrer\"" "$f" || exit 5
+      grep -Fq "@management_ci path_regexp" "$f" || exit 6
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+
+It 'enforces Kyber network sysctls, macOS stealth mode, and private LaunchAgent log paths'
+When run bash -c '
+      grep -Fq "net.ipv4.conf.all.send_redirects = 0" "'"$PWD"'/named-hosts/kyber/activate-net-hardening.sh" || exit 1
+      grep -Fq "net.ipv4.conf.all.rp_filter = 2" "'"$PWD"'/named-hosts/kyber/activate-net-hardening.sh" || exit 2
+      grep -Fq "activate-net-hardening.sh" "'"$PWD"'/named-hosts/kyber/default.nix" || exit 3
+      grep -Fq "enableStealthMode = true;" "'"$PWD"'/nix-darwin/config/networking.nix" || exit 4
+      grep -Fq "XDG_RUNTIME_DIR" "'"$PWD"'/config/hyprland/scripts/record-screen.sh" || exit 5
+      if grep -rnE "Standard(Out|Error)Path = \"/tmp/" "'"$PWD"'/config" "'"$PWD"'/home-manager" >/dev/null 2>&1; then
+        exit 6
+      fi
+      echo ok
+    '
+The status should be success
+The output should equal 'ok'
+End
+End
+
 End

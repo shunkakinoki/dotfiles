@@ -55,14 +55,40 @@ matches_pattern() {
   return 1
 }
 
+# Host secret-store paths that agents must never read or dump via shell commands.
+secret_path_patterns=(
+  ".cli-proxy-api/"
+  ".config/agenix/"
+  ".t3/userdata/secrets/"
+  ".doppler/"
+  ".ssh/id_"
+  ".gnupg/private-keys"
+  "/etc/rancher/k3s/k3s.yaml"
+  "/var/lib/rancher/k3s/server/cred/"
+  "/var/lib/rancher/k3s/server/db/state.db"
+)
+
 # Split command at logical operators to catch hidden dangerous commands
 # This handles: cmd1 ; cmd2, cmd1 && cmd2, cmd1 || cmd2, cmd1 | cmd2
 IFS=$'\n' read -r -d '' -a segments < <(echo "$command" | sed -E 's/[;&|]+/\n/g' && printf '\0') || true
 
 for segment in "${segments[@]}"; do
-  # Trim leading/trailing whitespace
-  segment=$(echo "$segment" | xargs 2>/dev/null) || continue
+  # Pure-bash trim avoids xargs failing on unmatched quotes and skipping segments
+  segment="${segment#"${segment%%[![:space:]]*}"}"
+  segment="${segment%"${segment##*[![:space:]]}"}"
   [[ -z $segment ]] && continue
+
+  if [[ $segment =~ (^|[[:space:]])doppler[[:space:]]+secrets([[:space:]]|$) ]]; then
+    echo "BLOCKED by security.sh: Command '$segment' accesses Doppler secrets" >&2
+    exit 2
+  fi
+
+  for secret_path in "${secret_path_patterns[@]}"; do
+    if [[ $segment == *"$secret_path"* ]]; then
+      echo "BLOCKED by security.sh: Command '$segment' references protected secret path '$secret_path'" >&2
+      exit 2
+    fi
+  done
 
   for pattern in "${deny_patterns[@]}"; do
     if matches_pattern "$segment" "$pattern"; then

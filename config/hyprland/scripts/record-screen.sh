@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Toggle screen recording with wf-recorder
 
-PIDFILE=/tmp/wf-recorder.pid
+PIDFILE="${XDG_RUNTIME_DIR:-/tmp}/wf-recorder.pid"
 OUTDIR="$HOME/Videos"
 
 if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then

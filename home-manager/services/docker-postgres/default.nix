@@ -1,4 +1,6 @@
 {
+  config,
+
   lib,
   pkgs,
   inputs,
@@ -34,8 +36,8 @@ lib.mkIf enabled {
         PATH = "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin";
       };
       RunAtLoad = true;
-      StandardOutPath = "/tmp/docker-postgres.log";
-      StandardErrorPath = "/tmp/docker-postgres.error.log";
+      StandardOutPath = "${config.home.homeDirectory}/Library/Logs/docker-postgres.log";
+      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/docker-postgres.error.log";
     };
   };
 

@@ -1,4 +1,9 @@
-{ inputs, pkgs, ... }:
+{
+  config,
+  inputs,
+  pkgs,
+  ...
+}:
 let
   inherit (pkgs) lib;
   canonicalHost =
@@ -39,8 +44,8 @@ in
         AUTOMATED_UPDATE = "true";
       };
       StartInterval = 10800;
-      StandardOutPath = "/tmp/dotfiles-updater.log";
-      StandardErrorPath = "/tmp/dotfiles-updater.error.log";
+      StandardOutPath = "${config.home.homeDirectory}/Library/Logs/dotfiles-updater.log";
+      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/dotfiles-updater.error.log";
     };
   };
 

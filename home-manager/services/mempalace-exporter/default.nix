@@ -1,4 +1,8 @@
-{ pkgs, ... }:
+{
+  config,
+  pkgs,
+  ...
+}:
 let
   inherit (pkgs) lib;
   path = lib.makeBinPath [
@@ -19,8 +23,8 @@ in
         PATH = "${path}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin";
       };
       StartInterval = 21600;
-      StandardOutPath = "/tmp/mempalace-exporter.log";
-      StandardErrorPath = "/tmp/mempalace-exporter.error.log";
+      StandardOutPath = "${config.home.homeDirectory}/Library/Logs/mempalace-exporter.log";
+      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/mempalace-exporter.error.log";
     };
   };
 

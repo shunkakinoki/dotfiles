@@ -1,4 +1,8 @@
-{ pkgs, ... }:
+{
+  config,
+  pkgs,
+  ...
+}:
 {
   launchd.agents.brew-upgrader = pkgs.lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
     enable = true;
@@ -9,8 +13,8 @@
       ];
       RunAtLoad = true;
       StartInterval = 10800;
-      StandardOutPath = "/tmp/brew-upgrader.log";
-      StandardErrorPath = "/tmp/brew-upgrader.error.log";
+      StandardOutPath = "${config.home.homeDirectory}/Library/Logs/brew-upgrader.log";
+      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/brew-upgrader.error.log";
     };
   };
 }

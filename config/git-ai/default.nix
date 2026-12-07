@@ -28,8 +28,8 @@ in
       EnvironmentVariables.PATH = maintainPath;
       StartInterval = 3600;
       ProcessType = "Background";
-      StandardOutPath = "/tmp/git-ai-maintain.log";
-      StandardErrorPath = "/tmp/git-ai-maintain.error.log";
+      StandardOutPath = "${config.home.homeDirectory}/Library/Logs/git-ai-maintain.log";
+      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/git-ai-maintain.error.log";
     };
   };
 

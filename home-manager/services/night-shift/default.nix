@@ -1,4 +1,4 @@
-{ pkgs }:
+{ config, pkgs, ... }:
 let
   # 0 = least warm, 100 = warmest.
   temperature = 100;
@@ -23,8 +23,8 @@ in
         "${applyNightShiftScript}"
       ];
       RunAtLoad = true;
-      StandardOutPath = "/tmp/night-shift.log";
-      StandardErrorPath = "/tmp/night-shift.error.log";
+      StandardOutPath = "${config.home.homeDirectory}/Library/Logs/night-shift.log";
+      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/night-shift.error.log";
     };
   };
 }

@@ -11,7 +11,7 @@
       allowSignedApp = true;
       blockAllIncoming = false;
       enable = true;
-      enableStealthMode = false;
+      enableStealthMode = true;
     };
     knownNetworkServices = [
       "Wi-Fi"

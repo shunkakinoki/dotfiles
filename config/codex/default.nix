@@ -44,8 +44,8 @@ in
       ThrottleInterval = 2;
       RunAtLoad = true;
       KeepAlive = false;
-      StandardOutPath = "/tmp/codex-desktop-settings-sync.log";
-      StandardErrorPath = "/tmp/codex-desktop-settings-sync.error.log";
+      StandardOutPath = "${config.home.homeDirectory}/Library/Logs/codex-desktop-settings-sync.log";
+      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/codex-desktop-settings-sync.error.log";
     };
   };
 

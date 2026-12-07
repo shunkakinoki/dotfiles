@@ -1,4 +1,6 @@
 {
+  config,
+
   inputs,
   lib,
   pkgs,
@@ -26,8 +28,8 @@ lib.mkIf (inputs.host.isGalactica && pkgs.stdenv.hostPlatform.isDarwin) {
       # Background QoS stretches each CoreAudio device enumeration from ~0.1s
       # to minutes, so the 2s poll would take minutes to react.
       ProcessType = "Standard";
-      StandardOutPath = "/tmp/audio-priority.log";
-      StandardErrorPath = "/tmp/audio-priority.error.log";
+      StandardOutPath = "${config.home.homeDirectory}/Library/Logs/audio-priority.log";
+      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/audio-priority.error.log";
     };
   };
 }
