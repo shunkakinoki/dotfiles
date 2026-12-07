@@ -42,6 +42,10 @@ emit_file() {
 
     case "$key" in
     '' | [0-9]* | *[!A-Za-z0-9_]*) continue ;;
+    # Upstream OpenRouter credentials belong only to services that read
+    # ~/dotfiles/.env directly (e.g. cliproxyapi), never to interactive shells
+    # or the macOS GUI environment where agents can snapshot or log them.
+    OPENROUTER_API_KEY | OPENROUTER_BYOK_API_KEY | OPENROUTER_BILLING_MANAGEMENT_KEY) continue ;;
     esac
     if [ -n "$only_key" ] && [ "$key" != "$only_key" ]; then
       continue

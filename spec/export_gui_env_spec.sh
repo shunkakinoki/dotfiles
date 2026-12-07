@@ -102,6 +102,14 @@ INVALID-GUI-VALUE=no
 The output should equal 'setenv VALID_GUI_VALUE value=<yes>'
 End
 
+It 'does not export upstream OpenRouter keys to launchctl'
+When call run_with_env 'CLIPROXY_API_KEY=cliproxy-value
+OPENROUTER_API_KEY=sk-or-secret
+OPENROUTER_BYOK_API_KEY=sk-or-byok
+OPENROUTER_BILLING_MANAGEMENT_KEY=sk-or-mgmt'
+The output should equal 'setenv CLIPROXY_API_KEY value=<cliproxy-value>'
+End
+
 It 'succeeds when the env file is absent'
 When run bash -c "DOTFILES_ENV_FILE='$TEST_HOME/missing' HOME='$TEST_HOME' bash '$PROCESSED_SCRIPT' 2>/dev/null"
 The status should be success

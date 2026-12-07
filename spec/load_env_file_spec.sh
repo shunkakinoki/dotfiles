@@ -69,6 +69,21 @@ It 'works under dash-style sh'
 When call load_with 'AMP_API_KEY=posix' sh AMP_API_KEY
 The output should equal 'posix'
 End
+
+It 'does not export OPENROUTER_API_KEY'
+When call load_with 'OPENROUTER_API_KEY=sk-or-secret' bash OPENROUTER_API_KEY
+The output should equal '<unset>'
+End
+
+It 'does not export OPENROUTER_BYOK_API_KEY'
+When call load_with 'OPENROUTER_BYOK_API_KEY=sk-or-byok' bash OPENROUTER_BYOK_API_KEY
+The output should equal '<unset>'
+End
+
+It 'does not export OPENROUTER_BILLING_MANAGEMENT_KEY'
+When call load_with 'OPENROUTER_BILLING_MANAGEMENT_KEY=sk-or-mgmt' bash OPENROUTER_BILLING_MANAGEMENT_KEY
+The output should equal '<unset>'
+End
 End
 
 Describe 'missing printer'
