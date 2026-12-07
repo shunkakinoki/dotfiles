@@ -6,10 +6,6 @@
 let
   inherit (inputs.host) isDesktop isDev;
   includeOptionalPackages = builtins.getEnv "NIX_INCLUDE_OPTIONAL_PACKAGES" == "1";
-  pkgs-nightly = import inputs.nixpkgs-nightly {
-    inherit (pkgs) system;
-    config.allowUnfree = true;
-  };
   # Lean and Elixir LS both install a top-level LICENSE; strip Lean's copy so
   # Home Manager's shared package environment can link both tools.
   lean4WithoutTopLevelLicense = pkgs.symlinkJoin {
@@ -40,7 +36,6 @@ with pkgs;
   buildkite-cli
   bun
   choose
-  clipse
   cmatrix
   cloudflared
   copybara
@@ -89,7 +84,6 @@ with pkgs;
   htop
   httpie
   hyperfine
-  input-leap
   iperf3
   jnv
   jq
@@ -156,6 +150,10 @@ with pkgs;
   pkgs.llm-agents.prime-agent
   vector
 ]
+++ lib.optionals (stdenv.hostPlatform.isDarwin || isDesktop) [
+  clipse
+  input-leap
+]
 ++ lib.optionals stdenv.hostPlatform.isDarwin [
   darwin.trash
 ]
@@ -163,14 +161,12 @@ with pkgs;
   atop
   below
   binutils
-  blueman
   bubblewrap
   cmake
   crabbox
   moshi-hook
   collectd
   ffmpeg
-  fwupd
   gcc
   glib
   gtk3
@@ -183,15 +179,12 @@ with pkgs;
   openssl
   openssl.dev
   pkg-config
-  powertop
   psmisc
   qemu
   socat
   stdenv.cc.cc.lib
   tailscale
   trashy
-  xclip
-  xdg-utils
   zlib
 ]
 ++ lib.optionals (stdenv.hostPlatform.isLinux && !isRunner) [
@@ -218,6 +211,7 @@ with pkgs;
   evince
   eww
   file-roller
+  fwupd
   gedit
   ghostscript
   ghostty
@@ -255,6 +249,7 @@ with pkgs;
   pavucontrol
   playerctl
   polari
+  powertop
   seahorse
   shotwell
   signal-desktop
@@ -267,12 +262,14 @@ with pkgs;
   totem
   v4l-utils
   vlc
-  pkgs-nightly.vscode
+  pkgs.nightlyPkgs.vscode
   wf-recorder
   wl-clip-persist
   wl-clipboard
   wtype
+  xclip
   xdg-desktop-portal-gtk
+  xdg-utils
   yubikey-manager
   yubioath-flutter
   yt-dlp

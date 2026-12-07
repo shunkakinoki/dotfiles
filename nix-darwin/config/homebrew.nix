@@ -20,11 +20,6 @@
       # to load formulae/casks from non-official taps unless explicitly trusted.
       # Mark our non-official taps as trusted so activation can install them.
       {
-        name = "entireio/tap";
-        trusted = true;
-      }
-      "homebrew/cask"
-      {
         name = "kitlangton/tap";
         trusted = true;
       }
@@ -89,7 +84,6 @@
       "pandoc"
       "planetscale/tap/pscale"
       "pnpm"
-      "postgresql"
       {
         name = "postgresql";
         link = false;
@@ -103,7 +97,6 @@
       "qwen-code"
       "reth"
       "sheldon"
-      "sshpass"
       "stripe-cli"
       "temporal"
       "tmux"

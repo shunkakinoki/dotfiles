@@ -1,0 +1,65 @@
+name: Dependency Audit
+on:
+  pull_request:
+    paths:
+      - 'package.json'
+      - 'bun.lock'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'pyproject.toml'
+      - '.github/workflows/dependency-audit.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'package.json'
+      - 'bun.lock'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'pyproject.toml'
+      - '.github/workflows/dependency-audit.yml'
+  schedule:
+    - cron: '0 8 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: dependency-audit-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  bun-audit:
+    name: Bun Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - name: Report npm/bun advisories and fail on critical
+        run: |
+          bun audit || true
+          bun audit --audit-level=critical
+      - name: Verify trustedDependencies hygiene
+        run: |
+          jq -e '(.trustedDependencies | index("node-pty") == null) and (.trustedDependencies | length <= 25)' package.json >/dev/null
+  osv-scan:
+    name: OSV Cargo Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install Nix
+        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32
+      - name: Scan Cargo.lock with osv-scanner and fail on critical
+        run: |
+          set -euo pipefail
+          status=0
+          nix run --inputs-from . nixpkgs#osv-scanner -- scan source -L Cargo.lock --format=json >osv-report.json || status=$?
+          if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
+            echo "osv-scanner failed with exit code $status" >&2
+            exit "$status"
+          fi
+          nix run --inputs-from . nixpkgs#osv-scanner -- scan source -L Cargo.lock || true
+          critical=$(jq '[.results[]?.packages[]?.groups[]?.max_severity | select((. | ascii_upcase) == "CRITICAL" or ((. | tonumber? // 0) >= 9.0))] | length' osv-report.json)
+          echo "Critical OSV advisories in Cargo.lock: $critical"
+          test "$critical" -eq 0
