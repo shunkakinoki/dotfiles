@@ -919,6 +919,29 @@ The output should not include 'cliproxyapi not found'
 The status should be success
 End
 
+It 'enforces 0600 permissions on rendered config.yaml, synced copies, and pre-existing 0644 files'
+When run bash -c '
+  cd "$1"
+  mode_of() { stat -c "%a" "$1" 2>/dev/null || stat -f "%Lp" "$1"; }
+  config="$1/.cli-proxy-api/config.yaml"
+  objectstore="$1/.cli-proxy-api/objectstore/config/config.yaml"
+  backup="$1/.cli-proxy-api/backup/config/config.yaml"
+  umask 022
+  env -u SURPLUS_DEEPSEEK_API_KEY -u SURPLUS_API_KEY HOME="$1" bash "$1/start.sh" render
+  echo "initial=$(mode_of "$config") objectstore=$(mode_of "$objectstore") backup=$(mode_of "$backup")"
+  before=$(ls -i "$config" | cut -d" " -f1)
+  chmod 644 "$config"
+  env -u SURPLUS_DEEPSEEK_API_KEY -u SURPLUS_API_KEY HOME="$1" bash "$1/start.sh" render
+  after=$(ls -i "$config" | cut -d" " -f1)
+  echo "tightened=$(mode_of "$config")"
+  [ "$before" = "$after" ] && echo same-inode
+' _ "$TEMP_HOME"
+The output should include 'initial=600 objectstore=600 backup=600'
+The output should include 'tightened=600'
+The output should include 'same-inode'
+The status should be success
+End
+
 It 'hydrates dedicated singular Surplus bulk and DeepSeek keys'
 When run bash -c '
   printf "%s\\n" "SURPLUS_BULK_API_KEY=BULK_SINGLE" "SURPLUS_DEEPSEEK_API_KEY=DS_SINGLE" "SURPLUS_API_KEY=SHARED" >"$1/dotfiles/.env"
@@ -1628,6 +1651,17 @@ The output should include 'cliproxy.shunkakinoki.com'
 The output should include 'reverse_proxy http://127.0.0.1:8317'
 The output should include 'flush_interval -1'
 The output should include 'read_timeout 600s'
+The status should be success
+End
+
+It 'blocks /management.html and /v0/management* with 403 on public ingress'
+When run bash -c '
+  CLIPROXY_INGRESS_STATE_DIR="'"$TEMP_INGRESS"'/state" bash "'"$TEMP_INGRESS"'/ingress.sh" >/dev/null
+  cat "'"$TEMP_INGRESS"'/state/Caddyfile"
+'
+The output should include '@management path /management.html /v0/management*'
+The output should include 'respond @management 403'
+The output should include 'reverse_proxy http://127.0.0.1:8317'
 The status should be success
 End
 

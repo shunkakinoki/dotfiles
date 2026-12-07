@@ -351,7 +351,10 @@ sed_value() {
 
 # Generate config from template
 if [ -f "$TEMPLATE" ]; then
+  old_umask="$(umask)"
+  umask 077
   RENDERED_CONFIG="$CONFIG.rendered"
+  rm -f "$RENDERED_CONFIG" "$RENDERED_CONFIG.filtered"
   # The server binds every interface, so require the client key on every host.
   api_key_args=()
   if [ -n "${CLIPROXY_API_KEY:-}" ]; then
@@ -396,8 +399,10 @@ if [ -f "$TEMPLATE" ]; then
 
   if [ -n "${REMOVED_MODELS_FILE:-}" ] && [ -s "$REMOVED_MODELS_FILE" ]; then
     remove_listed_models "$REMOVED_MODELS_FILE" <"$RENDERED_CONFIG" >"$RENDERED_CONFIG.filtered"
+    chmod 600 "$RENDERED_CONFIG.filtered"
     mv "$RENDERED_CONFIG.filtered" "$RENDERED_CONFIG"
   fi
+  chmod 600 "$RENDERED_CONFIG"
 
   # The container bind-mounts this single file, so replacing its inode would
   # hide the new config from the running server. Rewrite it in place so the
@@ -405,7 +410,9 @@ if [ -f "$TEMPLATE" ]; then
   if [ ! -f "$CONFIG" ] || [ "$(<"$RENDERED_CONFIG")" != "$(<"$CONFIG")" ]; then
     cat "$RENDERED_CONFIG" >"$CONFIG"
   fi
+  chmod 600 "$CONFIG"
   rm -f "$RENDERED_CONFIG"
+  umask "$old_umask"
 fi
 
 # Keep objectstore-backed config in sync for management UI
@@ -415,8 +422,10 @@ BACKUP_CONFIG_DIR="$CONFIG_DIR/backup/config"
 BACKUP_CONFIG="$BACKUP_CONFIG_DIR/config.yaml"
 mkdir -p "$OBJECTSTORE_CONFIG_DIR" "$BACKUP_CONFIG_DIR"
 rm -f "$OBJECTSTORE_CONFIG" "$BACKUP_CONFIG"
+chmod 600 "$CONFIG"
 cp "$CONFIG" "$OBJECTSTORE_CONFIG"
 cp "$CONFIG" "$BACKUP_CONFIG"
+chmod 600 "$OBJECTSTORE_CONFIG" "$BACKUP_CONFIG"
 
 # Push auths and config to objectstore so remote-backed config doesn't revert
 # locally. Nothing here gates startup, so it runs alongside the server.
