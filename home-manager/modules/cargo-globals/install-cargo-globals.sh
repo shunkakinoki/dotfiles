@@ -114,7 +114,7 @@ while read -r dep; do
         if [ -z "$REV" ]; then
           echo "$NAME already installed (git), skipping"
           continue
-        elif [ "${#INSTALLED_REV}" -ge 7 ] && { [[ ${REV,,} == "${INSTALLED_REV,,}"* ]] || [[ ${INSTALLED_REV,,} == "${REV,,}"* ]]; }; then
+        elif [ "${#INSTALLED_REV}" -ge 7 ] && [ "${#REV}" -ge 7 ] && { [[ ${REV,,} == "${INSTALLED_REV,,}"* ]] || [[ ${INSTALLED_REV,,} == "${REV,,}"* ]]; }; then
           echo "$NAME@$INSTALLED_REV already installed (git), skipping"
           continue
         fi
