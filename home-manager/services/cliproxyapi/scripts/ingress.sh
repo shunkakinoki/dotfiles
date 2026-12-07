@@ -31,8 +31,17 @@ cat >"$CADDYFILE" <<EOF
 
 ${HOST_NAME} {
 	bind ${BIND_IP}
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+	}
 	@management path /management.html /v0/management*
 	respond @management 403
+	@management_ci path_regexp (?i)(^|/)(v0/management|management\.html)
+	respond @management_ci 403
 	reverse_proxy ${UPSTREAM} {
 		flush_interval -1
 		transport http {

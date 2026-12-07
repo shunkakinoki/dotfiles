@@ -1,4 +1,8 @@
-{ pkgs, ... }:
+{
+  config,
+  pkgs,
+  ...
+}:
 let
   inherit (pkgs) lib;
   sessionLoggerScript = ../../programs/tmux/session-logger.sh;
@@ -21,8 +25,8 @@ in
       };
       RunAtLoad = true;
       StartInterval = 30;
-      StandardOutPath = "/tmp/tmux-session-logger.log";
-      StandardErrorPath = "/tmp/tmux-session-logger.error.log";
+      StandardOutPath = "${config.home.homeDirectory}/Library/Logs/tmux-session-logger.log";
+      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/tmux-session-logger.error.log";
     };
   };
 

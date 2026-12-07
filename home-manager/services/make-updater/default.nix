@@ -1,4 +1,8 @@
-{ pkgs, ... }:
+{
+  config,
+  pkgs,
+  ...
+}:
 let
   inherit (pkgs) lib;
 in
@@ -23,8 +27,8 @@ in
         }:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin";
       };
       StartInterval = 10800;
-      StandardOutPath = "/tmp/make-updater.log";
-      StandardErrorPath = "/tmp/make-updater.error.log";
+      StandardOutPath = "${config.home.homeDirectory}/Library/Logs/make-updater.log";
+      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/make-updater.error.log";
     };
   };
 

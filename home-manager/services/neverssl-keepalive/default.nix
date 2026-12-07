@@ -1,4 +1,8 @@
-{ pkgs, ... }:
+{
+  config,
+  pkgs,
+  ...
+}:
 let
   inherit (pkgs) lib;
 in
@@ -21,8 +25,8 @@ in
       };
       RunAtLoad = true;
       StartInterval = 30;
-      StandardOutPath = "/tmp/neverssl-keepalive.log";
-      StandardErrorPath = "/tmp/neverssl-keepalive.error.log";
+      StandardOutPath = "${config.home.homeDirectory}/Library/Logs/neverssl-keepalive.log";
+      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/neverssl-keepalive.error.log";
     };
   };
 

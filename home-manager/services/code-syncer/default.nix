@@ -1,4 +1,8 @@
-{ pkgs, ... }:
+{
+  config,
+  pkgs,
+  ...
+}:
 let
   inherit (pkgs) lib;
 in
@@ -19,8 +23,8 @@ in
       };
       RunAtLoad = true;
       KeepAlive = true;
-      StandardOutPath = "/tmp/code-syncer.log";
-      StandardErrorPath = "/tmp/code-syncer.error.log";
+      StandardOutPath = "${config.home.homeDirectory}/Library/Logs/code-syncer.log";
+      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/code-syncer.error.log";
     };
   };
 

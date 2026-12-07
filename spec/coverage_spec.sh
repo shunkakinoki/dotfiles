@@ -536,6 +536,10 @@ It 'has spec file for named-hosts/kyber/activate-ip-forwarding.sh'
 The path "spec/activate_kyber_spec.sh" should be exist
 End
 
+It 'has spec file for named-hosts/kyber/activate-net-hardening.sh'
+The path "spec/security_hardening_spec.sh" should be exist
+End
+
 It 'has spec file for named-hosts/kyber/activate-tcp-bbr.sh'
 The path "spec/activate_kyber_spec.sh" should be exist
 End
@@ -847,6 +851,7 @@ named-hosts/kamino/trim-idle.sh
 named-hosts/kyber/activate-backup-files.sh
 named-hosts/kyber/activate-fish-ssh-compat.sh
 named-hosts/kyber/activate-ip-forwarding.sh
+named-hosts/kyber/activate-net-hardening.sh
 named-hosts/kyber/activate-sshd.sh
 named-hosts/kyber/activate-tcp-bbr.sh
 named-hosts/kyber/activate-user-service-priority.sh

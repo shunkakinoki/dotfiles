@@ -34,8 +34,8 @@ in
         HOME = homeDir;
         PATH = pathEnv;
       };
-      StandardOutPath = "/tmp/caam-daemon.log";
-      StandardErrorPath = "/tmp/caam-daemon.error.log";
+      StandardOutPath = "${config.home.homeDirectory}/Library/Logs/caam-daemon.log";
+      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/caam-daemon.error.log";
     };
   };
 
@@ -53,8 +53,8 @@ in
         HOME = homeDir;
         PATH = pathEnv;
       };
-      StandardOutPath = "/tmp/caam-sync.log";
-      StandardErrorPath = "/tmp/caam-sync.error.log";
+      StandardOutPath = "${config.home.homeDirectory}/Library/Logs/caam-sync.log";
+      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/caam-sync.error.log";
     };
   };
 

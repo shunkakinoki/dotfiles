@@ -33,8 +33,8 @@ lib.mkIf enabled {
       };
       KeepAlive = true;
       RunAtLoad = true;
-      StandardOutPath = "/tmp/qmd.log";
-      StandardErrorPath = "/tmp/qmd.error.log";
+      StandardOutPath = "${config.home.homeDirectory}/Library/Logs/qmd.log";
+      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/qmd.error.log";
     };
   };
 

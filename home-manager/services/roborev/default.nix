@@ -46,8 +46,8 @@ lib.mkIf enabled {
         ROBOREV_DATA_DIR = dataDir;
         PATH = "${homeDir}/.local/bin:${homeDir}/.bun/bin:/etc/profiles/per-user/${config.home.username}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin";
       };
-      StandardOutPath = "/tmp/roborev.log";
-      StandardErrorPath = "/tmp/roborev.error.log";
+      StandardOutPath = "${config.home.homeDirectory}/Library/Logs/roborev.log";
+      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/roborev.error.log";
     };
   };
 

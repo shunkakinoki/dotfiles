@@ -1,4 +1,6 @@
 {
+  config,
+
   pkgs,
   lib,
   inputs,
@@ -45,8 +47,8 @@ lib.mkIf enabled {
       KeepAlive = true;
       RunAtLoad = true;
       EnvironmentVariables.OLLAMA_HOST = "127.0.0.1";
-      StandardOutPath = "/tmp/ollama.log";
-      StandardErrorPath = "/tmp/ollama.error.log";
+      StandardOutPath = "${config.home.homeDirectory}/Library/Logs/ollama.log";
+      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/ollama.error.log";
     };
   };
 

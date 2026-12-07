@@ -7,29 +7,29 @@
 }:
 let
   audioPriority = ./audio-priority;
-  brewUpgrader = import ./brew-upgrader { inherit pkgs; };
+  brewUpgrader = ./brew-upgrader;
   caam = import ./caam;
-  cass = import ./cass { inherit pkgs; };
+  cass = ./cass;
   ciBoxWarm = ./ci-box-warm;
   cliproxyapi = import ./cliproxyapi;
   cpaManagerPlus = ./cpa-manager-plus;
-  codeSyncer = import ./code-syncer { inherit pkgs; };
+  codeSyncer = ./code-syncer;
   crabbox = ./crabbox;
   diskCleanup = ./disk-cleanup;
   docker = ./docker;
   bwrapApparmor = ./bwrap-apparmor;
   firewall = ./firewall;
   dockerPostgres = ./docker-postgres;
-  dotfilesUpdater = import ./dotfiles-updater { inherit inputs pkgs; };
+  dotfilesUpdater = ./dotfiles-updater;
   herdr = ./herdr;
   hermes = ./hermes;
   k3s = ./k3s;
   keydApplicationMapper = ./keyd-application-mapper;
-  makeUpdater = import ./make-updater { inherit pkgs; };
-  # mempalaceExporter = import ./mempalace-exporter { inherit pkgs; };
+  makeUpdater = ./make-updater;
+  # mempalaceExporter = ./mempalace-exporter;
   moshiHook = ./moshi-hook;
-  neversslKeepalive = import ./neverssl-keepalive { inherit pkgs; };
-  nightShift = import ./night-shift { inherit pkgs; };
+  neversslKeepalive = ./neverssl-keepalive;
+  nightShift = ./night-shift;
   obsidian = import ./obsidian { inherit config pkgs inputs; };
   ollama = ./ollama;
   qmd = ./qmd;
@@ -42,7 +42,7 @@ let
   screenshotClipboard = import ./screenshot-clipboard { inherit pkgs; };
   sshAgent = ./ssh-agent;
   t3Connect = import ./t3-connect { inherit config inputs pkgs; };
-  tmuxSessionLogger = import ./tmux-session-logger { inherit pkgs; };
+  tmuxSessionLogger = ./tmux-session-logger;
   tokscale = ./tokscale;
   tracesAgentUploads = ./traces-agent-uploads;
 in

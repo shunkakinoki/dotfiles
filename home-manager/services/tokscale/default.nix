@@ -64,8 +64,8 @@ in
         Minute = 0;
       }) calendarHours;
       RunAtLoad = true;
-      StandardOutPath = "/tmp/tokscale.log";
-      StandardErrorPath = "/tmp/tokscale.error.log";
+      StandardOutPath = "${config.home.homeDirectory}/Library/Logs/tokscale.log";
+      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/tokscale.error.log";
     };
   };
 

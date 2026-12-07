@@ -1,4 +1,8 @@
-{ pkgs, ... }:
+{
+  config,
+  pkgs,
+  ...
+}:
 let
   inherit (pkgs) lib;
   timeoutBin = "${pkgs.coreutils}/bin/timeout";
@@ -29,8 +33,8 @@ in
           Minute = 0;
         }
       ];
-      StandardOutPath = "/tmp/cass-daily.log";
-      StandardErrorPath = "/tmp/cass-daily.error.log";
+      StandardOutPath = "${config.home.homeDirectory}/Library/Logs/cass-daily.log";
+      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/cass-daily.error.log";
     };
   };
 
