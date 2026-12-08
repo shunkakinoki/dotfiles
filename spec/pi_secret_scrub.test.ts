@@ -63,7 +63,7 @@ describe("pi secret-scrub extension", () => {
     const sample = [
       "-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEA...\n-----END RSA PRIVATE KEY-----",
       "postgres://user:mysecretpassword@db.internal:5432/app",
-      "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.sig1234567890",
+      `Authorization: Bearer ${["eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxMjM0NTY3ODkwIn0", "sig1234567890"].join(".")}`,
       "tskey-auth-k1234567890abcdef1234",
       "pscale_tkn_1234567890abcdefghijklmnop",
       ["sk", "live", "1234567890abcdefghijklmnop"].join("_"),
@@ -86,7 +86,7 @@ describe("pi secret-scrub extension", () => {
     const fakeMaster = ["superSecret", "MasterValue", "123456"].join("");
     const sample = [
       'seed_phrase: "abandon ability able about above absent absorb abstract absurd abuse access accident"',
-      ["ETH_PRIVATE_KEY", "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"].join("="),
+      ["ETH_PRIVATE_KEY", `0x${"0123456789abcdef".repeat(4)}`].join("="),
       ["CUSTOM_MASTER_KEY", fakeMaster].join("="),
       `keypair=${solanaKeypair}`,
       "digest=sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
