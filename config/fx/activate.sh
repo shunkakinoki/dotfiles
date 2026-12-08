@@ -14,6 +14,8 @@ FX_DIR="${FX_HOME:-$HOME/.fx}"
 install -d -m 700 "$FX_DIR"
 # Replace atomically so a running fx session never reads a partial file without the guards.
 tmp=$(mktemp "$FX_DIR/hooks.json.XXXXXX")
+trust_dir=""
+trap 'rm -f "$tmp"; [ -z "$trust_dir" ] || rm -rf "$trust_dir"' EXIT
 cp -f "$HOOKS_JSON" "$tmp"
 chmod 600 "$tmp"
 mv -f "$tmp" "$FX_DIR/hooks.json"
@@ -24,5 +26,4 @@ FX_HOME="$FX_DIR" "$FX_BIN" config set experimental.hooks true >/dev/null
 # `fx hook trust` also trusts the current folder's repo hooks; an empty non-repo
 # folder limits the approval to the person's own hook files.
 trust_dir=$(mktemp -d)
-trap 'rm -rf "$trust_dir"' EXIT
 (cd "$trust_dir" && FX_HOME="$FX_DIR" "$FX_BIN" hook trust </dev/null >/dev/null)
