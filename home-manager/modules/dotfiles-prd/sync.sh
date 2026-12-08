@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Sync ~/dotfiles/.env from Doppler dotfiles/prd using an agenix-decrypted
 # read-only service token, filtering host-inappropriate keys via
-# filter-host-env.sh and rewriting atomically (0600) only on actual changes so
-# cliproxyapi-env-reload.path only hot-reloads when secrets change.
+# filter-host-env.sh, rewriting atomically (0600) only on actual changes, and
+# hot-reloading cliproxyapi.service when secrets change.
 set -euo pipefail
 
 strip_quotes() {
@@ -14,6 +14,10 @@ strip_quotes() {
   printf '%s' "$value"
 }
 
+file_mode() {
+  stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1" 2>/dev/null || true
+}
+
 host_name="${1:-${HOST:-$(hostname 2>/dev/null || echo '')}}"
 host_name="${host_name%%.*}"
 
@@ -21,6 +25,7 @@ agenix_env="${DOTFILES_PRD_ENV_FILE:-${HOME}/.config/agenix/dotfiles-prd.env}"
 target_env="${DOTFILES_ENV_FILE:-${HOME}/dotfiles/.env}"
 filter_script="${FILTER_HOST_ENV_SCRIPT:-@filter_host_env@}"
 doppler_bin="${DOPPLER_BIN:-@doppler@}"
+systemctl_bin="${SYSTEMCTL_BIN:-@systemctl@}"
 project="${DOTFILES_DOPPLER_PROJECT:-dotfiles}"
 config="${DOTFILES_DOPPLER_CONFIG:-prd}"
 
@@ -40,9 +45,9 @@ mkdir -p "$target_dir"
 
 umask 077
 tmp_config_dir="$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-doppler-cfg.XXXXXX")"
-tmp_raw="$(mktemp "${target_dir}/.env.doppler-raw.XXXXXX")"
+tmp_raw="${tmp_config_dir}/raw.env"
 tmp_filtered="$(mktemp "${target_dir}/.env.doppler-sync.XXXXXX")"
-trap 'rm -rf "$tmp_config_dir" "$tmp_raw" "$tmp_filtered"' EXIT
+trap 'rm -rf "$tmp_config_dir" "$tmp_filtered"' EXIT
 
 DOPPLER_TOKEN="$doppler_token" \
   DOPPLER_CONFIG_DIR="$tmp_config_dir" \
@@ -62,7 +67,14 @@ fi
 chmod 600 "$tmp_filtered"
 
 if [ -f "$target_env" ] && cmp -s "$tmp_filtered" "$target_env"; then
+  if [ "$(file_mode "$target_env")" != "600" ]; then
+    chmod 600 "$target_env"
+  fi
   exit 0
 fi
 
 mv -f "$tmp_filtered" "$target_env"
+
+if [ -z "${DOTFILES_SKIP_CLIPROXY_RELOAD:-}" ] && [ -x "$systemctl_bin" ]; then
+  "$systemctl_bin" --user try-reload-or-restart cliproxyapi.service >/dev/null 2>&1 || true
+fi

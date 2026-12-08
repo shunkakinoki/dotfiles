@@ -23,6 +23,7 @@ let
   syncScript = pkgs.replaceVars ./sync.sh {
     doppler = "${pkgs.doppler}/bin/doppler";
     filter_host_env = ../../../scripts/filter-host-env.sh;
+    systemctl = "${pkgs.systemd}/bin/systemctl";
   };
   syncPath = lib.makeBinPath [
     pkgs.bash
@@ -32,6 +33,7 @@ let
     pkgs.gnugrep
     pkgs.gnused
     pkgs.inetutils
+    pkgs.systemd
   ];
 in
 {

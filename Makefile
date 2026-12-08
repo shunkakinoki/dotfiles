@@ -1690,16 +1690,14 @@ nix-test: ## Run Nix flake checks (eval, overlay, lib tests).
 
 ##@ Doppler
 
+LOAD_DOTFILES_PRD_TOKEN = if [ -z "$${DOPPLER_TOKEN:-}" ] && [ -r "$$HOME/.config/agenix/dotfiles-prd.env" ]; then DOPPLER_TOKEN=$$(sed -n 's/^DOPPLER_TOKEN=//p' "$$HOME/.config/agenix/dotfiles-prd.env" | head -n 1 | sed -e "s/^[\"']//" -e "s/[\"']$$//"); export DOPPLER_TOKEN; fi
+
 .PHONY: doppler-sync
 doppler-sync: ## Sync Doppler secrets (dotfiles/prd) to .env file with 0600 permissions.
 	@echo "🔐 Syncing Doppler secrets to .env..."
 	@set -euo pipefail; \
 	umask 077; \
-	if [ -z "$${DOPPLER_TOKEN:-}" ] && [ -r "$$HOME/.config/agenix/dotfiles-prd.env" ]; then \
-		DOPPLER_TOKEN=$$(sed -n 's/^DOPPLER_TOKEN=//p' "$$HOME/.config/agenix/dotfiles-prd.env" | head -n 1); \
-		DOPPLER_TOKEN=$${DOPPLER_TOKEN#\"}; DOPPLER_TOKEN=$${DOPPLER_TOKEN%\"}; \
-		export DOPPLER_TOKEN; \
-	fi; \
+	$(LOAD_DOTFILES_PRD_TOKEN); \
 	tmp=$$(mktemp .env.XXXXXX); \
 	trap 'rm -f "$$tmp"' EXIT; \
 	doppler secrets download --project dotfiles --config prd --format env --no-file \
@@ -1713,11 +1711,7 @@ doppler-sync: ## Sync Doppler secrets (dotfiles/prd) to .env file with 0600 perm
 doppler-diff: ## Show secret key drift between Doppler and local .env without printing values.
 	@set -euo pipefail; \
 	umask 077; \
-	if [ -z "$${DOPPLER_TOKEN:-}" ] && [ -r "$$HOME/.config/agenix/dotfiles-prd.env" ]; then \
-		DOPPLER_TOKEN=$$(sed -n 's/^DOPPLER_TOKEN=//p' "$$HOME/.config/agenix/dotfiles-prd.env" | head -n 1); \
-		DOPPLER_TOKEN=$${DOPPLER_TOKEN#\"}; DOPPLER_TOKEN=$${DOPPLER_TOKEN%\"}; \
-		export DOPPLER_TOKEN; \
-	fi; \
+	$(LOAD_DOTFILES_PRD_TOKEN); \
 	tmp=$$(mktemp .env.doppler-diff.XXXXXX); \
 	trap 'rm -f "$$tmp"' EXIT; \
 	doppler secrets download --project dotfiles --config prd --format env --no-file \

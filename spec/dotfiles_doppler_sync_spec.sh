@@ -4,11 +4,24 @@ Describe 'dotfiles-prd Doppler sync'
 SCRIPT="$SHELLSPEC_PROJECT_ROOT/home-manager/modules/dotfiles-prd/sync.sh"
 FILTER="$SHELLSPEC_PROJECT_ROOT/scripts/filter-host-env.sh"
 
+file_inode() {
+  stat -c '%i' "$1" 2>/dev/null || stat -f '%i' "$1"
+}
+
+file_mode() {
+  stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"
+}
+
 setup() {
   TEMP_DIR="$(mktemp -d)"
   mkdir -p "$TEMP_DIR/bin" "$TEMP_DIR/agenix" "$TEMP_DIR/dotfiles"
   printf 'DOPPLER_TOKEN=dp.st.prd.fixture\n' >"$TEMP_DIR/agenix/dotfiles-prd.env"
   chmod 600 "$TEMP_DIR/agenix/dotfiles-prd.env"
+  cat >"$TEMP_DIR/bin/systemctl" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$TEMP_DIR/systemctl.log"
+EOF
+  chmod +x "$TEMP_DIR/bin/systemctl"
 }
 
 cleanup() {
@@ -18,7 +31,7 @@ cleanup() {
 BeforeEach 'setup'
 AfterEach 'cleanup'
 
-It 'syncs filtered secrets atomically with 0600 permissions using isolated config dir'
+It 'syncs filtered secrets atomically with 0600 permissions and reloads cliproxyapi'
 cat >"$TEMP_DIR/bin/doppler" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -38,23 +51,26 @@ When run env -u DOPPLER_TOKEN \
   DOTFILES_ENV_FILE="$TEMP_DIR/dotfiles/.env" \
   FILTER_HOST_ENV_SCRIPT="$FILTER" \
   DOPPLER_BIN="$TEMP_DIR/bin/doppler" \
+  SYSTEMCTL_BIN="$TEMP_DIR/bin/systemctl" \
   bash "$SCRIPT" beskar
 The status should be success
 The file "$TEMP_DIR/dotfiles/.env" should be exist
+The value "$(file_mode "$TEMP_DIR/dotfiles/.env")" should eq '600'
 The contents of file "$TEMP_DIR/dotfiles/.env" should include 'SURPLUS_BULK_API_KEY="acct-1"'
 The contents of file "$TEMP_DIR/dotfiles/.env" should include 'SURPLUS_BULK_API_KEY_2="acct-2"'
 The contents of file "$TEMP_DIR/dotfiles/.env" should not include 'OPENCLAW_GATEWAY_TOKEN'
+The contents of file "$TEMP_DIR/systemctl.log" should eq '--user try-reload-or-restart cliproxyapi.service'
 End
 
-It 'leaves .env untouched when Doppler payload matches existing file'
+It 'leaves unchanged .env inode intact, tightens loose permissions to 0600, and skips reload'
 cat >"$TEMP_DIR/bin/doppler" <<'EOF'
 #!/usr/bin/env bash
 printf 'SURPLUS_BULK_API_KEY="acct-1"\n'
 EOF
 chmod +x "$TEMP_DIR/bin/doppler"
 printf 'SURPLUS_BULK_API_KEY="acct-1"\n' >"$TEMP_DIR/dotfiles/.env"
-chmod 600 "$TEMP_DIR/dotfiles/.env"
-before_inode="$(stat -c '%i' "$TEMP_DIR/dotfiles/.env")"
+chmod 644 "$TEMP_DIR/dotfiles/.env"
+before_inode="$(file_inode "$TEMP_DIR/dotfiles/.env")"
 
 When run env -u DOPPLER_TOKEN \
   HOME="$TEMP_DIR" \
@@ -62,9 +78,12 @@ When run env -u DOPPLER_TOKEN \
   DOTFILES_ENV_FILE="$TEMP_DIR/dotfiles/.env" \
   FILTER_HOST_ENV_SCRIPT="$FILTER" \
   DOPPLER_BIN="$TEMP_DIR/bin/doppler" \
+  SYSTEMCTL_BIN="$TEMP_DIR/bin/systemctl" \
   bash "$SCRIPT" kyber
 The status should be success
-The value "$(stat -c '%i' "$TEMP_DIR/dotfiles/.env")" should eq "$before_inode"
+The value "$(file_inode "$TEMP_DIR/dotfiles/.env")" should eq "$before_inode"
+The value "$(file_mode "$TEMP_DIR/dotfiles/.env")" should eq '600'
+The file "$TEMP_DIR/systemctl.log" should not be exist
 End
 
 It 'refuses to overwrite existing .env when Doppler returns empty output'
@@ -82,9 +101,11 @@ When run env -u DOPPLER_TOKEN \
   DOTFILES_ENV_FILE="$TEMP_DIR/dotfiles/.env" \
   FILTER_HOST_ENV_SCRIPT="$FILTER" \
   DOPPLER_BIN="$TEMP_DIR/bin/doppler" \
+  SYSTEMCTL_BIN="$TEMP_DIR/bin/systemctl" \
   bash "$SCRIPT" beskar
 The status should be failure
 The stderr should include 'refused empty or invalid Doppler payload'
 The contents of file "$TEMP_DIR/dotfiles/.env" should eq 'SURPLUS_BULK_API_KEY="keep-me"'
+The file "$TEMP_DIR/systemctl.log" should not be exist
 End
 End
