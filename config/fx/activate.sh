@@ -2,7 +2,8 @@
 # Install the managed fx hook file and enable fx hooks.
 # fx reads user hooks from $FX_HOME/hooks.json (default ~/.fx) in Claude Code format,
 # refuses hook files that are group- or world-writable, and ignores them unless
-# experimental.hooks is on in settings.json.
+# experimental.hooks is on in settings.json. Profile hooks also need a trust approval
+# keyed to the file's hash, so every change to hooks.json needs a fresh approval.
 # Usage: activate.sh <hooks_json> <fx_bin>
 set -euo pipefail
 umask 077
@@ -19,3 +20,9 @@ mv -f "$tmp" "$FX_DIR/hooks.json"
 
 # fx config set merges into settings.json under fx's own settings lock.
 FX_HOME="$FX_DIR" "$FX_BIN" config set experimental.hooks true >/dev/null
+
+# `fx hook trust` also trusts the current folder's repo hooks; an empty non-repo
+# folder limits the approval to the person's own hook files.
+trust_dir=$(mktemp -d)
+trap 'rm -rf "$trust_dir"' EXIT
+(cd "$trust_dir" && FX_HOME="$FX_DIR" "$FX_BIN" hook trust </dev/null >/dev/null)

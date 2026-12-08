@@ -545,11 +545,11 @@ Describe 'config/fx/activate.sh'
 SCRIPT="$PWD/config/fx/activate.sh"
 HOOKS_JSON="$PWD/config/fx/hooks.json"
 
-It 'installs hooks.json into FX_HOME with private permissions and enables hooks'
+It 'installs hooks.json into FX_HOME with private permissions, enables and trusts hooks'
 fx_install() {
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
-  printf '#!/bin/sh\nprintf "%%s\\n" "$FX_HOME $*" >"$FX_HOME/fx-args"\n' >"$tmp/fx"
+  printf '#!/bin/sh\nprintf "%%s\\n" "$FX_HOME $*" >>"$FX_HOME/fx-args"\n' >"$tmp/fx"
   chmod +x "$tmp/fx"
   FX_HOME="$tmp/fx-home" bash "$SCRIPT" "$HOOKS_JSON" "$tmp/fx" || return 1
   cmp -s "$HOOKS_JSON" "$tmp/fx-home/hooks.json" || return 1
@@ -560,7 +560,8 @@ fx_install() {
 When run fx_install
 The line 1 of output should equal '600'
 The line 2 of output should end with 'fx-home config set experimental.hooks true'
-The line 3 of output should equal '0'
+The line 3 of output should end with 'fx-home hook trust'
+The line 4 of output should equal '0'
 End
 
 It 'registers the shared Bash guards'
