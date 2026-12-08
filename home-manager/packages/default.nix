@@ -157,9 +157,12 @@ with pkgs;
 ++ lib.optionals stdenv.hostPlatform.isDarwin [
   darwin.trash
 ]
+++ lib.optionals (stdenv.hostPlatform.system == "x86_64-linux") [
+  # libbpf-sys fails to compile for aarch64-linux and Hydra has no cached build.
+  below
+]
 ++ lib.optionals stdenv.hostPlatform.isLinux [
   atop
-  below
   binutils
   bubblewrap
   cmake
