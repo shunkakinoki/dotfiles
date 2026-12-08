@@ -16,9 +16,43 @@ set -u
 
 # Kyber's managed queue owns the hook and its detached uploader together.
 # Other hosts retain the process guard below.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRUB_SCRIPT="${TRACES_SCRUB_SCRIPT:-${SCRIPT_DIR}/scrub-trace-secrets.sh}"
+
+scrub_before_trace() {
+  local ev="$1"
+  shift || true
+  [ -x "$SCRUB_SCRIPT" ] || return 0
+  case "$ev" in
+  agent-done | session-end) ;;
+  *) return 0 ;;
+  esac
+
+  local agent=""
+  while [ "$#" -gt 0 ]; do
+    if [ "$1" = "--agent" ] && [ "$#" -ge 2 ]; then
+      agent="$2"
+      break
+    fi
+    shift
+  done
+
+  if [ "$agent" = "pi" ] && [ -n "${trace_id:-}" ]; then
+    "$SCRUB_SCRIPT" --pi-session "$trace_id" >/dev/null 2>&1 || true
+  elif [ "$agent" = "codex" ] && [ "$ev" = "session-end" ]; then
+    "$SCRUB_SCRIPT" --codex-snapshots >/dev/null 2>&1 || true
+  fi
+}
+
 queue="${HOME}/.local/libexec/traces-agent-uploads"
 if [ -x "$queue" ]; then
-  "$queue" enqueue "$@" || true
+  payload="$(cat)"
+  trace_id=""
+  if command -v jq >/dev/null 2>&1; then
+    trace_id="$(printf '%s' "$payload" | jq -r '.session_id // .sessionId // empty' 2>/dev/null || true)"
+  fi
+  scrub_before_trace "$@"
+  printf '%s' "$payload" | "$queue" enqueue "$@" || true
   exit 0
 fi
 
@@ -41,6 +75,7 @@ payload="$(cat)"
 # up to 90s on a Mac. macOS background QoS (`taskpolicy -b`) is too strong:
 # the share then outlives STALE_UPLOAD_SECONDS and never completes.
 run_hook() {
+  scrub_before_trace "$event" "$@"
   printf '%s' "$payload" | nice -n 19 "$traces_bin" hook agent "$event" "$@" || true
   exit 0
 }

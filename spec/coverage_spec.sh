@@ -714,6 +714,7 @@ config/shared/hooks/block-git-identity.sh
 config/shared/hooks/dcg-guard.sh
 config/shared/hooks/git-ai-checkpoint.sh
 config/shared/hooks/traces-agent-hook.sh
+config/shared/hooks/scrub-trace-secrets.sh
 config/shared/hooks/secret-guard.sh
 config/shared/hooks/security.sh
 config/shared/hooks/rtk-rewrite.sh

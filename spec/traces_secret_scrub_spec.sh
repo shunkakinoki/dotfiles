@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2329,SC2016
+
+Describe 'config/shared/hooks/scrub-trace-secrets.sh'
+SCRUB_SCRIPT="$PWD/config/shared/hooks/scrub-trace-secrets.sh"
+HOOK_SCRIPT="$PWD/config/shared/hooks/traces-agent-hook.sh"
+
+setup() {
+  TEMP_HOME="$(mktemp -d)"
+  mkdir -p "$TEMP_HOME/.pi/agent/sessions/proj" "$TEMP_HOME/.codex/shell_snapshots"
+  export TEMP_HOME
+}
+
+cleanup() {
+  rm -rf "$TEMP_HOME"
+}
+
+Before 'setup'
+After 'cleanup'
+
+It 'redacts raw OpenRouter, Doppler, and GitHub secrets atomically with mode 0600 and prints nothing'
+TARGET="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-08_sess123.jsonl"
+printf '{"out":"sk-or-v1-secretkey1234567890abcdef dp.st.prd.1234567890abcdefghijklmnop ghp_123456789012345678901234567890123456"}\n' >"$TARGET"
+chmod 644 "$TARGET"
+When run env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" --pi-session sess123
+The status should be success
+The output should equal ''
+The contents of file "$TARGET" should include '[REDACTED:openrouter-key]'
+The contents of file "$TARGET" should include '[REDACTED:doppler-token]'
+The contents of file "$TARGET" should include '[REDACTED:github-pat]'
+The contents of file "$TARGET" should not include 'sk-or-v1-secretkey1234567890abcdef'
+The contents of file "$TARGET" should not include 'dp.st.prd.1234567890abcdefghijklmnop'
+End
+
+It 'scrubs Codex shell snapshots containing raw secrets'
+SNAP="$TEMP_HOME/.codex/shell_snapshots/snap-1.sh"
+printf 'export DOPPLER_TOKEN=dp.st.prd.1234567890abcdefghijklmnop\nexport PATH=/usr/bin\n' >"$SNAP"
+When run env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" --codex-snapshots
+The status should be success
+The output should equal ''
+The contents of file "$SNAP" should include 'export DOPPLER_TOKEN=[REDACTED:doppler-token]'
+The contents of file "$SNAP" should include 'export PATH=/usr/bin'
+The contents of file "$SNAP" should not include 'dp.st.prd.1234567890abcdefghijklmnop'
+End
+
+It 'leaves clean files untouched'
+CLEAN="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-08_clean1.jsonl"
+printf '{"ok":true,"note":"no secrets here"}\n' >"$CLEAN"
+When run env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" --pi-session clean1
+The status should be success
+The contents of file "$CLEAN" should equal '{"ok":true,"note":"no secrets here"}'
+End
+
+It 'scrubs the Pi session file before traces-agent-hook invokes traces'
+MOCK_BIN="$TEMP_HOME/bin"
+mkdir -p "$MOCK_BIN"
+TARGET="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-08_trace99.jsonl"
+printf '{"out":"sk-or-v1-mustbescrubbedbeforeupload1234"}\n' >"$TARGET"
+cat >"$MOCK_BIN/traces" <<EOF
+#!/usr/bin/env bash
+if grep -q "sk-or-v1-mustbescrubbedbeforeupload1234" "$TARGET"; then
+  echo "LEAKED" >&2
+  exit 1
+fi
+exit 0
+EOF
+chmod +x "$MOCK_BIN/traces"
+When run bash -c "printf '%s' '{\"session_id\":\"trace99\"}' | HOME='$TEMP_HOME' TRACES_BIN='$MOCK_BIN/traces' TRACES_HOOK_STATE_DIR='$TEMP_HOME/state' bash '$HOOK_SCRIPT' agent-done --agent pi"
+The status should be success
+The contents of file "$TARGET" should include '[REDACTED:openrouter-key]'
+The contents of file "$TARGET" should not include 'sk-or-v1-mustbescrubbedbeforeupload1234'
+End
+End
