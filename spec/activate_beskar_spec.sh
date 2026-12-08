@@ -273,11 +273,11 @@ End
 It 'writes the drop-in and applies the ceiling at runtime'
 When call run_script
 The status should be success
-The output should include 'user.slice memory ceiling: high 80%, max 85%'
+The output should include 'user.slice memory ceiling: high infinity, max 85%'
 The contents of file "$BESKAR_USER_MEMORY_DROP_IN" should include 'MemoryMax=85%'
-The contents of file "$BESKAR_USER_MEMORY_DROP_IN" should include 'MemoryHigh=80%'
+The contents of file "$BESKAR_USER_MEMORY_DROP_IN" should include 'MemoryHigh=infinity'
 The contents of file "$COMMAND_LOG" should include 'systemctl daemon-reload'
-The contents of file "$COMMAND_LOG" should include 'systemctl set-property --runtime user.slice MemoryAccounting=true MemoryHigh=80% MemoryMax=85%'
+The contents of file "$COMMAND_LOG" should include 'systemctl set-property --runtime user.slice MemoryAccounting=true MemoryHigh=infinity MemoryMax=85%'
 End
 
 It 'is a no-op when the drop-in and runtime ceiling are already in place'
