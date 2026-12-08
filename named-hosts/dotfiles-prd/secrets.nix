@@ -1,8 +1,15 @@
 let
   keys = import ../pubkeys.nix;
   hosts = [
-    "beskar"
     "kyber"
+    "matic"
+    "beskar"
+    "kamino1"
+    "kamino2"
+    "kamino3"
+    "kamino4"
+    "kamino5"
+    "kamino6"
   ];
 in
 builtins.listToAttrs (
