@@ -213,5 +213,87 @@ The status should be success
 The output should include 'PASS: ufw is inactive, but port 8317 is not listening on non-loopback'
 The output should include 'warn=0 fail=0'
 End
+
+It 'warns when ufw is inactive and internal port 18317 listens on wildcard'
+cat >"$MOCK_BIN/ufw" <<'EOF'
+#!/usr/bin/env bash
+echo "Status: inactive"
+EOF
+cat >"$MOCK_BIN/ss" <<'EOF'
+#!/usr/bin/env bash
+echo "LISTEN 0 4096 127.0.0.1:8317 0.0.0.0:*"
+echo "LISTEN 0 4096 *:18317 *:*"
+EOF
+chmod +x "$MOCK_BIN/ufw" "$MOCK_BIN/ss"
+When run env HOME="$TEMP_HOME" CLIPROXY_AUDIT_OS=Linux bash "$AUDIT_SCRIPT" --strict
+The status should be failure
+The output should include 'warn=1 fail=0'
+The stderr should include 'WARN: ufw is inactive while internal port 18317 is listening on non-loopback (*:18317)'
+End
+End
+
+Describe 'Linux iptables firewall fallback checks'
+ipt_setup() {
+  mock_bin_setup iptables ss
+}
+
+ipt_cleanup() {
+  mock_bin_cleanup
+}
+
+Before 'ipt_setup'
+After 'ipt_cleanup'
+
+It 'passes when ufw is absent and an external-interface iptables firewall chain is active'
+cat >"$MOCK_BIN/iptables" <<'EOF'
+#!/usr/bin/env bash
+echo "-P INPUT ACCEPT"
+echo "-A INPUT -i eno1 -j kyber-firewall"
+EOF
+chmod +x "$MOCK_BIN/iptables"
+When run env HOME="$TEMP_HOME" CLIPROXY_AUDIT_OS=Linux CLIPROXY_AUDIT_UFW_CMD=/nonexistent/ufw bash "$AUDIT_SCRIPT" --strict
+The status should be success
+The output should include 'PASS: iptables external-interface firewall chain is active'
+The output should include 'warn=0 fail=0'
+End
+
+It 'fails under --strict when ufw is absent and iptables INPUT has no firewall chain'
+cat >"$MOCK_BIN/iptables" <<'EOF'
+#!/usr/bin/env bash
+echo "-P INPUT ACCEPT"
+EOF
+cat >"$MOCK_BIN/ss" <<'EOF'
+#!/usr/bin/env bash
+echo "LISTEN 0 4096 *:8317 *:*"
+EOF
+chmod +x "$MOCK_BIN/iptables" "$MOCK_BIN/ss"
+When run env HOME="$TEMP_HOME" CLIPROXY_AUDIT_OS=Linux CLIPROXY_AUDIT_UFW_CMD=/nonexistent/ufw bash "$AUDIT_SCRIPT" --strict
+The status should be failure
+The output should include 'warn=1 fail=0'
+The stderr should include 'WARN: iptables firewall is inactive while port 8317 is listening on non-loopback (*:8317)'
+End
+End
+
+Describe 'trace and shell-snapshot raw-secret checks'
+It 'fails when codex shell snapshots contain a raw OpenRouter key without printing the key'
+mkdir -p "$TEMP_HOME/.codex/shell_snapshots"
+printf 'export OPENROUTER_API_KEY=sk-or-v1-shouldneverbeprinted12345678\n' >"$TEMP_HOME/.codex/shell_snapshots/snap.sh"
+When run env HOME="$TEMP_HOME" CLIPROXY_AUDIT_OS=Darwin bash "$AUDIT_SCRIPT"
+The status should be failure
+The output should include 'fail=1'
+The stderr should include 'FAIL: codex shell snapshots contains raw secrets in 1/1 files'
+The output should not include 'sk-or-v1-shouldneverbeprinted12345678'
+The stderr should not include 'sk-or-v1-shouldneverbeprinted12345678'
+End
+
+It 'passes when trace directories exist with no raw secrets'
+mkdir -p "$TEMP_HOME/.codex/shell_snapshots" "$TEMP_HOME/.pi/agent/sessions"
+printf 'export PATH=/usr/bin\n' >"$TEMP_HOME/.codex/shell_snapshots/clean.sh"
+printf '{"ok":true}\n' >"$TEMP_HOME/.pi/agent/sessions/session.jsonl"
+When run env HOME="$TEMP_HOME" CLIPROXY_AUDIT_OS=Darwin bash "$AUDIT_SCRIPT"
+The status should be success
+The output should include 'PASS: codex shell snapshots contains no raw secrets (1 files checked)'
+The output should include 'PASS: pi agent sessions contains no raw secrets (1 files checked)'
+End
 End
 End
