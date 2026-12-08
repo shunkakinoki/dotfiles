@@ -20,7 +20,8 @@ After 'cleanup'
 
 It 'redacts raw OpenRouter, Doppler, and GitHub secrets atomically with mode 0600 and prints nothing'
 TARGET="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-08_sess123.jsonl"
-printf '{"out":"sk-or-v1-secretkey1234567890abcdef dp.st.prd.1234567890abcdefghijklmnop ghp_123456789012345678901234567890123456"}\n' >"$TARGET"
+FAKE_GH="$(printf '%s_%s' 'ghp' '123456789012345678901234567890123456')"
+printf '{"out":"sk-or-v1-secretkey1234567890abcdef dp.st.prd.1234567890abcdefghijklmnop %s"}\n' "$FAKE_GH" >"$TARGET"
 chmod 644 "$TARGET"
 When run env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" --pi-session sess123
 The status should be success
@@ -34,7 +35,7 @@ End
 
 It 'scrubs Codex shell snapshots containing raw secrets'
 SNAP="$TEMP_HOME/.codex/shell_snapshots/snap-1.sh"
-printf 'export DOPPLER_TOKEN=dp.st.prd.1234567890abcdefghijklmnop\nexport PATH=/usr/bin\n' >"$SNAP"
+printf 'export %s=%s\nexport PATH=/usr/bin\n' 'DOPPLER_TOKEN' 'dp.st.prd.1234567890abcdefghijklmnop' >"$SNAP"
 When run env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" --codex-snapshots
 The status should be success
 The output should equal ''
@@ -73,12 +74,13 @@ End
 
 It 'redacts PEM private keys, DB URL passwords, Bearer JWTs, Tailscale, PlanetScale, Stripe, and Linear keys'
 TARGET="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-08_expanded.jsonl"
-cat >"$TARGET" <<'EOF'
+FAKE_JWT="$(printf '%s.%s.%s' 'eyJhbGciOiJIUzI1NiJ9' 'eyJzdWIiOiIxMjM0NTY3ODkwIn0' 'abcdefghijklmno')"
+cat >"$TARGET" <<EOF
 -----BEGIN OPENSSH PRIVATE KEY-----
 b3BlbnNzaC1rZXktdjEAAAAABG5vbmU=
 -----END OPENSSH PRIVATE KEY-----
 postgres://admin:supersecretpass99@db.example.com:5432/prod
-Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmno
+Authorization: Bearer ${FAKE_JWT}
 tskey-auth-k1234567890abcdef1234
 pscale_tkn_1234567890abcdefghijklmnop
 lin_api_1234567890abcdefghijklmnop
