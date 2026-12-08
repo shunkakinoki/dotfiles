@@ -70,4 +70,41 @@ The status should be success
 The contents of file "$TARGET" should include '[REDACTED:openrouter-key]'
 The contents of file "$TARGET" should not include 'sk-or-v1-mustbescrubbedbeforeupload1234'
 End
+
+It 'redacts PEM private keys, DB URL passwords, Bearer JWTs, Tailscale, PlanetScale, Stripe, and Linear keys'
+TARGET="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-08_expanded.jsonl"
+cat >"$TARGET" <<'EOF'
+-----BEGIN OPENSSH PRIVATE KEY-----
+b3BlbnNzaC1rZXktdjEAAAAABG5vbmU=
+-----END OPENSSH PRIVATE KEY-----
+postgres://admin:supersecretpass99@db.example.com:5432/prod
+Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmno
+tskey-auth-k1234567890abcdef1234
+pscale_tkn_1234567890abcdefghijklmnop
+lin_api_1234567890abcdefghijklmnop
+EOF
+printf '%s_%s_%s\n' 'sk' 'live' '1234567890abcdefghijklmnop' >>"$TARGET"
+When run env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" --pi-session expanded
+The status should be success
+The output should equal ''
+The contents of file "$TARGET" should include '[REDACTED:pem-private-key]'
+The contents of file "$TARGET" should include 'postgres://admin:[REDACTED:db-password]@db.example.com:5432/prod'
+The contents of file "$TARGET" should include 'Authorization: Bearer [REDACTED:jwt]'
+The contents of file "$TARGET" should include '[REDACTED:tailscale-key]'
+The contents of file "$TARGET" should include '[REDACTED:planetscale-token]'
+The contents of file "$TARGET" should include '[REDACTED:stripe-key]'
+The contents of file "$TARGET" should include '[REDACTED:linear-key]'
+The contents of file "$TARGET" should not include 'supersecretpass99'
+The contents of file "$TARGET" should not include 'b3BlbnNzaC1rZXktdjE'
+End
+
+It 'refuses symlinks and rejects invalid session_id globs'
+REAL_FILE="$TEMP_HOME/real.txt"
+LINK_FILE="$TEMP_HOME/link.txt"
+printf 'sk-or-v1-symlinktarget1234567890abcdef\n' >"$REAL_FILE"
+ln -s "$REAL_FILE" "$LINK_FILE"
+When run env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" "$LINK_FILE" --pi-session '../evil*'
+The status should be success
+The contents of file "$REAL_FILE" should include 'sk-or-v1-symlinktarget1234567890abcdef'
+End
 End
