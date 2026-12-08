@@ -107,6 +107,10 @@ home-manager.lib.homeManagerConfiguration {
             export PATH=/usr/sbin:/usr/bin:/sbin:/bin:$PATH
             $DRY_RUN_CMD ${pkgs.bash}/bin/bash ${./activate-net-hardening.sh}
           '';
+          activation.capUserMemory = config.lib.dag.entryAfter [ "writeBoundary" ] ''
+            export PATH=/usr/sbin:/usr/bin:/sbin:/bin:$PATH
+            $DRY_RUN_CMD ${pkgs.bash}/bin/bash ${./activate-user-memory-ceiling.sh}
+          '';
           activation.authorizeFleetSsh = config.lib.dag.entryAfter [ "linkGeneration" ] ''
             $DRY_RUN_CMD ${pkgs.bash}/bin/bash "${../../home-manager/activation/authorize-ssh-keys.sh}" ${authorizedKeysFile} "${config.home.homeDirectory}/.ssh" ${pkgs.openssh}/bin/ssh-keygen
           '';
