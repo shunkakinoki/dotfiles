@@ -464,6 +464,10 @@ It 'has spec file for config/git-ai/maintain.sh'
 The path "spec/git_ai_maintain_spec.sh" should be exist
 End
 
+It 'has spec file for config/fx/activate.sh'
+The path "spec/activate_config_spec.sh" should be exist
+End
+
 It 'has spec file for config/grok/activate.sh'
 The path "spec/activate_config_spec.sh" should be exist
 End
@@ -723,6 +727,7 @@ config/shared/merge-moshi-hooks.sh
 config/cursor/activate.sh
 config/cursor/hooks/notify.sh
 config/cursor/hooks/pushover.sh
+config/fx/activate.sh
 config/gemini/activate.sh
 config/git-ai/activate.sh
 config/git-ai/maintain.sh

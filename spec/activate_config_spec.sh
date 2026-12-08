@@ -541,6 +541,51 @@ The output should include 'git_path'
 End
 End
 
+Describe 'config/fx/activate.sh'
+SCRIPT="$PWD/config/fx/activate.sh"
+HOOKS_JSON="$PWD/config/fx/hooks.json"
+
+It 'installs hooks.json into FX_HOME with private permissions, enables and trusts hooks'
+fx_install() {
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  printf '#!/bin/sh\nprintf "%%s\\n" "$(pwd) $FX_HOME $*" >>"$FX_HOME/fx-args"\n' >"$tmp/fx"
+  chmod +x "$tmp/fx"
+  FX_HOME="$tmp/fx-home" bash "$SCRIPT" "$HOOKS_JSON" "$tmp/fx" || return 1
+  cmp -s "$HOOKS_JSON" "$tmp/fx-home/hooks.json" || return 1
+  { stat -c '%a' "$tmp/fx-home/hooks.json" 2>/dev/null || stat -f '%Lp' "$tmp/fx-home/hooks.json"; } || return 1
+  cat "$tmp/fx-home/fx-args"
+  find "$tmp/fx-home" -name 'hooks.json.*' | wc -l | tr -d ' '
+}
+When run fx_install
+The line 1 of output should equal '600'
+The line 2 of output should end with 'fx-home config set experimental.hooks true'
+The line 3 of output should end with 'fx-home hook trust'
+The line 3 of output should not start with "$PWD "
+The line 4 of output should equal '0'
+End
+
+It 'registers the shared Bash guards'
+When run jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[].command' "$HOOKS_JSON"
+The output should include 'config/shared/hooks/security.sh'
+The output should include 'config/shared/hooks/block-git-push.sh'
+The output should include 'config/shared/hooks/block-git-identity.sh'
+The output should include 'config/shared/hooks/block-gh-settings.sh'
+End
+
+It 'installs the fx harness binary from the overlay'
+When run bash -c "sed -n '/fx-harness = prev.stdenvNoCC.mkDerivation rec {/,/meta.mainProgram = \"fx\"/p' overlays/default.nix; grep -Fx '  fx-harness' home-manager/packages/default.nix"
+The output should include 'vercel-labs/fx/releases/download'
+The output should include 'install -Dm755 fx $out/bin/fx'
+The output should include '  fx-harness'
+End
+
+It 'leaves claude_settings unset in hooks.json so Claude hooks are not loaded twice'
+When run jq -r '.claude_settings // "unset"' "$HOOKS_JSON"
+The output should equal 'unset'
+End
+End
+
 Describe 'config/grok/activate.sh'
 SCRIPT="$PWD/config/grok/activate.sh"
 HOOKS_JSON="$PWD/config/grok/plugin/hooks/hooks.json"

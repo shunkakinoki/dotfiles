@@ -1899,24 +1899,24 @@ When run bash -c '
   rendered=$(OPENROUTER_BASE_URL="https://gateway.ai.cloudflare.com/v1/acct-123/cliproxy/openrouter" \
     CLOUDFLARE_AI_GATEWAY_TOKEN=$'\''cf-token-123\r\n'\'' \
     render_secret_placeholders <"$PWD/config/cliproxyapi/config.template.yaml")
-  count=$(printf "%s\n" "$rendered" | grep -Fc '\''      cf-aig-authorization: "Bearer cf-token-123"'\'')
+  count=$(grep -Fc '\''      cf-aig-authorization: "Bearer cf-token-123"'\'' <<<"$rendered")
   [ "$count" -eq 4 ] || { echo "expected 4 headers, got $count"; exit 1; }
   for provider in openrouter-priority-free openrouter-presets openrouter-campaign openrouter; do
-    block=$(printf "%s\n" "$rendered" | awk -v p="$provider" '\''
+    block=$(awk -v p="$provider" '\''
       $0 == "  - name: \"" p "\"" { active = 1; next }
       active && (/^  - name: "/ || /^[^ #]/) { exit }
       active { print }
-    '\'')
-    printf "%s\n" "$block" | grep -Fq '\''    headers:'\'' || { echo "missing headers in $provider"; exit 1; }
-    printf "%s\n" "$block" | grep -Fq '\''      cf-aig-authorization: "Bearer cf-token-123"'\'' || { echo "missing auth header in $provider"; exit 1; }
+    '\'' <<<"$rendered")
+    grep -Fq '\''    headers:'\'' <<<"$block" || { echo "missing headers in $provider"; exit 1; }
+    grep -Fq '\''      cf-aig-authorization: "Bearer cf-token-123"'\'' <<<"$block" || { echo "missing auth header in $provider"; exit 1; }
   done
   # Ensure non-OpenRouter providers (e.g. opencode) are not given cf-aig-authorization
-  opencode_block=$(printf "%s\n" "$rendered" | awk '\''
+  opencode_block=$(awk '\''
     $0 == "  - name: \"opencode\"" { active = 1; next }
     active && (/^  - name: "/ || /^[^ #]/) { exit }
     active { print }
-  '\'')
-  ! printf "%s\n" "$opencode_block" | grep -Fq '\''cf-aig-authorization'\'' || { echo "unexpected auth header in opencode"; exit 1; }
+  '\'' <<<"$rendered")
+  ! grep -Fq '\''cf-aig-authorization'\'' <<<"$opencode_block" || { echo "unexpected auth header in opencode"; exit 1; }
 '
 The status should be success
 End

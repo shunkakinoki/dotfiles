@@ -20,6 +20,7 @@ in
   ./dsh
   ./direnv
   ./factory
+  ./fx
   ./gemini
   ./git-ai
   ./gitleaks

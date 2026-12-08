@@ -13,7 +13,7 @@ describe("pi secret-scrub extension", () => {
     const res = scrubSecretText(dirty);
     expect(res.changed).toBe(true);
     expect(res.text).toBe(
-      "OPENROUTER_API_KEY=[REDACTED:openrouter-key] DOPPLER_TOKEN=[REDACTED:doppler-token]",
+      "OPENROUTER_API_KEY=[REDACTED:openrouter-key] DOPPLER_TOKEN=[REDACTED:doppler-token]"
     );
     expect(res.text).not.toContain(fakeOpenRouter);
     expect(res.text).not.toContain(fakeDoppler);
@@ -26,7 +26,7 @@ describe("pi secret-scrub extension", () => {
 
   test("scrubToolResultContent returns undefined when clean and redacts text items when dirty", () => {
     expect(
-      scrubToolResultContent([{ type: "text", text: "all clean" }]),
+      scrubToolResultContent([{ type: "text", text: "all clean" }])
     ).toBeUndefined();
 
     const scrubbed = scrubToolResultContent([
@@ -50,12 +50,12 @@ describe("pi secret-scrub extension", () => {
     const handler = handlers.get("tool_result");
     expect(handler).toBeDefined();
     expect(
-      handler?.({ content: [{ type: "text", text: fakeOpenRouter }] }),
+      handler?.({ content: [{ type: "text", text: fakeOpenRouter }] })
     ).toEqual({
       content: [{ type: "text", text: "[REDACTED:openrouter-key]" }],
     });
     expect(
-      handler?.({ content: [{ type: "text", text: "clean output" }] }),
+      handler?.({ content: [{ type: "text", text: "clean output" }] })
     ).toBeUndefined();
   });
 
@@ -72,7 +72,7 @@ describe("pi secret-scrub extension", () => {
     expect(res.changed).toBe(true);
     expect(res.text).toContain("[REDACTED:pem-private-key]");
     expect(res.text).toContain(
-      "postgres://user:[REDACTED:db-password]@db.internal:5432/app",
+      "postgres://user:[REDACTED:db-password]@db.internal:5432/app"
     );
     expect(res.text).toContain("Authorization: Bearer [REDACTED:jwt]");
     expect(res.text).toContain("[REDACTED:tailscale-key]");
@@ -98,7 +98,7 @@ describe("pi secret-scrub extension", () => {
     expect(res.text).toContain("CUSTOM_MASTER_KEY=[REDACTED:generic-secret]");
     expect(res.text).toContain("keypair=[REDACTED:solana-keypair]");
     expect(res.text).toContain(
-      "digest=sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "digest=sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
     );
     expect(res.text).not.toContain("abandon ability able");
     expect(res.text).not.toContain(fakeMaster);

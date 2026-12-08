@@ -308,6 +308,32 @@
       meta.mainProgram = "devin";
     };
 
+    # vercel-labs/fx agent harness; nixpkgs `fx` is an unrelated JSON viewer.
+    fx-harness = prev.stdenvNoCC.mkDerivation rec {
+      pname = "fx";
+      version = "0.0.19";
+      src = prev.fetchurl {
+        url = "https://github.com/vercel-labs/fx/releases/download/v${version}/fx-${
+          if prev.stdenv.hostPlatform.isDarwin then "macos" else "linux"
+        }-${if prev.stdenv.hostPlatform.isAarch64 then "aarch64" else "x86_64"}.tar.gz";
+        sha256 =
+          {
+            "aarch64-darwin" = "851a53a0c1a9028bb63a4ecd15ba96c5e97bda91e239e3a7995a33a7f112fcb0";
+            "x86_64-darwin" = "7bea67e3908d9c0ad7b1802529cb548e033ebbd16af4c102cc233ccb7f8cecc3";
+            "aarch64-linux" = "0781ca3ff5e343daa8a19d0f4e608dccdb16f34bd107444ecb06ae22284981d7";
+            "x86_64-linux" = "dd581d9b359150843351428a43fb69bd7837fc94598059c3b4878a638a264cc6";
+          }
+          .${prev.stdenv.hostPlatform.system};
+      };
+      sourceRoot = ".";
+      dontConfigure = true;
+      dontBuild = true;
+      installPhase = ''
+        install -Dm755 fx $out/bin/fx
+      '';
+      meta.mainProgram = "fx";
+    };
+
     moshi-hook = prev.stdenv.mkDerivation rec {
       pname = "moshi-hook";
       version = "0.4.77";
