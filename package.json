@@ -30,7 +30,7 @@
     "@pulumi/pulumi": "^3.278.0",
     "@railway/cli": "^5.77.1",
     "@redwoodjs/agent-ci": "^0.18.1",
-    "@schpet/linear-cli": "^3.1.0",
+    "@schpet/linear-cli": "^4.0.0",
     "@sentry/cli": "^3.8.2",
     "@tobilu/qmd": "^2.9.0",
     "@traces-sh/traces": "^0.6.49",

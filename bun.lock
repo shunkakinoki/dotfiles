@@ -24,7 +24,7 @@
         "@pulumi/pulumi": "^3.278.0",
         "@railway/cli": "^5.77.1",
         "@redwoodjs/agent-ci": "^0.18.1",
-        "@schpet/linear-cli": "^3.1.0",
+        "@schpet/linear-cli": "^4.0.0",
         "@sentry/cli": "^3.8.2",
         "@tobilu/qmd": "^2.9.0",
         "@traces-sh/traces": "^0.6.49",
@@ -1831,7 +1831,7 @@
 
     "@scalar/openapi-types": ["@scalar/openapi-types@0.8.0", "", {}, "sha512-WmaxVSfvY5K/TwcG2B2TU1WOe1As1uc2s7myswtP6dBlcjU3hM08SApxv/jmyGaCE8t4gO5BBhmHY4pDUfmr2g=="],
 
-    "@schpet/linear-cli": ["@schpet/linear-cli@3.1.0", "", { "dependencies": { "axios": "^1.13.5", "axios-proxy-builder": "^0.1.2", "console.table": "^0.10.0", "detect-libc": "^2.1.2", "rimraf": "^6.1.3" }, "hasInstallScript": true, "bin": { "linear": "run-linear.js" } }, "sha512-5vYKu38lCmoQ09UzktNoAmH/VSa9YqrnGZkXWq0T9tG5QnoG6HT0w2uc3uAsnbNvOrSOJKpZNa9GtT9HrAXZdg=="],
+    "@schpet/linear-cli": ["@schpet/linear-cli@4.0.0", "", { "dependencies": { "axios": "^1.13.5", "axios-proxy-builder": "^0.1.2", "console.table": "^0.10.0", "detect-libc": "^2.1.2", "rimraf": "^6.1.3" }, "hasInstallScript": true, "bin": { "linear": "run-linear.js" } }, "sha512-KurqmhOcLHpfAr0TkkkN594XhSCec1Lz77uWAhSubAFbSTqzaGp3CgwF1bnwhe8ZoJQyS3XjgwVkO7wvP7gwdQ=="],
 
     "@scure/base": ["@scure/base@2.4.0", "", {}, "sha512-thZ1TuJwFwBblOhgsjDKvvGirBxNp+wSvY/DR6tJBJOTDhdAAcHJ8Vbr2eFnqaxeca4+t0i9KBf+uHYGWwZORg=="],
 
