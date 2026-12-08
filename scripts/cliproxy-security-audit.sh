@@ -12,6 +12,8 @@ TEMPLATE_FILE="${CLIPROXY_AUDIT_TEMPLATE_FILE:-${REPO_ROOT}/config/cliproxyapi/c
 TPL_FILE="${CLIPROXY_AUDIT_TPL_FILE:-${REPO_ROOT}/config/cliproxyapi/config.tpl.yaml}"
 INGRESS_SCRIPT="${CLIPROXY_AUDIT_INGRESS_SCRIPT:-${REPO_ROOT}/home-manager/services/cliproxyapi/scripts/ingress.sh}"
 AUDIT_OS="${CLIPROXY_AUDIT_OS:-$(uname -s)}"
+UFW_CMD="${CLIPROXY_AUDIT_UFW_CMD:-ufw}"
+IPTABLES_CMD="${CLIPROXY_AUDIT_IPTABLES_CMD:-iptables}"
 CLIPROXY_PORT="${CLIPROXY_AUDIT_PORT:-8317}"
 INTERNAL_PORTS="${CLIPROXY_AUDIT_INTERNAL_PORTS:-18317 3307 8644}"
 CODEX_SNAPSHOTS_DIR="${CLIPROXY_AUDIT_CODEX_SNAPSHOTS_DIR:-${HOME}/.codex/shell_snapshots}"
@@ -294,13 +296,13 @@ check_trace_secret_leaks() {
 }
 
 check_iptables_firewall() {
-  if ! command -v iptables >/dev/null 2>&1; then
+  if ! command -v "$IPTABLES_CMD" >/dev/null 2>&1; then
     return 2
   fi
 
   local ipt_out=""
   local ipt_rc=0
-  ipt_out="$(iptables -S INPUT 2>&1)" || ipt_rc=$?
+  ipt_out="$("$IPTABLES_CMD" -S INPUT 2>&1)" || ipt_rc=$?
   if [ "$ipt_rc" -ne 0 ] || [ -z "$ipt_out" ]; then
     return 2
   fi
@@ -339,7 +341,7 @@ check_linux_ufw() {
     return 0
   fi
 
-  if ! command -v ufw >/dev/null 2>&1; then
+  if ! command -v "$UFW_CMD" >/dev/null 2>&1; then
     local ipt_status=0
     check_iptables_firewall || ipt_status=$?
     if [ "$ipt_status" -eq 0 ]; then
@@ -363,7 +365,7 @@ check_linux_ufw() {
 
   local ufw_out=""
   local ufw_rc=0
-  ufw_out="$(ufw status 2>&1)" || ufw_rc=$?
+  ufw_out="$("$UFW_CMD" status 2>&1)" || ufw_rc=$?
 
   if printf '%s\n' "$ufw_out" | grep -qi '^Status:[[:space:]]*active'; then
     pass "ufw is active"

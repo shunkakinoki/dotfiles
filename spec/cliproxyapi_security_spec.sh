@@ -251,7 +251,7 @@ echo "-P INPUT ACCEPT"
 echo "-A INPUT -i eno1 -j kyber-firewall"
 EOF
 chmod +x "$MOCK_BIN/iptables"
-When run env HOME="$TEMP_HOME" CLIPROXY_AUDIT_OS=Linux bash "$AUDIT_SCRIPT" --strict
+When run env HOME="$TEMP_HOME" CLIPROXY_AUDIT_OS=Linux CLIPROXY_AUDIT_UFW_CMD=/nonexistent/ufw bash "$AUDIT_SCRIPT" --strict
 The status should be success
 The output should include 'PASS: iptables external-interface firewall chain is active'
 The output should include 'warn=0 fail=0'
@@ -267,7 +267,7 @@ cat >"$MOCK_BIN/ss" <<'EOF'
 echo "LISTEN 0 4096 *:8317 *:*"
 EOF
 chmod +x "$MOCK_BIN/iptables" "$MOCK_BIN/ss"
-When run env HOME="$TEMP_HOME" CLIPROXY_AUDIT_OS=Linux bash "$AUDIT_SCRIPT" --strict
+When run env HOME="$TEMP_HOME" CLIPROXY_AUDIT_OS=Linux CLIPROXY_AUDIT_UFW_CMD=/nonexistent/ufw bash "$AUDIT_SCRIPT" --strict
 The status should be failure
 The output should include 'warn=1 fail=0'
 The stderr should include 'WARN: iptables firewall is inactive while port 8317 is listening on non-loopback (*:8317)'
