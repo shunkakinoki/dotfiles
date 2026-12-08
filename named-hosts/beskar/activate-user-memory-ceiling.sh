@@ -4,10 +4,13 @@
 # to 117G of 128G and starved tailscaled until its watchdog crashed it and the
 # host fell off the tailnet. A ceiling keeps reclaim and OOM kills inside
 # user.slice so tailscaled, sshd and docker in system.slice stay responsive.
+# MemoryHigh stays infinity: a soft limit throttles every process in the slice,
+# SSH logins and cliproxy included, while one runaway job holds memory below
+# MemoryMax, so the host stalls instead of OOM-killing the offender.
 set -euo pipefail
 
 DROP_IN_FILE="${BESKAR_USER_MEMORY_DROP_IN:-/etc/systemd/system/user.slice.d/20-beskar-memory-ceiling.conf}"
-MEMORY_HIGH="${BESKAR_USER_MEMORY_HIGH:-80%}"
+MEMORY_HIGH="${BESKAR_USER_MEMORY_HIGH:-infinity}"
 MEMORY_MAX="${BESKAR_USER_MEMORY_MAX:-85%}"
 
 content=$(printf '[Slice]\nMemoryAccounting=true\nMemoryHigh=%s\nMemoryMax=%s\n' "$MEMORY_HIGH" "$MEMORY_MAX")
