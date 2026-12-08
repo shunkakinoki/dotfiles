@@ -3,6 +3,7 @@
   ./bin-shells
   ./cargo-globals
   ./dotenv
+  ./dotfiles-prd
   ./force-files
   ./local-binaries
   ./local-scripts
