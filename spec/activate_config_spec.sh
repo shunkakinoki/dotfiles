@@ -545,9 +545,22 @@ Describe 'config/fx/activate.sh'
 SCRIPT="$PWD/config/fx/activate.sh"
 HOOKS_JSON="$PWD/config/fx/hooks.json"
 
-It 'installs hooks.json into FX_HOME with private permissions'
-When run bash -c "tmp=\$(mktemp -d); FX_HOME=\"\$tmp/fx\" bash '$SCRIPT' '$HOOKS_JSON' && cmp -s '$HOOKS_JSON' \"\$tmp/fx/hooks.json\" && stat -c '%a' \"\$tmp/fx/hooks.json\" 2>/dev/null || stat -f '%Lp' \"\$tmp/fx/hooks.json\"; rm -rf \"\$tmp\""
-The output should equal '600'
+It 'installs hooks.json into FX_HOME with private permissions and enables hooks'
+fx_install() {
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  printf '#!/bin/sh\nprintf "%%s\\n" "$FX_HOME $*" >"$FX_HOME/fx-args"\n' >"$tmp/fx"
+  chmod +x "$tmp/fx"
+  FX_HOME="$tmp/fx-home" bash "$SCRIPT" "$HOOKS_JSON" "$tmp/fx" || return 1
+  cmp -s "$HOOKS_JSON" "$tmp/fx-home/hooks.json" || return 1
+  { stat -c '%a' "$tmp/fx-home/hooks.json" 2>/dev/null || stat -f '%Lp' "$tmp/fx-home/hooks.json"; } || return 1
+  cat "$tmp/fx-home/fx-args"
+  find "$tmp/fx-home" -name 'hooks.json.*' | wc -l | tr -d ' '
+}
+When run fx_install
+The line 1 of output should equal '600'
+The line 2 of output should end with 'fx-home config set experimental.hooks true'
+The line 3 of output should equal '0'
 End
 
 It 'registers the shared Bash guards'
@@ -565,7 +578,7 @@ The output should include 'install -Dm755 fx $out/bin/fx'
 The output should include '  fx-harness'
 End
 
-It 'does not load Claude settings, which would run the shared hooks twice'
+It 'leaves claude_settings unset in hooks.json so Claude hooks are not loaded twice'
 When run jq -r '.claude_settings // "unset"' "$HOOKS_JSON"
 The output should equal 'unset'
 End
