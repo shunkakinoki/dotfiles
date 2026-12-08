@@ -19,6 +19,15 @@ set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRUB_SCRIPT="${TRACES_SCRUB_SCRIPT:-${SCRIPT_DIR}/scrub-trace-secrets.sh}"
 
+parse_payload_meta() {
+  trace_id=""
+  transcript_path=""
+  command -v jq >/dev/null 2>&1 || return 0
+  local parsed=""
+  parsed="$(printf '%s' "$payload" | jq -r '[(.session_id // .sessionId // ""), (.transcript_path // .transcriptPath // .session_file // .sessionFile // "")] | @tsv' 2>/dev/null || true)"
+  IFS=$'\t' read -r trace_id transcript_path <<<"$parsed"
+}
+
 scrub_before_trace() {
   local ev="$1"
   shift || true
@@ -37,20 +46,38 @@ scrub_before_trace() {
     shift
   done
 
-  if [ "$agent" = "pi" ] && [ -n "${trace_id:-}" ]; then
-    "$SCRUB_SCRIPT" --pi-session "$trace_id" >/dev/null 2>&1 || true
-  elif [ "$agent" = "codex" ] && [ "$ev" = "session-end" ]; then
-    "$SCRUB_SCRIPT" --codex-snapshots >/dev/null 2>&1 || true
+  local -a args=()
+  if [ -n "${transcript_path:-}" ] && [ -f "$transcript_path" ]; then
+    args+=("$transcript_path")
+  fi
+
+  case "$agent" in
+  pi)
+    [ -n "${trace_id:-}" ] && args+=(--pi-session "$trace_id")
+    ;;
+  codex)
+    [ -n "${trace_id:-}" ] && args+=(--codex-session "$trace_id")
+    [ "$ev" = "session-end" ] && args+=(--codex-snapshots)
+    ;;
+  claude-code)
+    if [ -z "${transcript_path:-}" ] && [ -n "${trace_id:-}" ]; then
+      args+=(--claude-session "$trace_id")
+    fi
+    ;;
+  openclaw)
+    [ -n "${trace_id:-}" ] && args+=(--openclaw-session "$trace_id")
+    ;;
+  esac
+
+  if [ "${#args[@]}" -gt 0 ]; then
+    "$SCRUB_SCRIPT" "${args[@]}" >/dev/null 2>&1 || true
   fi
 }
 
 queue="${HOME}/.local/libexec/traces-agent-uploads"
 if [ -x "$queue" ]; then
   payload="$(cat)"
-  trace_id=""
-  if command -v jq >/dev/null 2>&1; then
-    trace_id="$(printf '%s' "$payload" | jq -r '.session_id // .sessionId // empty' 2>/dev/null || true)"
-  fi
+  parse_payload_meta
   scrub_before_trace "$@"
   printf '%s' "$payload" | "$queue" enqueue "$@" || true
   exit 0
@@ -75,7 +102,6 @@ payload="$(cat)"
 # up to 90s on a Mac. macOS background QoS (`taskpolicy -b`) is too strong:
 # the share then outlives STALE_UPLOAD_SECONDS and never completes.
 run_hook() {
-  scrub_before_trace "$event" "$@"
   printf '%s' "$payload" | nice -n 19 "$traces_bin" hook agent "$event" "$@" || true
   exit 0
 }
@@ -85,10 +111,8 @@ prompt-submitted | agent-done | session-end) ;;
 *) run_hook "$@" ;;
 esac
 
-trace_id=""
-if command -v jq >/dev/null 2>&1; then
-  trace_id="$(printf '%s' "$payload" | jq -r '.session_id // .sessionId // empty' 2>/dev/null || true)"
-fi
+parse_payload_meta
+scrub_before_trace "$event" "$@"
 
 # Hook commands are async and can enter this wrapper concurrently. Without an
 # atomic admission lock, every invocation can observe the same empty process

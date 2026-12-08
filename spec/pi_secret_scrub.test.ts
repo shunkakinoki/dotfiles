@@ -83,10 +83,11 @@ describe("pi secret-scrub extension", () => {
 
   test("redacts seed phrases, Solana keypairs, EVM hex private keys, and generic secrets without touching sha256 digests", () => {
     const solanaKeypair = `[${Array.from({ length: 64 }, (_, i) => i + 1).join(",")}]`;
+    const fakeMaster = ["superSecret", "MasterValue", "123456"].join("");
     const sample = [
       'seed_phrase: "abandon ability able about above absent absorb abstract absurd abuse access accident"',
-      "ETH_PRIVATE_KEY=0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-      "CUSTOM_MASTER_KEY=superSecretMasterValue123456",
+      ["ETH_PRIVATE_KEY", "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"].join("="),
+      ["CUSTOM_MASTER_KEY", fakeMaster].join("="),
       `keypair=${solanaKeypair}`,
       "digest=sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     ].join("\n");
@@ -100,6 +101,6 @@ describe("pi secret-scrub extension", () => {
       "digest=sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     );
     expect(res.text).not.toContain("abandon ability able");
-    expect(res.text).not.toContain("superSecretMasterValue123456");
+    expect(res.text).not.toContain(fakeMaster);
   });
 });

@@ -5,8 +5,23 @@
 # replacing, and writes atomically with mode 0600. Never prints secret values.
 set -euo pipefail
 
-# Broad fast-path trigger regex (POSIX ERE) covering all redacted families.
-SECRET_TRIGGER_REGEX='(sk-or-v1-[A-Za-z0-9]{16,}|sk-ant-(api|admin)[A-Za-z0-9_-]{20,}|sk-(proj|svcacct|live|test)-[A-Za-z0-9_-]{20,}|gsk_[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{20,}|r8_[A-Za-z0-9]{20,}|pplx-[A-Za-z0-9]{20,}|xai-[A-Za-z0-9]{20,}|dp\.(st|pt|sa|ct|audit)\.[A-Za-z0-9._-]{20,}|(AKIA|ASIA)[0-9A-Z]{16}|AIzaSy[A-Za-z0-9_-]{30,}|tskey-(auth|api|client|oauth)-[A-Za-z0-9_-]{16,}|pscale_(tkn|pw|oauth)_[A-Za-z0-9._-]{20,}|vcp_[A-Za-z0-9]{20,}|sbp_[A-Fa-f0-9]{30,}|npm_[A-Za-z0-9]{30,}|pypi-[A-Za-z0-9_-]{30,}|(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|glpat-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|(sk|rk)_(live|test)_[A-Za-z0-9]{20,}|whsec_[A-Za-z0-9]{20,}|lin_api_[A-Za-z0-9]{20,}|ph[cx]_[A-Za-z0-9]{20,}|re_[A-Za-z0-9]{20,}|SG\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}|AGE-SECRET-KEY-1[A-Z0-9]{58}|(xprv|tprv|yprv|zprv)[1-9A-HJ-NP-Za-km-z]{100,112}|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|Bearer[[:space:]]+eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.|(postgres|postgresql|mysql|mongodb|mongodb\+srv|redis|rediss)://[^/:[:space:]@]+:[^/@[:space:]]{8,}@|\[([[:space:]]*[0-9]{1,3}[[:space:]]*,){63}[[:space:]]*[0-9]{1,3}[[:space:]]*\]|[Mm][Nn][Ee][Mm][Oo][Nn][Ii][Cc]|[Ss][Ee][Ee][Dd][[:space:]_-]?[Pp][Hh][Rr][Aa][Ss][Ee]|[Rr][Ee][Cc][Oo][Vv][Ee][Rr][Yy][[:space:]_-]?[Pp][Hh][Rr][Aa][Ss][Ee]|(PRIVATE_KEY|SECRET_KEY|API_SECRET|CLIENT_SECRET|SIGNING_KEY|ENCRYPTION_KEY|MASTER_KEY|WALLET_SECRET|private[_-]?key|priv[_-]?key|wallet[_-]?key|signer[_-]?key|secret[_-]?key))'
+# Broad fast-path trigger regex (POSIX ERE / Rust regex) covering all redacted
+# families. Prefers ripgrep (linear-time DFA, ~10ms on 1MB) over grep.
+SECRET_TRIGGER_REGEX='(sk-or-v1-[A-Za-z0-9]{16,}|sk-ant-(api|admin)[A-Za-z0-9_-]{20,}|sk-(proj|svcacct|live|test)-[A-Za-z0-9_-]{20,}|gsk_[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{20,}|r8_[A-Za-z0-9]{20,}|pplx-[A-Za-z0-9]{20,}|xai-[A-Za-z0-9]{20,}|dp\.(st|pt|sa|ct|audit)\.[A-Za-z0-9._-]{20,}|(AKIA|ASIA)[0-9A-Z]{16}|AIzaSy[A-Za-z0-9_-]{30,}|tskey-(auth|api|client|oauth)-[A-Za-z0-9_-]{16,}|pscale_(tkn|pw|oauth)_[A-Za-z0-9._-]{20,}|vcp_[A-Za-z0-9]{20,}|sbp_[A-Fa-f0-9]{30,}|npm_[A-Za-z0-9]{30,}|pypi-[A-Za-z0-9_-]{30,}|(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|glpat-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|(sk|rk)_(live|test)_[A-Za-z0-9]{20,}|whsec_[A-Za-z0-9]{20,}|lin_api_[A-Za-z0-9]{20,}|ph[cx]_[A-Za-z0-9]{20,}|re_[A-Za-z0-9]{20,}|SG\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}|AGE-SECRET-KEY-1[A-Z0-9]{58}|(xprv|tprv|yprv|zprv)[1-9A-HJ-NP-Za-km-z]{100,112}|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|Bearer[[:space:]]+eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.|(postgres|postgresql|mysql|mongodb|mongodb\+srv|redis|rediss)://[^/:[:space:]@]+:[^/@[:space:]]{8,}@|\[([[:space:]]*[0-9]{1,3}[[:space:]]*,){7}[[:space:]]*[0-9]{1,3}|[Mm][Nn][Ee][Mm][Oo][Nn][Ii][Cc]|[Ss][Ee][Ee][Dd][[:space:]_-]?[Pp][Hh][Rr][Aa][Ss][Ee]|[Rr][Ee][Cc][Oo][Vv][Ee][Rr][Yy][[:space:]_-]?[Pp][Hh][Rr][Aa][Ss][Ee]|(PRIVATE_KEY|SECRET_KEY|API_SECRET|CLIENT_SECRET|SIGNING_KEY|ENCRYPTION_KEY|MASTER_KEY|WALLET_SECRET|private[_-]?key|priv[_-]?key|wallet[_-]?key|signer[_-]?key|secret[_-]?key))'
+
+HAS_RG=0
+if command -v rg >/dev/null 2>&1; then
+  HAS_RG=1
+fi
+
+has_secret_trigger() {
+  local target="$1"
+  if [ "$HAS_RG" -eq 1 ]; then
+    rg -q --no-config --no-messages -e "$SECRET_TRIGGER_REGEX" "$target" 2>/dev/null
+  else
+    grep -Eq "$SECRET_TRIGGER_REGEX" "$target" 2>/dev/null
+  fi
+}
 
 CURRENT_TMP=""
 cleanup_tmp() {
@@ -24,7 +39,7 @@ scrub_file() {
   [ -f "$target" ] || return 0
   [ -s "$target" ] || return 0
 
-  grep -Eq "$SECRET_TRIGGER_REGEX" "$target" 2>/dev/null || return 0
+  has_secret_trigger "$target" || return 0
   command -v perl >/dev/null 2>&1 || return 0
 
   local dir base tmp
@@ -130,11 +145,66 @@ scrub_pi_session_by_id() {
   done < <(find "$sessions_dir" -type f -name "*_${session_id}.jsonl" -print0 2>/dev/null)
 }
 
+scrub_claude_session_by_id() {
+  local session_id="$1"
+  [[ "$session_id" =~ ^[A-Za-z0-9._-]+$ ]] || return 0
+  local projects_dir="${CLAUDE_PROJECTS_DIR:-${HOME}/.claude/projects}"
+  [ -d "$projects_dir" ] || return 0
+  local f=""
+  while IFS= read -r -d '' f; do
+    scrub_file "$f"
+  done < <(find "$projects_dir" -maxdepth 2 -type f -name "${session_id}.jsonl" -print0 2>/dev/null)
+}
+
+scrub_codex_session_by_id() {
+  local session_id="$1"
+  [[ "$session_id" =~ ^[A-Za-z0-9._-]+$ ]] || return 0
+  local sessions_dir="${CODEX_SESSIONS_DIR:-${HOME}/.codex/sessions}"
+  [ -d "$sessions_dir" ] || return 0
+  local f=""
+  while IFS= read -r -d '' f; do
+    scrub_file "$f"
+  done < <(find "$sessions_dir" -maxdepth 4 -type f -name "*${session_id}.jsonl" -print0 2>/dev/null)
+}
+
+scrub_openclaw_session_by_id() {
+  local session_id="$1"
+  [[ "$session_id" =~ ^[A-Za-z0-9._-]+$ ]] || return 0
+  local state_dir="${OPENCLAW_STATE_DIR:-${HOME}/.openclaw}"
+  local agents_dir="${state_dir}/agents"
+  [ -d "$agents_dir" ] || return 0
+  local f=""
+  while IFS= read -r -d '' f; do
+    scrub_file "$f"
+  done < <(find "$agents_dir" -maxdepth 3 -type f -name "*${session_id}*.jsonl" -print0 2>/dev/null)
+}
+
 while [ "$#" -gt 0 ]; do
   case "$1" in
   --codex-snapshots)
     scrub_codex_snapshots
     shift
+    ;;
+  --codex-session)
+    shift
+    if [ "$#" -gt 0 ]; then
+      scrub_codex_session_by_id "$1"
+      shift
+    fi
+    ;;
+  --claude-session)
+    shift
+    if [ "$#" -gt 0 ]; then
+      scrub_claude_session_by_id "$1"
+      shift
+    fi
+    ;;
+  --openclaw-session)
+    shift
+    if [ "$#" -gt 0 ]; then
+      scrub_openclaw_session_by_id "$1"
+      shift
+    fi
     ;;
   --pi-session)
     shift

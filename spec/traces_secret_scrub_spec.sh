@@ -111,13 +111,14 @@ End
 It 'redacts 12-word seed phrases, Solana byte-array keypairs, EVM hex private keys, and generic PRIVATE_KEY assignments without touching sha256 digests'
 TARGET="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-08_crypto.jsonl"
 SOLANA_ARR="[$(seq 1 64 | paste -sd, -)]"
-cat >"$TARGET" <<EOF
-MNEMONIC="abandon ability able about above absent absorb abstract absurd abuse access accident"
-WALLET_PRIVATE_KEY=0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
-SIGNING_KEY=aBcDeFgHiJkLmNoPqRsTuVwXyZ123456
-solana_keypair=${SOLANA_ARR}
-image=nginx:latest@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
-EOF
+FAKE_SIGNING_VAL="$(printf '%s%s' 'aBcDeFgHiJkLmNoP' 'qRsTuVwXyZ123456')"
+{
+  printf 'MNEMONIC="abandon ability able about above absent absorb abstract absurd abuse access accident"\n'
+  printf '%s=%s\n' 'WALLET_PRIVATE_KEY' '0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+  printf '%s=%s\n' 'SIGNING_KEY' "$FAKE_SIGNING_VAL"
+  printf 'solana_keypair=%s\n' "$SOLANA_ARR"
+  printf 'image=nginx:latest@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n'
+} >"$TARGET"
 When run env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" --pi-session crypto
 The status should be success
 The output should equal ''
@@ -127,6 +128,32 @@ The contents of file "$TARGET" should include 'SIGNING_KEY=[REDACTED:generic-sec
 The contents of file "$TARGET" should include 'solana_keypair=[REDACTED:solana-keypair]'
 The contents of file "$TARGET" should include 'image=nginx:latest@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
 The contents of file "$TARGET" should not include 'abandon ability able'
-The contents of file "$TARGET" should not include 'aBcDeFgHiJkLmNoPqRsTuVwXyZ123456'
+The contents of file "$TARGET" should not include "$FAKE_SIGNING_VAL"
+End
+
+It 'scrubs transcript_path payloads and claude/codex/openclaw session files via traces-agent-hook'
+MOCK_BIN="$TEMP_HOME/bin"
+mkdir -p "$MOCK_BIN" "$TEMP_HOME/.claude/projects/demo" "$TEMP_HOME/.codex/sessions/2026/12/08" "$TEMP_HOME/.openclaw/agents/main/sessions"
+CLAUDE_T="$TEMP_HOME/.claude/projects/demo/claude-1.jsonl"
+CODEX_T="$TEMP_HOME/.codex/sessions/2026/12/08/rollout-2026-12-08-codex-1.jsonl"
+CURSOR_T="$TEMP_HOME/cursor-transcript.jsonl"
+OPENCLAW_T="$TEMP_HOME/.openclaw/agents/main/sessions/openclaw-1.jsonl"
+printf '{"out":"sk-or-v1-claudesecret1234567890abcdef"}\n' >"$CLAUDE_T"
+printf '{"out":"sk-or-v1-codexsecret1234567890abcdef"}\n' >"$CODEX_T"
+printf '{"out":"sk-or-v1-cursorsecret1234567890abcdef"}\n' >"$CURSOR_T"
+printf '{"out":"sk-or-v1-openclawsecret1234567890abcd"}\n' >"$OPENCLAW_T"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$MOCK_BIN/traces"
+chmod +x "$MOCK_BIN/traces"
+When run bash -c "
+  printf '%s' '{\"session_id\":\"claude-1\"}' | HOME='$TEMP_HOME' TRACES_BIN='$MOCK_BIN/traces' TRACES_HOOK_STATE_DIR='$TEMP_HOME/state' TRACES_HOOK_MAX_INFLIGHT_UPLOADS=99 bash '$HOOK_SCRIPT' agent-done --agent claude-code
+  printf '%s' '{\"session_id\":\"codex-1\"}' | HOME='$TEMP_HOME' TRACES_BIN='$MOCK_BIN/traces' TRACES_HOOK_STATE_DIR='$TEMP_HOME/state' TRACES_HOOK_MAX_INFLIGHT_UPLOADS=99 bash '$HOOK_SCRIPT' agent-done --agent codex
+  printf '%s' '{\"session_id\":\"cursor-1\",\"transcript_path\":\"$CURSOR_T\"}' | HOME='$TEMP_HOME' TRACES_BIN='$MOCK_BIN/traces' TRACES_HOOK_STATE_DIR='$TEMP_HOME/state' TRACES_HOOK_MAX_INFLIGHT_UPLOADS=99 bash '$HOOK_SCRIPT' agent-done --agent cursor
+  printf '%s' '{\"session_id\":\"openclaw-1\"}' | HOME='$TEMP_HOME' TRACES_BIN='$MOCK_BIN/traces' TRACES_HOOK_STATE_DIR='$TEMP_HOME/state' TRACES_HOOK_MAX_INFLIGHT_UPLOADS=99 bash '$HOOK_SCRIPT' agent-done --agent openclaw
+"
+The status should be success
+The contents of file "$CLAUDE_T" should include '[REDACTED:openrouter-key]'
+The contents of file "$CODEX_T" should include '[REDACTED:openrouter-key]'
+The contents of file "$CURSOR_T" should include '[REDACTED:openrouter-key]'
+The contents of file "$OPENCLAW_T" should include '[REDACTED:openrouter-key]'
 End
 End
