@@ -35,7 +35,7 @@ It 'syncs filtered secrets atomically with 0600 permissions and reloads cliproxy
 cat >"$TEMP_DIR/bin/doppler" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-[ -n "${DOPPLER_TOKEN:-}" ] || exit 1
+[ "${DOPPLER_TOKEN:-}" = "dp.st.prd.fixture" ] || exit 1
 [ -n "${DOPPLER_CONFIG_DIR:-}" ] && [ -d "$DOPPLER_CONFIG_DIR" ] || exit 2
 cat <<'ENV'
 SURPLUS_BULK_API_KEY="acct-1"
@@ -45,7 +45,7 @@ ENV
 EOF
 chmod +x "$TEMP_DIR/bin/doppler"
 
-When run env -u DOPPLER_TOKEN \
+When run env DOPPLER_TOKEN="dp.st.prd.ambient-agents-token" \
   HOME="$TEMP_DIR" \
   DOTFILES_PRD_ENV_FILE="$TEMP_DIR/agenix/dotfiles-prd.env" \
   DOTFILES_ENV_FILE="$TEMP_DIR/dotfiles/.env" \
@@ -95,7 +95,7 @@ chmod +x "$TEMP_DIR/bin/doppler"
 printf 'SURPLUS_BULK_API_KEY="keep-me"\n' >"$TEMP_DIR/dotfiles/.env"
 chmod 600 "$TEMP_DIR/dotfiles/.env"
 
-When run env -u DOPPLER_TOKEN \
+When run env DOPPLER_TOKEN="dp.st.prd.ambient-agents-token" \
   HOME="$TEMP_DIR" \
   DOTFILES_PRD_ENV_FILE="$TEMP_DIR/agenix/dotfiles-prd.env" \
   DOTFILES_ENV_FILE="$TEMP_DIR/dotfiles/.env" \

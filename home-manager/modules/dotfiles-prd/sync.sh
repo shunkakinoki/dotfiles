@@ -29,10 +29,15 @@ systemctl_bin="${SYSTEMCTL_BIN:-@systemctl@}"
 project="${DOTFILES_DOPPLER_PROJECT:-dotfiles}"
 config="${DOTFILES_DOPPLER_CONFIG:-prd}"
 
-doppler_token="${DOPPLER_TOKEN:-}"
-if [ -z "$doppler_token" ] && [ -r "$agenix_env" ]; then
+# Prefer the dedicated dotfiles-prd agenix token over any ambient DOPPLER_TOKEN
+# (fleet shells export agents/prd's DOPPLER_TOKEN into the environment).
+doppler_token=""
+if [ -r "$agenix_env" ]; then
   doppler_token="$(sed -n 's/^DOPPLER_TOKEN=//p' "$agenix_env" | head -n 1)"
   doppler_token="$(strip_quotes "$doppler_token")"
+fi
+if [ -z "$doppler_token" ]; then
+  doppler_token="${DOPPLER_TOKEN:-}"
 fi
 
 if [ -z "$doppler_token" ]; then
