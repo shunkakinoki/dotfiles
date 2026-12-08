@@ -305,6 +305,10 @@ It 'has spec file for home-manager/modules/dotenv/export-gui-env.sh'
 The path "spec/export_gui_env_spec.sh" should be exist
 End
 
+It 'has spec file for home-manager/modules/dotfiles-prd/sync.sh'
+The path "spec/dotfiles_doppler_sync_spec.sh" should be exist
+End
+
 It 'has spec file for home-manager/modules/secure-dotenv/secure-dotenv.sh'
 The path "spec/secure_dotenv_spec.sh" should be exist
 End
@@ -774,6 +778,7 @@ home-manager/modules/local-scripts/tmux-bridge.sh
 home-manager/modules/dotenv/export-gui-env.sh
 home-manager/modules/dotenv/load-env-file.sh
 home-manager/modules/dotenv/print-env-file.sh
+home-manager/modules/dotfiles-prd/sync.sh
 home-manager/modules/npm-globals/install-npm-globals.sh
 home-manager/modules/secure-dotenv/secure-dotenv.sh
 home-manager/services/bwrap-apparmor/activate.sh
