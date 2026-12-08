@@ -119,6 +119,16 @@ home-manager.lib.homeManagerConfiguration {
         programs.home-manager.enable = true;
         xdg.enable = true;
 
+        # Each t3code agent runs in its own transient app-t3code-agents-<id>.slice;
+        # this prefix drop-in caps every one so a runaway test suite is OOM-killed
+        # inside its lane instead of dragging all of user.slice into reclaim.
+        # Swap is off so the kill lands in seconds rather than after a swap storm.
+        xdg.configFile."systemd/user/app-t3code-agents-.slice.d/10-memory.conf".text = ''
+          [Slice]
+          MemoryMax=32G
+          MemorySwapMax=0
+        '';
+
         modules.tailscale = {
           enable = true;
           installSystemService = true;
@@ -144,6 +154,12 @@ home-manager.lib.homeManagerConfiguration {
               WorkingDirectory = homeDir;
               Restart = "on-failure";
               RestartSec = "5s";
+              # Pane shells share this cgroup, so a runaway test there must be
+              # OOM-killed on its own: OOMPolicy=continue keeps systemd from
+              # stopping the server (and every lane) after the kernel kills it.
+              MemoryMax = "48G";
+              MemorySwapMax = "0";
+              OOMPolicy = "continue";
               Environment = [
                 "HOME=${homeDir}"
                 "HERDR_ENV=1"
