@@ -12,7 +12,12 @@ TEMPLATE_FILE="${CLIPROXY_AUDIT_TEMPLATE_FILE:-${REPO_ROOT}/config/cliproxyapi/c
 TPL_FILE="${CLIPROXY_AUDIT_TPL_FILE:-${REPO_ROOT}/config/cliproxyapi/config.tpl.yaml}"
 INGRESS_SCRIPT="${CLIPROXY_AUDIT_INGRESS_SCRIPT:-${REPO_ROOT}/home-manager/services/cliproxyapi/scripts/ingress.sh}"
 AUDIT_OS="${CLIPROXY_AUDIT_OS:-$(uname -s)}"
+UFW_CMD="${CLIPROXY_AUDIT_UFW_CMD:-ufw}"
+IPTABLES_CMD="${CLIPROXY_AUDIT_IPTABLES_CMD:-iptables}"
 CLIPROXY_PORT="${CLIPROXY_AUDIT_PORT:-8317}"
+INTERNAL_PORTS="${CLIPROXY_AUDIT_INTERNAL_PORTS:-18317 3307 8644}"
+CODEX_SNAPSHOTS_DIR="${CLIPROXY_AUDIT_CODEX_SNAPSHOTS_DIR:-${HOME}/.codex/shell_snapshots}"
+PI_SESSIONS_DIR="${CLIPROXY_AUDIT_PI_SESSIONS_DIR:-${HOME}/.pi/agent/sessions}"
 
 PASS_COUNT=0
 WARN_COUNT=0
@@ -28,8 +33,10 @@ cliproxyapi Host Firewall & Security Checklist:
      for google-ai-studio, anthropic, and openai.
   3. Public ingress: home-manager/services/cliproxyapi/scripts/ingress.sh must block
      /management.html and /v0/management* with HTTP 403.
-  4. Host firewall (Linux): keep ufw (or host firewall) active; never expose port 8317
-     on public interfaces (bind 127.0.0.1 or restrict 8317 to loopback/tailnet only).
+  4. Host firewall (Linux): keep ufw or an external-interface iptables firewall chain active;
+     never expose internal ports (8317, 18317, 3307, 8644) on public interfaces.
+  5. Trace & snapshot hygiene: keep raw provider keys out of ~/.codex/shell_snapshots
+     and ~/.pi/agent/sessions.
 EOF
 }
 
@@ -261,20 +268,104 @@ find_non_loopback_listeners() {
   printf '%s\n' "$lines" | sed '/^$/d'
 }
 
+check_trace_secret_leaks() {
+  local label="$1"
+  local dir="$2"
+
+  if [ ! -d "$dir" ]; then
+    skip "${label} not present (${dir})"
+    return 0
+  fi
+
+  local secret_regex='(sk-or-v1-[A-Za-z0-9]{16,}|sk-ant-(api|admin)[A-Za-z0-9_-]{20,}|sk-(proj|svcacct|live)-[A-Za-z0-9_-]{20,}|dp\.(st|pt|sa|ct)\.[A-Za-z0-9._-]{20,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AIzaSy[A-Za-z0-9_-]{30,}|xox[baprs]-[A-Za-z0-9-]{20,}|AKIA[0-9A-Z]{16})'
+  local matched_count=0
+  local scanned_count=0
+  local f=""
+  while IFS= read -r -d '' f; do
+    scanned_count=$((scanned_count + 1))
+    if grep -Eq "$secret_regex" "$f" 2>/dev/null; then
+      matched_count=$((matched_count + 1))
+    fi
+  done < <(find "$dir" -type f -print0 2>/dev/null)
+
+  if [ "$matched_count" -gt 0 ]; then
+    fail "${label} contains raw secrets in ${matched_count}/${scanned_count} files (${dir}; scrub or prune snapshots)"
+  else
+    pass "${label} contains no raw secrets (${scanned_count} files checked)"
+  fi
+}
+
+check_iptables_firewall() {
+  if ! command -v "$IPTABLES_CMD" >/dev/null 2>&1; then
+    return 2
+  fi
+
+  local ipt_out=""
+  local ipt_rc=0
+  ipt_out="$("$IPTABLES_CMD" -S INPUT 2>&1)" || ipt_rc=$?
+  if [ "$ipt_rc" -ne 0 ] || [ -z "$ipt_out" ]; then
+    return 2
+  fi
+
+  if printf '%s\n' "$ipt_out" | grep -Eq '^-P[[:space:]]+INPUT[[:space:]]+(DROP|REJECT)\b'; then
+    pass "iptables INPUT policy drops/rejects by default"
+    return 0
+  fi
+
+  if printf '%s\n' "$ipt_out" | grep -Eqi '^-A[[:space:]]+INPUT[[:space:]]+.*-i[[:space:]]+[^[:space:]]+[[:space:]]+-j[[:space:]]+[^[:space:]]*firewall'; then
+    pass "iptables external-interface firewall chain is active"
+    return 0
+  fi
+
+  return 1
+}
+
+check_extra_internal_ports_exposed() {
+  local fw_label="$1"
+  local port=""
+  local exposed=""
+  local joined=""
+  for port in $INTERNAL_PORTS; do
+    [ "$port" = "$CLIPROXY_PORT" ] && continue
+    exposed="$(find_non_loopback_listeners "$port")"
+    if [ -n "$exposed" ]; then
+      joined="$(printf '%s\n' "$exposed" | paste -sd ',' -)"
+      warn "${fw_label} is inactive while internal port ${port} is listening on non-loopback (${joined})"
+    fi
+  done
+}
+
 check_linux_ufw() {
   if [ "$AUDIT_OS" != "Linux" ]; then
     skip "ufw firewall check (non-Linux host: ${AUDIT_OS})"
     return 0
   fi
 
-  if ! command -v ufw >/dev/null 2>&1; then
+  if ! command -v "$UFW_CMD" >/dev/null 2>&1; then
+    local ipt_status=0
+    check_iptables_firewall || ipt_status=$?
+    if [ "$ipt_status" -eq 0 ]; then
+      return 0
+    elif [ "$ipt_status" -eq 1 ]; then
+      local exposed=""
+      exposed="$(find_non_loopback_listeners "$CLIPROXY_PORT")"
+      if [ -n "$exposed" ]; then
+        local joined=""
+        joined="$(printf '%s\n' "$exposed" | paste -sd ',' -)"
+        warn "iptables firewall is inactive while port ${CLIPROXY_PORT} is listening on non-loopback (${joined})"
+      else
+        warn "iptables INPUT policy is ACCEPT with no external-interface firewall chain"
+      fi
+      check_extra_internal_ports_exposed "iptables firewall"
+      return 0
+    fi
     skip "ufw firewall check (ufw not installed)"
     return 0
   fi
 
   local ufw_out=""
   local ufw_rc=0
-  ufw_out="$(ufw status 2>&1)" || ufw_rc=$?
+  ufw_out="$("$UFW_CMD" status 2>&1)" || ufw_rc=$?
 
   if printf '%s\n' "$ufw_out" | grep -qi '^Status:[[:space:]]*active'; then
     pass "ufw is active"
@@ -291,6 +382,7 @@ check_linux_ufw() {
     else
       pass "ufw is inactive, but port ${CLIPROXY_PORT} is not listening on non-loopback"
     fi
+    check_extra_internal_ports_exposed "ufw"
     return 0
   fi
 
@@ -304,6 +396,8 @@ check_linux_ufw() {
 check_file_permissions "dotfiles .env" "$ENV_FILE"
 check_file_permissions "cliproxyapi config.yaml" "$CONFIG_FILE"
 check_auth_dir_permissions "$AUTH_DIR"
+check_trace_secret_leaks "codex shell snapshots" "$CODEX_SNAPSHOTS_DIR"
+check_trace_secret_leaks "pi agent sessions" "$PI_SESSIONS_DIR"
 check_provider_only_rules "config.template.yaml" "$TEMPLATE_FILE"
 check_provider_only_rules "config.tpl.yaml" "$TPL_FILE"
 check_template_hardening "config.template.yaml" "$TEMPLATE_FILE"

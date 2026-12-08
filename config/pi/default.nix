@@ -14,6 +14,9 @@ _: {
   home.file.".pi/agent/extensions/traces-hooks.ts" = {
     source = ./traces-hooks.ts;
   };
+  home.file.".pi/agent/extensions/secret-scrub.ts" = {
+    source = ./secret-scrub.ts;
+  };
   home.file.".pi/agent/fallback.json" = {
     source = ./fallback.json;
   };

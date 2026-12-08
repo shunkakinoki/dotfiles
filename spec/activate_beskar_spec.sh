@@ -234,3 +234,65 @@ The output should include 'systemd-resolved is inactive; restarting'
 The contents of file "$COMMAND_LOG" should include 'systemctl restart systemd-resolved.service'
 End
 End
+
+Describe 'named-hosts/beskar/activate-user-memory-ceiling.sh'
+SCRIPT="$PWD/named-hosts/beskar/activate-user-memory-ceiling.sh"
+
+setup() {
+  TEST_ROOT=$(mktemp -d)
+  mkdir -p "$TEST_ROOT/bin"
+  COMMAND_LOG="$TEST_ROOT/commands.log"
+  : >"$COMMAND_LOG"
+  cat >"$TEST_ROOT/bin/systemctl" <<'MOCK'
+#!/usr/bin/env bash
+printf 'systemctl %s\n' "$*" >>"$COMMAND_LOG"
+if [ "$1" = show ]; then
+  printf '%s\n' "${MOCK_MEMORY_MAX:-infinity}"
+fi
+MOCK
+  chmod +x "$TEST_ROOT/bin/systemctl"
+  export COMMAND_LOG BESKAR_USER_MEMORY_DROP_IN="$TEST_ROOT/user.slice.d/20-beskar-memory-ceiling.conf"
+  export BESKAR_USER_MANAGER_MEMORY_DROP_IN="$TEST_ROOT/user@0.service.d/20-beskar-memory-ceiling.conf"
+}
+
+cleanup() {
+  rm -rf "$TEST_ROOT"
+}
+
+BeforeEach 'setup'
+AfterEach 'cleanup'
+
+run_script() {
+  PATH="$TEST_ROOT/bin:$PATH" bash "$SCRIPT"
+}
+
+It 'is wired into the beskar activation'
+When run bash -c "grep -F 'activate-user-memory-ceiling.sh' '$PWD/named-hosts/beskar/default.nix'"
+The output should include 'activate-user-memory-ceiling.sh'
+End
+
+It 'writes the drop-in and applies the ceiling at runtime'
+When call run_script
+The status should be success
+The output should include 'user.slice memory ceiling: high infinity, max 85%; user@0.service max 80%'
+The contents of file "$BESKAR_USER_MEMORY_DROP_IN" should include 'MemoryMax=85%'
+The contents of file "$BESKAR_USER_MEMORY_DROP_IN" should include 'MemoryHigh=infinity'
+The contents of file "$COMMAND_LOG" should include 'systemctl daemon-reload'
+The contents of file "$COMMAND_LOG" should include 'systemctl set-property --runtime user.slice MemoryAccounting=true MemoryHigh=infinity MemoryMax=85%'
+The contents of file "$BESKAR_USER_MANAGER_MEMORY_DROP_IN" should include 'MemoryMax=80%'
+The contents of file "$COMMAND_LOG" should include 'systemctl set-property --runtime user@0.service MemoryAccounting=true MemoryMax=80%'
+End
+
+It 'is a no-op when the drop-in and runtime ceiling are already in place'
+run_twice() {
+  run_script >/dev/null
+  : >"$COMMAND_LOG"
+  MOCK_MEMORY_MAX=116000000000 run_script
+}
+When call run_twice
+The status should be success
+The output should not include 'Wrote'
+The contents of file "$COMMAND_LOG" should not include 'daemon-reload'
+The contents of file "$COMMAND_LOG" should not include 'set-property'
+End
+End

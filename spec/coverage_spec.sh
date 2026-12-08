@@ -516,6 +516,10 @@ It 'has behavior tests for named-hosts/beskar/activate-t3-runtime-libs.sh'
 The path "spec/activate_beskar_spec.sh" should be exist
 End
 
+It 'has behavior tests for named-hosts/beskar/activate-user-memory-ceiling.sh'
+The path "spec/activate_beskar_spec.sh" should be exist
+End
+
 It 'has behavior tests for named-hosts/kamino/activate.sh'
 The path "spec/kamino_activation_spec.sh" should be exist
 End
@@ -710,6 +714,7 @@ config/shared/hooks/block-git-identity.sh
 config/shared/hooks/dcg-guard.sh
 config/shared/hooks/git-ai-checkpoint.sh
 config/shared/hooks/traces-agent-hook.sh
+config/shared/hooks/scrub-trace-secrets.sh
 config/shared/hooks/secret-guard.sh
 config/shared/hooks/security.sh
 config/shared/hooks/rtk-rewrite.sh
@@ -857,6 +862,7 @@ named-hosts/andor/activate-sshd.sh
 named-hosts/beskar/activate-net-hardening.sh
 named-hosts/beskar/activate-sshd.sh
 named-hosts/beskar/activate-t3-runtime-libs.sh
+named-hosts/beskar/activate-user-memory-ceiling.sh
 named-hosts/beskar/guard-root-permissions.sh
 named-hosts/kamino/activate.sh
 named-hosts/kamino/fleet.sh

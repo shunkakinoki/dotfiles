@@ -18,4 +18,8 @@
   home.file.".omp/agent/extensions/moshi-hooks.ts" = {
     source = ../../generated/hooks/moshi/omp/moshi-hooks.ts;
   };
+
+  home.file.".omp/agent/extensions/secret-scrub.ts" = {
+    source = ../pi/secret-scrub.ts;
+  };
 }

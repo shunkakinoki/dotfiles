@@ -107,6 +107,10 @@ home-manager.lib.homeManagerConfiguration {
             export PATH=/usr/sbin:/usr/bin:/sbin:/bin:$PATH
             $DRY_RUN_CMD ${pkgs.bash}/bin/bash ${./activate-net-hardening.sh}
           '';
+          activation.capUserMemory = config.lib.dag.entryAfter [ "writeBoundary" ] ''
+            export PATH=/usr/sbin:/usr/bin:/sbin:/bin:$PATH
+            $DRY_RUN_CMD ${pkgs.bash}/bin/bash ${./activate-user-memory-ceiling.sh}
+          '';
           activation.authorizeFleetSsh = config.lib.dag.entryAfter [ "linkGeneration" ] ''
             $DRY_RUN_CMD ${pkgs.bash}/bin/bash "${../../home-manager/activation/authorize-ssh-keys.sh}" ${authorizedKeysFile} "${config.home.homeDirectory}/.ssh" ${pkgs.openssh}/bin/ssh-keygen
           '';
@@ -114,6 +118,25 @@ home-manager.lib.homeManagerConfiguration {
 
         programs.home-manager.enable = true;
         xdg.enable = true;
+
+        # Each t3code agent runs in its own transient app-t3code-agents-<id>.slice;
+        # this prefix drop-in caps every one so a runaway test suite is OOM-killed
+        # inside its lane instead of dragging all of user.slice into reclaim.
+        # Swap is off so the kill lands in seconds rather than after a swap storm.
+        xdg.configFile."systemd/user/app-t3code-agents-.slice.d/10-memory.conf".text = ''
+          [Slice]
+          MemoryMax=32G
+          MemorySwapMax=0
+        '';
+
+        # Planner survey scopes each carry their own cap, but dozens run at once
+        # under openclaw.slice; bound the class so it cannot take every lane's
+        # share of the user@0.service ceiling.
+        xdg.configFile."systemd/user/openclaw.slice.d/10-memory.conf".text = ''
+          [Slice]
+          MemoryMax=64G
+          MemorySwapMax=0
+        '';
 
         modules.tailscale = {
           enable = true;
@@ -140,6 +163,12 @@ home-manager.lib.homeManagerConfiguration {
               WorkingDirectory = homeDir;
               Restart = "on-failure";
               RestartSec = "5s";
+              # Pane shells share this cgroup, so a runaway test there must be
+              # OOM-killed on its own: OOMPolicy=continue keeps systemd from
+              # stopping the server (and every lane) after the kernel kills it.
+              MemoryMax = "48G";
+              MemorySwapMax = "0";
+              OOMPolicy = "continue";
               Environment = [
                 "HOME=${homeDir}"
                 "HERDR_ENV=1"
