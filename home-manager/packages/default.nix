@@ -59,7 +59,7 @@ with pkgs;
   fd
   foundry-bin
   fswatch
-  fx
+  fx-harness
   fzf-make
   gh
   gh-dash
