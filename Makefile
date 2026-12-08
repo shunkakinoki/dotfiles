@@ -1690,7 +1690,7 @@ nix-test: ## Run Nix flake checks (eval, overlay, lib tests).
 
 ##@ Doppler
 
-LOAD_DOTFILES_PRD_TOKEN = if [ -r "$$HOME/.config/agenix/dotfiles-prd.env" ]; then DOPPLER_TOKEN=$$(sed -n 's/^DOPPLER_TOKEN=//p' "$$HOME/.config/agenix/dotfiles-prd.env" | head -n 1 | sed -e "s/^[\"']//" -e "s/[\"']$$//"); export DOPPLER_TOKEN; fi
+LOAD_DOTFILES_PRD_TOKEN = if [ -r "$$HOME/.config/agenix/dotfiles-prd.env" ]; then token=$$(sed -n 's/^DOPPLER_TOKEN=//p' "$$HOME/.config/agenix/dotfiles-prd.env" | head -n 1 | sed -e "s/^[\"']//" -e "s/[\"']$$//"); if [ -n "$$token" ]; then DOPPLER_TOKEN="$$token"; export DOPPLER_TOKEN; fi; fi
 
 .PHONY: doppler-sync
 doppler-sync: ## Sync Doppler secrets (dotfiles/prd) to .env file with 0600 permissions.
