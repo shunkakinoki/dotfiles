@@ -733,6 +733,8 @@ let
         assert cfg.systemd.user.services.herdr-server.Service.OOMPolicy == "continue";
         assert lib.hasInfix "MemoryMax=32G"
           cfg.xdg.configFile."systemd/user/app-t3code-agents-.slice.d/10-memory.conf".text;
+        assert lib.hasInfix "MemoryMax=64G"
+          cfg.xdg.configFile."systemd/user/openclaw.slice.d/10-memory.conf".text;
         assert !(cfg.home.activation ? importGpgKey);
         assert lib.hasInfix "authorize-ssh-keys.sh" cfg.home.activation.authorizeFleetSsh.data;
         assert lib.hasInfix "/root/.ssh" cfg.home.activation.authorizeFleetSsh.data;

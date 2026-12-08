@@ -129,6 +129,15 @@ home-manager.lib.homeManagerConfiguration {
           MemorySwapMax=0
         '';
 
+        # Planner survey scopes each carry their own cap, but dozens run at once
+        # under openclaw.slice; bound the class so it cannot take every lane's
+        # share of the user@0.service ceiling.
+        xdg.configFile."systemd/user/openclaw.slice.d/10-memory.conf".text = ''
+          [Slice]
+          MemoryMax=64G
+          MemorySwapMax=0
+        '';
+
         modules.tailscale = {
           enable = true;
           installSystemService = true;
