@@ -58,4 +58,26 @@ describe("pi secret-scrub extension", () => {
       handler?.({ content: [{ type: "text", text: "clean output" }] }),
     ).toBeUndefined();
   });
+
+  test("redacts PEM private keys, DB URL passwords, Bearer JWTs, and infra tokens", () => {
+    const sample = [
+      "-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEA...\n-----END RSA PRIVATE KEY-----",
+      "postgres://user:mysecretpassword@db.internal:5432/app",
+      "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.sig1234567890",
+      "tskey-auth-k1234567890abcdef1234",
+      "pscale_tkn_1234567890abcdefghijklmnop",
+      ["sk", "live", "1234567890abcdefghijklmnop"].join("_"),
+    ].join("\n");
+    const res = scrubSecretText(sample);
+    expect(res.changed).toBe(true);
+    expect(res.text).toContain("[REDACTED:pem-private-key]");
+    expect(res.text).toContain(
+      "postgres://user:[REDACTED:db-password]@db.internal:5432/app",
+    );
+    expect(res.text).toContain("Authorization: Bearer [REDACTED:jwt]");
+    expect(res.text).toContain("[REDACTED:tailscale-key]");
+    expect(res.text).toContain("[REDACTED:planetscale-token]");
+    expect(res.text).toContain("[REDACTED:stripe-key]");
+    expect(res.text).not.toContain("mysecretpassword");
+  });
 });
