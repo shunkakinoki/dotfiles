@@ -196,7 +196,7 @@ type ToolResultEvent = {
 };
 
 export function scrubToolResultContent(
-  content: readonly ToolResultContentItem[] | undefined,
+  content: readonly ToolResultContentItem[] | undefined
 ): readonly ToolResultContentItem[] | undefined {
   if (!Array.isArray(content)) return undefined;
   let anyChanged = false;

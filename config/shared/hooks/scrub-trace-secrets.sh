@@ -136,7 +136,7 @@ scrub_codex_snapshots() {
 scrub_pi_session_by_id() {
   local session_id="$1"
   # Reject empty, path-traversal, or glob characters in session_id.
-  [[ "$session_id" =~ ^[A-Za-z0-9._-]+$ ]] || return 0
+  [[ $session_id =~ ^[A-Za-z0-9._-]+$ ]] || return 0
   local sessions_dir="${PI_SESSIONS_DIR:-${HOME}/.pi/agent/sessions}"
   [ -d "$sessions_dir" ] || return 0
   local f=""
@@ -147,7 +147,7 @@ scrub_pi_session_by_id() {
 
 scrub_claude_session_by_id() {
   local session_id="$1"
-  [[ "$session_id" =~ ^[A-Za-z0-9._-]+$ ]] || return 0
+  [[ $session_id =~ ^[A-Za-z0-9._-]+$ ]] || return 0
   local projects_dir="${CLAUDE_PROJECTS_DIR:-${HOME}/.claude/projects}"
   [ -d "$projects_dir" ] || return 0
   local f=""
@@ -158,7 +158,7 @@ scrub_claude_session_by_id() {
 
 scrub_codex_session_by_id() {
   local session_id="$1"
-  [[ "$session_id" =~ ^[A-Za-z0-9._-]+$ ]] || return 0
+  [[ $session_id =~ ^[A-Za-z0-9._-]+$ ]] || return 0
   local sessions_dir="${CODEX_SESSIONS_DIR:-${HOME}/.codex/sessions}"
   [ -d "$sessions_dir" ] || return 0
   local f=""
@@ -169,7 +169,7 @@ scrub_codex_session_by_id() {
 
 scrub_openclaw_session_by_id() {
   local session_id="$1"
-  [[ "$session_id" =~ ^[A-Za-z0-9._-]+$ ]] || return 0
+  [[ $session_id =~ ^[A-Za-z0-9._-]+$ ]] || return 0
   local state_dir="${OPENCLAW_STATE_DIR:-${HOME}/.openclaw}"
   local agents_dir="${state_dir}/agents"
   [ -d "$agents_dir" ] || return 0
