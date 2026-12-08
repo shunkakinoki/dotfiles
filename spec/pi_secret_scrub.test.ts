@@ -80,4 +80,26 @@ describe("pi secret-scrub extension", () => {
     expect(res.text).toContain("[REDACTED:stripe-key]");
     expect(res.text).not.toContain("mysecretpassword");
   });
+
+  test("redacts seed phrases, Solana keypairs, EVM hex private keys, and generic secrets without touching sha256 digests", () => {
+    const solanaKeypair = `[${Array.from({ length: 64 }, (_, i) => i + 1).join(",")}]`;
+    const sample = [
+      'seed_phrase: "abandon ability able about above absent absorb abstract absurd abuse access accident"',
+      "ETH_PRIVATE_KEY=0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "CUSTOM_MASTER_KEY=superSecretMasterValue123456",
+      `keypair=${solanaKeypair}`,
+      "digest=sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    ].join("\n");
+    const res = scrubSecretText(sample);
+    expect(res.changed).toBe(true);
+    expect(res.text).toContain('seed_phrase: "[REDACTED:seed-phrase]"');
+    expect(res.text).toContain("ETH_PRIVATE_KEY=[REDACTED:hex-private-key]");
+    expect(res.text).toContain("CUSTOM_MASTER_KEY=[REDACTED:generic-secret]");
+    expect(res.text).toContain("keypair=[REDACTED:solana-keypair]");
+    expect(res.text).toContain(
+      "digest=sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    );
+    expect(res.text).not.toContain("abandon ability able");
+    expect(res.text).not.toContain("superSecretMasterValue123456");
+  });
 });

@@ -6,11 +6,40 @@ type SecretRule = {
 };
 
 const SECRET_RULES: readonly SecretRule[] = [
-  // PEM private keys (multiline and JSON-escaped single-line)
+  // PEM private keys (any algorithm, multiline and JSON-escaped single-line)
   {
     regex:
-      /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----/gu,
+      /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/gu,
     replacement: "[REDACTED:pem-private-key]",
+  },
+  // Crypto seed phrases (12 or 24 lowercase words in mnemonic/seed-phrase context)
+  {
+    regex:
+      /((?:mnemonic|seed[\s_-]?phrase|recovery[\s_-]?phrase|backup[\s_-]?phrase|wallet[\s_-]?seed)["']?\s*[:=]\s*["']?)([a-z]{3,8}(?:[ \t]+[a-z]{3,8}){11}(?:(?:[ \t]+[a-z]{3,8}){12})?)/giu,
+    replacement: "$1[REDACTED:seed-phrase]",
+  },
+  // Solana 64-byte JSON integer array keypairs
+  {
+    regex:
+      /\[(?:\s*(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\s*,){63}\s*(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\s*\]/gu,
+    replacement: "[REDACTED:solana-keypair]",
+  },
+  // BIP-32 extended private keys (xprv/tprv/yprv/zprv)
+  {
+    regex: /\b(?:xprv|tprv|yprv|zprv)[1-9A-HJ-NP-Za-km-z]{100,112}\b/gu,
+    replacement: "[REDACTED:bip32-xprv]",
+  },
+  // Context-keyed EVM/crypto hex private keys (64 hex chars, optional 0x)
+  {
+    regex:
+      /((?:private[\s_-]?key|priv[\s_-]?key|wallet[\s_-]?key|signer[\s_-]?key|eth[\s_-]?key|evm[\s_-]?key|deployer[\s_-]?key|secret[\s_-]?key)["']?\s*[:=]\s*["']?)(?:0x)?[0-9a-fA-F]{64}\b/giu,
+    replacement: "$1[REDACTED:hex-private-key]",
+  },
+  // Context-keyed base58 Solana/WIF private keys (51-88 base58 chars)
+  {
+    regex:
+      /((?:solana[\s_-]?(?:private|secret)[\s_-]?key|private[\s_-]?key|secret[\s_-]?key|wif)["']?\s*[:=]\s*["']?)[1-9A-HJ-NP-Za-km-z]{51,88}\b/giu,
+    replacement: "$1[REDACTED:private-key]",
   },
   // AI / LLM providers
   {
@@ -131,6 +160,12 @@ const SECRET_RULES: readonly SecretRule[] = [
     regex:
       /((?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|rediss):\/\/[^/\s:@"'`]+:)[^/\s@"'`]{8,}(@)/gu,
     replacement: "$1[REDACTED:db-password]$2",
+  },
+  // Generic high-sensitivity env/JSON secret assignments
+  {
+    regex:
+      /(\b[A-Z0-9_]*(?:PRIVATE_KEY|SECRET_KEY|API_SECRET|CLIENT_SECRET|SIGNING_KEY|ENCRYPTION_KEY|MASTER_KEY|WALLET_SECRET)\b["']?\s*[:=]\s*["']?)(?!\[REDACTED:|<|\$\{?)[A-Za-z0-9_/+.-]{16,}/gu,
+    replacement: "$1[REDACTED:generic-secret]",
   },
 ];
 

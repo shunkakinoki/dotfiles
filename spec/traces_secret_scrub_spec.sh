@@ -65,7 +65,7 @@ fi
 exit 0
 EOF
 chmod +x "$MOCK_BIN/traces"
-When run bash -c "printf '%s' '{\"session_id\":\"trace99\"}' | HOME='$TEMP_HOME' TRACES_BIN='$MOCK_BIN/traces' TRACES_HOOK_STATE_DIR='$TEMP_HOME/state' bash '$HOOK_SCRIPT' agent-done --agent pi"
+When run bash -c "printf '%s' '{\"session_id\":\"trace99\"}' | HOME='$TEMP_HOME' TRACES_BIN='$MOCK_BIN/traces' TRACES_HOOK_STATE_DIR='$TEMP_HOME/state' TRACES_HOOK_MAX_INFLIGHT_UPLOADS=99 bash '$HOOK_SCRIPT' agent-done --agent pi"
 The status should be success
 The contents of file "$TARGET" should include '[REDACTED:openrouter-key]'
 The contents of file "$TARGET" should not include 'sk-or-v1-mustbescrubbedbeforeupload1234'
@@ -106,5 +106,27 @@ ln -s "$REAL_FILE" "$LINK_FILE"
 When run env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" "$LINK_FILE" --pi-session '../evil*'
 The status should be success
 The contents of file "$REAL_FILE" should include 'sk-or-v1-symlinktarget1234567890abcdef'
+End
+
+It 'redacts 12-word seed phrases, Solana byte-array keypairs, EVM hex private keys, and generic PRIVATE_KEY assignments without touching sha256 digests'
+TARGET="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-08_crypto.jsonl"
+SOLANA_ARR="[$(seq 1 64 | paste -sd, -)]"
+cat >"$TARGET" <<EOF
+MNEMONIC="abandon ability able about above absent absorb abstract absurd abuse access accident"
+WALLET_PRIVATE_KEY=0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+SIGNING_KEY=aBcDeFgHiJkLmNoPqRsTuVwXyZ123456
+solana_keypair=${SOLANA_ARR}
+image=nginx:latest@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+EOF
+When run env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" --pi-session crypto
+The status should be success
+The output should equal ''
+The contents of file "$TARGET" should include 'MNEMONIC="[REDACTED:seed-phrase]"'
+The contents of file "$TARGET" should include 'WALLET_PRIVATE_KEY=[REDACTED:hex-private-key]'
+The contents of file "$TARGET" should include 'SIGNING_KEY=[REDACTED:generic-secret]'
+The contents of file "$TARGET" should include 'solana_keypair=[REDACTED:solana-keypair]'
+The contents of file "$TARGET" should include 'image=nginx:latest@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+The contents of file "$TARGET" should not include 'abandon ability able'
+The contents of file "$TARGET" should not include 'aBcDeFgHiJkLmNoPqRsTuVwXyZ123456'
 End
 End
