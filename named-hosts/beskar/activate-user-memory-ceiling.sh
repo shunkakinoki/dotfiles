@@ -7,37 +7,57 @@
 # MemoryHigh stays infinity: a soft limit throttles every process in the slice,
 # SSH logins and cliproxy included, while one runaway job holds memory below
 # MemoryMax, so the host stalls instead of OOM-killing the offender.
+# SSH login sessions (session-*.scope) are siblings of user@0.service inside
+# user.slice, so user@0.service gets a lower ceiling: when agent lanes peg it,
+# the gap is still free for an operator shell to log in and kill them.
 set -euo pipefail
 
-DROP_IN_FILE="${BESKAR_USER_MEMORY_DROP_IN:-/etc/systemd/system/user.slice.d/20-beskar-memory-ceiling.conf}"
+SLICE_DROP_IN="${BESKAR_USER_MEMORY_DROP_IN:-/etc/systemd/system/user.slice.d/20-beskar-memory-ceiling.conf}"
+MANAGER_DROP_IN="${BESKAR_USER_MANAGER_MEMORY_DROP_IN:-/etc/systemd/system/user@0.service.d/20-beskar-memory-ceiling.conf}"
 MEMORY_HIGH="${BESKAR_USER_MEMORY_HIGH:-infinity}"
 MEMORY_MAX="${BESKAR_USER_MEMORY_MAX:-85%}"
+MANAGER_MEMORY_MAX="${BESKAR_USER_MANAGER_MEMORY_MAX:-80%}"
 
-content=$(printf '[Slice]\nMemoryAccounting=true\nMemoryHigh=%s\nMemoryMax=%s\n' "$MEMORY_HIGH" "$MEMORY_MAX")
+write_drop_in() {
+  local file="$1" content="$2"
+  if [ -f "$file" ] && printf '%s\n' "$content" | cmp -s - "$file"; then
+    return 1
+  fi
+  mkdir -p "$(dirname "$file")"
+  printf '%s\n' "$content" >"$file"
+  chmod 0644 "$file"
+  echo "Wrote $file."
+}
 
-changed=0
-if [ ! -f "$DROP_IN_FILE" ] || ! printf '%s\n' "$content" | cmp -s - "$DROP_IN_FILE"; then
-  mkdir -p "$(dirname "$DROP_IN_FILE")"
-  printf '%s\n' "$content" >"$DROP_IN_FILE"
-  chmod 0644 "$DROP_IN_FILE"
-  echo "Wrote $DROP_IN_FILE."
-  changed=1
-fi
+slice_changed=0
+manager_changed=0
+write_drop_in "$SLICE_DROP_IN" \
+  "$(printf '[Slice]\nMemoryAccounting=true\nMemoryHigh=%s\nMemoryMax=%s\n' "$MEMORY_HIGH" "$MEMORY_MAX")" &&
+  slice_changed=1
+write_drop_in "$MANAGER_DROP_IN" \
+  "$(printf '[Service]\nMemoryAccounting=true\nMemoryMax=%s\n' "$MANAGER_MEMORY_MAX")" &&
+  manager_changed=1
 
 if ! command -v systemctl >/dev/null 2>&1; then
   exit 0
 fi
 
-if [ "$changed" -eq 1 ]; then
+if [ "$slice_changed" -eq 1 ] || [ "$manager_changed" -eq 1 ]; then
   systemctl daemon-reload
 fi
 
-# The drop-in owns future boots; set-property --runtime applies the ceiling to
-# the running slice without restarting user@0.service and its lanes.
+# The drop-ins own future boots; set-property --runtime applies the ceilings to
+# the running units without restarting user@0.service and its lanes.
 current="$(systemctl show user.slice --property MemoryMax --value 2>/dev/null || true)"
-if [ "$changed" -eq 1 ] || [ -z "$current" ] || [ "$current" = "infinity" ]; then
+if [ "$slice_changed" -eq 1 ] || [ -z "$current" ] || [ "$current" = "infinity" ]; then
   systemctl set-property --runtime user.slice MemoryAccounting=true \
     "MemoryHigh=$MEMORY_HIGH" "MemoryMax=$MEMORY_MAX"
 fi
 
-echo "user.slice memory ceiling: high $MEMORY_HIGH, max $MEMORY_MAX"
+current="$(systemctl show user@0.service --property MemoryMax --value 2>/dev/null || true)"
+if [ "$manager_changed" -eq 1 ] || [ -z "$current" ] || [ "$current" = "infinity" ]; then
+  systemctl set-property --runtime user@0.service MemoryAccounting=true \
+    "MemoryMax=$MANAGER_MEMORY_MAX"
+fi
+
+echo "user.slice memory ceiling: high $MEMORY_HIGH, max $MEMORY_MAX; user@0.service max $MANAGER_MEMORY_MAX"

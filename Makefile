@@ -256,13 +256,19 @@ nvim-plugins-install: ## Download/build missing Neovim native plugin binaries (f
 # The Linux dotfiles-updater timer takes the same lock in the systemd user runtime
 # directory (%t). Overlapping Home Manager activations drop every unit file
 # mid-switch, so systemctl calls here fail. Without a runtime directory there is
-# no user manager to run the updater, so no lock is needed.
+# no user manager to run the updater, so no lock is needed. Activation calls
+# systemctl --user, so a switch launched from systemd-run, sudo or cron (no
+# login session env) points it at the user bus instead of failing midway.
 .PHONY: switch
 switch: ## Apply Nix config, refresh services/plugins, and refresh agent daemons.
 ifeq ($(OS),Linux)
 	@runtime="$${XDG_RUNTIME_DIR:-/run/user/$$(id -u)}"; \
 	if [ ! -d "$$runtime" ]; then \
 		exec $(MAKE) apply-switch; \
+	fi; \
+	export XDG_RUNTIME_DIR="$$runtime"; \
+	if [ -z "$${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "$$runtime/bus" ]; then \
+		export DBUS_SESSION_BUS_ADDRESS="unix:path=$$runtime/bus"; \
 	fi; \
 	lock="$$runtime/dotfiles-switch.lock"; \
 	if ! flock -n "$$lock" true; then \
