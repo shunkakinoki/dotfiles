@@ -34,6 +34,12 @@ if ! timeout 300 bun "$TOKSCALE_BIN" antigravity sync </dev/null; then
   echo "Antigravity sync failed; submit will use the existing cache" >&2
 fi
 
+if [ -n "${VM_POOL_SESSIONS_PULL:-}" ]; then
+  if ! timeout 900 bash "$VM_POOL_SESSIONS_PULL" </dev/null; then
+    echo "VM Pool session pull failed; submit will use sessions already pulled" >&2
+  fi
+fi
+
 # stdin from /dev/null keeps submit non-interactive (skips the "star the repo"
 # prompt seen on a TTY).
 #

@@ -258,3 +258,74 @@ The output should not include 'crontab'
 End
 
 End
+
+Describe 'tokscale/pull-vm-pool-sessions.sh'
+PULL_SCRIPT="$PWD/home-manager/services/tokscale/pull-vm-pool-sessions.sh"
+setup() {
+  MOCK_BIN=$(mktemp -d)
+  MOCK_ORIGINAL_PATH="$PATH"
+  export PATH="$MOCK_BIN:$PATH"
+  FAKE_HOME=$(mktemp -d)
+  SERVED=$(mktemp -d)
+  mkdir -p "$SERVED/tree/claude/projects/-workspace"
+  echo '{}' >"$SERVED/tree/claude/projects/-workspace/session-1.jsonl"
+  ln -s /etc/hosts "$SERVED/tree/claude/projects/-workspace/planted.jsonl"
+  tar -czf "$SERVED/vm_a.tar.gz" -C "$SERVED/tree" .
+  echo '{"sessions":[{"vmId":"vm_a"},{"vmId":"../evil"}],"cursor":null}' >"$SERVED/list.json"
+  export SERVED
+  cat >"$MOCK_BIN/curl" <<'EOF'
+#!/usr/bin/env bash
+out="" url=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) out="$2"; shift 2 ;;
+    -H|--max-time) shift 2 ;;
+    -*) shift ;;
+    *) url="$1"; shift ;;
+  esac
+done
+case "$url" in
+  */internal/sessions) cp "$SERVED/list.json" "$out" ;;
+  */internal/sessions/vm_a) cp "$SERVED/vm_a.tar.gz" "$out" ;;
+  *) exit 22 ;;
+esac
+EOF
+  chmod +x "$MOCK_BIN/curl"
+}
+
+cleanup() {
+  export PATH="$MOCK_ORIGINAL_PATH"
+  rm -rf "$MOCK_BIN" "$FAKE_HOME" "$SERVED"
+}
+
+Before 'setup'
+After 'cleanup'
+
+pull() {
+  env HOME="$FAKE_HOME" VM_POOL_USAGE_TOKEN=usage-token \
+    VM_POOL_SESSIONS_ROOT="$FAKE_HOME/vm-pool-sessions" bash "$PULL_SCRIPT"
+}
+
+pull_twice() {
+  pull >/dev/null && pull
+}
+
+It 'extracts only regular transcript files and records the VM'
+When call pull
+The output should include 'ingested=1 failed=0'
+The path "$FAKE_HOME/vm-pool-sessions/claude/projects/-workspace/session-1.jsonl" should be file
+The path "$FAKE_HOME/vm-pool-sessions/claude/projects/-workspace/planted.jsonl" should not be exist
+The contents of file "$FAKE_HOME/.local/state/vm-pool-sessions/ingested" should equal 'vm_a'
+End
+
+It 'does not download an already ingested VM again'
+When call pull_twice
+The output should include 'ingested=0 failed=0'
+End
+
+It 'skips quietly without an agents/prd token'
+When run env HOME="$FAKE_HOME" VM_POOL_SESSIONS_ROOT="$FAKE_HOME/root" bash "$PULL_SCRIPT"
+The stderr should include 'skipping VM Pool session pull'
+The status should be success
+End
+End
