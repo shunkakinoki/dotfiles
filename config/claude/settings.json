@@ -22,7 +22,8 @@
     "PlanetScale",
     "Sentry",
     "Stripe",
-    "mobbin"
+    "mobbin",
+    "openfactor"
   ],
   "effortLevel": "high",
   "enabledPlugins": {
