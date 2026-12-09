@@ -38,9 +38,25 @@ if [ -x "$HOME/.config/t3/cli.sh" ] &&
   t3() { "$HOME/.config/t3/cli.sh" "$@"; }
 fi
 
+_hm_caller_codex_profile="${CAAM_CODEX_PROFILE:-}"
+
+# `bash -c` reads no rc file, only BASH_ENV. The exported guard stops every
+# nested bash from re-reading .env, which would clobber per-command overrides
+# like `KEY=x bash script.sh`.
+if [ -z "${_HM_BASH_ENV_DOTENV_LOADED:-}" ] &&
+  [ -z "${_HM_BASH_ENV_SKIP_DOTENV:-}" ] &&
+  [ -f "$HOME/.config/shell/load-env-file.sh" ]; then
+  export _HM_BASH_ENV_DOTENV_LOADED=1
+  # shellcheck source=/dev/null
+  . "$HOME/.config/shell/load-env-file.sh"
+  _hm_load_env_file
+fi
+
 # Per-host codex profile (fleet policy 2026-08-23), matching fish shellInit.
-# .env or caller overrides take precedence.
-if [ -z "${CAAM_CODEX_PROFILE:-}" ]; then
+# Caller overrides take precedence over .env, which takes precedence over host defaults.
+if [ -n "$_hm_caller_codex_profile" ]; then
+  export CAAM_CODEX_PROFILE="$_hm_caller_codex_profile"
+elif [ -z "${CAAM_CODEX_PROFILE:-}" ]; then
   _hm_host="${HOSTNAME:-$(hostname 2>/dev/null || true)}"
   case "${_hm_host%%.*}" in
   matic) export CAAM_CODEX_PROFILE="shunkakinoki@shunkakinoki.com" ;;
@@ -49,14 +65,4 @@ if [ -z "${CAAM_CODEX_PROFILE:-}" ]; then
   esac
   unset _hm_host
 fi
-
-# `bash -c` reads no rc file, only BASH_ENV. The exported guard stops every
-# nested bash from re-reading .env, which would clobber per-command overrides
-# like `KEY=x bash script.sh`.
-if [ -z "${_HM_BASH_ENV_DOTENV_LOADED:-}" ] &&
-  [ -f "$HOME/.config/shell/load-env-file.sh" ]; then
-  export _HM_BASH_ENV_DOTENV_LOADED=1
-  # shellcheck source=/dev/null
-  . "$HOME/.config/shell/load-env-file.sh"
-  _hm_load_env_file
-fi
+unset _hm_caller_codex_profile

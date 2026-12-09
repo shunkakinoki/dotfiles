@@ -77,22 +77,17 @@
       # Allow aliases defined in the managed bashrc to expand in non-interactive shells.
       shopt -s expand_aliases
 
-      # Per-host codex profile (fleet policy 2026-08-23), matching fish shellInit.
-      # .env or caller overrides take precedence.
-      if [ -z "''${CAAM_CODEX_PROFILE:-}" ]; then
-        _hm_host="''${HOSTNAME:-$(hostname 2>/dev/null || true)}"
-        case "''${_hm_host%%.*}" in
-          matic) export CAAM_CODEX_PROFILE="shunkakinoki@shunkakinoki.com" ;;
-          galactica) export CAAM_CODEX_PROFILE="shunkakinoki@gmail.com" ;;
-          *) export CAAM_CODEX_PROFILE="admin@openfactor.ai" ;;
-        esac
-        unset _hm_host
-      fi
-
+      _hm_caller_codex_profile="''${CAAM_CODEX_PROFILE:-}"
       if [ -f "$HOME/.config/shell/load-env-file.sh" ]; then
           . "$HOME/.config/shell/load-env-file.sh"
           _hm_load_env_file
       fi
+      if [ -n "$_hm_caller_codex_profile" ]; then
+          export CAAM_CODEX_PROFILE="$_hm_caller_codex_profile"
+      elif [ -z "''${CAAM_CODEX_PROFILE:-}" ] && [ -f "$HOME/.bash_env" ]; then
+          _HM_BASH_ENV_SKIP_DOTENV=1 . "$HOME/.bash_env"
+      fi
+      unset _hm_caller_codex_profile
 
       # Set XDG_RUNTIME_DIR on Linux for consistent socket paths (e.g., zellij)
       if [ "${pkgs.stdenv.hostPlatform.uname.system}" = "Linux" ]; then

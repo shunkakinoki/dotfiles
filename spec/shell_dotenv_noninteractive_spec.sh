@@ -100,10 +100,28 @@ The status should be success
 The output should equal 'dotenv@example.com'
 End
 
-It 'defaults CAAM_CODEX_PROFILE based on hostname when unset'
-When run env -i HOME="$TEST_HOME" PATH="$PATH" HOSTNAME=matic.tail950b36.ts.net BASH_ENV="$BASH_ENV_FILE" "$BASH_BIN" -c 'printf "%s" "${CAAM_CODEX_PROFILE:-<unset>}"'
+It 'preserves caller CAAM_CODEX_PROFILE over dotenv'
+setup_codex_caller_override() {
+  printf '%s\n' 'CAAM_CODEX_PROFILE=dotenv@example.com' >>"$TEST_HOME/dotfiles/.env"
+}
+BeforeCall 'setup_codex_caller_override'
+When run env -i HOME="$TEST_HOME" PATH="$PATH" CAAM_CODEX_PROFILE=caller@example.com BASH_ENV="$BASH_ENV_FILE" "$BASH_BIN" -c 'printf "%s" "${CAAM_CODEX_PROFILE:-<unset>}"'
 The status should be success
-The output should equal 'shunkakinoki@shunkakinoki.com'
+The output should equal 'caller@example.com'
+End
+
+Describe 'CAAM_CODEX_PROFILE hostname defaults'
+Parameters
+matic.example.test shunkakinoki@shunkakinoki.com
+galactica.example.test shunkakinoki@gmail.com
+worker.example.test admin@openfactor.ai
+End
+
+It "defaults CAAM_CODEX_PROFILE for $1"
+When run env -i HOME="$TEST_HOME" PATH="$PATH" HOSTNAME="$1" BASH_ENV="$BASH_ENV_FILE" "$BASH_BIN" -c 'printf "%s" "${CAAM_CODEX_PROFILE:-<unset>}"'
+The status should be success
+The output should equal "$2"
+End
 End
 End
 

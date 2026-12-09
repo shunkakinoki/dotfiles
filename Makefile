@@ -1047,7 +1047,7 @@ shell-install: ## Set up Bash shell as default shell.
 			echo "Adding $$bash_path to /etc/shells..."; \
 			echo $$bash_path | $(SUDO) tee -a /etc/shells; \
 		fi; \
-		if [ "$$SHELL" != "$$bash_path" ]; then \
+		if [ "$$(basename "$$SHELL")" != "bash" ]; then \
 			echo "Changing default shell to Bash shell..."; \
 			chsh -s $$bash_path; \
 			echo "✅ Default shell changed to Bash. Please log out and back in for changes to take effect."; \

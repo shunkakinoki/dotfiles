@@ -56,7 +56,7 @@ home-manager.lib.homeManagerConfiguration {
         programs.bash.bashrcExtra = lib.mkAfter ''
           # Ensure host NVIDIA/CUDA paths are available
           export PATH="/usr/local/cuda/bin''${PATH:+:$PATH}"
-          export LD_LIBRARY_PATH="/usr/local/cuda/lib64:/usr/lib/x86_64-linux-gnu''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          export LD_LIBRARY_PATH="/usr/local/cuda/lib64''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
         '';
         programs.fish.interactiveShellInit = lib.mkAfter ''
           # Ensure host NVIDIA/CUDA paths are available
