@@ -8,9 +8,9 @@ DOCKER_START_SCRIPT="$PWD/home-manager/services/cpa-manager-plus/docker-start.sh
 CLIPROXY_BACKUP_SCRIPT="$PWD/home-manager/services/cliproxyapi/scripts/backup.sh"
 CLIPROXY_NIX_MODULE="$PWD/home-manager/services/cliproxyapi/default.nix"
 
-It 'is enabled only on Kyber Linux'
-When run grep 'pkgs.stdenv.hostPlatform.isLinux && host.isKyber' "$NIX_MODULE"
-The output should include 'pkgs.stdenv.hostPlatform.isLinux && host.isKyber'
+It 'is enabled only on Beskar Linux'
+When run grep 'pkgs.stdenv.hostPlatform.isLinux && host.isBeskar' "$NIX_MODULE"
+The output should include 'pkgs.stdenv.hostPlatform.isLinux && host.isBeskar'
 End
 
 It 'starts after Docker and CLIProxyAPI'
