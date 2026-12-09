@@ -12,6 +12,12 @@
       localPort = 8317;
       manager = "activation";
     }
+    {
+      name = "hermes";
+      httpsPort = 9443;
+      localPort = 9120;
+      manager = "activation";
+    }
   ];
 
   kyber = [
@@ -26,12 +32,6 @@
       httpsPort = 8443;
       localPort = 3773;
       manager = "t3-service";
-    }
-    {
-      name = "hermes";
-      httpsPort = 9443;
-      localPort = 9120;
-      manager = "activation";
     }
     {
       name = "crabbox";

@@ -453,8 +453,10 @@ When run bash -c '
       ! printf "%s\n" "$k7" | grep -Fq "GH_FLEET_APP_2_PRIVATE_KEY_B64" || exit 3
       ! printf "%s\n" "$k7" | grep -Fq "OBJECTSTORE_SECRET_KEY" || exit 4
       printf "%s\n" "$bs" | grep -Fxq "OBJECTSTORE_SECRET_KEY=r2-secret" || exit 5
-      ! printf "%s\n" "$bs" | grep -Fq "HERMES_GATEWAY_TOKEN" || exit 6
-      ! printf "%s\n" "$bs" | grep -Fq "HERMES_EXPORT_TOKEN" || exit 12
+      printf "%s\n" "$bs" | grep -Fxq "HERMES_GATEWAY_TOKEN=hermes-tok" || exit 6
+      printf "%s\n" "$bs" | grep -Fxq "export HERMES_EXPORT_TOKEN=hermes-exp" || exit 12
+      printf "%s\n" "$bs" | grep -Fxq "CPA_MANAGER_ADMIN_KEY=cpa-admin" || exit 14
+      ! printf "%s\n" "$bs" | grep -Fq "OPENCLAW_GATEWAY_TOKEN" || exit 15
       ! printf "%s\n" "$bs" | grep -Fq "GH_FLEET_APP_11_PRIVATE_KEY_B64" || exit 7
       printf "%s\n" "$ky" | grep -Fxq "HERMES_GATEWAY_TOKEN=hermes-tok" || exit 8
       printf "%s\n" "$ky" | grep -Fxq "GH_FLEET_APP_2_PRIVATE_KEY_B64=app2-pem" || exit 9

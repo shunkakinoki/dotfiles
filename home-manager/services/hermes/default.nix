@@ -10,7 +10,7 @@ let
   homeDir = config.home.homeDirectory;
   hermesNode = pkgs.nodejs_22;
 in
-lib.mkIf host.isKyber {
+lib.mkIf host.isBeskar {
   # Clean up writable copies that Hermes activate.sh creates (replacing Nix-managed
   # symlinks) so they don't block the next nix-switch's linkGeneration.
   home.activation.hermesCleanup = config.lib.dag.entryBefore [ "checkLinkTargets" ] ''

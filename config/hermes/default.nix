@@ -14,7 +14,7 @@ let
     src = ./config.template.yaml;
   };
 
-  mode = if host.isKyber then "gateway" else "client";
+  mode = if host.isBeskar then "gateway" else "client";
 
   hydrateScript =
     let

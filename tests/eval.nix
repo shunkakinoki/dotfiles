@@ -813,14 +813,21 @@ let
         assert cfg.systemd.user.services ? kamino-tunnel-1;
         assert cfg.systemd.user.services.kamino-tunnel-1.Service.UMask == "0077";
         assert cfg.systemd.user.services.kamino-tunnel-1.Service.NoNewPrivileges;
-        assert !(cfg.systemd.user.services ? cpa-manager-plus);
-        assert lib.length tailscaleServeRoutes.beskar == 2;
+        assert cfg.systemd.user.services ? cpa-manager-plus;
+        assert lib.elem "CPA_UPSTREAM_URL=http://127.0.0.1:8317"
+          cfg.systemd.user.services.cpa-manager-plus.Service.Environment;
+        assert cfg.systemd.user.services ? hermes-gateway;
+        assert cfg.systemd.user.services.hermes-dashboard-proxy.Service.UMask == "0077";
+        assert cfg.systemd.user.services.hermes-dashboard-proxy.Service.NoNewPrivileges;
+        assert lib.length tailscaleServeRoutes.beskar == 3;
         assert
           map (route: route.name) tailscaleServeRoutes.beskar == [
             "t3"
             "cliproxyapi"
+            "hermes"
           ];
         assert lib.hasInfix " 8317 8317" cfg.home.activation.tailscaleServeRoutes.data;
+        assert lib.hasInfix " 9443 9120" cfg.home.activation.tailscaleServeRoutes.data;
         assert !(lib.hasInfix " 443 3773" cfg.home.activation.tailscaleServeRoutes.data);
         assert lib.hasInfix "Environment=T3CODE_TAILSCALE_SERVE=true"
           cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
@@ -871,8 +878,8 @@ let
         assert cfg.home.sessionVariables.CLIPROXY_BASE_URL == "https://beskar.tail950b36.ts.net:8317";
         assert
           cfg.systemd.user.sessionVariables.CLIPROXY_BASE_URL == "https://beskar.tail950b36.ts.net:8317";
-        assert lib.elem "CPA_UPSTREAM_URL=https://beskar.tail950b36.ts.net:8317"
-          cfg.systemd.user.services.cpa-manager-plus.Service.Environment;
+        assert !(cfg.systemd.user.services ? cpa-manager-plus);
+        assert !(cfg.systemd.user.services ? hermes-gateway);
         assert lib.hasInfix "https://beskar.tail950b36.ts.net:8317/v1" (
           builtins.readFile cfg.home.file.".pi/agent/models.json".source
         );
@@ -944,16 +951,14 @@ let
           toString cfg.systemd.user.services.cliproxyapi-env-reload.Service.ExecStart
         );
         assert !(lib.hasInfix "--slice=orchestration.slice" cfg.programs.fish.shellInit);
-        assert lib.length tailscaleServeRoutes.kyber == 4;
+        assert lib.length tailscaleServeRoutes.kyber == 3;
         assert
           map (route: route.name) tailscaleServeRoutes.kyber == [
             "openclaw"
             "t3"
-            "hermes"
             "crabbox"
           ];
         assert lib.hasInfix " 443 18789" cfg.home.activation.tailscaleServeRoutes.data;
-        assert lib.hasInfix " 9443 9120" cfg.home.activation.tailscaleServeRoutes.data;
         assert lib.hasInfix " 10443 18080" cfg.home.activation.tailscaleServeRoutes.data;
         assert !(lib.hasInfix " 8443 3773" cfg.home.activation.tailscaleServeRoutes.data);
         assert lib.hasInfix "Environment=T3CODE_TAILSCALE_SERVE=true"
@@ -967,8 +972,6 @@ let
         assert cfg.systemd.user.services.cliproxyapi-env-reload.Service.NoNewPrivileges;
         assert cfg.systemd.user.services.opencode-history-archive.Service.UMask == "0077";
         assert cfg.systemd.user.services.opencode-history-archive.Service.NoNewPrivileges;
-        assert cfg.systemd.user.services.hermes-dashboard-proxy.Service.UMask == "0077";
-        assert cfg.systemd.user.services.hermes-dashboard-proxy.Service.NoNewPrivileges;
         assert cfg.systemd.user.services.openclaw-k3s-proxy.Service.UMask == "0077";
         assert cfg.systemd.user.services.openclaw-k3s-proxy.Service.NoNewPrivileges;
         assert cfg.programs.ssh.settings."*".data.ForwardAgent == "no";
