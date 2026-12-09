@@ -16,7 +16,7 @@ let
     publicKeys.kyber
     publicKeys.matic
   ];
-  fleetPublicKeys = coordinatorPublicKeys ++ [
+  kaminoFleetPublicKeys = [
     publicKeys.kamino1
     publicKeys.kamino2
     publicKeys.kamino3
@@ -25,18 +25,14 @@ let
     publicKeys.kamino6
     publicKeys.kamino7
   ];
+  fleetPublicKeys = coordinatorPublicKeys ++ kaminoFleetPublicKeys;
   ciWorkerPublicKeys = [
     publicKeys.kamino8
     publicKeys.kamino9
     publicKeys.kamino10
   ];
-  personalWorkstationKeys = [
-    publicKeys.galactica
-    publicKeys.matic
-  ];
-  workstationPeerKeysOf =
-    host: builtins.filter (key: key != publicKeys.${host}) personalWorkstationKeys;
-  fleetPeerKeysOf = host: builtins.filter (key: key != publicKeys.${host}) fleetPublicKeys;
+  allPublicKeys = fleetPublicKeys ++ ciWorkerPublicKeys;
+  allPeerKeysOf = host: builtins.filter (key: key != publicKeys.${host}) allPublicKeys;
 
   # Helper: reconstruct a darwin configuration from hosts/darwin
   mkDarwinConfig =
@@ -121,9 +117,8 @@ let
           "/Users/shunkakinoki/.ssh/id_ed25519"
         ];
       assert
-        galactica.config.users.users.shunkakinoki.openssh.authorizedKeys.keys
-        == workstationPeerKeysOf "galactica";
-      assert sshAuthorizedKeys.galactica == workstationPeerKeysOf "galactica";
+        galactica.config.users.users.shunkakinoki.openssh.authorizedKeys.keys == allPeerKeysOf "galactica";
+      assert sshAuthorizedKeys.galactica == allPeerKeysOf "galactica";
       mkEvalCheck "darwin-galactica" galactica.system;
   };
 
@@ -190,8 +185,8 @@ let
       assert cfg.services.openssh.settings.MaxAuthTries == 3;
       assert cfg.services.openssh.settings.X11Forwarding == false;
       assert cfg.services.openssh.settings.AllowAgentForwarding == false;
-      assert cfg.users.users.shunkakinoki.openssh.authorizedKeys.keys == workstationPeerKeysOf "matic";
-      assert sshAuthorizedKeys.matic == workstationPeerKeysOf "matic";
+      assert cfg.users.users.shunkakinoki.openssh.authorizedKeys.keys == allPeerKeysOf "matic";
+      assert sshAuthorizedKeys.matic == allPeerKeysOf "matic";
       assert hm.home.activation ? importGpgKey;
       assert hm.systemd.user.services.roborev.Service.CPUQuota == "250%";
       assert hm.systemd.user.services.roborev.Service.CPUWeight == 20;
@@ -388,7 +383,12 @@ let
             "kamino9"
             "kamino10"
           ];
-        assert sshAuthorizedKeys.kamino == fleetPublicKeys;
+        assert sshAuthorizedKeys.kamino == fleetPublicKeys ++ ciWorkerPublicKeys;
+        assert
+          cfg.programs.ssh.settings.beskar.data.IdentityFile == [
+            "/etc/ssh/ssh_host_ed25519_key"
+          ];
+        assert cfg.programs.ssh.settings.beskar.data.IdentitiesOnly == "yes";
         assert cfg.programs.ssh.settings.galactica.data.HostName == "galactica.tail950b36.ts.net";
         assert cfg.programs.ssh.settings.galactica.data.User == "shunkakinoki";
         assert
@@ -756,7 +756,7 @@ let
         assert !(cfg.home.activation ? authorizeFleetRootSsh);
         assert lib.elem "HOST=beskar" cfg.systemd.user.services.dotfiles-updater.Service.Environment;
         assert !(cfg.systemd.user.services.dotfiles-updater.Service ? CPUWeight);
-        assert sshAuthorizedKeys.beskar == personalWorkstationKeys;
+        assert sshAuthorizedKeys.beskar == allPeerKeysOf "beskar";
         assert cfg.systemd.user.services.herdr-server.Service.MemoryMax == "48G";
         assert cfg.systemd.user.services.herdr-server.Service.OOMPolicy == "continue";
         assert lib.hasInfix "MemoryMax=32G"
@@ -891,10 +891,7 @@ let
         assert activationPosition "linkGeneration" < activationPosition "authorizeFleetSsh";
         assert lib.hasInfix "/bin/ssh-keygen" cfg.home.activation.authorizeFleetSsh.data;
         assert lib.hasInfix "authorize-ssh-keys.sh" cfg.home.activation.authorizeFleetSsh.data;
-        assert
-          sshAuthorizedKeys.kyber
-          == builtins.filter (key: key != publicKeys.galactica) (fleetPeerKeysOf "kyber")
-          ++ ciWorkerPublicKeys;
+        assert sshAuthorizedKeys.kyber == allPeerKeysOf "kyber";
         assert cfg.systemd.user.services.herdr-server.Service.Slice == "herdr.slice";
         assert lib.elem "agenix.service" cfg.systemd.user.services.herdr-server.Unit.After;
         assert lib.elem "agenix.service" cfg.systemd.user.services.herdr-server.Unit.Wants;
