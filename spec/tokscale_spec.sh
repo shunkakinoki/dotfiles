@@ -267,12 +267,10 @@ setup() {
   export PATH="$MOCK_BIN:$PATH"
   FAKE_HOME=$(mktemp -d)
   SERVED=$(mktemp -d)
-  mkdir -p "$SERVED/tree/claude/projects/-workspace"
-  echo '{}' >"$SERVED/tree/claude/projects/-workspace/session-1.jsonl"
-  ln -s /etc/hosts "$SERVED/tree/claude/projects/-workspace/planted.jsonl"
-  echo linked >"$SERVED/tree/claude/projects/-workspace/linked-a.jsonl"
-  ln "$SERVED/tree/claude/projects/-workspace/linked-a.jsonl" "$SERVED/tree/claude/projects/-workspace/linked-b.jsonl"
-  tar -czf "$SERVED/vm_a.tar.gz" -C "$SERVED/tree" .
+  mkdir -p "$SERVED/files/claude/projects/-workspace"
+  echo '{}' >"$SERVED/files/claude/projects/-workspace/session-1.jsonl"
+  echo '{}' >"$SERVED/escaped.jsonl"
+  echo '{"files":[{"path":"claude/projects/-workspace/session-1.jsonl"},{"path":"claude/projects/../../escaped.jsonl"},{"path":"notes/secret.jsonl"}]}' >"$SERVED/manifest.json"
   echo '{"sessions":[{"vmId":"vm_a"},{"vmId":"../evil"}],"cursor":null}' >"$SERVED/list.json"
   export SERVED
   cat >"$MOCK_BIN/curl" <<'EOF'
@@ -288,7 +286,8 @@ while [ $# -gt 0 ]; do
 done
 case "$url" in
   */internal/sessions) cp "$SERVED/list.json" "$out" ;;
-  */internal/sessions/vm_a) cp "$SERVED/vm_a.tar.gz" "$out" ;;
+  */internal/sessions/vm_a) cp "$SERVED/manifest.json" "$out" ;;
+  */internal/sessions/vm_a/*) cp "$SERVED/files/${url#*/internal/sessions/vm_a/}" "$out" || exit 22 ;;
   *) exit 22 ;;
 esac
 EOF
@@ -312,18 +311,18 @@ pull_twice() {
   pull >/dev/null && pull
 }
 
-It 'extracts only regular transcript files and records the VM'
+It 'downloads only manifest paths inside the transcript roots and records the VM'
 When call pull
-The output should include 'ingested=1 failed=0 rejected=0'
+The output should include 'ingested=1 failed=0'
 The path "$FAKE_HOME/vm-pool-sessions/claude/projects/-workspace/session-1.jsonl" should be file
-The path "$FAKE_HOME/vm-pool-sessions/claude/projects/-workspace/planted.jsonl" should not be exist
-The path "$FAKE_HOME/vm-pool-sessions/claude/projects/-workspace/linked-b.jsonl" should not be exist
+The path "$FAKE_HOME/escaped.jsonl" should not be exist
+The path "$FAKE_HOME/vm-pool-sessions/notes" should not be exist
 The contents of file "$FAKE_HOME/.local/state/vm-pool-sessions/ingested" should equal 'vm_a'
 End
 
 It 'does not download an already ingested VM again'
 When call pull_twice
-The output should include 'ingested=0 failed=0 rejected=0'
+The output should include 'ingested=0 failed=0'
 End
 
 pull_over_existing() {

@@ -12,11 +12,8 @@ let
     pkgs.coreutils
     pkgs.curl
     pkgs.doppler
-    pkgs.findutils
     pkgs.gnugrep
     pkgs.gnused
-    pkgs.gnutar
-    pkgs.gzip
     pkgs.jq
     pkgs.python3
   ];
