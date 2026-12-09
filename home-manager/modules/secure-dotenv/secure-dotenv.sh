@@ -3,7 +3,7 @@
 set -euo pipefail
 
 HOME_DIR="$1"
-SCAN_TIMEOUT_SECONDS="${SECURE_DOTENV_SCAN_TIMEOUT_SECONDS:-10}"
+SCAN_TIMEOUT_SECONDS="${SECURE_DOTENV_SCAN_TIMEOUT_SECONDS:-30}"
 
 # Cache, runtime, and Trash trees cannot contain source dotenv files and can contain
 # millions of entries. Scanning them has stalled Home Manager activation and

@@ -40,6 +40,12 @@ End
 End
 
 Describe 'requires HOME_DIR argument'
+It 'defaults the scan timeout to 30 seconds'
+When run bash -c "grep -F 'SECURE_DOTENV_SCAN_TIMEOUT_SECONDS:-30}' '$SCRIPT'"
+The status should be success
+The output should include ':-30}'
+End
+
 It 'reads HOME_DIR from $1'
 When run bash -c "grep 'HOME_DIR=.\$1.' '$SCRIPT'"
 The output should include 'HOME_DIR="$1"'
