@@ -47,11 +47,16 @@ done
 # they are rechecked here before touching disk, and existing files are never
 # overwritten so one VM cannot clobber another's sessions.
 max_file_bytes=$((256 * 1024 * 1024))
+max_vm_bytes=$((2 * 1024 * 1024 * 1024))
+max_vm_files=5000
 path_pattern='^(claude/projects|claude-cliproxy/projects|codex-cliproxy/sessions)(/[A-Za-z0-9._-]+)+\.jsonl$'
 ingest() {
-  local vm="$1" path
-  curl -fsS --max-time 60 -H @"$work/auth" \
+  local vm="$1" path total=0 size
+  curl -fsS --max-time 60 --max-filesize $((4 * 1024 * 1024)) -H @"$work/auth" \
     "${base_url}/internal/sessions/${vm}" -o "$work/manifest.json" || return 1
+  # Over-cap VMs return 2 so they are recorded and never retried.
+  [ "$(jq '.files | length' "$work/manifest.json")" -le "$max_vm_files" ] || return 2
+  [ "$(jq '[.files[].size] | add // 0' "$work/manifest.json")" -le "$max_vm_bytes" ] || return 2
   jq -r '.files[].path' "$work/manifest.json" >"$work/paths" || return 1
   while IFS= read -r path; do
     [[ "$path" =~ $path_pattern ]] || continue
@@ -60,6 +65,9 @@ ingest() {
     mkdir -p "$root/$(dirname "$path")" || return 1
     curl -fsS --max-time 600 --max-filesize "$max_file_bytes" -H @"$work/auth" \
       "${base_url}/internal/sessions/${vm}/${path}" -o "$work/file" || return 1
+    size="$(wc -c <"$work/file")"
+    total=$((total + size))
+    [ "$total" -le "$max_vm_bytes" ] || return 2
     mv "$work/file" "$root/$path" || return 1
   done <"$work/paths"
 }
@@ -69,9 +77,15 @@ failed=0
 while IFS= read -r vm; do
   [[ "$vm" =~ ^[A-Za-z0-9_-]+$ ]] || continue
   grep -qxF "$vm" "$state" && continue
-  if ingest "$vm"; then
+  status=0
+  ingest "$vm" || status=$?
+  if [ "$status" -eq 0 ]; then
     echo "$vm" >>"$state"
     ingested=$((ingested + 1))
+  elif [ "$status" -eq 2 ]; then
+    echo "$vm" >>"$state"
+    echo "VM Pool sessions for ${vm} exceed the size cap; skipped" >&2
+    failed=$((failed + 1))
   else
     echo "VM Pool sessions for ${vm} failed; retrying next run" >&2
     failed=$((failed + 1))
