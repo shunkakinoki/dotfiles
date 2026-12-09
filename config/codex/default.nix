@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  inputs,
   ...
 }:
 let
@@ -10,6 +11,13 @@ let
   syncDesktopSettings = ./sync-desktop-settings.sh;
   ensureDesktopSettingsAgent = ./ensure-desktop-settings-agent.sh;
   mergeMoshiHooks = import ../shared/merge-moshi-hooks.nix { inherit pkgs; };
+  cliproxy = import ../shared/cliproxy-base-url.nix;
+  codexConfigToml = cliproxy.rewriteFile {
+    inherit pkgs;
+    inherit (inputs) host;
+    name = "codex-config.toml";
+    src = ./config.toml;
+  };
   hooks =
     mergeMoshiHooks "codex-hooks.json" ./hooks.json
       ../../generated/hooks/moshi/codex/hooks.json;
@@ -19,7 +27,7 @@ in
   # Codex CLI uses atomic writes that break symlinks, so we force-copy on each switch
   home.activation.codexConfig = config.lib.dag.entryAfter [ "writeBoundary" ] ''
     $DRY_RUN_CMD ${pkgs.bash}/bin/bash "${./activate.sh}" \
-      "${./config.toml}" \
+      "${codexConfigToml}" \
       "${hooks}" \
       "${./desktop-settings.json}" \
       "${pkgs.jq}/bin/jq" \

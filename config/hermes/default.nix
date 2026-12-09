@@ -7,6 +7,12 @@
 }:
 let
   inherit (inputs) host;
+  cliproxy = import ../shared/cliproxy-base-url.nix;
+  hermesConfigTemplate = cliproxy.rewriteFile {
+    inherit pkgs host;
+    name = "hermes-config.template.yaml";
+    src = ./config.template.yaml;
+  };
 
   mode = if host.isKyber then "gateway" else "client";
 
@@ -16,7 +22,7 @@ let
         sed = "${pkgs.gnused}/bin/sed";
         awk = "${pkgs.gawk}/bin/awk";
         git = "${pkgs.git}/bin/git";
-        configTemplate = "${./config.template.yaml}";
+        configTemplate = "${hermesConfigTemplate}";
         envTemplate = "${./env.template}";
         soul = "${../../SOUL.md}";
         tracesPluginManifest = "${../../generated/hooks/traces/hermes/plugin.yaml}";

@@ -1,11 +1,19 @@
 {
   config,
   pkgs,
+  inputs,
   ...
 }:
 let
+  cliproxy = import ../shared/cliproxy-base-url.nix;
+  settingsYaml = cliproxy.rewriteFile {
+    inherit pkgs;
+    inherit (inputs) host;
+    name = "dsh-settings.yaml";
+    src = ./settings.yaml;
+  };
   hydrateScript = pkgs.writeText "dsh-hydrate.sh" (
-    builtins.replaceStrings [ "@template@" "@yq@" ] [ "${./settings.yaml}" "${pkgs.yq}/bin/yq" ] (
+    builtins.replaceStrings [ "@template@" "@yq@" ] [ "${settingsYaml}" "${pkgs.yq}/bin/yq" ] (
       builtins.readFile ./hydrate.sh
     )
   );

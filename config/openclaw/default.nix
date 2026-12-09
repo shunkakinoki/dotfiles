@@ -8,6 +8,12 @@
 let
   inherit (inputs) host;
   homeDir = config.home.homeDirectory;
+  cliproxy = import ../shared/cliproxy-base-url.nix;
+  openclawTemplate = cliproxy.rewriteFile {
+    inherit pkgs host;
+    name = "openclaw.template.json";
+    src = ./openclaw.template.json;
+  };
 
   mode = if host.isKyber then "gateway" else "client";
 
@@ -18,7 +24,7 @@ let
         sed = "${pkgs.gnused}/bin/sed";
         awk = "${pkgs.gawk}/bin/awk";
         git = "${pkgs.git}/bin/git";
-        template = "${./openclaw.template.json}";
+        template = "${openclawTemplate}";
         soul = "${../../SOUL.md}";
         tracesHookManifest = "${../../generated/hooks/traces/openclaw/HOOK.md}";
         tracesHookHandler = "${../../generated/hooks/traces/openclaw/handler.js}";

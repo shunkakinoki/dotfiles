@@ -236,6 +236,10 @@ let
       assert hm.programs.atuin.settings.sync.mode == "upload";
       assert hm.systemd.user.timers ? atuin-push;
       assert hm.systemd.user.timers ? atuin-prune-foreign;
+      assert !(hm.home.sessionVariables ? CLIPROXY_BASE_URL);
+      assert lib.hasInfix "https://cliproxy.shunkakinoki.com/v1" (
+        builtins.readFile hm.home.file.".pi/agent/models.json".source
+      );
       mkEvalCheck "nixos-matic" cfg.system.build.toplevel;
 
     eval-nixos-viper =
@@ -383,6 +387,17 @@ let
             "/etc/ssh/ssh_host_ed25519_key"
           ];
         assert cfg.programs.ssh.settings.galactica.data.IdentitiesOnly == "yes";
+        assert cfg.home.sessionVariables.CLIPROXY_BASE_URL == "https://beskar.tail950b36.ts.net:8317";
+        assert
+          cfg.systemd.user.sessionVariables.CLIPROXY_BASE_URL == "https://beskar.tail950b36.ts.net:8317";
+        assert lib.hasInfix "https://beskar.tail950b36.ts.net:8317/v1" (
+          builtins.readFile cfg.home.file.".pi/agent/models.json".source
+        );
+        assert lib.hasInfix "https://beskar.tail950b36.ts.net:8317/v1" (
+          builtins.readFile cfg.home.file.".config/opencode/opencode.jsonc".source
+        );
+        assert lib.hasInfix "CLIPROXY_BASE_URL=https://beskar.tail950b36.ts.net:8317"
+          cfg.home.activation.t3codeSettings.data;
         assert
           cfg.programs.ssh.settings.kyber.data.IdentityFile == [
             "/etc/ssh/ssh_host_ed25519_key"
@@ -798,6 +813,16 @@ let
           cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
         assert lib.hasInfix "Environment=T3CODE_TAILSCALE_SERVE_PORT=443"
           cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
+        assert cfg.home.sessionVariables.CLIPROXY_BASE_URL == "http://127.0.0.1:8317";
+        assert cfg.systemd.user.sessionVariables.CLIPROXY_BASE_URL == "http://127.0.0.1:8317";
+        assert lib.hasInfix "http://127.0.0.1:8317/v1" (
+          builtins.readFile cfg.home.file.".pi/agent/models.json".source
+        );
+        assert lib.hasInfix "http://127.0.0.1:8317/v1" (
+          builtins.readFile cfg.home.file.".config/opencode/opencode.jsonc".source
+        );
+        assert lib.hasInfix "CLIPROXY_BASE_URL=http://127.0.0.1:8317"
+          cfg.home.activation.t3codeSettings.data;
         mkEvalCheck "home-beskar" beskar.activationPackage;
       eval-home-kyber =
         let
@@ -831,6 +856,15 @@ let
           cfg.home.activation.installNpmGlobals.data;
         assert lib.elem "T3_SYSTEMCTL=/usr/bin/systemctl"
           cfg.systemd.user.services.t3-connect.Service.Environment;
+        assert cfg.home.sessionVariables.CLIPROXY_BASE_URL == "https://beskar.tail950b36.ts.net:8317";
+        assert
+          cfg.systemd.user.sessionVariables.CLIPROXY_BASE_URL == "https://beskar.tail950b36.ts.net:8317";
+        assert lib.hasInfix "https://beskar.tail950b36.ts.net:8317/v1" (
+          builtins.readFile cfg.home.file.".pi/agent/models.json".source
+        );
+        assert lib.hasInfix "https://beskar.tail950b36.ts.net:8317/v1" (
+          builtins.readFile cfg.home.file.".config/opencode/opencode.jsonc".source
+        );
         assert
           cfg.home.file.".config/k3s/home-ubuntu-.local-share-atuin.mount".source
           == ../config/k3s/home-ubuntu-.local-share-atuin.mount;
