@@ -134,7 +134,9 @@ request-retry: 3
 max-retry-credentials: 0
 # Maximum cooldown wait in seconds between retry rounds.
 # Set to 0 or below to never wait for credential cooldown.
-max-retry-interval: 30
+# Bounded at 10s so 3 retry rounds stay well under Cloudflare's 100s origin
+# response timeout (HTTP 524) for public clients.
+max-retry-interval: 10
 # When true, disable auth/model cooldown scheduling globally (prevents blackout windows after failure states).
 disable-cooling: false
 # When true, persist per-auth cooldown status as .cds files next to auth files.
