@@ -225,11 +225,11 @@ inputs.home-manager.lib.homeManagerConfiguration {
           $DRY_RUN_CMD ${pkgs.bash}/bin/bash ${./activate.sh} start-herdr ${pkgs.systemd}/bin/systemctl
         '';
 
-        # The profile path survives fish upgrades and garbage collection, unlike
+        # The profile path survives bash upgrades and garbage collection, unlike
         # a store path, so root's passwd entry stays valid.
         home.activation.setKaminoRootLoginShell = config.lib.dag.entryAfter [ "installPackages" ] ''
           export PATH=/usr/bin:$PATH
-          $DRY_RUN_CMD ${pkgs.bash}/bin/bash ${./activate.sh} login-shell ${config.home.profileDirectory}/bin/fish /etc/shells
+          $DRY_RUN_CMD ${pkgs.bash}/bin/bash ${./activate.sh} login-shell ${config.home.profileDirectory}/bin/bash /etc/shells
         '';
 
         systemd.user.services.herdr-server = {
@@ -248,7 +248,7 @@ inputs.home-manager.lib.homeManagerConfiguration {
               "HERDR_ENV=1"
               "HOME=/root"
               "XDG_RUNTIME_DIR=/run/user/0"
-              "SHELL=${pkgs.fish}/bin/fish"
+              "SHELL=${config.home.profileDirectory}/bin/bash"
               "PATH=/root/.nix-profile/bin:/etc/profiles/per-user/root/bin:/nix/var/nix/profiles/default/bin:/usr/local/bin:/usr/bin:/bin"
             ];
             EnvironmentFile = [ "-${config.home.homeDirectory}/dotfiles/.env" ];

@@ -44,6 +44,7 @@
 
     sessionVariables = {
       CAAM_ROTATION_ENABLED = "1";
+      FOUNDRY_DISABLE_NIGHTLY_WARNING = "1";
 
       # Go configuration
       GOPATH = "$HOME/go";
@@ -76,6 +77,18 @@
       # Allow aliases defined in the managed bashrc to expand in non-interactive shells.
       shopt -s expand_aliases
 
+      # Per-host codex profile (fleet policy 2026-08-23), matching fish shellInit.
+      # .env or caller overrides take precedence.
+      if [ -z "''${CAAM_CODEX_PROFILE:-}" ]; then
+        _hm_host="''${HOSTNAME:-$(hostname 2>/dev/null || true)}"
+        case "''${_hm_host%%.*}" in
+          matic) export CAAM_CODEX_PROFILE="shunkakinoki@shunkakinoki.com" ;;
+          galactica) export CAAM_CODEX_PROFILE="shunkakinoki@gmail.com" ;;
+          *) export CAAM_CODEX_PROFILE="admin@openfactor.ai" ;;
+        esac
+        unset _hm_host
+      fi
+
       if [ -f "$HOME/.config/shell/load-env-file.sh" ]; then
           . "$HOME/.config/shell/load-env-file.sh"
           _hm_load_env_file
@@ -100,6 +113,10 @@
 
       # Go configuration
       export GOPATH="$HOME/go"
+
+      if [ -f /opt/homebrew/bin/brew ]; then
+          eval "$(/opt/homebrew/bin/brew shellenv)"
+      fi
 
       # Last line = highest priority (each export prepends, so last ends up at front of PATH)
       export PATH="$PATH:$HOME/go/bin"

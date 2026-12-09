@@ -22,6 +22,10 @@ in
 {
   home.packages = with pkgs; [ fnm ];
 
+  programs.bash.initExtra = lib.mkAfter ''
+    eval "$(fnm env --use-on-cd --shell bash)"
+  '';
+
   programs.fish.interactiveShellInit = lib.mkAfter ''
     fnm env --use-on-cd --shell fish | source
   '';

@@ -45,6 +45,8 @@ let
       programs.fish.enable = true;
       services.cron.enable = true;
 
+      users.defaultUserShell = pkgs.bashInteractive;
+
       users.users.${username} = {
         isNormalUser = true;
         extraGroups = [
@@ -53,7 +55,7 @@ let
         ]
         ++ userExtraGroups;
         home = "/home/${username}";
-        shell = pkgs.fish;
+        shell = pkgs.bashInteractive;
         # Without lingering, systemd --user units only exist while a session is
         # open, so timers like t3-connect never fire after an unattended reboot.
         linger = true;

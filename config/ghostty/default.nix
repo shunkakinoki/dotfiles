@@ -2,7 +2,7 @@
 let
   inherit (pkgs) lib;
   configFile = pkgs.writeText "ghostty-config" (
-    builtins.replaceStrings [ "@FISH@" ] [ "${pkgs.fish}/bin/fish" ] (builtins.readFile ./config)
+    builtins.replaceStrings [ "@BASH@" ] [ "${pkgs.bash}/bin/bash" ] (builtins.readFile ./config)
     + lib.optionalString pkgs.stdenv.hostPlatform.isLinux "\nasync-backend = epoll\n"
   );
 in

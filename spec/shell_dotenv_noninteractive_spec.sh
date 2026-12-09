@@ -89,6 +89,22 @@ When call run_bash_env 'printf "%s" "${CLIPROXY_API_KEY:-<unset>}"'
 The status should be success
 The output should equal '<unset>'
 End
+
+It 'sets per-host CAAM_CODEX_PROFILE by default and preserves dotenv override'
+setup_codex_override() {
+  printf '%s\n' 'CAAM_CODEX_PROFILE=dotenv@example.com' >>"$TEST_HOME/dotfiles/.env"
+}
+BeforeCall 'setup_codex_override'
+When call run_bash_env 'printf "%s" "${CAAM_CODEX_PROFILE:-<unset>}"'
+The status should be success
+The output should equal 'dotenv@example.com'
+End
+
+It 'defaults CAAM_CODEX_PROFILE based on hostname when unset'
+When run env -i HOME="$TEST_HOME" PATH="$PATH" HOSTNAME=matic.tail950b36.ts.net BASH_ENV="$BASH_ENV_FILE" "$BASH_BIN" -c 'printf "%s" "${CAAM_CODEX_PROFILE:-<unset>}"'
+The status should be success
+The output should equal 'shunkakinoki@shunkakinoki.com'
+End
 End
 
 Describe 'zsh loader placement'

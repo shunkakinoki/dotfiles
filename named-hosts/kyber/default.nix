@@ -151,7 +151,10 @@ home-manager.lib.homeManagerConfiguration {
             Restart = "on-failure";
             RestartSec = "30s";
             Slice = "herdr.slice";
-            Environment = [ "HERDR_ENV=1" ];
+            Environment = [
+              "HERDR_ENV=1"
+              "SHELL=${config.home.profileDirectory}/bin/bash"
+            ];
           };
           Install.WantedBy = [ "default.target" ];
         };

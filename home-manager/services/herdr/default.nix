@@ -24,6 +24,7 @@ in
       EnvironmentVariables = {
         HOME = homeDir;
         HERDR_BIN_PATH = herdrBin;
+        SHELL = "${pkgs.bash}/bin/bash";
         PATH = "${homeDir}/.local/bin:${homeDir}/.bun/bin:/etc/profiles/per-user/${config.home.username}/bin:${homeDir}/.nix-profile/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin";
       };
       StandardOutPath = "${homeDir}/.config/herdr/herdr-launchd.log";

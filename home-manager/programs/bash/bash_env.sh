@@ -38,6 +38,18 @@ if [ -x "$HOME/.config/t3/cli.sh" ] &&
   t3() { "$HOME/.config/t3/cli.sh" "$@"; }
 fi
 
+# Per-host codex profile (fleet policy 2026-08-23), matching fish shellInit.
+# .env or caller overrides take precedence.
+if [ -z "${CAAM_CODEX_PROFILE:-}" ]; then
+  _hm_host="${HOSTNAME:-$(hostname 2>/dev/null || true)}"
+  case "${_hm_host%%.*}" in
+  matic) export CAAM_CODEX_PROFILE="shunkakinoki@shunkakinoki.com" ;;
+  galactica) export CAAM_CODEX_PROFILE="shunkakinoki@gmail.com" ;;
+  *) export CAAM_CODEX_PROFILE="admin@openfactor.ai" ;;
+  esac
+  unset _hm_host
+fi
+
 # `bash -c` reads no rc file, only BASH_ENV. The exported guard stops every
 # nested bash from re-reading .env, which would clobber per-command overrides
 # like `KEY=x bash script.sh`.

@@ -34,7 +34,7 @@ prints a warning and is retried on the next activation. Verify with:
 Use `/usr/bin/ldd`: the Nix `ldd` on root's PATH does not search the system
 library directories and reports every distro library as missing.
 
-Activation idempotently makes the Home Manager fish (`/root/.nix-profile/bin/fish`) root's login shell, adding it to `/etc/shells` if absent, and refuses without changes if fish is missing.
+Activation idempotently makes the Home Manager bash (`/root/.nix-profile/bin/bash`) root's login shell, adding it to `/etc/shells` if absent, and refuses without changes if bash is missing.
 
 The installer runs the host-specific Tailscale command during its
 `make nix-switch` phase. A logged-out machine enrolls with:
