@@ -194,6 +194,11 @@ It 'prunes cache, package, runtime, and build-artifact directories'
 When run bash -c "grep -Fq -- '-path \"\${HOME_DIR}/.cache\"' '$SCRIPT' && grep -Fq -- '-name node_modules' '$SCRIPT' && grep -Fq -- '-name target' '$SCRIPT'"
 The status should be success
 End
+
+It 'prunes Trash and agent state directories'
+When run bash -c "grep -Fq -- '-path \"\${HOME_DIR}/.Trash\"' '$SCRIPT' && grep -Fq -- '-path \"\${HOME_DIR}/.serena\"' '$SCRIPT' && grep -Fq -- '-path \"\${HOME_DIR}/.roborev\"' '$SCRIPT'"
+The status should be success
+End
 End
 
 End

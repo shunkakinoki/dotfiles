@@ -5,7 +5,7 @@ set -euo pipefail
 HOME_DIR="$1"
 SCAN_TIMEOUT_SECONDS="${SECURE_DOTENV_SCAN_TIMEOUT_SECONDS:-10}"
 
-# Cache and runtime trees cannot contain source dotenv files and can contain
+# Cache, runtime, and Trash trees cannot contain source dotenv files and can contain
 # millions of entries. Scanning them has stalled Home Manager activation and
 # saturated Kyber's root disk. Repository build artifacts are pruned for the
 # same reason. The timeout is a final fail-safe for slow or remote filesystems.
@@ -18,13 +18,16 @@ set +e
   @find@ "${HOME_DIR}" \
   -maxdepth 4 \
   \( \
+  -path "${HOME_DIR}/.Trash" -o \
   -path "${HOME_DIR}/Library" -o \
   -path "${HOME_DIR}/.bun" -o \
   -path "${HOME_DIR}/.cache" -o \
   -path "${HOME_DIR}/.cass" -o \
   -path "${HOME_DIR}/.herdr" -o \
   -path "${HOME_DIR}/.local" -o \
-  -path "${HOME_DIR}/.npm" \
+  -path "${HOME_DIR}/.npm" -o \
+  -path "${HOME_DIR}/.roborev" -o \
+  -path "${HOME_DIR}/.serena" \
   \) -prune -o \
   -type d \( \
   -name .git -o \
