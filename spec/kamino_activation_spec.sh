@@ -55,7 +55,7 @@ case "$*" in
 esac
 exit 0
 EOF
-  printf '/bin/bash\n' >"$TEST_ROOT/root-shell"
+  printf '/bin/fish\n' >"$TEST_ROOT/root-shell"
   cat >"$TEST_ROOT/bin/getent" <<EOF
 #!/usr/bin/env bash
 [ "\$*" = 'passwd root' ] && printf 'root:x:0:0:root:/root:%s\\n' "\$(/bin/cat '$TEST_ROOT/root-shell')"
@@ -66,8 +66,8 @@ printf 'chsh %s\\n' "\$*" >>"\$COMMAND_LOG"
 printf '%s\\n' "\$2" >'$TEST_ROOT/root-shell'
 EOF
   chmod +x "$TEST_ROOT/bin"/*
-  printf '#!/bin/sh\n' >"$TEST_ROOT/fish"
-  chmod +x "$TEST_ROOT/fish"
+  printf '#!/bin/sh\n' >"$TEST_ROOT/bash"
+  chmod +x "$TEST_ROOT/bash"
   printf 'kamino100\n' >"$TEST_ROOT/identity"
   printf 'ssh-ed25519 AAAAexample\n' >"$TEST_ROOT/client.pub"
 }
@@ -164,51 +164,51 @@ The status should be success
 The contents of file "$TEST_ROOT/commands" should equal $'systemctl --user daemon-reload\nsystemctl --user enable --now herdr-server.service'
 End
 
-It 'lists fish and makes it the root login shell when root is on bash'
-printf '/bin/sh\n/bin/bash\n%s\n' "$TEST_ROOT/fish-lsp" >"$TEST_ROOT/shells"
-When run run_phase login-shell "$TEST_ROOT/fish" "$TEST_ROOT/shells"
+It 'lists bash and makes it the root login shell when root is on fish'
+printf '/bin/sh\n/bin/fish\n%s\n' "$TEST_ROOT/bash-language-server" >"$TEST_ROOT/shells"
+When run run_phase login-shell "$TEST_ROOT/bash" "$TEST_ROOT/shells"
 The status should be success
-The line 1 of output should equal "Added $TEST_ROOT/fish to $TEST_ROOT/shells."
-The line 2 of output should equal "Set root's login shell to $TEST_ROOT/fish."
-The contents of file "$TEST_ROOT/shells" should equal "$(printf '/bin/sh\n/bin/bash\n%s\n%s' "$TEST_ROOT/fish-lsp" "$TEST_ROOT/fish")"
-The contents of file "$TEST_ROOT/commands" should equal "chsh -s $TEST_ROOT/fish root"
+The line 1 of output should equal "Added $TEST_ROOT/bash to $TEST_ROOT/shells."
+The line 2 of output should equal "Set root's login shell to $TEST_ROOT/bash."
+The contents of file "$TEST_ROOT/shells" should equal "$(printf '/bin/sh\n/bin/fish\n%s\n%s' "$TEST_ROOT/bash-language-server" "$TEST_ROOT/bash")"
+The contents of file "$TEST_ROOT/commands" should equal "chsh -s $TEST_ROOT/bash root"
 End
 
-It 'changes only the login shell when fish is already listed'
-printf '/bin/bash\n%s\n' "$TEST_ROOT/fish" >"$TEST_ROOT/shells"
-When run run_phase login-shell "$TEST_ROOT/fish" "$TEST_ROOT/shells"
+It 'changes only the login shell when bash is already listed'
+printf '/bin/fish\n%s\n' "$TEST_ROOT/bash" >"$TEST_ROOT/shells"
+When run run_phase login-shell "$TEST_ROOT/bash" "$TEST_ROOT/shells"
 The status should be success
-The output should equal "Set root's login shell to $TEST_ROOT/fish."
-The contents of file "$TEST_ROOT/shells" should equal "$(printf '/bin/bash\n%s' "$TEST_ROOT/fish")"
-The contents of file "$TEST_ROOT/commands" should equal "chsh -s $TEST_ROOT/fish root"
+The output should equal "Set root's login shell to $TEST_ROOT/bash."
+The contents of file "$TEST_ROOT/shells" should equal "$(printf '/bin/fish\n%s' "$TEST_ROOT/bash")"
+The contents of file "$TEST_ROOT/commands" should equal "chsh -s $TEST_ROOT/bash root"
 End
 
-It 'makes no changes once fish is listed and is the root login shell'
-printf '/bin/bash\n%s\n' "$TEST_ROOT/fish" >"$TEST_ROOT/shells"
-printf '%s\n' "$TEST_ROOT/fish" >"$TEST_ROOT/root-shell"
-When run run_phase login-shell "$TEST_ROOT/fish" "$TEST_ROOT/shells"
+It 'makes no changes once bash is listed and is the root login shell'
+printf '/bin/fish\n%s\n' "$TEST_ROOT/bash" >"$TEST_ROOT/shells"
+printf '%s\n' "$TEST_ROOT/bash" >"$TEST_ROOT/root-shell"
+When run run_phase login-shell "$TEST_ROOT/bash" "$TEST_ROOT/shells"
 The status should be success
 The output should be blank
-The contents of file "$TEST_ROOT/shells" should equal "$(printf '/bin/bash\n%s' "$TEST_ROOT/fish")"
+The contents of file "$TEST_ROOT/shells" should equal "$(printf '/bin/fish\n%s' "$TEST_ROOT/bash")"
 The path "$TEST_ROOT/commands" should not be exist
 End
 
-It 'refuses a missing fish without changing the login shell'
-printf '/bin/bash\n' >"$TEST_ROOT/shells"
-When run run_phase login-shell "$TEST_ROOT/missing-fish" "$TEST_ROOT/shells"
+It 'refuses a missing bash without changing the login shell'
+printf '/bin/fish\n' >"$TEST_ROOT/shells"
+When run run_phase login-shell "$TEST_ROOT/missing-bash" "$TEST_ROOT/shells"
 The status should be failure
-The error should include "Refusing to change root's login shell: $TEST_ROOT/missing-fish"
-The contents of file "$TEST_ROOT/shells" should equal '/bin/bash'
+The error should include "Refusing to change root's login shell: $TEST_ROOT/missing-bash"
+The contents of file "$TEST_ROOT/shells" should equal '/bin/fish'
 The path "$TEST_ROOT/commands" should not be exist
 End
 
-It 'refuses a non-executable fish without changing the login shell'
-printf '/bin/bash\n' >"$TEST_ROOT/shells"
-: >"$TEST_ROOT/plain-fish"
-When run run_phase login-shell "$TEST_ROOT/plain-fish" "$TEST_ROOT/shells"
+It 'refuses a non-executable bash without changing the login shell'
+printf '/bin/fish\n' >"$TEST_ROOT/shells"
+: >"$TEST_ROOT/plain-bash"
+When run run_phase login-shell "$TEST_ROOT/plain-bash" "$TEST_ROOT/shells"
 The status should be failure
-The error should include "Refusing to change root's login shell: $TEST_ROOT/plain-fish"
-The contents of file "$TEST_ROOT/shells" should equal '/bin/bash'
+The error should include "Refusing to change root's login shell: $TEST_ROOT/plain-bash"
+The contents of file "$TEST_ROOT/shells" should equal '/bin/fish'
 The path "$TEST_ROOT/commands" should not be exist
 End
 

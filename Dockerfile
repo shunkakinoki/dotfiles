@@ -110,7 +110,7 @@ RUN mkdir -p /etc/nix && \
 RUN /usr/bin/nix-daemon & \
     sleep 5 && \
     # Run your dotfiles installation script.
-    # This script is expected to install fish and other tools.
+    # This script is expected to install bash and other tools.
     # Make sure this script is idempotent or handles being run in a fresh environment.
     # `sudo -E` silently drops the environment under the default sudoers policy
     # (env_reset), so GITHUB_PR must be forwarded explicitly or install.sh's
@@ -122,14 +122,14 @@ USER $USER
 WORKDIR /home/$USER
 
 # Run your dotfiles installation script
-# This script is expected to install fish and other tools.
+# This script is expected to install bash and other tools.
 # Make sure this script is idempotent or handles being run in a fresh environment.
 # RUN curl -fsSL https://raw.githubusercontent.com/shunkakinoki/dotfiles/$COMMIT_SHA/install.sh | /bin/bash
 
-# Your install.sh script should ideally set up fish as the default shell if desired.
-RUN sudo chsh -s $(which fish) $USER
-# Or, to set fish as the default shell for subsequent Dockerfile commands and for the agent's shell:
-SHELL ["/usr/bin/fish", "-l", "-c"]
+# Your install.sh script should ideally set up bash as the default shell if desired.
+RUN sudo chsh -s $(which bash) $USER
+# Or, to set bash as the default shell for subsequent Dockerfile commands and for the agent's shell:
+SHELL ["/bin/bash", "-l", "-c"]
 
 EXPOSE 22
 

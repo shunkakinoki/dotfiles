@@ -1039,23 +1039,23 @@ rekey: ## Rekey all secrets for a host (requires HOST variable).
 ##@ Shell Installation
 
 .PHONY: shell-install
-shell-install: ## Set up Fish shell as default shell.
-	@echo "🐠 Setting up Fish shell..."
-	@if command -v fish > /dev/null; then \
-		fish_path=$$(command -v fish); \
-		if ! grep -q "$$fish_path" /etc/shells; then \
-			echo "Adding $$fish_path to /etc/shells..."; \
-			echo $$fish_path | $(SUDO) tee -a /etc/shells; \
+shell-install: ## Set up Bash shell as default shell.
+	@echo "🐚 Setting up Bash shell..."
+	@if command -v bash > /dev/null; then \
+		bash_path=$$(command -v bash); \
+		if ! grep -qxF "$$bash_path" /etc/shells; then \
+			echo "Adding $$bash_path to /etc/shells..."; \
+			echo $$bash_path | $(SUDO) tee -a /etc/shells; \
 		fi; \
-		if [ "$$(basename "$$SHELL")" != "fish" ]; then \
-			echo "Changing default shell to Fish shell..."; \
-			chsh -s $$fish_path; \
-			echo "✅ Default shell changed to Fish. Please log out and back in for changes to take effect."; \
+		if [ "$$(basename "$$SHELL")" != "bash" ]; then \
+			echo "Changing default shell to Bash shell..."; \
+			chsh -s $$bash_path; \
+			echo "✅ Default shell changed to Bash. Please log out and back in for changes to take effect."; \
 		else \
-			echo "✅ Fish is already the default shell."; \
+			echo "✅ Bash is already the default shell."; \
 		fi; \
 	else \
-		echo "⚠️ Fish shell not found. Skipping Fish setup."; \
+		echo "⚠️ Bash shell not found. Skipping Bash setup."; \
 	fi
 
 

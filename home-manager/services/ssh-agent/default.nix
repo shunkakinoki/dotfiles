@@ -9,6 +9,32 @@ in
 {
   # Configure keychain for Linux systems
   # macOS uses built-in keychain via UseKeychain SSH option
+  programs.bash.profileExtra = lib.mkIf isLinux (
+    lib.mkAfter ''
+      case "$-" in
+        *i*)
+          if command -v keychain >/dev/null 2>&1; then
+            _kc_host="''${HOSTNAME:-$(hostname 2>/dev/null || true)}"
+            _kc_host="''${_kc_host%%.*}"
+            _kc_sh="$HOME/.keychain/''${_kc_host}-sh"
+            _kc_sock=""
+            if [ -f "$_kc_sh" ]; then
+              _kc_sock=$(sed -n 's/^SSH_AUTH_SOCK=\([^;]*\);.*/\1/p' "$_kc_sh" | head -n1)
+            fi
+            if [ -n "$_kc_sock" ] && [ -S "$_kc_sock" ] && SSH_AUTH_SOCK="$_kc_sock" ssh-add -l >/dev/null 2>&1; then
+              export SSH_AUTH_SOCK="$_kc_sock"
+              SSH_AGENT_PID=$(sed -n 's/^SSH_AGENT_PID=\([0-9]*\);.*/\1/p' "$_kc_sh" | head -n1)
+              export SSH_AGENT_PID
+            elif [ -f "$HOME/.ssh/id_ed25519" ]; then
+              eval "$(SHELL=sh keychain --eval --quiet --confirm "$HOME/.ssh/id_ed25519" 2>/dev/null || true)"
+            fi
+            unset _kc_host _kc_sh _kc_sock
+          fi
+          ;;
+      esac
+    ''
+  );
+
   programs.fish.loginShellInit = lib.mkIf isLinux (
     lib.mkAfter ''
       # Initialize keychain for SSH key management

@@ -119,6 +119,8 @@ let
       assert
         galactica.config.users.users.shunkakinoki.openssh.authorizedKeys.keys == allPeerKeysOf "galactica";
       assert sshAuthorizedKeys.galactica == allPeerKeysOf "galactica";
+      assert lib.hasSuffix "/bin/bash" galactica.config.launchd.user.envVariables.SHELL;
+      assert lib.hasSuffix "/bin/bash" hm.launchd.agents.herdr-server.config.EnvironmentVariables.SHELL;
       mkEvalCheck "darwin-galactica" galactica.system;
   };
 
@@ -136,6 +138,9 @@ let
       assert lib.elem "nvme" nixosDefault.config.boot.initrd.availableKernelModules;
       assert builtins.length nixosDefault.config.swapDevices == 1;
       assert (builtins.head nixosDefault.config.swapDevices).device == "/dev/disk/by-label/swap";
+      assert nixosDefault.config.users.defaultUserShell.pname == "bash-interactive";
+      assert nixosDefault.config.users.users.shunkakinoki.shell.pname == "bash-interactive";
+      assert nixosDefault.config.users.users.root.shell.pname == "bash-interactive";
       mkEvalCheck "nixos-default" nixosDefault.config.system.build.toplevel;
 
     eval-nixos-runner =
@@ -221,6 +226,12 @@ let
       assert hm.systemd.user.services ? make-updater;
       assert hm.age.identityPaths == [ "/home/shunkakinoki/.ssh/id_ed25519" ];
       assert lib.elem "HERDR_ENV=1" herdr.Service.Environment;
+      assert lib.any (
+        e: lib.hasPrefix "SHELL=" e && lib.hasSuffix "/bin/bash" e
+      ) herdr.Service.Environment;
+      assert cfg.users.defaultUserShell.pname == "bash-interactive";
+      assert cfg.users.users.shunkakinoki.shell.pname == "bash-interactive";
+      assert cfg.users.users.root.shell.pname == "bash-interactive";
       assert
         tailscaleServeRoutes.matic == [
           {
@@ -247,11 +258,16 @@ let
       mkEvalCheck "nixos-matic" cfg.system.build.toplevel;
 
     eval-nixos-viper =
-      mkEvalCheck "nixos-viper"
-        (import ../named-hosts/viper {
+      let
+        viper = import ../named-hosts/viper {
           inherit inputs;
           username = "shunkakinoki";
-        }).config.system.build.toplevel;
+        };
+      in
+      assert viper.config.users.defaultUserShell.pname == "bash-interactive";
+      assert viper.config.users.users.shunkakinoki.shell.pname == "bash-interactive";
+      assert viper.config.users.users.root.shell.pname == "bash-interactive";
+      mkEvalCheck "nixos-viper" viper.config.system.build.toplevel;
 
     eval-nixos-viper-iso =
       mkEvalCheck "nixos-viper-iso"
@@ -461,6 +477,11 @@ let
         assert !(lib.elem "agenix.service" (cfg.systemd.user.services.herdr-server.Unit.After or [ ]));
         assert !(lib.elem "agenix.service" (cfg.systemd.user.services.herdr-server.Unit.Wants or [ ]));
         assert cfg.systemd.user.services.herdr-server.Service.EnvironmentFile == [ "-/root/dotfiles/.env" ];
+        assert lib.any (
+          e: lib.hasPrefix "SHELL=" e && lib.hasSuffix "/bin/bash" e
+        ) cfg.systemd.user.services.herdr-server.Service.Environment;
+        assert lib.hasInfix "Environment=SHELL=/root/.nix-profile/bin/bash"
+          cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
         assert !(cfg.age.secrets ? "agents-prd.env");
         assert lib.hasInfix sessionVarsSource (bashrcBefore "[[ $- == *i* ]] || return");
         assert lib.hasInfix sessionVarsSource (bashrcBefore "load-env-file.sh");
@@ -480,6 +501,8 @@ let
         assert lib.hasInfix "https://cliproxy.shunkakinoki.com/v1" (
           builtins.readFile cfg.home.file.".pi/agent/models.json".source
         );
+        assert lib.hasInfix "/usr/local/cuda/bin" cfg.programs.bash.bashrcExtra;
+        assert lib.hasInfix "LD_LIBRARY_PATH=" cfg.programs.bash.bashrcExtra;
         mkEvalCheck "home-pod" pod.activationPackage;
       eval-home-kamino2-identity =
         let
@@ -684,7 +707,7 @@ let
           builtins.readFile ../named-hosts/kamino/activate.sh
         );
         assert activationPosition "installPackages" < activationPosition "setKaminoRootLoginShell";
-        assert lib.hasInfix "login-shell /root/.nix-profile/bin/fish /etc/shells"
+        assert lib.hasInfix "login-shell /root/.nix-profile/bin/bash /etc/shells"
           cfg.home.activation.setKaminoRootLoginShell.data;
         # The orchestration repo requires bun >= 1.4 (`process.execve`), so the
         # fleet-wide bun must not fall back to the locked nixpkgs 1.3.13.
@@ -772,6 +795,9 @@ let
         assert lib.hasInfix "setup-docker\" --non-interactive" cfg.home.activation.setupDocker.data;
         assert herdr.Unit.X-SwitchMethod == "keep-old";
         assert lib.elem "TMPDIR=/var/tmp" herdr.Service.Environment;
+        assert lib.any (
+          e: lib.hasPrefix "SHELL=" e && lib.hasSuffix "/bin/bash" e
+        ) herdr.Service.Environment;
         assert lib.length herdr.Service.ExecStart == 1;
         assert lib.hasInfix "-start.sh " (lib.head herdr.Service.ExecStart);
         assert lib.hasSuffix "/bin/herdr" (lib.head herdr.Service.ExecStart);
@@ -900,6 +926,12 @@ let
         assert cfg.age.secrets."agents-prd.env".path == "/home/ubuntu/.config/agenix/agents-prd.env";
         assert lib.elem "-/home/ubuntu/.config/agenix/agents-prd.env"
           cfg.systemd.user.services.herdr-server.Service.EnvironmentFile;
+        assert lib.any (
+          e: lib.hasPrefix "SHELL=" e && lib.hasSuffix "/bin/bash" e
+        ) cfg.systemd.user.services.herdr-server.Service.Environment;
+        assert lib.any (
+          e: lib.hasPrefix "SHELL=" e && lib.hasSuffix "/bin/bash" e
+        ) cfg.systemd.user.services.openclaw-gateway.Service.Environment;
         assert cfg.systemd.user.services.openclaw-gateway.Service.CPUAccounting;
         assert cfg.systemd.user.services.openclaw-gateway.Service.CPUWeight == 500;
         assert cfg.systemd.user.services.openclaw-gateway.Service.IOAccounting;

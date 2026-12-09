@@ -5,7 +5,7 @@
       "Guid": "dotfiles-default-profile",
       "Dynamic Profile Parent Name": "Default",
       "Custom Command": "Yes",
-      "Command": "/etc/profiles/per-user/shunkakinoki/bin/fish",
+      "Command": "/etc/profiles/per-user/shunkakinoki/bin/bash",
       "Normal Font": "HackNerdFont-Regular 14",
       "Horizontal Spacing": 1.0,
       "Vertical Spacing": 1.1,

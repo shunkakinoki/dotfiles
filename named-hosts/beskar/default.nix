@@ -172,7 +172,7 @@ home-manager.lib.homeManagerConfiguration {
               Environment = [
                 "HOME=${homeDir}"
                 "HERDR_ENV=1"
-                "SHELL=${config.home.profileDirectory}/bin/fish"
+                "SHELL=${config.home.profileDirectory}/bin/bash"
                 # Beskar mounts /tmp on a 32 GiB RAM-backed tmpfs; route agent
                 # and survey scratch onto /var/tmp (/dev/md2) so scratch files
                 # cannot starve RAM.

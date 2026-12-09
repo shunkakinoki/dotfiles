@@ -77,6 +77,7 @@ lib.mkIf host.isKyber {
       EnvironmentFile = [ "-${homeDir}/dotfiles/.env" ];
       Environment = [
         "HOME=${homeDir}"
+        "SHELL=${config.home.profileDirectory}/bin/bash"
         "PATH=${homeDir}/.local/bin:${homeDir}/.bun/bin:${homeDir}/.nix-profile/bin:${homeDir}/.local/share/pnpm/bin:${homeDir}/.local/share/fnm/aliases/default/bin:${homeDir}/.npm-global/bin:/usr/local/bin:/usr/bin:/bin"
         # Plugin captures exceed the user runtime tmpfs and stall under the
         # root-disk I/O cap during startup.

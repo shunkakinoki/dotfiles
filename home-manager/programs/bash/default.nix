@@ -44,6 +44,7 @@
 
     sessionVariables = {
       CAAM_ROTATION_ENABLED = "1";
+      FOUNDRY_DISABLE_NIGHTLY_WARNING = "1";
 
       # Go configuration
       GOPATH = "$HOME/go";
@@ -76,10 +77,17 @@
       # Allow aliases defined in the managed bashrc to expand in non-interactive shells.
       shopt -s expand_aliases
 
+      _hm_caller_codex_profile="''${CAAM_CODEX_PROFILE:-}"
       if [ -f "$HOME/.config/shell/load-env-file.sh" ]; then
           . "$HOME/.config/shell/load-env-file.sh"
           _hm_load_env_file
       fi
+      if [ -n "$_hm_caller_codex_profile" ]; then
+          export CAAM_CODEX_PROFILE="$_hm_caller_codex_profile"
+      elif [ -z "''${CAAM_CODEX_PROFILE:-}" ] && [ -f "$HOME/.bash_env" ]; then
+          _HM_BASH_ENV_SKIP_DOTENV=1 . "$HOME/.bash_env"
+      fi
+      unset _hm_caller_codex_profile
 
       # Set XDG_RUNTIME_DIR on Linux for consistent socket paths (e.g., zellij)
       if [ "${pkgs.stdenv.hostPlatform.uname.system}" = "Linux" ]; then
@@ -100,6 +108,10 @@
 
       # Go configuration
       export GOPATH="$HOME/go"
+
+      if [ -f /opt/homebrew/bin/brew ]; then
+          eval "$(/opt/homebrew/bin/brew shellenv)"
+      fi
 
       # Last line = highest priority (each export prepends, so last ends up at front of PATH)
       export PATH="$PATH:$HOME/go/bin"

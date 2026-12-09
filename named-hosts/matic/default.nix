@@ -735,7 +735,7 @@ import ../../hosts/nixos {
                 RestartSec = "5s";
                 Environment = [
                   "HERDR_ENV=1"
-                  "SHELL=${pkgs.fish}/bin/fish"
+                  "SHELL=${config.home.profileDirectory}/bin/bash"
                   "PATH=/run/wrappers/bin:${config.home.homeDirectory}/.nix-profile/bin:/etc/profiles/per-user/${username}/bin:/nix/var/nix/profiles/default/bin:/run/current-system/sw/bin"
                 ];
                 EnvironmentFile = [ "-${config.home.homeDirectory}/dotfiles/.env" ];
