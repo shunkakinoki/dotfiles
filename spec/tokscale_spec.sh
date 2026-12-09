@@ -270,6 +270,8 @@ setup() {
   mkdir -p "$SERVED/tree/claude/projects/-workspace"
   echo '{}' >"$SERVED/tree/claude/projects/-workspace/session-1.jsonl"
   ln -s /etc/hosts "$SERVED/tree/claude/projects/-workspace/planted.jsonl"
+  echo linked >"$SERVED/tree/claude/projects/-workspace/linked-a.jsonl"
+  ln "$SERVED/tree/claude/projects/-workspace/linked-a.jsonl" "$SERVED/tree/claude/projects/-workspace/linked-b.jsonl"
   tar -czf "$SERVED/vm_a.tar.gz" -C "$SERVED/tree" .
   echo '{"sessions":[{"vmId":"vm_a"},{"vmId":"../evil"}],"cursor":null}' >"$SERVED/list.json"
   export SERVED
@@ -315,6 +317,7 @@ When call pull
 The output should include 'ingested=1 failed=0 rejected=0'
 The path "$FAKE_HOME/vm-pool-sessions/claude/projects/-workspace/session-1.jsonl" should be file
 The path "$FAKE_HOME/vm-pool-sessions/claude/projects/-workspace/planted.jsonl" should not be exist
+The path "$FAKE_HOME/vm-pool-sessions/claude/projects/-workspace/linked-b.jsonl" should not be exist
 The contents of file "$FAKE_HOME/.local/state/vm-pool-sessions/ingested" should equal 'vm_a'
 End
 

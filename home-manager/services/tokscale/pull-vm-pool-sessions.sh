@@ -58,11 +58,19 @@ ingest() {
   size="$(gzip -dc "$work/archive.tar.gz" 2>/dev/null | head -c "$((max_extracted_bytes + 1))" | wc -c || true)"
   [ "$size" -le "$max_extracted_bytes" ] || return 2
   tar -xzf "$work/archive.tar.gz" -C "$extract" --no-same-owner --no-same-permissions || return 1
-  (cd "$extract" && find . -type f -print0) | while IFS= read -r -d '' file; do
+  # Hardlinked and sparse members expand past the stream size, so cap the
+  # logical bytes that would be copied and drop multiply-linked files.
+  (cd "$extract" && find . -type f -links 1 -print0) >"$work/files" || return 1
+  local total=0 file
+  while IFS= read -r -d '' file; do
+    total=$((total + $(wc -c <"$extract/$file")))
+    [ "$total" -le "$max_extracted_bytes" ] || return 2
+  done <"$work/files"
+  while IFS= read -r -d '' file; do
     [ -e "$root/$file" ] && continue
-    mkdir -p "$root/$(dirname "$file")" || exit 1
-    cp "$extract/$file" "$root/$file" || exit 1
-  done || return 1
+    mkdir -p "$root/$(dirname "$file")" || return 1
+    cp "$extract/$file" "$root/$file" || return 1
+  done <"$work/files"
 }
 
 ingested=0
