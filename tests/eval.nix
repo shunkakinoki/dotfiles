@@ -871,6 +871,8 @@ let
         assert cfg.home.sessionVariables.CLIPROXY_BASE_URL == "https://beskar.tail950b36.ts.net:8317";
         assert
           cfg.systemd.user.sessionVariables.CLIPROXY_BASE_URL == "https://beskar.tail950b36.ts.net:8317";
+        assert lib.elem "CPA_UPSTREAM_URL=https://beskar.tail950b36.ts.net:8317"
+          cfg.systemd.user.services.cpa-manager-plus.Service.Environment;
         assert lib.hasInfix "https://beskar.tail950b36.ts.net:8317/v1" (
           builtins.readFile cfg.home.file.".pi/agent/models.json".source
         );

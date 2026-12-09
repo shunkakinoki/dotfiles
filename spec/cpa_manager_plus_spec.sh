@@ -73,11 +73,18 @@ The output should not include 'full'
 The output should not include 'pkgs.sqlite'
 End
 
-It 'connects to the local CPA without exposing the management key'
-When run grep -E 'CPA_UPSTREAM_URL=http://127.0.0.1:8317|-e CPA_MANAGEMENT_KEY' "$START_SCRIPT"
-The output should include 'CPA_UPSTREAM_URL=http://127.0.0.1:8317'
+It 'connects to the canonical CPA upstream without exposing the management key'
+When run grep -E 'CPA_UPSTREAM_URL=\$\{CPA_UPSTREAM_URL:-@cpa_upstream_url@\}|-e CPA_MANAGEMENT_KEY' "$START_SCRIPT"
+The output should include 'CPA_UPSTREAM_URL=${CPA_UPSTREAM_URL:-@cpa_upstream_url@}'
 The output should include '-e CPA_MANAGEMENT_KEY'
 The output should not include 'CPA_MANAGEMENT_KEY=${management_key}'
+End
+
+It 'wires CPA_UPSTREAM_URL from the canonical CLIProxy base URL helper'
+When run grep -E 'cliproxy-base-url\.nix|cpa_upstream_url = cpaUpstreamUrl;|CPA_UPSTREAM_URL=\$\{cpaUpstreamUrl\}' "$NIX_MODULE"
+The output should include 'cliproxy-base-url.nix'
+The output should include 'cpa_upstream_url = cpaUpstreamUrl;'
+The output should include 'CPA_UPSTREAM_URL=${cpaUpstreamUrl}'
 End
 
 It 'enables usage archive retention by default with a 14-day window'

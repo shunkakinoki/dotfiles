@@ -97,7 +97,7 @@ management_key="${CLIPROXY_MANAGEMENT_PASSWORD:-${CLIPROXY_MANAGEMENT_KEY:-}}"
 if [ -n "$management_key" ]; then
   export CPA_MANAGEMENT_KEY="$management_key"
   docker_args+=(
-    -e "CPA_UPSTREAM_URL=http://127.0.0.1:8317"
+    -e "CPA_UPSTREAM_URL=${CPA_UPSTREAM_URL:-@cpa_upstream_url@}"
     -e CPA_MANAGEMENT_KEY
   )
 fi
