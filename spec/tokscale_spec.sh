@@ -267,31 +267,23 @@ setup() {
   export PATH="$MOCK_BIN:$PATH"
   FAKE_HOME=$(mktemp -d)
   SERVED=$(mktemp -d)
-  mkdir -p "$SERVED/files/claude/projects/-workspace"
-  echo '{}' >"$SERVED/files/claude/projects/-workspace/session-1.jsonl"
-  echo '{}' >"$SERVED/escaped.jsonl"
-  echo '{"files":[{"path":"claude/projects/-workspace/session-1.jsonl"},{"path":"claude/projects/../../escaped.jsonl"},{"path":"notes/secret.jsonl"}]}' >"$SERVED/manifest.json"
-  echo '{"sessions":[{"vmId":"vm_a"},{"vmId":"../evil"}],"cursor":null}' >"$SERVED/list.json"
+  mkdir -p "$SERVED/manifests" "$SERVED/sessions/vm_a/claude/projects/-workspace"
+  touch "$SERVED/manifests/vm_a.json" "$SERVED/manifests/bad id.json"
+  echo '{}' >"$SERVED/sessions/vm_a/claude/projects/-workspace/session-1.jsonl"
   export SERVED
-  cat >"$MOCK_BIN/curl" <<'EOF'
+  cat >"$MOCK_BIN/rclone" <<'EOF'
 #!/usr/bin/env bash
-out="" url=""
-while [ $# -gt 0 ]; do
-  case "$1" in
-    -o) out="$2"; shift 2 ;;
-    -H|--max-time|--max-filesize) shift 2 ;;
-    -*) shift ;;
-    *) url="$1"; shift ;;
-  esac
-done
-case "$url" in
-  */internal/sessions) cp "$SERVED/list.json" "$out" ;;
-  */internal/sessions/vm_a) cp "$SERVED/manifest.json" "$out" ;;
-  */internal/sessions/vm_a/*) cp "$SERVED/files/${url#*/internal/sessions/vm_a/}" "$out" || exit 22 ;;
-  *) exit 22 ;;
+[ "$RCLONE_CONFIG_VMPOOL_ACCESS_KEY_ID" = key-id ] || exit 1
+case "$1" in
+  lsf) ls "$SERVED/manifests" ;;
+  copy)
+    src="$SERVED/sessions/${2#vmpool:vm-pool-sessions/sessions/}"
+    [ -d "$src" ] || exit 3
+    mkdir -p "$3" && { cp -Rn "$src/." "$3/" || true; } ;;
+  *) exit 1 ;;
 esac
 EOF
-  chmod +x "$MOCK_BIN/curl"
+  chmod +x "$MOCK_BIN/rclone"
 }
 
 cleanup() {
@@ -303,20 +295,18 @@ Before 'setup'
 After 'cleanup'
 
 pull() {
-  env HOME="$FAKE_HOME" VM_POOL_USAGE_TOKEN=usage-token \
-    VM_POOL_SESSIONS_ROOT="$FAKE_HOME/vm-pool-sessions" bash "$PULL_SCRIPT"
+  env HOME="$FAKE_HOME" VM_POOL_SESSIONS_R2_ACCESS_KEY_ID=key-id \
+    VM_POOL_SESSIONS_R2_SECRET_ACCESS_KEY=secret VM_POOL_SESSIONS_ROOT="$FAKE_HOME/vm-pool-sessions" bash "$PULL_SCRIPT"
 }
 
 pull_twice() {
   pull >/dev/null && pull
 }
 
-It 'downloads only manifest paths inside the transcript roots and records the VM'
+It 'copies each harvested VM from R2 and records it'
 When call pull
 The output should include 'ingested=1 failed=0'
 The path "$FAKE_HOME/vm-pool-sessions/claude/projects/-workspace/session-1.jsonl" should be file
-The path "$FAKE_HOME/escaped.jsonl" should not be exist
-The path "$FAKE_HOME/vm-pool-sessions/notes" should not be exist
 The contents of file "$FAKE_HOME/.local/state/vm-pool-sessions/ingested" should equal 'vm_a'
 End
 

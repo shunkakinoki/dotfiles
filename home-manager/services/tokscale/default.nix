@@ -10,12 +10,11 @@ let
     pkgs.bun
     pkgs.bash
     pkgs.coreutils
-    pkgs.curl
     pkgs.doppler
     pkgs.gnugrep
     pkgs.gnused
-    pkgs.jq
     pkgs.python3
+    pkgs.rclone
   ];
   # T3 Code runs each provider instance from its own home, outside the default
   # ~/.claude and ~/.codex that Tokscale scans.
