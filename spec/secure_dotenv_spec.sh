@@ -152,6 +152,14 @@ The status should be success
 The stderr should include 'dotenv permission scan exceeded 0.1s'
 End
 
+It 'skips dotenv files under Trash and agent state while securing others'
+When run bash -c "for d in .Trash/old .serena/proj .roborev/run; do mkdir -p '$TEST_HOME'/\$d && echo S=v >'$TEST_HOME'/\$d/.env && chmod 644 '$TEST_HOME'/\$d/.env; done; bash '$PROCESSED_SCRIPT' '$TEST_HOME' && for d in .Trash/old .serena/proj .roborev/run; do echo \"\$d \$('$STAT_WRAPPER' -c '%a' '$TEST_HOME'/\$d/.env)\"; done && '$STAT_WRAPPER' -c '%a' '$TEST_HOME/app.env'"
+The line 1 of output should eq '.Trash/old 644'
+The line 2 of output should eq '.serena/proj 644'
+The line 3 of output should eq '.roborev/run 644'
+The line 4 of output should eq '600'
+End
+
 It 'skips directories it cannot traverse and still secures other files'
 When run bash -c "mkdir '$TEST_HOME/locked' && chmod 000 '$TEST_HOME/locked'; bash '$PROCESSED_SCRIPT' '$TEST_HOME'; rc=\$?; chmod 700 '$TEST_HOME/locked'; [ \$rc -eq 0 ] && '$STAT_WRAPPER' -c '%a' '$TEST_HOME/app.env'"
 The output should equal '600'
