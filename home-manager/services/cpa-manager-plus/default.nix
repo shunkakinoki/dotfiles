@@ -6,8 +6,11 @@
 }:
 let
   inherit (inputs) host;
+  cliproxyBaseUrl = import ../../../config/shared/cliproxy-base-url.nix;
+  cpaUpstreamUrl = cliproxyBaseUrl.baseUrl host;
   startScript = pkgs.replaceVars ./start.sh {
     docker = "${pkgs.docker}/bin/docker";
+    cpa_upstream_url = cpaUpstreamUrl;
   };
   dockerStartScript = pkgs.replaceVars ./docker-start.sh {
     inherit (pkgs) bash;
@@ -36,13 +39,16 @@ lib.mkIf (pkgs.stdenv.hostPlatform.isLinux && host.isKyber) {
     Service = {
       Type = "simple";
       ExecStart = "${pkgs.bash}/bin/bash ${dockerStartScript}";
-      Environment = "PATH=${
-        lib.makeBinPath [
-          pkgs.bash
-          pkgs.coreutils
-          pkgs.docker
-        ]
-      }:/usr/bin:/usr/sbin";
+      Environment = [
+        "PATH=${
+          lib.makeBinPath [
+            pkgs.bash
+            pkgs.coreutils
+            pkgs.docker
+          ]
+        }:/usr/bin:/usr/sbin"
+        "CPA_UPSTREAM_URL=${cpaUpstreamUrl}"
+      ];
       TimeoutStopSec = 45;
       Restart = "always";
       RestartSec = 5;
