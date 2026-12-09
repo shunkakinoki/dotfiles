@@ -621,11 +621,13 @@ End
 End
 
 Describe 'Wave 10 fleet SSH trust scoping and sshd server crypto hardening'
-It 'enforces one-way personal-workstation SSH trust for galactica/matic and bidirectional kamino-beskar trust'
+It 'enforces bidirectional fleet SSH trust across declared machines'
 When run bash -c '
-      grep -Fq "beskar = keysFor (personalWorkstations ++ kaminoHosts);" "'"$PWD"'/named-hosts/ssh-authorized-keys.nix" || exit 1
-      grep -Fq "galactica = workstationPeersOf \"galactica\";" "'"$PWD"'/named-hosts/ssh-authorized-keys.nix" || exit 2
-      grep -Fq "matic = workstationPeersOf \"matic\";" "'"$PWD"'/named-hosts/ssh-authorized-keys.nix" || exit 3
+      grep -Fq "beskar = peerKeysOf \"beskar\";" "'"$PWD"'/named-hosts/ssh-authorized-keys.nix" || exit 1
+      grep -Fq "galactica = peerKeysOf \"galactica\";" "'"$PWD"'/named-hosts/ssh-authorized-keys.nix" || exit 2
+      grep -Fq "kyber = peerKeysOf \"kyber\";" "'"$PWD"'/named-hosts/ssh-authorized-keys.nix" || exit 3
+      grep -Fq "matic = peerKeysOf \"matic\";" "'"$PWD"'/named-hosts/ssh-authorized-keys.nix" || exit 4
+      grep -Fq "kamino = keysFor allHosts;" "'"$PWD"'/named-hosts/ssh-authorized-keys.nix" || exit 5
       echo ok
     '
 The status should be success
