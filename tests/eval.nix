@@ -111,6 +111,10 @@ let
       assert lib.hasInfix "--accept-dns=true" activation;
       assert lib.hasInfix "--accept-routes=true" activation;
       assert lib.hasInfix "--ssh=false" activation;
+      assert hm.home.sessionVariables.CLIPROXY_BASE_URL == "https://beskar.tail950b36.ts.net:8317";
+      assert lib.hasInfix "https://beskar.tail950b36.ts.net:8317/v1" (
+        builtins.readFile hm.home.file.".pi/agent/models.json".source
+      );
       assert
         galactica.config.age.identityPaths == [
           "/etc/ssh/ssh_host_ed25519_key"
@@ -236,9 +240,14 @@ let
       assert hm.programs.atuin.settings.sync.mode == "upload";
       assert hm.systemd.user.timers ? atuin-push;
       assert hm.systemd.user.timers ? atuin-prune-foreign;
-      assert !(hm.home.sessionVariables ? CLIPROXY_BASE_URL);
-      assert lib.hasInfix "https://cliproxy.shunkakinoki.com/v1" (
+      assert hm.home.sessionVariables.CLIPROXY_BASE_URL == "https://beskar.tail950b36.ts.net:8317";
+      assert
+        hm.systemd.user.sessionVariables.CLIPROXY_BASE_URL == "https://beskar.tail950b36.ts.net:8317";
+      assert lib.hasInfix "https://beskar.tail950b36.ts.net:8317/v1" (
         builtins.readFile hm.home.file.".pi/agent/models.json".source
+      );
+      assert lib.hasInfix "https://beskar.tail950b36.ts.net:8317/v1" (
+        builtins.readFile hm.home.file.".config/opencode/opencode.jsonc".source
       );
       mkEvalCheck "nixos-matic" cfg.system.build.toplevel;
 
@@ -467,6 +476,10 @@ let
         in
         assert lib.hasInfix "export UV_GLOBALS_GPU=1" cfg.home.activation.installUvGlobals.data;
         assert lib.elem "UV_GLOBALS_GPU=1" cfg.systemd.user.services.install-uv-globals.Service.Environment;
+        assert !(cfg.home.sessionVariables ? CLIPROXY_BASE_URL);
+        assert lib.hasInfix "https://cliproxy.shunkakinoki.com/v1" (
+          builtins.readFile cfg.home.file.".pi/agent/models.json".source
+        );
         mkEvalCheck "home-pod" pod.activationPackage;
       eval-home-kamino2-identity =
         let
