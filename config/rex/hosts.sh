@@ -5,7 +5,7 @@ rex="$1"
 jq="$2"
 shift 2
 
-self=$(printf '%s' "${REX_SELF:-$(hostname -s)}" | tr '[:upper:]' '[:lower:]')
+self=$(printf '%s' "${REX_SELF:-$(uname -n | cut -d. -f1)}" | tr '[:upper:]' '[:lower:]')
 
 member=false
 for arg in "$@"; do
