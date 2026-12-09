@@ -16,7 +16,7 @@ let
     publicKeys.kyber
     publicKeys.matic
   ];
-  fleetPublicKeys = coordinatorPublicKeys ++ [
+  kaminoFleetPublicKeys = [
     publicKeys.kamino1
     publicKeys.kamino2
     publicKeys.kamino3
@@ -25,6 +25,7 @@ let
     publicKeys.kamino6
     publicKeys.kamino7
   ];
+  fleetPublicKeys = coordinatorPublicKeys ++ kaminoFleetPublicKeys;
   ciWorkerPublicKeys = [
     publicKeys.kamino8
     publicKeys.kamino9
@@ -388,7 +389,12 @@ let
             "kamino9"
             "kamino10"
           ];
-        assert sshAuthorizedKeys.kamino == fleetPublicKeys;
+        assert sshAuthorizedKeys.kamino == fleetPublicKeys ++ ciWorkerPublicKeys;
+        assert
+          cfg.programs.ssh.settings.beskar.data.IdentityFile == [
+            "/etc/ssh/ssh_host_ed25519_key"
+          ];
+        assert cfg.programs.ssh.settings.beskar.data.IdentitiesOnly == "yes";
         assert cfg.programs.ssh.settings.galactica.data.HostName == "galactica.tail950b36.ts.net";
         assert cfg.programs.ssh.settings.galactica.data.User == "shunkakinoki";
         assert
@@ -756,7 +762,8 @@ let
         assert !(cfg.home.activation ? authorizeFleetRootSsh);
         assert lib.elem "HOST=beskar" cfg.systemd.user.services.dotfiles-updater.Service.Environment;
         assert !(cfg.systemd.user.services.dotfiles-updater.Service ? CPUWeight);
-        assert sshAuthorizedKeys.beskar == personalWorkstationKeys;
+        assert
+          sshAuthorizedKeys.beskar == personalWorkstationKeys ++ kaminoFleetPublicKeys ++ ciWorkerPublicKeys;
         assert cfg.systemd.user.services.herdr-server.Service.MemoryMax == "48G";
         assert cfg.systemd.user.services.herdr-server.Service.OOMPolicy == "continue";
         assert lib.hasInfix "MemoryMax=32G"

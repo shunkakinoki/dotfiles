@@ -94,6 +94,10 @@ inputs.home-manager.lib.homeManagerConfiguration {
         };
         programs.home-manager.enable = true;
         programs.ssh.settings = {
+          beskar = {
+            IdentityFile = lib.mkForce [ "/etc/ssh/ssh_host_ed25519_key" ];
+            IdentitiesOnly = "yes";
+          };
           galactica = {
             HostName = "galactica.tail950b36.ts.net";
             User = "shunkakinoki";

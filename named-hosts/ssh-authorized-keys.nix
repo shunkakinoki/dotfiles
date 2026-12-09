@@ -13,22 +13,21 @@ let
     "kyber"
     "matic"
   ];
-  fleetHosts =
-    coordinatorHosts
-    ++ map (number: "kamino${toString number}") (builtins.genList (index: index + 1) 7);
-  # kamino8-10 run CI jobs, so only kyber accepts their keys.
+  kaminoFleetHosts = map (number: "kamino${toString number}") (builtins.genList (index: index + 1) 7);
+  fleetHosts = coordinatorHosts ++ kaminoFleetHosts;
+  # kamino8-10 run CI jobs; keep them bidirectional with beskar and kyber.
   ciWorkerHosts = [
     "kamino8"
     "kamino9"
     "kamino10"
   ];
+  kaminoHosts = kaminoFleetHosts ++ ciWorkerHosts;
   workstationPeersOf = host: keysFor (builtins.filter (name: name != host) personalWorkstations);
 in
 {
-  # One-way trust from personal workstations into servers: beskar accepts only
-  # personal workstations (galactica, matic), and personal workstations accept
-  # only each other so no compromised server can pivot back into a laptop.
-  beskar = keysFor personalWorkstations;
+  # beskar accepts personal workstations plus Kamino workers (bidirectional with kamino),
+  # while personal workstations accept only each other so no server can pivot into a laptop.
+  beskar = keysFor (personalWorkstations ++ kaminoHosts);
   galactica = workstationPeersOf "galactica";
   # galactica has no access to kyber; kamino1-10 remain authorized for live
   # fleet sync and conductor status reporting into kyber.
@@ -36,6 +35,6 @@ in
     keysFor (builtins.filter (name: name != "kyber" && name != "galactica") fleetHosts)
     ++ keysFor ciWorkerHosts;
   matic = workstationPeersOf "matic";
-  # One file serves every Kamino host, so it lists the whole fleet.
-  kamino = keysFor fleetHosts;
+  # One file serves every Kamino host, so it lists coordinators and all Kamino workers.
+  kamino = keysFor (fleetHosts ++ ciWorkerHosts);
 }

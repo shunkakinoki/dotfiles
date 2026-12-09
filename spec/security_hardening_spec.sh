@@ -621,9 +621,9 @@ End
 End
 
 Describe 'Wave 10 fleet SSH trust scoping and sshd server crypto hardening'
-It 'enforces one-way personal-workstation SSH trust for beskar, galactica, and matic'
+It 'enforces one-way personal-workstation SSH trust for galactica/matic and bidirectional kamino-beskar trust'
 When run bash -c '
-      grep -Fq "beskar = keysFor personalWorkstations;" "'"$PWD"'/named-hosts/ssh-authorized-keys.nix" || exit 1
+      grep -Fq "beskar = keysFor (personalWorkstations ++ kaminoHosts);" "'"$PWD"'/named-hosts/ssh-authorized-keys.nix" || exit 1
       grep -Fq "galactica = workstationPeersOf \"galactica\";" "'"$PWD"'/named-hosts/ssh-authorized-keys.nix" || exit 2
       grep -Fq "matic = workstationPeersOf \"matic\";" "'"$PWD"'/named-hosts/ssh-authorized-keys.nix" || exit 3
       echo ok
