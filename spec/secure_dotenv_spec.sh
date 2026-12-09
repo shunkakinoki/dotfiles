@@ -152,6 +152,14 @@ The status should be success
 The stderr should include 'dotenv permission scan exceeded 0.1s'
 End
 
+It 'skips dotenv files under Trash and agent state while securing others'
+When run bash -c "for d in .Trash/old .serena/proj .roborev/run; do mkdir -p '$TEST_HOME'/\$d && echo S=v >'$TEST_HOME'/\$d/.env && chmod 644 '$TEST_HOME'/\$d/.env; done; bash '$PROCESSED_SCRIPT' '$TEST_HOME' && for d in .Trash/old .serena/proj .roborev/run; do echo \"\$d \$('$STAT_WRAPPER' -c '%a' '$TEST_HOME'/\$d/.env)\"; done && '$STAT_WRAPPER' -c '%a' '$TEST_HOME/app.env'"
+The line 1 of output should eq '.Trash/old 644'
+The line 2 of output should eq '.serena/proj 644'
+The line 3 of output should eq '.roborev/run 644'
+The line 4 of output should eq '600'
+End
+
 It 'skips directories it cannot traverse and still secures other files'
 When run bash -c "mkdir '$TEST_HOME/locked' && chmod 000 '$TEST_HOME/locked'; bash '$PROCESSED_SCRIPT' '$TEST_HOME'; rc=\$?; chmod 700 '$TEST_HOME/locked'; [ \$rc -eq 0 ] && '$STAT_WRAPPER' -c '%a' '$TEST_HOME/app.env'"
 The output should equal '600'
@@ -193,28 +201,6 @@ Describe 'large-tree pruning'
 It 'prunes cache, package, runtime, and build-artifact directories'
 When run bash -c "grep -Fq -- '-path \"\${HOME_DIR}/.cache\"' '$SCRIPT' && grep -Fq -- '-name node_modules' '$SCRIPT' && grep -Fq -- '-name target' '$SCRIPT'"
 The status should be success
-End
-
-It 'skips dotenv files under Trash and agent state while securing others'
-Skip if 'the script requires GNU find (activation substitutes pkgs.findutils)' no_gnu_find
-TEST_HOME="$(mktemp -d)"
-for d in .Trash/old .serena/proj .roborev/run app; do
-  mkdir -p "$TEST_HOME/$d"
-  echo "SECRET=value" >"$TEST_HOME/$d/.env"
-  chmod 644 "$TEST_HOME/$d/.env"
-done
-PROCESSED_SCRIPT="$TEST_HOME/secure-dotenv-test.sh"
-sed \
-  -e "s|@find@|$(command -v find)|g" \
-  -e "s|@nice@|$(command -v nice)|g" \
-  -e "s|@stat@|$(command -v stat)|g" \
-  -e "s|@timeout@|$(command -v timeout)|g" \
-  "$SCRIPT" >"$PROCESSED_SCRIPT"
-When run bash -c "bash '$PROCESSED_SCRIPT' '$TEST_HOME'; cd '$TEST_HOME' && for d in .Trash/old .serena/proj .roborev/run app; do echo \"\$d \$(stat -c %a \$d/.env)\"; done; rm -rf '$TEST_HOME'"
-The line 1 of output should eq '.Trash/old 644'
-The line 2 of output should eq '.serena/proj 644'
-The line 3 of output should eq '.roborev/run 644'
-The line 4 of output should eq 'app 600'
 End
 End
 
