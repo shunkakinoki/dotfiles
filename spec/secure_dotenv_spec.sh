@@ -195,9 +195,26 @@ When run bash -c "grep -Fq -- '-path \"\${HOME_DIR}/.cache\"' '$SCRIPT' && grep 
 The status should be success
 End
 
-It 'prunes Trash and agent state directories'
-When run bash -c "grep -Fq -- '-path \"\${HOME_DIR}/.Trash\"' '$SCRIPT' && grep -Fq -- '-path \"\${HOME_DIR}/.serena\"' '$SCRIPT' && grep -Fq -- '-path \"\${HOME_DIR}/.roborev\"' '$SCRIPT'"
-The status should be success
+It 'skips dotenv files under Trash and agent state while securing others'
+Skip if 'the script requires GNU find (activation substitutes pkgs.findutils)' no_gnu_find
+TEST_HOME="$(mktemp -d)"
+for d in .Trash/old .serena/proj .roborev/run app; do
+  mkdir -p "$TEST_HOME/$d"
+  echo "SECRET=value" >"$TEST_HOME/$d/.env"
+  chmod 644 "$TEST_HOME/$d/.env"
+done
+PROCESSED_SCRIPT="$TEST_HOME/secure-dotenv-test.sh"
+sed \
+  -e "s|@find@|$(command -v find)|g" \
+  -e "s|@nice@|$(command -v nice)|g" \
+  -e "s|@stat@|$(command -v stat)|g" \
+  -e "s|@timeout@|$(command -v timeout)|g" \
+  "$SCRIPT" >"$PROCESSED_SCRIPT"
+When run bash -c "bash '$PROCESSED_SCRIPT' '$TEST_HOME'; cd '$TEST_HOME' && for d in .Trash/old .serena/proj .roborev/run app; do echo \"\$d \$(stat -c %a \$d/.env)\"; done; rm -rf '$TEST_HOME'"
+The line 1 of output should eq '.Trash/old 644'
+The line 2 of output should eq '.serena/proj 644'
+The line 3 of output should eq '.roborev/run 644'
+The line 4 of output should eq 'app 600'
 End
 End
 

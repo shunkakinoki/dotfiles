@@ -8,7 +8,9 @@ SCAN_TIMEOUT_SECONDS="${SECURE_DOTENV_SCAN_TIMEOUT_SECONDS:-10}"
 # Cache, runtime, and Trash trees cannot contain source dotenv files and can contain
 # millions of entries. Scanning them has stalled Home Manager activation and
 # saturated Kyber's root disk. Repository build artifacts are pruned for the
-# same reason. The timeout is a final fail-safe for slow or remote filesystems.
+# same reason. Agent state trees (.serena, .roborev) hold per-project tool
+# caches and logs, not source files, and reach tens of thousands of entries;
+# on macOS they and the Trash pushed the scan past its timeout. The timeout is a final fail-safe for slow or remote filesystems.
 # Directories this user cannot traverse (root services write 0700 log
 # directories under home) are pruned: descending into them makes find exit
 # non-zero, and pipefail turns that into an activation failure.

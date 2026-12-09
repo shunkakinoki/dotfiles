@@ -29,7 +29,7 @@ The output should not include 'rex hosts add galactica'
 End
 
 It 'detects this machine from uname without hostname on PATH'
-When run bash -c 'printf "#!/bin/sh\necho Galactica.local\n" >"$MOCK_BIN/uname"; chmod +x "$MOCK_BIN/uname"; PATH="$MOCK_BIN:/usr/bin:/bin" bash "$1" "$MOCK_BIN/rex" jq galactica ssh://galactica kyber ssh://kyber && cat "$MOCK_LOG"' _ "$SCRIPT"
+When run bash -c 'printf "#!/bin/sh\necho Galactica.local\n" >"$MOCK_BIN/uname"; printf "#!/bin/sh\nexit 127\n" >"$MOCK_BIN/hostname"; chmod +x "$MOCK_BIN/uname" "$MOCK_BIN/hostname"; PATH="$MOCK_BIN:/usr/bin:/bin" bash "$1" "$MOCK_BIN/rex" jq galactica ssh://galactica kyber ssh://kyber && cat "$MOCK_LOG"' _ "$SCRIPT"
 The status should be success
 The output should include 'rex hosts add kyber ssh://kyber'
 The output should not include 'rex hosts add galactica'
