@@ -405,7 +405,7 @@ let
         assert lib.hasInfix "https://beskar.tail950b36.ts.net:8317/v1" (
           builtins.readFile cfg.home.file.".config/opencode/opencode.jsonc".source
         );
-        assert lib.hasInfix "CLIPROXY_BASE_URL=https://beskar.tail950b36.ts.net:8317"
+        assert lib.hasInfix ''"https://beskar.tail950b36.ts.net:8317"''
           cfg.home.activation.t3codeSettings.data;
         assert
           cfg.programs.ssh.settings.kyber.data.IdentityFile == [
@@ -834,8 +834,7 @@ let
         assert lib.hasInfix "http://127.0.0.1:8317/v1" (
           builtins.readFile cfg.home.file.".config/opencode/opencode.jsonc".source
         );
-        assert lib.hasInfix "CLIPROXY_BASE_URL=http://127.0.0.1:8317"
-          cfg.home.activation.t3codeSettings.data;
+        assert lib.hasInfix ''"http://127.0.0.1:8317"'' cfg.home.activation.t3codeSettings.data;
         mkEvalCheck "home-beskar" beskar.activationPackage;
       eval-home-kyber =
         let

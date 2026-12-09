@@ -7,7 +7,7 @@
 # OpenCode 2 five seconds, cold start included, to list its models, and a busy
 # host that misses it leaves the provider "Limited" until the next refresh.
 #
-# Usage: activate-settings.sh <managed_settings_json> <jq_bin> <env_file> <state_dir> [systemctl_bin] [grok_bin]
+# Usage: activate-settings.sh <managed_settings_json> <jq_bin> <env_file> <state_dir> [systemctl_bin] [grok_bin] [cliproxy_base_url]
 set -euo pipefail
 
 MANAGED_SETTINGS="$1"
@@ -16,6 +16,7 @@ ENV_FILE="$3"
 STATE_DIR="$4"
 SYSTEMCTL_BIN="${5:-}"
 GROK_BIN="${6:-grok}"
+DEFAULT_CLIPROXY_BASE_URL="${7:-https://cliproxy.shunkakinoki.com}"
 AGY_BIN="${HOME}/.local/bin/agy"
 AGY_CLIPROXY_BIN="${HOME}/.local/bin/agy-cliproxy"
 # T3 agent launchers run outside the login shell and can resolve CLIs by name.
@@ -122,7 +123,7 @@ fi
 # The base URL is host-only: Claude Code appends /v1/messages, so a trailing /v1
 # would produce /v1/v1/messages. Remote by default; a host running its own proxy
 # overrides it.
-CLIPROXY_BASE_URL="${CLIPROXY_BASE_URL:-https://cliproxy.shunkakinoki.com}"
+CLIPROXY_BASE_URL="${CLIPROXY_BASE_URL:-$DEFAULT_CLIPROXY_BASE_URL}"
 
 # T3 maps its "full-access" runtime mode to Claude's --dangerously-skip-permissions,
 # which the CLI refuses under uid 0; every Kamino worker runs as root, so the
