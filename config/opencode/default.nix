@@ -1,8 +1,24 @@
 {
   config,
   pkgs,
+  inputs,
   ...
 }:
+let
+  cliproxy = import ../shared/cliproxy-base-url.nix;
+  opencodeJsonc = cliproxy.rewriteFile {
+    inherit pkgs;
+    inherit (inputs) host;
+    name = "opencode.jsonc";
+    src = ./opencode.jsonc;
+  };
+  opencodeFallbackJsonc = cliproxy.rewriteFile {
+    inherit pkgs;
+    inherit (inputs) host;
+    name = "opencode-fallback.jsonc";
+    src = ./opencode-fallback.jsonc;
+  };
+in
 {
   # Keeps v2 off the 1.x opencode.db so 1.x history is never read or rewritten.
   home.sessionVariables.OPENCODE_DB = "opencode-v2.db";
@@ -16,11 +32,11 @@
   '';
 
   home.file.".config/opencode/opencode.jsonc" = {
-    source = ./opencode.jsonc;
+    source = opencodeJsonc;
   };
 
   home.file.".config/opencode/opencode-fallback.jsonc" = {
-    source = ./opencode-fallback.jsonc;
+    source = opencodeFallbackJsonc;
   };
 
   # OpenCode reports lowercase bash; Claude's Bash matcher is case-sensitive.

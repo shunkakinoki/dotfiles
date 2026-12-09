@@ -14,7 +14,7 @@ if [ -n "$CLIPROXY_KEY" ]; then
   # credential and may bypass the configured proxy base URL. Keep only the
   # Gemini API-key route for CLIProxy.
   unset GOOGLE_API_KEY
-  export GOOGLE_GEMINI_BASE_URL="${CLIPROXY_GEMINI_BASE_URL:-https://cliproxy.shunkakinoki.com/v1}"
+  export GOOGLE_GEMINI_BASE_URL="${CLIPROXY_GEMINI_BASE_URL:-${CLIPROXY_BASE_URL:-https://cliproxy.shunkakinoki.com}/v1}"
 fi
 
 traces_hooks_installed() {

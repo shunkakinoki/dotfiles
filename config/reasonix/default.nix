@@ -1,13 +1,21 @@
 {
   config,
   pkgs,
+  inputs,
   ...
 }:
 let
+  cliproxy = import ../shared/cliproxy-base-url.nix;
+  configToml = cliproxy.rewriteFile {
+    inherit pkgs;
+    inherit (inputs) host;
+    name = "reasonix-config.toml";
+    src = ./config.toml;
+  };
   hydrateScript =
     let
       vars = {
-        template = "${./config.toml}";
+        template = "${configToml}";
         tomlq = "${pkgs.yq}/bin/tomlq";
         awk = "${pkgs.gawk}/bin/awk";
       };

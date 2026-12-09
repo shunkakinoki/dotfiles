@@ -1,6 +1,20 @@
-_: {
+{
+  pkgs,
+  inputs,
+  ...
+}:
+let
+  cliproxy = import ../shared/cliproxy-base-url.nix;
+  modelsJson = cliproxy.rewriteFile {
+    inherit pkgs;
+    inherit (inputs) host;
+    name = "pi-models.json";
+    src = ./models.json;
+  };
+in
+{
   home.file.".pi/agent/models.json" = {
-    source = ./models.json;
+    source = modelsJson;
   };
   home.file.".pi/agent/settings.json" = {
     source = ./settings.json;
