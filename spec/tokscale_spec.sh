@@ -279,7 +279,7 @@ out="" url=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -o) out="$2"; shift 2 ;;
-    -H|--max-time) shift 2 ;;
+    -H|--max-time|--max-filesize) shift 2 ;;
     -*) shift ;;
     *) url="$1"; shift ;;
   esac
@@ -312,7 +312,7 @@ pull_twice() {
 
 It 'extracts only regular transcript files and records the VM'
 When call pull
-The output should include 'ingested=1 failed=0'
+The output should include 'ingested=1 failed=0 rejected=0'
 The path "$FAKE_HOME/vm-pool-sessions/claude/projects/-workspace/session-1.jsonl" should be file
 The path "$FAKE_HOME/vm-pool-sessions/claude/projects/-workspace/planted.jsonl" should not be exist
 The contents of file "$FAKE_HOME/.local/state/vm-pool-sessions/ingested" should equal 'vm_a'
@@ -320,7 +320,19 @@ End
 
 It 'does not download an already ingested VM again'
 When call pull_twice
-The output should include 'ingested=0 failed=0'
+The output should include 'ingested=0 failed=0 rejected=0'
+End
+
+pull_over_existing() {
+  mkdir -p "$FAKE_HOME/vm-pool-sessions/claude/projects/-workspace"
+  echo original >"$FAKE_HOME/vm-pool-sessions/claude/projects/-workspace/session-1.jsonl"
+  pull
+}
+
+It 'never overwrites sessions already in the root'
+When call pull_over_existing
+The output should include 'ingested=1'
+The contents of file "$FAKE_HOME/vm-pool-sessions/claude/projects/-workspace/session-1.jsonl" should equal 'original'
 End
 
 It 'skips quietly without an agents/prd token'
