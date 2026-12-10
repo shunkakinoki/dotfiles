@@ -27,7 +27,7 @@ let
   authorizedKeysFile = pkgs.writeText "beskar-authorized-keys" (
     pkgs.lib.concatStringsSep "\n" sshAuthorizedKeys.beskar + "\n"
   );
-  mkCloudflaredCliproxyService =
+  mkCloudflaredBeskarIngressService =
     {
       description,
       metricsAddr,
@@ -43,7 +43,7 @@ let
           "network-online.target"
           "cliproxyapi.service"
         ];
-        ConditionPathExists = "%h/.config/cloudflared/beskar-cliproxy.token";
+        ConditionPathExists = "%h/.config/cloudflared/beskar-ingress.token";
         # Keep active tunnel connectors running across home-manager switches so
         # dotfiles-updater never tears down all edge connections or aborts
         # in-flight LLM streams (which returns Cloudflare 530).
@@ -51,7 +51,7 @@ let
       };
       Service = {
         Type = "simple";
-        ExecStart = "${pkgs.cloudflared}/bin/cloudflared tunnel --no-autoupdate --metrics ${metricsAddr} run --token-file %h/.config/cloudflared/beskar-cliproxy.token";
+        ExecStart = "${pkgs.cloudflared}/bin/cloudflared tunnel --no-autoupdate --metrics ${metricsAddr} run --token-file %h/.config/cloudflared/beskar-ingress.token";
         Restart = "always";
         RestartSec = 3;
         UMask = "0077";
@@ -184,13 +184,13 @@ home-manager.lib.homeManagerConfiguration {
             Install.WantedBy = [ "default.target" ];
           };
 
-        systemd.user.services.cloudflared-cliproxy = mkCloudflaredCliproxyService {
-          description = "Cloudflare Tunnel for CLI Proxy API (primary)";
+        systemd.user.services.cloudflared-beskar-ingress = mkCloudflaredBeskarIngressService {
+          description = "Cloudflare Tunnel for Beskar ingress (primary)";
           metricsAddr = "127.0.0.1:20241";
         };
 
-        systemd.user.services.cloudflared-cliproxy-2 = mkCloudflaredCliproxyService {
-          description = "Cloudflare Tunnel for CLI Proxy API (secondary)";
+        systemd.user.services.cloudflared-beskar-ingress-2 = mkCloudflaredBeskarIngressService {
+          description = "Cloudflare Tunnel for Beskar ingress (secondary)";
           metricsAddr = "127.0.0.1:20242";
         };
 
