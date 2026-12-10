@@ -18,6 +18,7 @@ DEVIN_CLI_CDN="${DEVIN_CLI_CDN:-https://static.devin.ai/cli}"
 NAMESPACE_DEVBOX_VERSIONS_URL="${NAMESPACE_DEVBOX_VERSIONS_URL:-https://private-api.global.namespaceapis.com/nsl.versions.VersionsService/GetLatest}"
 NAMESPACE_DEVBOX_RELEASE_CDN="${NAMESPACE_DEVBOX_RELEASE_CDN:-https://nsl-public-assets.t3.tigrisfiles.io/devbox/releases}"
 GH_RELEASE_API="${GH_RELEASE_API:-repos/cli/cli/releases/latest}"
+FX_RELEASE_API="${FX_RELEASE_API:-repos/vercel-labs/fx/releases/latest}"
 
 # Colors for output
 RED='\033[0;31m'
@@ -45,6 +46,7 @@ usage() {
   echo "  blacksmith-testbox-cli - Upgrade the pinned Blacksmith Testbox CLI binaries"
   echo "  crabbox - Upgrade the pinned Crabbox binaries"
   echo "  devin - Upgrade the pinned Devin CLI binaries"
+  echo "  fx-harness - Upgrade the pinned fx harness binaries"
   echo "  gh - Upgrade the pinned GitHub CLI release and Go vendor hash"
   echo "  moshi-hook - Upgrade the pinned moshi-hook binaries"
   echo "  namespace-devbox - Upgrade the pinned Namespace devbox CLI binaries"
@@ -506,6 +508,77 @@ upgrade_crabbox() {
   log_info "✅ crabbox upgraded from ${current_version:-unknown} to $version"
 }
 
+upgrade_fx_harness() (
+  local release tag version asset digest staged
+  local linux_aarch64 linux_x86_64 macos_aarch64 macos_x86_64
+
+  require_command gh
+  require_command jq
+  release="$(gh api "$FX_RELEASE_API")"
+  tag="$(jq -er 'select(.draft == false and .prerelease == false) | .tag_name | strings' <<<"$release")"
+  if [[ ! $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    log_error "Invalid fx harness tag: $tag"
+    exit 1
+  fi
+  version="${tag#v}"
+
+  fx_digest() {
+    asset="$1"
+    digest="$(jq -er --arg asset "$asset" '
+      [.assets[] | select(.name == $asset) | .digest]
+      | select(length == 1) | .[0] | strings | select(startswith("sha256:"))
+    ' <<<"$release")" || return 1
+    digest="${digest#sha256:}"
+    validate_checksum "$asset" "$digest"
+    printf '%s\n' "$digest"
+  }
+
+  linux_aarch64="$(fx_digest fx-linux-aarch64.tar.gz)"
+  linux_x86_64="$(fx_digest fx-linux-x86_64.tar.gz)"
+  macos_aarch64="$(fx_digest fx-macos-aarch64.tar.gz)"
+  macos_x86_64="$(fx_digest fx-macos-x86_64.tar.gz)"
+
+  staged="$(mktemp "$OVERLAY_FILE.fx.XXXXXX")"
+  trap 'rm -f "$staged"' EXIT
+  cp -p "$OVERLAY_FILE" "$staged"
+  awk -v version="$version" \
+    -v linux_aarch64="$linux_aarch64" -v linux_x86_64="$linux_x86_64" \
+    -v macos_aarch64="$macos_aarch64" -v macos_x86_64="$macos_x86_64" '
+    BEGIN {
+      hashes["aarch64-linux"] = linux_aarch64
+      hashes["x86_64-linux"] = linux_x86_64
+      hashes["aarch64-darwin"] = macos_aarch64
+      hashes["x86_64-darwin"] = macos_x86_64
+    }
+    /fx-harness = prev.stdenvNoCC.mkDerivation rec \{/ { in_fx = 1; blocks++ }
+    in_fx && /version = "[^"]*";/ {
+      versions += sub(/version = "[^"]*";/, "version = \"" version "\";")
+    }
+    in_fx && /^[[:space:]]*"[^"]+" = "[[:xdigit:]]+";/ {
+      key = $0
+      sub(/^[[:space:]]*"/, "", key)
+      sub(/".*/, "", key)
+      if (key in hashes) {
+        seen[key] += sub(/= "[[:xdigit:]]+";/, "= \"" hashes[key] "\";")
+      }
+    }
+    in_fx && /meta.mainProgram = "fx"/ { in_fx = 0; ends++ }
+    { print }
+    END {
+      ok = (blocks == 1 && ends == 1 && versions == 1)
+      for (key in hashes) if (seen[key] != 1) ok = 0
+      if (!ok) {
+        print "expected one fx version and exactly one checksum per platform" > "/dev/stderr"
+        exit 1
+      }
+    }
+  ' "$OVERLAY_FILE" >"$staged"
+  if ! cmp -s "$OVERLAY_FILE" "$staged"; then
+    mv -f "$staged" "$OVERLAY_FILE"
+  fi
+  log_info "fx harness pinned to $tag"
+)
+
 upgrade_devin() {
   local version current_version manifest
   local darwin_arm64 darwin_x86_64 linux_arm64 linux_x86_64
@@ -726,6 +799,10 @@ main() {
     require_command sed
     upgrade_devin
     ;;
+  fx-harness)
+    require_command awk
+    upgrade_fx_harness
+    ;;
   gh)
     require_command awk
     require_command nix
@@ -765,6 +842,7 @@ main() {
     upgrade_blacksmith_testbox_cli
     upgrade_crabbox
     upgrade_devin
+    upgrade_fx_harness
     upgrade_gh
     upgrade_moshi_hook
     upgrade_namespace_devbox
