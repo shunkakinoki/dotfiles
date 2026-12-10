@@ -21,9 +21,9 @@ End
 End
 
 Describe 'home-manager/services/qmd/default.nix'
-It 'enables on kyber and galactica only'
-When run bash -c "grep 'isKyber || isGalactica' '$PWD/home-manager/services/qmd/default.nix'"
-The output should include 'isKyber || isGalactica'
+It 'enables on beskar and galactica only'
+When run bash -c "grep 'isBeskar || isGalactica' '$PWD/home-manager/services/qmd/default.nix'"
+The output should include 'isBeskar || isGalactica'
 End
 
 It 'runs qmd mcp --http'
