@@ -338,11 +338,9 @@ The status should be success
 The output should equal 'ok'
 End
 
-It 'pins postgres and paperclip images by SHA256 digest and locks cliproxy objectstore to 0700'
+It 'pins postgres image by SHA256 digest and locks cliproxy objectstore to 0700'
 When run bash -c '
       grep -Eq "IMAGE=\"postgres:18@sha256:[0-9a-f]{64}\"" "'"$PWD"'/home-manager/services/docker-postgres/start-postgres.sh" &&
-      grep -Eq "ghcr\.io/paperclipai/paperclip:latest@sha256:[0-9a-f]{64}" "'"$PWD"'/home-manager/services/paperclip/start.sh" &&
-      grep -Fq -- "--security-opt=no-new-privileges:true" "'"$PWD"'/home-manager/services/paperclip/start.sh" &&
       grep -Fq "chmod 700 \"\$CONFIG_DIR\" \"\$CONFIG_DIR/objectstore\"" "'"$PWD"'/home-manager/services/cliproxyapi/scripts/start.sh" &&
       echo ok
     '
@@ -505,7 +503,7 @@ End
 
 It 'enforces NoNewPrivileges and UMask 0077 across hardened background systemd user services'
 When run bash -c '
-      for s in caam cass code-syncer cpa-manager-plus crabbox disk-cleanup docker-postgres mempalace-exporter moshi-hook neverssl-keepalive obsidian ollama paperclip qmd reasonix roborev screenshot-clipboard tmux-session-logger tokscale; do
+      for s in caam cass code-syncer cpa-manager-plus crabbox disk-cleanup docker-postgres mempalace-exporter moshi-hook neverssl-keepalive obsidian ollama qmd reasonix roborev screenshot-clipboard tmux-session-logger tokscale; do
         f="'"$PWD"'/home-manager/services/$s/default.nix"
         grep -Fq "NoNewPrivileges = true;" "$f" || { echo "missing NoNewPrivileges in $s"; exit 1; }
         grep -Fq "UMask = \"0077\";" "$f" || { echo "missing UMask in $s"; exit 2; }
@@ -1025,12 +1023,11 @@ When run bash -c '
         home-manager/services/cliproxyapi/scripts/start.sh \
         home-manager/services/cliproxyapi/scripts/swap.sh \
         home-manager/services/cpa-manager-plus/start.sh \
-        home-manager/services/docker-postgres/start-postgres.sh \
-        home-manager/services/paperclip/start.sh; do
+        home-manager/services/docker-postgres/start-postgres.sh; do
         grep -Fq -- "--cap-drop=ALL" "'"$PWD"'/$f" || { echo "missing cap-drop in $f"; exit 2; }
         grep -Fq -- "--ulimit core=0:0" "'"$PWD"'/$f" || { echo "missing core ulimit in $f"; exit 2; }
       done
-      jq -e ".customManagers | map(.managerFilePatterns[]) | index(\"/^home-manager/services/paperclip/start\\\\.sh$/\") != null and index(\"/^home-manager/services/docker-postgres/start-postgres\\\\.sh$/\") != null" "'"$PWD"'/renovate.json" >/dev/null || exit 3
+      jq -e ".customManagers | map(.managerFilePatterns[]) | index(\"/^home-manager/services/docker-postgres/start-postgres\\\\.sh$/\") != null" "'"$PWD"'/renovate.json" >/dev/null || exit 3
       ! grep -Fq -- "--remote-debugging-port=9222" "'"$PWD"'/home-manager/services/obsidian/obsidian-headless.sh" || exit 4
       grep -Fq "LimitCORE=0" "'"$PWD"'/config/k3s/k3s.service" || exit 5
       ! grep -Fq "LimitCORE=infinity" "'"$PWD"'/config/k3s/k3s.service" || exit 6
@@ -1039,7 +1036,6 @@ When run bash -c '
         home-manager/services/cliproxyapi/default.nix \
         home-manager/services/cpa-manager-plus/default.nix \
         home-manager/services/docker-postgres/default.nix \
-        home-manager/services/paperclip/default.nix \
         home-manager/services/crabbox/default.nix \
         home-manager/services/hermes/default.nix \
         home-manager/services/openclaw/default.nix \

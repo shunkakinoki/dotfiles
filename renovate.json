@@ -49,11 +49,10 @@
       "managerFilePatterns": [
         "/^home-manager/services/cliproxyapi/scripts/start\\.sh$/",
         "/^home-manager/services/cpa-manager-plus/start\\.sh$/",
-        "/^home-manager/services/paperclip/start\\.sh$/",
         "/^Makefile$/"
       ],
       "matchStrings": [
-        "(?:CLIPROXYAPI_IMAGE|CPA_MANAGER_PLUS_IMAGE|PAPERCLIP_IMAGE):-(?<depName>[a-z0-9._/-]+):(?<currentValue>[a-zA-Z0-9._-]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+        "(?:CLIPROXYAPI_IMAGE|CPA_MANAGER_PLUS_IMAGE):-(?<depName>[a-z0-9._/-]+):(?<currentValue>[a-zA-Z0-9._-]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
       ],
       "datasourceTemplate": "docker"
     },
