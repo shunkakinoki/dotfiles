@@ -258,3 +258,163 @@ The output should not include 'crontab'
 End
 
 End
+
+Describe 'tokscale/pull-vm-pool-sessions.sh'
+PULL_SCRIPT="$PWD/home-manager/services/tokscale/pull-vm-pool-sessions.sh"
+setup() {
+  MOCK_BIN=$(mktemp -d)
+  MOCK_ORIGINAL_PATH="$PATH"
+  export PATH="$MOCK_BIN:$PATH"
+  FAKE_HOME=$(mktemp -d)
+  SERVED=$(mktemp -d)
+  mkdir -p "$SERVED/manifests" "$SERVED/sessions/vm_a/claude/projects/-workspace"
+  touch "$SERVED/manifests/bad id.json"
+  printf '%s\n' '{"files":[{"path":"claude/projects/-workspace/session-1.jsonl","size":3}]}' >"$SERVED/manifests/vm_a.json"
+  printf '%s\n' '{}' >"$SERVED/sessions/vm_a/claude/projects/-workspace/session-1.jsonl"
+  export SERVED
+  cat >"$MOCK_BIN/rclone" <<'EOF'
+#!/usr/bin/env bash
+[ "$RCLONE_CONFIG_VMPOOL_ACCESS_KEY_ID" = key-id ] || exit 1
+case "$1" in
+  lsf) ls "$SERVED/manifests" ;;
+  cat) head -c "$3" "$SERVED/manifests/${4##*/}" ;;
+  copy)
+    [ "${COPY_STATUS:-0}" = 0 ] || exit "$COPY_STATUS"
+    [ "$4" = --files-from-raw ] || exit 3
+    src="$SERVED/sessions/${2#vmpool:vm-pool-sessions/sessions/}"
+    [ -d "$src" ] || exit 3
+    while IFS= read -r path; do
+      mkdir -p "$3/$(dirname "$path")"
+      [ ! -f "$src/$path" ] || cp "$src/$path" "$3/$path"
+    done <"$5"
+    ;;
+  *) exit 1 ;;
+esac
+EOF
+  chmod +x "$MOCK_BIN/rclone"
+}
+
+cleanup() {
+  export PATH="$MOCK_ORIGINAL_PATH"
+  rm -rf "$MOCK_BIN" "$FAKE_HOME" "$SERVED"
+}
+
+Before 'setup'
+After 'cleanup'
+
+pull() {
+  env HOME="$FAKE_HOME" VM_POOL_SESSIONS_R2_ACCESS_KEY_ID=key-id \
+    VM_POOL_SESSIONS_R2_SECRET_ACCESS_KEY=secret VM_POOL_SESSIONS_ROOT="$FAKE_HOME/vm-pool-sessions" bash "$PULL_SCRIPT"
+}
+
+pull_twice() {
+  pull >/dev/null && pull
+}
+
+It 'copies each harvested VM from R2 and records it'
+When call pull
+The output should include 'ingested=1 failed=0'
+The path "$FAKE_HOME/vm-pool-sessions/claude/projects/vm_a/-workspace/session-1.jsonl" should be file
+The contents of file "$FAKE_HOME/.local/state/vm-pool-sessions/ingested" should equal 'vm_a'
+End
+
+It 'does not download an already ingested VM again'
+When call pull_twice
+The output should include 'ingested=0 failed=0'
+End
+
+pull_over_existing() {
+  mkdir -p "$FAKE_HOME/vm-pool-sessions/claude/projects/vm_a/-workspace"
+  echo original >"$FAKE_HOME/vm-pool-sessions/claude/projects/vm_a/-workspace/session-1.jsonl"
+  pull
+}
+
+It 'never overwrites sessions already in the root'
+When call pull_over_existing
+The stdout should include 'ingested=0 failed=1'
+The stderr should include 'incomplete; not recorded as ingested'
+The status should be failure
+The contents of file "$FAKE_HOME/vm-pool-sessions/claude/projects/vm_a/-workspace/session-1.jsonl" should equal 'original'
+End
+
+pull_two_vms() {
+  mkdir -p "$SERVED/sessions/vm_b/claude/projects/-workspace"
+  cp "$SERVED/manifests/vm_a.json" "$SERVED/manifests/vm_b.json"
+  printf '%s\n' '[]' >"$SERVED/sessions/vm_b/claude/projects/-workspace/session-1.jsonl"
+  pull
+}
+
+It 'keeps matching relative paths under distinct VM namespaces'
+When call pull_two_vms
+The output should include 'ingested=2 failed=0'
+The contents of file "$FAKE_HOME/vm-pool-sessions/claude/projects/vm_a/-workspace/session-1.jsonl" should equal '{}'
+The contents of file "$FAKE_HOME/vm-pool-sessions/claude/projects/vm_b/-workspace/session-1.jsonl" should equal '[]'
+End
+
+pull_wrong_size() {
+  printf '%s\n' '{"files":[{"path":"claude/projects/-workspace/session-1.jsonl","size":4}]}' >"$SERVED/manifests/vm_a.json"
+  pull
+}
+
+pull_bad_path() {
+  printf '%s\n' '{"files":[{"path":"claude/projects/../other.jsonl","size":3}]}' >"$SERVED/manifests/vm_a.json"
+  pull
+}
+
+pull_duplicate() {
+  printf '%s\n' '{"files":[{"path":"claude/projects/a.jsonl","size":3},{"path":"claude/projects/a.jsonl","size":3}]}' >"$SERVED/manifests/vm_a.json"
+  pull
+}
+
+pull_missing() {
+  rm -f "$SERVED/sessions/vm_a/claude/projects/-workspace/session-1.jsonl"
+  pull
+}
+
+pull_oversized_total() {
+  jq -n '{files: [range(9)|{path: ("claude/projects/" + tostring + ".jsonl"), size: 268435456}]}' >"$SERVED/manifests/vm_a.json"
+  pull
+}
+
+pull_symlink_parent() {
+  mkdir -p "$FAKE_HOME/vm-pool-sessions/claude/projects"
+  ln -s "$FAKE_HOME" "$FAKE_HOME/vm-pool-sessions/claude/projects/vm_a"
+  pull
+}
+
+pull_capped() {
+  COPY_STATUS=8 pull
+}
+
+pull_excess_files() {
+  jq -n '{files: [range(5001)|{path: ("claude/projects/" + tostring + ".jsonl"), size: 0}]}' >"$SERVED/manifests/vm_a.json"
+  pull
+}
+
+Describe 'invalid or incomplete harvest'
+Parameters
+pull_wrong_size
+pull_bad_path
+pull_duplicate
+pull_missing
+pull_oversized_total
+pull_symlink_parent
+pull_capped
+pull_excess_files
+End
+It "leaves no scanned files or ingest marker after $1"
+When call "$1"
+The stdout should include 'ingested=0 failed=1'
+The stderr should include 'incomplete; not recorded as ingested'
+The status should be failure
+The path "$FAKE_HOME/vm-pool-sessions/claude/projects/vm_a/-workspace/session-1.jsonl" should not be exist
+The contents of file "$FAKE_HOME/.local/state/vm-pool-sessions/ingested" should equal ''
+End
+End
+
+It 'skips quietly without an agents/prd token'
+When run env HOME="$FAKE_HOME" VM_POOL_SESSIONS_ROOT="$FAKE_HOME/root" bash "$PULL_SCRIPT"
+The stderr should include 'skipping VM Pool session pull'
+The status should be success
+End
+End
