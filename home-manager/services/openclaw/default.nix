@@ -32,8 +32,8 @@ let
     text = builtins.readFile ./gateway-tmp-cleanup.sh;
   };
 in
-# Only enable on kyber (gateway host)
-lib.mkIf host.isKyber {
+# Only enable on beskar (gateway host)
+lib.mkIf host.isBeskar {
   # Ensure OpenClaw directories exist with correct permissions
   home.activation.openclawSetup = config.lib.dag.entryAfter [ "writeBoundary" ] ''
     $DRY_RUN_CMD ${pkgs.bash}/bin/bash "${./activate.sh}" "${homeDir}"
@@ -97,7 +97,7 @@ lib.mkIf host.isKyber {
   # Keep the gateway loopback-only while making it reachable from k3s. The
   # proxy binds exclusively to Kyber's CNI bridge, so port 18789 is not exposed
   # on the public or Tailscale interfaces.
-  systemd.user.services.openclaw-k3s-proxy = {
+  systemd.user.services.openclaw-k3s-proxy = lib.mkIf host.isK3sServer {
     Unit = {
       Description = "OpenClaw k3s bridge proxy";
       After = [ "openclaw-gateway.service" ];
