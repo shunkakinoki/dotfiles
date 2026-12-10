@@ -808,37 +808,39 @@ let
         assert !(cfg.systemd.user.services.cliproxyapi-backup.Service ? IOReadBandwidthMax);
         assert !(cfg.systemd.user.services.cliproxyapi-backup.Service ? IOReadIOPSMax);
         assert !(cfg.systemd.user.services ? cliproxyapi-ingress);
-        assert cfg.systemd.user.services ? cloudflared-cliproxy;
-        assert cfg.systemd.user.services ? cloudflared-cliproxy-2;
+        assert cfg.systemd.user.services ? cloudflared-beskar-ingress;
+        assert cfg.systemd.user.services ? cloudflared-beskar-ingress-2;
         assert
-          cfg.systemd.user.services.cloudflared-cliproxy.Unit.ConditionPathExists
-          == "%h/.config/cloudflared/beskar-cliproxy.token";
-        assert cfg.systemd.user.services.cloudflared-cliproxy.Unit.X-SwitchMethod == "keep-old";
+          cfg.systemd.user.services.cloudflared-beskar-ingress.Unit.ConditionPathExists
+          == "%h/.config/cloudflared/beskar-ingress.token";
+        assert cfg.systemd.user.services.cloudflared-beskar-ingress.Unit.X-SwitchMethod == "keep-old";
         assert
-          cfg.systemd.user.services.cloudflared-cliproxy.Unit.After == [
+          cfg.systemd.user.services.cloudflared-beskar-ingress.Unit.After == [
             "network-online.target"
             "cliproxyapi.service"
           ];
-        assert lib.length cfg.systemd.user.services.cloudflared-cliproxy.Service.ExecStart == 1;
+        assert lib.length cfg.systemd.user.services.cloudflared-beskar-ingress.Service.ExecStart == 1;
         assert lib.hasSuffix
-          "/bin/cloudflared tunnel --no-autoupdate --metrics 127.0.0.1:20241 run --token-file %h/.config/cloudflared/beskar-cliproxy.token"
-          (lib.head cfg.systemd.user.services.cloudflared-cliproxy.Service.ExecStart);
-        assert cfg.systemd.user.services.cloudflared-cliproxy.Service.Restart == "always";
-        assert cfg.systemd.user.services.cloudflared-cliproxy.Service.RestartSec == 3;
-        assert cfg.systemd.user.services.cloudflared-cliproxy.Service.UMask == "0077";
-        assert cfg.systemd.user.services.cloudflared-cliproxy.Service.NoNewPrivileges;
-        assert cfg.systemd.user.services.cloudflared-cliproxy.Install.WantedBy == [ "default.target" ];
+          "/bin/cloudflared tunnel --no-autoupdate --metrics 127.0.0.1:20241 run --token-file %h/.config/cloudflared/beskar-ingress.token"
+          (lib.head cfg.systemd.user.services.cloudflared-beskar-ingress.Service.ExecStart);
+        assert cfg.systemd.user.services.cloudflared-beskar-ingress.Service.Restart == "always";
+        assert cfg.systemd.user.services.cloudflared-beskar-ingress.Service.RestartSec == 3;
+        assert cfg.systemd.user.services.cloudflared-beskar-ingress.Service.UMask == "0077";
+        assert cfg.systemd.user.services.cloudflared-beskar-ingress.Service.NoNewPrivileges;
         assert
-          cfg.systemd.user.services.cloudflared-cliproxy-2.Unit.ConditionPathExists
-          == "%h/.config/cloudflared/beskar-cliproxy.token";
-        assert cfg.systemd.user.services.cloudflared-cliproxy-2.Unit.X-SwitchMethod == "keep-old";
-        assert lib.length cfg.systemd.user.services.cloudflared-cliproxy-2.Service.ExecStart == 1;
+          cfg.systemd.user.services.cloudflared-beskar-ingress.Install.WantedBy == [ "default.target" ];
+        assert
+          cfg.systemd.user.services.cloudflared-beskar-ingress-2.Unit.ConditionPathExists
+          == "%h/.config/cloudflared/beskar-ingress.token";
+        assert cfg.systemd.user.services.cloudflared-beskar-ingress-2.Unit.X-SwitchMethod == "keep-old";
+        assert lib.length cfg.systemd.user.services.cloudflared-beskar-ingress-2.Service.ExecStart == 1;
         assert lib.hasSuffix
-          "/bin/cloudflared tunnel --no-autoupdate --metrics 127.0.0.1:20242 run --token-file %h/.config/cloudflared/beskar-cliproxy.token"
-          (lib.head cfg.systemd.user.services.cloudflared-cliproxy-2.Service.ExecStart);
-        assert cfg.systemd.user.services.cloudflared-cliproxy-2.Service.Restart == "always";
-        assert cfg.systemd.user.services.cloudflared-cliproxy-2.Service.RestartSec == 3;
-        assert cfg.systemd.user.services.cloudflared-cliproxy-2.Install.WantedBy == [ "default.target" ];
+          "/bin/cloudflared tunnel --no-autoupdate --metrics 127.0.0.1:20242 run --token-file %h/.config/cloudflared/beskar-ingress.token"
+          (lib.head cfg.systemd.user.services.cloudflared-beskar-ingress-2.Service.ExecStart);
+        assert cfg.systemd.user.services.cloudflared-beskar-ingress-2.Service.Restart == "always";
+        assert cfg.systemd.user.services.cloudflared-beskar-ingress-2.Service.RestartSec == 3;
+        assert
+          cfg.systemd.user.services.cloudflared-beskar-ingress-2.Install.WantedBy == [ "default.target" ];
         assert cfg.systemd.user.services.cliproxyapi.Service.UMask == "0077";
         assert cfg.systemd.user.services ? kamino-tunnel-1;
         assert cfg.systemd.user.services.kamino-tunnel-1.Service.UMask == "0077";
