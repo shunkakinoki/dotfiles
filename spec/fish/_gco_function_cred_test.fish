@@ -13,6 +13,14 @@ function git
             else
                 echo "topic"
             end
+        case rev-parse
+            if contains -- '--verify' $argv
+                if string match -q 'refs/remotes/origin/*' -- "$argv[-1]"
+                    echo fetched-commit
+                else
+                    echo local-commit
+                end
+            end
         case config
             printf '\n!bun -e "broken"\n'
     end
@@ -21,6 +29,6 @@ end
 _gco_function
 
 @test "overrides local GitHub credential helper on checkout" (grep -c "^-c credential.https://github.com.helper= -c credential.https://github.com.helper=!gh auth git-credential checkout main --\$" $call_log) -eq 1
-@test "overrides local GitHub credential helper on pull" (grep -c "^-c credential.https://github.com.helper= -c credential.https://github.com.helper=!gh auth git-credential pull --ff-only origin main\$" $call_log) -eq 1
+@test "overrides local GitHub credential helper on fetch" (grep -c "^-c credential.https://github.com.helper= -c credential.https://github.com.helper=!gh auth git-credential fetch origin refs/heads/main:refs/remotes/origin/main\$" $call_log) -eq 1
 
 rm -f $call_log

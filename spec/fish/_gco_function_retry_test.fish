@@ -25,10 +25,18 @@ function git
                 echo topic
             end
         case rev-parse
+            if contains -- '--verify' $argv
+                if string match -q 'refs/remotes/origin/*' -- "$argv[-1]"
+                    echo fetched-commit
+                else
+                    echo local-commit
+                end
+                return 0
+            end
             if contains -- '--git-path' $argv
                 echo "$lock"
             end
-        case checkout pull
+        case checkout merge
             if test "$argv[1]" = "$fail_command"
                 set attempts (math $attempts + 1)
                 if test "$attempts" -eq 1
@@ -51,12 +59,12 @@ set checkout_status $status
 @test "retries checkout once" (grep -c "^checkout main" $call_log) -eq 2
 
 printf '' >"$call_log"
-set fail_command pull
+set fail_command merge
 set attempts 0
 _gco_function 2>/dev/null
 set pull_status $status
-@test "succeeds after a pull index-lock race clears" $pull_status -eq 0
-@test "retries fast-forward pull once" (grep -c "^pull --ff-only origin main" $call_log) -eq 2
+@test "succeeds after a merge index-lock race clears" $pull_status -eq 0
+@test "retries fast-forward merge once" (grep -c "^merge --ff-only --no-autostash fetched-commit" $call_log) -eq 2
 
 printf '' >"$call_log"
 set fail_command checkout
@@ -76,6 +84,6 @@ _gco_function 2>/dev/null
 set unrelated_status $status
 @test "does not retry an unrelated checkout error even if a lock exists" (grep -c "^checkout main" $call_log) -eq 1
 @test "propagates an unrelated checkout error" $unrelated_status -eq 128
-@test "does not pull if checkout failed" (grep -c "^pull " $call_log) -eq 0
+@test "does not merge if checkout failed" (grep -c "^merge " $call_log) -eq 0
 
 rm -f "$call_log" "$lock"
