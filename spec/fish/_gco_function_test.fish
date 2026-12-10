@@ -5,6 +5,7 @@ source $fn/_gco_function.fish
 set call_log (mktemp)
 set -g current_branch topic
 set -g remote_head refs/remotes/origin/main
+set -g tracking_branch ""
 
 function git
     echo $argv >> $call_log
@@ -14,6 +15,10 @@ function git
                 test -n "$remote_head"; and echo "$remote_head"
             else
                 echo "$current_branch"
+            end
+        case rev-parse
+            if contains -- '@{upstream}' $argv
+                test -n "$tracking_branch"; and echo "$tracking_branch"
             end
     end
 end
@@ -25,8 +30,10 @@ _gco_function
 
 printf '' >$call_log
 set current_branch main
+set tracking_branch origin/main
 _gco_function
 @test "skips checkout when already on the default branch" (grep -c "^checkout " $call_log) -eq 0
+@test "does not rewrite correct upstream tracking" (grep -c "^branch --set-upstream-to" $call_log) -eq 0
 @test "still fast-forwards when already on the default branch" (grep -c "^pull --ff-only origin main\$" $call_log) -eq 1
 
 printf '' >$call_log
