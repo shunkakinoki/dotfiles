@@ -88,14 +88,25 @@ export ANTHROPIC_AUTH_TOKEN="$CLIPROXY_API_KEY"
 export OPENAI_API_KEY="$CLIPROXY_API_KEY"
 export BETTER_AUTH_SECRET PAPERCLIP_TOOL_ACTION_SIGNING_SECRET
 
+# The image starts as root only to remap its node user to these IDs, then
+# drops privileges. On root-owned hosts (such as beskar), remapping node to
+# UID 0 fails in usermod because PID 1 owns UID 0, so keep the image's default
+# non-root node UID/GID (1000:1000) instead.
+CONTAINER_UID="$(id -u)"
+CONTAINER_GID="$(id -g)"
+if [ "$CONTAINER_UID" -eq 0 ]; then
+  CONTAINER_UID=1000
+fi
+if [ "$CONTAINER_GID" -eq 0 ]; then
+  CONTAINER_GID=1000
+fi
+
 docker_args=(
   run
   --rm
   --name "$CONTAINER_NAME"
-  # The image starts as root only to remap its node user to these IDs, then
-  # drops privileges, so the bind-mounted home stays owned by the service user.
-  -e "USER_UID=$(id -u)"
-  -e "USER_GID=$(id -g)"
+  -e "USER_UID=${CONTAINER_UID}"
+  -e "USER_GID=${CONTAINER_GID}"
   # Isolate Paperclip on bridge networking so container workloads cannot reach
   # host loopback services; publish UI only on loopback and reach CLIProxyAPI via host-gateway.
   -p "127.0.0.1:3100:3100"

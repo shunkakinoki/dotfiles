@@ -1533,11 +1533,11 @@ systemctl-noctalia-shell: ## Restart noctalia-shell (quickshell) after Nix rebui
 .PHONY: systemctl-obsidian
 systemctl-obsidian: ## Restart Obsidian headless systemd user service.
 	@echo "🔄 Restarting obsidian..."
-	@if [ "$(DETECTED_HOST)" = "kyber" ] || [ "$(HOST)" = "kyber" ]; then \
+	@if [ "$(DETECTED_HOST)" = "beskar" ] || [ "$(HOST)" = "beskar" ]; then \
 		systemctl --user daemon-reload; \
 		systemctl --user restart obsidian.service; \
 	else \
-		echo "Skipping obsidian.service (host not kyber)"; \
+		echo "Skipping obsidian.service (host not beskar)"; \
 	fi
 	@echo "✅ obsidian restarted"
 
@@ -1552,31 +1552,31 @@ systemctl-ollama: ## Restart ollama systemd user service.
 .PHONY: systemctl-openclaw
 systemctl-openclaw: ## Restart OpenClaw gateway systemd user service.
 	@echo "🔄 Restarting openclaw..."
-	@if [ "$(DETECTED_HOST)" = "kyber" ] || [ "$(HOST)" = "kyber" ]; then \
+	@if [ "$(DETECTED_HOST)" = "beskar" ] || [ "$(HOST)" = "beskar" ]; then \
 		systemctl --user restart openclaw-gateway.service; \
 	else \
-		echo "Skipping openclaw-gateway.service (host not kyber)"; \
+		echo "Skipping openclaw-gateway.service (host not beskar)"; \
 	fi
 	@echo "✅ openclaw restarted"
 
 .PHONY: systemctl-paperclip
 systemctl-paperclip: ## Restart Paperclip systemd user service.
 	@echo "🔄 Restarting paperclip..."
-	@if [ "$(DETECTED_HOST)" = "kyber" ] || [ "$(HOST)" = "kyber" ]; then \
+	@if [ "$(DETECTED_HOST)" = "beskar" ] || [ "$(HOST)" = "beskar" ]; then \
 		systemctl --user restart paperclip.service; \
 	else \
-		echo "Skipping paperclip.service (host not kyber)"; \
+		echo "Skipping paperclip.service (host not beskar)"; \
 	fi
 	@echo "✅ paperclip restarted"
 
 .PHONY: systemctl-roborev
 systemctl-roborev: ## Restart roborev systemd user service.
 	@echo "🔄 Restarting roborev..."
-	@if [ "$(DETECTED_HOST)" = "matic" ] || [ "$(HOST)" = "matic" ] || [ "$(DETECTED_HOST)" = "kyber" ] || [ "$(HOST)" = "kyber" ] || [ "$(DETECTED_HOST)" = "kamino7" ] || [ "$(HOST)" = "kamino7" ]; then \
+	@if [ "$(DETECTED_HOST)" = "matic" ] || [ "$(HOST)" = "matic" ] || [ "$(DETECTED_HOST)" = "beskar" ] || [ "$(HOST)" = "beskar" ] || [ "$(DETECTED_HOST)" = "kamino7" ] || [ "$(HOST)" = "kamino7" ]; then \
 		systemctl --user daemon-reload; \
 		systemctl --user restart roborev.service; \
 	else \
-		echo "Skipping roborev.service (host not matic, kyber, or kamino7)"; \
+		echo "Skipping roborev.service (host not matic, beskar, or kamino7)"; \
 	fi
 	@echo "✅ roborev restarted"
 

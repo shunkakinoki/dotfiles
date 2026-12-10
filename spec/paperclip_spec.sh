@@ -42,11 +42,13 @@ The output should include 'if [ ! -f "$GENERATED_ENV" ]; then'
 The output should include 'if [ -z "${!key:-}" ]; then'
 End
 
-It 'restricts the persistent data directory to the service user'
-When run grep -E 'umask 077|chmod 700|USER_UID=\$\(id -u\)' "$START_SCRIPT"
+It 'restricts the persistent data directory and avoids remapping node to UID 0'
+When run grep -E 'umask 077|chmod 700|CONTAINER_UID="\$\(id -u\)"|USER_UID=\$\{CONTAINER_UID\}|CONTAINER_UID=1000' "$START_SCRIPT"
 The output should include 'umask 077'
 The output should include 'chmod 700'
-The output should include 'USER_UID=$(id -u)'
+The output should include 'CONTAINER_UID="$(id -u)"'
+The output should include 'CONTAINER_UID=1000'
+The output should include 'USER_UID=${CONTAINER_UID}'
 End
 
 It 'refuses to start without a CLIProxy key'
