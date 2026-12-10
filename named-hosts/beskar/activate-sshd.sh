@@ -19,6 +19,7 @@ PermitRootLogin prohibit-password
 PubkeyAuthentication yes
 AllowUsers root
 MaxAuthTries 3
+MaxStartups 64:30:128
 AuthenticationMethods publickey
 X11Forwarding no
 AllowAgentForwarding no

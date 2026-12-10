@@ -198,7 +198,7 @@ sshd-key-only)
   # sshd keeps the first value it reads, and cloud-init's 50-cloud-init.conf
   # enables passwords, so this drop-in must sort before it.
   dropin="${2:?sshd_config.d file required}"
-  content=$'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitEmptyPasswords no\nPermitRootLogin prohibit-password\nPubkeyAuthentication yes\nAuthenticationMethods publickey\nMaxAuthTries 3\nX11Forwarding no\nAllowAgentForwarding no\nPermitTunnel no\nLoginGraceTime 30\nClientAliveInterval 300\nClientAliveCountMax 2\nKexAlgorithms sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org\nCiphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com\nMACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com,umac-128-etm@openssh.com'
+  content=$'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitEmptyPasswords no\nPermitRootLogin prohibit-password\nPubkeyAuthentication yes\nAuthenticationMethods publickey\nMaxAuthTries 3\nMaxStartups 64:30:128\nX11Forwarding no\nAllowAgentForwarding no\nPermitTunnel no\nLoginGraceTime 30\nClientAliveInterval 300\nClientAliveCountMax 2\nKexAlgorithms sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org\nCiphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com\nMACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com,umac-128-etm@openssh.com'
   if [ ! -f "$dropin" ] || [ "$(cat "$dropin")" != "$content" ]; then
     printf '%s\n' "$content" >"$dropin"
     chmod 0644 "$dropin"
