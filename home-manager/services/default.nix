@@ -35,7 +35,6 @@ let
   qmd = ./qmd;
   openclaw = ./openclaw;
   opencodeHistoryArchive = ./opencode-history-archive;
-  paperclip = ./paperclip;
   photoBoothExport = import ./photo-booth-export { inherit pkgs; };
   reasonix = ./reasonix;
   roborev = ./roborev;
@@ -76,7 +75,6 @@ in
   qmd
   openclaw
   opencodeHistoryArchive
-  paperclip
   photoBoothExport
   reasonix
   roborev
