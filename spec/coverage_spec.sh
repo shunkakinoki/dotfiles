@@ -858,6 +858,7 @@ home-manager/services/t3-connect/runtime-npm.sh
 home-manager/services/t3-connect/select-library-path.sh
 home-manager/services/t3-connect/setup-browser.sh
 home-manager/services/t3-connect/sweep-tmp.sh
+home-manager/services/tokscale/pull-vm-pool-sessions.sh
 home-manager/services/tokscale/submit.sh
 hosts/darwin/activate-remove-backups.sh
 hosts/linux/activate-backup-files.sh

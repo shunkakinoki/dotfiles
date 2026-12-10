@@ -465,7 +465,7 @@ main() {
   HARNESS_PRUNE_MIN_AGE_DAYS="${HARNESS_PRUNE_MIN_AGE_DAYS:-14}"
   HARNESS_MAX_FILES="${HARNESS_ARCHIVE_MAX_FILES:-250}"
   HARNESS_PRUNE_LOCAL="${HARNESS_ARCHIVE_PRUNE_LOCAL:-1}"
-  HARNESS_HISTORY_SPECS="${HARNESS_HISTORY_SPECS:-pi:${HOME}/.pi/agent/sessions;codex:${HOME}/.codex/sessions;codex-t3:${HOME}/.codex-t3/sessions;claude:${HOME}/.claude/projects;claude-t3:${HOME}/.claude-t3/projects;claude-cliproxy:${HOME}/.claude-cliproxy/projects}${HARNESS_EXTRA_HISTORY_SPECS:+;${HARNESS_EXTRA_HISTORY_SPECS}}"
+  HARNESS_HISTORY_SPECS="${HARNESS_HISTORY_SPECS:-pi:${HOME}/.pi/agent/sessions;codex:${HOME}/.codex/sessions;codex-t3:${HOME}/.codex-t3/sessions;claude:${HOME}/.claude/projects;claude-t3:${HOME}/.claude-t3/projects;claude-cliproxy:${HOME}/.claude-cliproxy/projects}"
 
   if [ -n "${OPENCODE_ARCHIVE_HOST:-}" ]; then
     HOST_NAME="$OPENCODE_ARCHIVE_HOST"

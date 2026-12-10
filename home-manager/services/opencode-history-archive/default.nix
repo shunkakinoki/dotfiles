@@ -1,6 +1,5 @@
 {
   config,
-  inputs,
   lib,
   pkgs,
   ...
@@ -22,7 +21,6 @@ let
       ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.procps ]
     )
     + ":/usr/bin:/bin:/usr/sbin:/sbin";
-  vmPoolSessionsRoot = "${config.home.homeDirectory}/.local/share/vm-pool-sessions";
 in
 {
   systemd.user.services.opencode-history-archive = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
@@ -37,18 +35,7 @@ in
       Environment = [
         "HOME=${config.home.homeDirectory}"
         "PATH=${servicePath}"
-      ]
-      # Kyber pulls VM Pool sessions (see the tokscale service); archive them
-      # beside its own harness histories.
-      ++ lib.optional inputs.host.isKyber "HARNESS_EXTRA_HISTORY_SPECS=${
-        lib.concatStringsSep ";" (
-          map (dir: "vm-pool-${lib.replaceStrings [ "/" ] [ "-" ] dir}:${vmPoolSessionsRoot}/${dir}") [
-            "claude/projects"
-            "claude-cliproxy/projects"
-            "codex-cliproxy/sessions"
-          ]
-        )
-      }";
+      ];
       Nice = 15;
       IOSchedulingClass = "best-effort";
       IOSchedulingPriority = 7;

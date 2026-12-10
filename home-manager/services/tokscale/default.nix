@@ -13,6 +13,7 @@ let
     pkgs.doppler
     pkgs.gnugrep
     pkgs.gnused
+    pkgs.jq
     pkgs.python3
     pkgs.rclone
   ];
