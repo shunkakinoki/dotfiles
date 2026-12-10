@@ -147,9 +147,9 @@ render_api_key_entries() {
     key_proxies="$(@jq@ -r --arg provider "$provider" \
       '.[] | select(.provider == $provider and .key_index and .port) | "\(.key_index) socks5://127.0.0.1:\(.port)"' \
       "$KAMINO_MAPPING_FILE")" || {
-      echo "⚠️  Invalid kamino tunnel mapping: $KAMINO_MAPPING_FILE" >&2
-      return 1
-    }
+        echo "⚠️  Invalid kamino tunnel mapping: $KAMINO_MAPPING_FILE" >&2
+        return 1
+      }
   fi
 
   if [ -n "$key_source" ]; then

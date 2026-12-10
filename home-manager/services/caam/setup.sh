@@ -26,7 +26,7 @@ if [[ -n $local_hostname && $local_hostname != "localhost" ]]; then
   "$CAAM" sync remove "$local_hostname" --force >/dev/null 2>&1 || true
 fi
 
-if [[ 
+if [[
   -n $local_short_hostname &&
   $local_short_hostname != "localhost" &&
   $local_short_hostname != "$local_hostname" ]] \

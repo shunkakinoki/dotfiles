@@ -20,11 +20,11 @@ done
 # Recapture all currently live panes
 tmux list-panes -a -F "#{session_name}	#{window_index}	#{pane_index}	#{pane_id}" \
   2>/dev/null | while IFS='	' read -r sess widx pidx pane_id; do
-  if [ -n "$sess" ]; then
-    tmux capture-pane -pt "$pane_id" -S - 2>/dev/null \
-      >"$PANE_DIR/$sess--$widx--$pidx.txt"
-  fi
-done
+    if [ -n "$sess" ]; then
+      tmux capture-pane -pt "$pane_id" -S - 2>/dev/null \
+        >"$PANE_DIR/$sess--$widx--$pidx.txt"
+    fi
+  done
 
 # For each .old: if a live .txt exists → pane survived → delete .old
 #                if no live .txt  → pane closed  → archive with timestamp
