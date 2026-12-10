@@ -16,7 +16,7 @@ let
     start_script = startScript;
   };
 in
-lib.mkIf (pkgs.stdenv.hostPlatform.isLinux && host.isKyber) {
+lib.mkIf (pkgs.stdenv.hostPlatform.isLinux && host.isBeskar) {
   systemd.user.services.paperclip = {
     Unit = {
       Description = "Paperclip agent orchestration server";

@@ -5,9 +5,9 @@ Describe 'Paperclip service'
 NIX_MODULE="$PWD/home-manager/services/paperclip/default.nix"
 START_SCRIPT="$PWD/home-manager/services/paperclip/start.sh"
 
-It 'is enabled only on Kyber Linux'
-When run grep 'pkgs.stdenv.hostPlatform.isLinux && host.isKyber' "$NIX_MODULE"
-The output should include 'pkgs.stdenv.hostPlatform.isLinux && host.isKyber'
+It 'is enabled only on Beskar Linux'
+When run grep 'pkgs.stdenv.hostPlatform.isLinux && host.isBeskar' "$NIX_MODULE"
+The output should include 'pkgs.stdenv.hostPlatform.isLinux && host.isBeskar'
 End
 
 It 'starts after Docker and CLIProxyAPI through the shared Docker group wrapper'

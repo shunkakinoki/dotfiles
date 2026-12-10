@@ -63,9 +63,9 @@ End
 End
 
 Describe 'home-manager/services/roborev/default.nix'
-It 'enables on galactica, kyber, matic, and kamino7'
-When run bash -c "grep 'isGalactica || isKyber || isMatic || isKamino7' '$PWD/home-manager/services/roborev/default.nix'"
-The output should include 'isGalactica || isKyber || isMatic || isKamino7'
+It 'enables on galactica, beskar, matic, and kamino7'
+When run bash -c "grep 'isGalactica || isBeskar || isMatic || isKamino7' '$PWD/home-manager/services/roborev/default.nix'"
+The output should include 'isGalactica || isBeskar || isMatic || isKamino7'
 End
 
 It 'selects CI polling by host'
@@ -117,9 +117,9 @@ When run grep -F '127.0.0.1:7373' "$PWD/home-manager/services/roborev/default.ni
 The output should include '127.0.0.1:7373'
 End
 
-It 'bounds Kyber worker resources and restart behavior'
-When run grep -E 'optionalAttrs isKyber|RestartSec = 5|StartLimitIntervalSec = 300|StartLimitBurst = 3|RestartSec = 30|TimeoutStopSec = 30|TasksMax = 2048|CPUQuota = "1600%"|MemoryHigh = "24G"|MemoryMax = "32G"' "$PWD/home-manager/services/roborev/default.nix"
-The output should include 'optionalAttrs isKyber'
+It 'bounds Beskar worker resources and restart behavior'
+When run grep -E 'optionalAttrs isBeskar|RestartSec = 5|StartLimitIntervalSec = 300|StartLimitBurst = 3|RestartSec = 30|TimeoutStopSec = 30|TasksMax = 2048|CPUQuota = "1600%"|MemoryHigh = "24G"|MemoryMax = "32G"' "$PWD/home-manager/services/roborev/default.nix"
+The output should include 'optionalAttrs isBeskar'
 The output should include 'RestartSec = 5'
 The output should include 'StartLimitIntervalSec = 300'
 The output should include 'StartLimitBurst = 3'

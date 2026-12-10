@@ -6,11 +6,11 @@
   ...
 }:
 let
-  inherit (inputs.host) isKyber isGalactica;
+  inherit (inputs.host) isBeskar isGalactica;
   homeDir = config.home.homeDirectory;
   wikiDir = "${homeDir}/ghq/github.com/shunkakinoki/wiki";
   qmdBin = "${homeDir}/.bun/bin/qmd";
-  enabled = isKyber || isGalactica;
+  enabled = isBeskar || isGalactica;
 in
 lib.mkIf enabled {
   home.activation.qmdSetup = config.lib.dag.entryAfter [ "writeBoundary" ] ''

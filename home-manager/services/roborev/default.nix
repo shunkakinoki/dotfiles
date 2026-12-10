@@ -7,9 +7,9 @@
 }:
 let
   inherit (inputs.host)
+    isBeskar
     isGalactica
     isKamino
-    isKyber
     isMatic
     ;
   isKamino7 = isKamino && inputs.host.nodeName == "kamino7";
@@ -17,7 +17,7 @@ let
   roborevBin = "${homeDir}/.local/bin/roborev";
   dataDir = "${homeDir}/.roborev";
   serverAddr = "127.0.0.1:7373";
-  enabled = isGalactica || isKyber || isMatic || isKamino7;
+  enabled = isGalactica || isBeskar || isMatic || isKamino7;
 in
 lib.mkIf enabled {
   home.activation.roborevSetup = config.lib.dag.entryAfter [ "writeBoundary" ] ''
@@ -62,7 +62,7 @@ lib.mkIf enabled {
       StartLimitIntervalSec = 300;
       StartLimitBurst = 3;
     }
-    // lib.optionalAttrs isKyber {
+    // lib.optionalAttrs isBeskar {
       StartLimitIntervalSec = 300;
       StartLimitBurst = 3;
     };
@@ -88,7 +88,7 @@ lib.mkIf enabled {
       MemoryHigh = "42G";
       MemoryMax = "45G";
     }
-    // lib.optionalAttrs isKyber {
+    // lib.optionalAttrs isBeskar {
       ExecStartPre = [
         # Reclaim daemon port from orphaned processes
         "-${pkgs.procps}/bin/pkill -KILL -f '[r]oborev daemon run'"
