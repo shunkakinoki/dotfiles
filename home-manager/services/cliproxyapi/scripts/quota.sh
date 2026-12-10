@@ -72,16 +72,16 @@ management() {
       --config <(curl_bearer "$MANAGEMENT_KEY") \
       -H 'Content-Type: application/json' --data-binary @- \
       "${MANAGEMENT_URL%/}${path}")" || {
-      echo "cliproxy-quota: $method $path failed: ${out:-no response}" >&2
-      return 1
-    }
+        echo "cliproxy-quota: $method $path failed: ${out:-no response}" >&2
+        return 1
+      }
   else
     out="$("$CURL" -sS --fail-with-body --max-time 90 -X "$method" \
       --config <(curl_bearer "$MANAGEMENT_KEY") \
       "${MANAGEMENT_URL%/}${path}")" || {
-      echo "cliproxy-quota: $method $path failed: ${out:-no response}" >&2
-      return 1
-    }
+        echo "cliproxy-quota: $method $path failed: ${out:-no response}" >&2
+        return 1
+      }
   fi
   printf '%s\n' "$out"
 }

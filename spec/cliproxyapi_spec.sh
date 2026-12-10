@@ -1814,9 +1814,9 @@ The status should be failure
 The error should include 'CLIPROXY_ALLOW_REMOTE_MANAGEMENT must be true or false'
 End
 
-It 'sets CLIPROXY_HOST=0.0.0.0 only on kyber in the systemd unit'
+It 'keeps the systemd cliproxyapi unit loopback-bound by omitting CLIPROXY_HOST=0.0.0.0'
 When run bash -c "sed -n '/systemd.user.services.cliproxyapi =/,/Install.WantedBy/p' '$PWD/home-manager/services/cliproxyapi/default.nix'"
-The output should include 'lib.optional host.isKyber "CLIPROXY_HOST=0.0.0.0"'
+The output should not include 'CLIPROXY_HOST=0.0.0.0'
 The status should be success
 End
 

@@ -803,38 +803,44 @@ let
         assert lib.hasSuffix "/bin/herdr" (lib.head herdr.Service.ExecStart);
         assert herdr.Install.WantedBy == [ "default.target" ];
         assert cfg.systemd.user.services ? cliproxyapi-backup-auth;
+        assert cfg.systemd.user.services.cliproxyapi-backup.Service.IOAccounting;
+        assert cfg.systemd.user.services.cliproxyapi-backup.Service.IOWeight == 10;
+        assert !(cfg.systemd.user.services.cliproxyapi-backup.Service ? IOReadBandwidthMax);
+        assert !(cfg.systemd.user.services.cliproxyapi-backup.Service ? IOReadIOPSMax);
         assert !(cfg.systemd.user.services ? cliproxyapi-ingress);
-        assert cfg.systemd.user.services ? cloudflared-cliproxy;
-        assert cfg.systemd.user.services ? cloudflared-cliproxy-2;
+        assert cfg.systemd.user.services ? cloudflared-beskar-ingress;
+        assert cfg.systemd.user.services ? cloudflared-beskar-ingress-2;
         assert
-          cfg.systemd.user.services.cloudflared-cliproxy.Unit.ConditionPathExists
-          == "%h/.config/cloudflared/beskar-cliproxy.token";
-        assert cfg.systemd.user.services.cloudflared-cliproxy.Unit.X-SwitchMethod == "keep-old";
+          cfg.systemd.user.services.cloudflared-beskar-ingress.Unit.ConditionPathExists
+          == "%h/.config/cloudflared/beskar-ingress.token";
+        assert cfg.systemd.user.services.cloudflared-beskar-ingress.Unit.X-SwitchMethod == "keep-old";
         assert
-          cfg.systemd.user.services.cloudflared-cliproxy.Unit.After == [
+          cfg.systemd.user.services.cloudflared-beskar-ingress.Unit.After == [
             "network-online.target"
             "cliproxyapi.service"
           ];
-        assert lib.length cfg.systemd.user.services.cloudflared-cliproxy.Service.ExecStart == 1;
+        assert lib.length cfg.systemd.user.services.cloudflared-beskar-ingress.Service.ExecStart == 1;
         assert lib.hasSuffix
-          "/bin/cloudflared tunnel --no-autoupdate --metrics 127.0.0.1:20241 run --token-file %h/.config/cloudflared/beskar-cliproxy.token"
-          (lib.head cfg.systemd.user.services.cloudflared-cliproxy.Service.ExecStart);
-        assert cfg.systemd.user.services.cloudflared-cliproxy.Service.Restart == "always";
-        assert cfg.systemd.user.services.cloudflared-cliproxy.Service.RestartSec == 3;
-        assert cfg.systemd.user.services.cloudflared-cliproxy.Service.UMask == "0077";
-        assert cfg.systemd.user.services.cloudflared-cliproxy.Service.NoNewPrivileges;
-        assert cfg.systemd.user.services.cloudflared-cliproxy.Install.WantedBy == [ "default.target" ];
+          "/bin/cloudflared tunnel --no-autoupdate --metrics 127.0.0.1:20241 run --token-file %h/.config/cloudflared/beskar-ingress.token"
+          (lib.head cfg.systemd.user.services.cloudflared-beskar-ingress.Service.ExecStart);
+        assert cfg.systemd.user.services.cloudflared-beskar-ingress.Service.Restart == "always";
+        assert cfg.systemd.user.services.cloudflared-beskar-ingress.Service.RestartSec == 3;
+        assert cfg.systemd.user.services.cloudflared-beskar-ingress.Service.UMask == "0077";
+        assert cfg.systemd.user.services.cloudflared-beskar-ingress.Service.NoNewPrivileges;
         assert
-          cfg.systemd.user.services.cloudflared-cliproxy-2.Unit.ConditionPathExists
-          == "%h/.config/cloudflared/beskar-cliproxy.token";
-        assert cfg.systemd.user.services.cloudflared-cliproxy-2.Unit.X-SwitchMethod == "keep-old";
-        assert lib.length cfg.systemd.user.services.cloudflared-cliproxy-2.Service.ExecStart == 1;
+          cfg.systemd.user.services.cloudflared-beskar-ingress.Install.WantedBy == [ "default.target" ];
+        assert
+          cfg.systemd.user.services.cloudflared-beskar-ingress-2.Unit.ConditionPathExists
+          == "%h/.config/cloudflared/beskar-ingress.token";
+        assert cfg.systemd.user.services.cloudflared-beskar-ingress-2.Unit.X-SwitchMethod == "keep-old";
+        assert lib.length cfg.systemd.user.services.cloudflared-beskar-ingress-2.Service.ExecStart == 1;
         assert lib.hasSuffix
-          "/bin/cloudflared tunnel --no-autoupdate --metrics 127.0.0.1:20242 run --token-file %h/.config/cloudflared/beskar-cliproxy.token"
-          (lib.head cfg.systemd.user.services.cloudflared-cliproxy-2.Service.ExecStart);
-        assert cfg.systemd.user.services.cloudflared-cliproxy-2.Service.Restart == "always";
-        assert cfg.systemd.user.services.cloudflared-cliproxy-2.Service.RestartSec == 3;
-        assert cfg.systemd.user.services.cloudflared-cliproxy-2.Install.WantedBy == [ "default.target" ];
+          "/bin/cloudflared tunnel --no-autoupdate --metrics 127.0.0.1:20242 run --token-file %h/.config/cloudflared/beskar-ingress.token"
+          (lib.head cfg.systemd.user.services.cloudflared-beskar-ingress-2.Service.ExecStart);
+        assert cfg.systemd.user.services.cloudflared-beskar-ingress-2.Service.Restart == "always";
+        assert cfg.systemd.user.services.cloudflared-beskar-ingress-2.Service.RestartSec == 3;
+        assert
+          cfg.systemd.user.services.cloudflared-beskar-ingress-2.Install.WantedBy == [ "default.target" ];
         assert cfg.systemd.user.services.cliproxyapi.Service.UMask == "0077";
         assert cfg.systemd.user.services ? kamino-tunnel-1;
         assert cfg.systemd.user.services.kamino-tunnel-1.Service.UMask == "0077";
@@ -845,15 +851,45 @@ let
         assert cfg.systemd.user.services ? hermes-gateway;
         assert cfg.systemd.user.services.hermes-dashboard-proxy.Service.UMask == "0077";
         assert cfg.systemd.user.services.hermes-dashboard-proxy.Service.NoNewPrivileges;
-        assert lib.length tailscaleServeRoutes.beskar == 3;
+        assert lib.any (
+          e: lib.hasPrefix "SHELL=" e && lib.hasSuffix "/bin/bash" e
+        ) cfg.systemd.user.services.openclaw-gateway.Service.Environment;
+        assert cfg.systemd.user.services.openclaw-gateway.Service.CPUAccounting;
+        assert cfg.systemd.user.services.openclaw-gateway.Service.CPUWeight == 500;
+        assert cfg.systemd.user.services.openclaw-gateway.Service.IOAccounting;
+        assert cfg.systemd.user.services.openclaw-gateway.Service.IOWeight == 500;
+        assert cfg.systemd.user.services.openclaw-gateway.Service.MemoryAccounting;
+        assert cfg.systemd.user.services.openclaw-gateway.Service.MemoryLow == "1G";
+        assert !(cfg.systemd.user.services.openclaw-gateway.Service ? IOReadBandwidthMax);
+        assert !(cfg.systemd.user.services.openclaw-gateway.Service ? IOWriteBandwidthMax);
+        assert !(cfg.systemd.user.services.openclaw-gateway.Service ? IOReadIOPSMax);
+        assert !(cfg.systemd.user.services.openclaw-gateway.Service ? IOWriteIOPSMax);
+        assert cfg.systemd.user.services.openclaw-gateway.Service.TimeoutStopSec == "330s";
+        assert cfg.systemd.user.services.openclaw-gateway.Service.KillMode == "mixed";
+        assert lib.elem "TMPDIR=/dev/shm/openclaw-gateway"
+          cfg.systemd.user.services.openclaw-gateway.Service.Environment;
+        assert lib.elem "e /dev/shm/openclaw-gateway/openclaw-plugin-build-* - - - 1h"
+          cfg.systemd.user.tmpfiles.rules;
+        assert lib.hasInfix "OnCalendar=hourly"
+          cfg.xdg.configFile."systemd/user/systemd-tmpfiles-clean.timer.d/hourly.conf".text;
+        assert cfg.systemd.user.services.openclaw-state-maintenance.Service.TimeoutStartSec == "30m";
+        assert cfg.systemd.user.services.openclaw-state-maintenance.Service.IOAccounting;
+        assert !(cfg.systemd.user.services.openclaw-state-maintenance.Service ? IOReadBandwidthMax);
+        assert !(cfg.systemd.user.services.openclaw-state-maintenance.Service ? IOWriteBandwidthMax);
+        assert !(cfg.systemd.user.services.openclaw-state-maintenance.Service ? IOReadIOPSMax);
+        assert !(cfg.systemd.user.services.openclaw-state-maintenance.Service ? IOWriteIOPSMax);
+        assert !(cfg.systemd.user.services ? openclaw-k3s-proxy);
+        assert lib.length tailscaleServeRoutes.beskar == 4;
         assert
           map (route: route.name) tailscaleServeRoutes.beskar == [
             "t3"
             "cliproxyapi"
             "hermes"
+            "openclaw"
           ];
         assert lib.hasInfix " 8317 8317" cfg.home.activation.tailscaleServeRoutes.data;
         assert lib.hasInfix " 9443 9120" cfg.home.activation.tailscaleServeRoutes.data;
+        assert lib.hasInfix " 18789 18789" cfg.home.activation.tailscaleServeRoutes.data;
         assert !(lib.hasInfix " 443 3773" cfg.home.activation.tailscaleServeRoutes.data);
         assert lib.hasInfix "Environment=T3CODE_TAILSCALE_SERVE=true"
           cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
@@ -936,43 +972,17 @@ let
         assert lib.any (
           e: lib.hasPrefix "SHELL=" e && lib.hasSuffix "/bin/bash" e
         ) cfg.systemd.user.services.herdr-server.Service.Environment;
-        assert lib.any (
-          e: lib.hasPrefix "SHELL=" e && lib.hasSuffix "/bin/bash" e
-        ) cfg.systemd.user.services.openclaw-gateway.Service.Environment;
-        assert cfg.systemd.user.services.openclaw-gateway.Service.CPUAccounting;
-        assert cfg.systemd.user.services.openclaw-gateway.Service.CPUWeight == 500;
-        assert cfg.systemd.user.services.openclaw-gateway.Service.IOAccounting;
-        assert cfg.systemd.user.services.openclaw-gateway.Service.IOWeight == 500;
-        assert cfg.systemd.user.services.openclaw-gateway.Service.MemoryAccounting;
-        assert cfg.systemd.user.services.openclaw-gateway.Service.MemoryLow == "1G";
-        assert !(cfg.systemd.user.services.openclaw-gateway.Service ? IOReadBandwidthMax);
-        assert !(cfg.systemd.user.services.openclaw-gateway.Service ? IOWriteBandwidthMax);
-        assert !(cfg.systemd.user.services.openclaw-gateway.Service ? IOReadIOPSMax);
-        assert !(cfg.systemd.user.services.openclaw-gateway.Service ? IOWriteIOPSMax);
-        assert cfg.systemd.user.services.openclaw-gateway.Service.TimeoutStopSec == "330s";
-        assert cfg.systemd.user.services.openclaw-gateway.Service.KillMode == "mixed";
-        assert lib.elem "TMPDIR=/dev/shm/openclaw-gateway"
-          cfg.systemd.user.services.openclaw-gateway.Service.Environment;
-        assert lib.elem "e /dev/shm/openclaw-gateway/openclaw-plugin-build-* - - - 1h"
-          cfg.systemd.user.tmpfiles.rules;
-        assert lib.hasInfix "OnCalendar=hourly"
-          cfg.xdg.configFile."systemd/user/systemd-tmpfiles-clean.timer.d/hourly.conf".text;
-        assert cfg.systemd.user.services.openclaw-state-maintenance.Service.TimeoutStartSec == "30m";
-        assert cfg.systemd.user.services.openclaw-state-maintenance.Service.IOAccounting;
-        assert !(cfg.systemd.user.services.openclaw-state-maintenance.Service ? IOReadBandwidthMax);
-        assert !(cfg.systemd.user.services.openclaw-state-maintenance.Service ? IOWriteBandwidthMax);
-        assert !(cfg.systemd.user.services.openclaw-state-maintenance.Service ? IOReadIOPSMax);
-        assert !(cfg.systemd.user.services.openclaw-state-maintenance.Service ? IOWriteIOPSMax);
+        assert !(cfg.systemd.user.services ? openclaw-gateway);
+        assert !(cfg.systemd.user.services ? openclaw-k3s-proxy);
         assert cfg.systemd.user.services.cass-daily.Service.IOAccounting;
         assert cfg.systemd.user.services.cass-daily.Service.IOReadBandwidthMax == "/ 10M";
         assert cfg.systemd.user.services.cass-daily.Service.IOWriteBandwidthMax == "/ 10M";
         assert cfg.systemd.user.services.cass-daily.Service.IOReadIOPSMax == "/ 50";
         assert cfg.systemd.user.services.cass-daily.Service.IOWriteIOPSMax == "/ 25";
-        assert cfg.systemd.user.services.cliproxyapi-backup.Service.IOAccounting;
-        assert cfg.systemd.user.services.cliproxyapi-backup.Service.IOWeight == 10;
+        assert !(cfg.systemd.user.services ? cliproxyapi-backup);
+        assert !(cfg.systemd.user.services ? cliproxyapi-backup-auth);
+        assert !(cfg.systemd.user.services ? kamino-tunnel-1);
         assert !(cfg.systemd.user.services ? cliproxyapi-ingress);
-        assert !(cfg.systemd.user.services.cliproxyapi-backup.Service ? IOReadBandwidthMax);
-        assert !(cfg.systemd.user.services.cliproxyapi-backup.Service ? IOReadIOPSMax);
         assert
           cfg.systemd.user.paths.cliproxyapi-env-reload.Path.PathChanged == [
             "%h/.cli-proxy-api/config.template.yaml"
@@ -983,14 +993,12 @@ let
           toString cfg.systemd.user.services.cliproxyapi-env-reload.Service.ExecStart
         );
         assert !(lib.hasInfix "--slice=orchestration.slice" cfg.programs.fish.shellInit);
-        assert lib.length tailscaleServeRoutes.kyber == 3;
+        assert lib.length tailscaleServeRoutes.kyber == 2;
         assert
           map (route: route.name) tailscaleServeRoutes.kyber == [
-            "openclaw"
             "t3"
             "crabbox"
           ];
-        assert lib.hasInfix " 443 18789" cfg.home.activation.tailscaleServeRoutes.data;
         assert lib.hasInfix " 10443 18080" cfg.home.activation.tailscaleServeRoutes.data;
         assert !(lib.hasInfix " 8443 3773" cfg.home.activation.tailscaleServeRoutes.data);
         assert lib.hasInfix "Environment=T3CODE_TAILSCALE_SERVE=true"
@@ -1004,8 +1012,6 @@ let
         assert cfg.systemd.user.services.cliproxyapi-env-reload.Service.NoNewPrivileges;
         assert cfg.systemd.user.services.opencode-history-archive.Service.UMask == "0077";
         assert cfg.systemd.user.services.opencode-history-archive.Service.NoNewPrivileges;
-        assert cfg.systemd.user.services.openclaw-k3s-proxy.Service.UMask == "0077";
-        assert cfg.systemd.user.services.openclaw-k3s-proxy.Service.NoNewPrivileges;
         assert cfg.programs.ssh.settings."*".data.ForwardAgent == "no";
         assert cfg.programs.zsh.history.ignoreSpace;
         assert cfg.programs.atuin.settings.secrets_filter;

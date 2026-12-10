@@ -15,7 +15,7 @@ let
     src = ./openclaw.template.json;
   };
 
-  mode = if host.isKyber then "gateway" else "client";
+  mode = if host.isBeskar then "gateway" else "client";
 
   # Use writeText instead of replaceVars to avoid builtins.toFile context warnings
   hydrateScript =
@@ -31,7 +31,7 @@ let
         inherit mode;
       }
       // (
-        if host.isKyber then
+        if host.isBeskar then
           {
             chromium = "${pkgs.chromium}";
             kubectl = "${pkgs.kubectl}/bin/kubectl";
@@ -52,7 +52,7 @@ let
 in
 {
   # Hydrate OpenClaw config from .env secrets
-  # Gateway mode on Kyber, client mode everywhere else
+  # Gateway mode on Beskar, client mode everywhere else
   home.activation.hydrateOpenclawConfig = config.lib.dag.entryAfter [ "writeBoundary" ] ''
     ${pkgs.bash}/bin/bash "${hydrateScript}" || true
   '';

@@ -9,10 +9,9 @@ let
   inherit (inputs) host;
 
   # OAuth refresh tokens rotate on every refresh, so a copy refreshed on one
-  # host invalidates the copies on every other host. kyber and beskar each hold
-  # a disjoint set of OAuth auth files and mirrors them under its own key prefix
-  # of the shared bucket, so neither host pulls the other's credentials back.
-  objectstoreEnabled = pkgs.stdenv.hostPlatform.isLinux && (host.isKyber || host.isBeskar);
+  # host invalidates the copies on every other host. beskar is the sole
+  # CLIProxyAPI custody host and mirrors its OAuth auth files under its prefix.
+  objectstoreEnabled = pkgs.stdenv.hostPlatform.isLinux && host.isBeskar;
   objectstorePrefix = if host.isBeskar then "beskar/" else "";
   ingressEnabled = pkgs.stdenv.hostPlatform.isLinux && config.services.cliproxyapi-ingress.enable;
 
@@ -92,7 +91,7 @@ let
   );
 
   # Custody hosts read quota for their own auth files locally; other hosts read
-  # kyber's over the tailnet with the CLIProxyAPI management password. The public hostname
+  # beskar's over the tailnet with the CLIProxyAPI management password. The public hostname
   # routes /v0/management to CPA Manager Plus, which takes a different key.
   quotaScript = pkgs.replaceVars ./scripts/quota.sh {
     jq = "${pkgs.jq}/bin/jq";
@@ -102,7 +101,7 @@ let
       if objectstoreEnabled then
         "http://127.0.0.1:8317/v0/management"
       else
-        "http://kyber.tail950b36.ts.net:8317/v0/management";
+        "https://beskar.tail950b36.ts.net:8317/v0/management";
   };
 
   quotaCli = pkgs.writeShellScriptBin "cliproxy-quota" (builtins.readFile quotaScript);
@@ -207,9 +206,8 @@ in
       };
       Service = {
         Type = "simple";
-        # Kyber's k3s selectorless Service and tailnet cliproxy-quota reach port 8317
-        # on non-loopback interfaces (WAN is gated by kyber-firewall); all other hosts
-        # default to 127.0.0.1 in start.sh.
+        # All hosts default to loopback (127.0.0.1) in start.sh; beskar serves
+        # tailnet clients via Tailscale Serve and public clients via cloudflared.
         Environment = [
           "PATH=${
             lib.makeBinPath [
@@ -223,8 +221,7 @@ in
               pkgs.shadow
             ]
           }:/usr/bin:/usr/sbin"
-        ]
-        ++ lib.optional host.isKyber "CLIPROXY_HOST=0.0.0.0";
+        ];
         ExecStart = "${dockerStartScript}";
         ExecReload = "${pkgs.bash}/bin/bash ${startScript} render";
         # Give the start wrapper's TERM trap time to flush usage + docker stop

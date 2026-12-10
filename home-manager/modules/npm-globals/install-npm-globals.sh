@@ -679,9 +679,9 @@ for pkg in $(echo "$OVERRIDES" | jq -r 'keys[]' 2>/dev/null); do
   find "$GLOBAL_MODULES" -mindepth 3 -maxdepth 4 -type d -name "$pkg" \
     -path "*/node_modules/$pkg" \
     ! -path "$GLOBAL_MODULES/$pkg" 2>/dev/null | while read -r nested; do
-    rm -r "$nested"
-    echo "Deduplicated nested $pkg: $nested"
-  done
+      rm -r "$nested"
+      echo "Deduplicated nested $pkg: $nested"
+    done
 done
 
 # Bun global installs skip some trusted postinstalls, and the overrides and

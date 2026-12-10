@@ -12,6 +12,7 @@ The output should include 'upgrade-overlays.sh'
 The output should include 'blacksmith-testbox-cli'
 The output should include 'crabbox'
 The output should include 'devin'
+The output should include 'fx-harness'
 The output should include 'moshi-hook'
 The output should include 'namespace-devbox'
 The output should include 't3code'
@@ -68,6 +69,29 @@ esac
 EOF
   chmod +x "$TEMP_DIR/bin/nix-prefetch-url"
   export PATH="$TEMP_DIR/bin:$PATH"
+  export FX_TEST_RELEASE_JSON="$TEMP_DIR/fx-release.json"
+  cat >"$TEMP_DIR/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$*" == "api repos/vercel-labs/fx/releases/latest" ]]; then
+  cat "$FX_TEST_RELEASE_JSON"
+else
+  exit 1
+fi
+EOF
+  chmod +x "$TEMP_DIR/bin/gh"
+  cat >"$FX_TEST_RELEASE_JSON" <<'EOF'
+{
+  "tag_name": "v0.0.20",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+    {"name":"fx-linux-aarch64.tar.gz","digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+    {"name":"fx-linux-x86_64.tar.gz","digest":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
+    {"name":"fx-macos-aarch64.tar.gz","digest":"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},
+    {"name":"fx-macos-x86_64.tar.gz","digest":"sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}
+  ]
+}
+EOF
   printf 'v0.2.69\n' >"$TEMP_DIR/cdn/hook/latest/version.txt"
   cat >"$TEMP_DIR/cdn/hook/v0.2.69/checksums.txt" <<'EOF'
 52258126b675dad210a8f04b83d8e90b359951af37474ff985d2c3f49102d981  moshi-hook_Darwin_arm64.tar.gz
@@ -183,6 +207,19 @@ EOF
       };
       meta.mainProgram = "crabbox";
     };
+    fx-harness = prev.stdenvNoCC.mkDerivation rec {
+      pname = "fx";
+      version = "0.0.19";
+      src = prev.fetchurl {
+        sha256 = {
+          "aarch64-darwin" = "1111111111111111111111111111111111111111111111111111111111111111";
+          "x86_64-darwin" = "2222222222222222222222222222222222222222222222222222222222222222";
+          "aarch64-linux" = "3333333333333333333333333333333333333333333333333333333333333333";
+          "x86_64-linux" = "4444444444444444444444444444444444444444444444444444444444444444";
+        };
+      };
+      meta.mainProgram = "fx";
+    };
     devin = prev.stdenvNoCC.mkDerivation rec {
       pname = "devin";
       version = "3000.10.20";
@@ -279,6 +316,7 @@ When run bash -c "env OVERLAY_FILE='$TEMP_DIR/overlays/default.nix' BOAT_CLI_VER
 The output should include 'moshi-hook upgraded from 0.2.55 to 0.2.69'
 The output should include 'crabbox upgraded from 0.46.0 to 0.55.0'
 The output should include 'devin upgraded from 3000.10.20 to 3000.10.21'
+The output should include 'fx harness pinned to v0.0.20'
 The output should include 'namespace-devbox upgraded from 0.0.195 to 0.0.196'
 The output should include 't3code pnpm hash refreshed for 0.0.36'
 The output should include 'gh upgraded from 2.98.0 to 2.100.0'
@@ -288,6 +326,47 @@ The output should include '45437bc7eeeb3359bbfddd1742f79de7652fd3e2'
 The output should include 'version = "0.55.0"'
 The output should include 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 The output should include 'sha256-9tnSQPSqllE+Ke6LKyNbnOF1drzdEwesEuPdmWD1X5c='
+The status should be success
+End
+
+update_fx() {
+  OVERLAY_FILE="$TEMP_DIR/overlays/default.nix" bash "$SCRIPT" fx-harness >/dev/null || return
+  cat "$TEMP_DIR/overlays/default.nix"
+}
+
+reject_fx() {
+  local mode="$1"
+  local overlay="$TEMP_DIR/overlays/default.nix"
+  case "$mode" in
+  malformed) jq '.assets[3].digest = "sha256:invalid"' "$FX_TEST_RELEASE_JSON" >"$TEMP_DIR/bad.json" ;;
+  missing) jq 'del(.assets[3])' "$FX_TEST_RELEASE_JSON" >"$TEMP_DIR/bad.json" ;;
+  *) return 1 ;;
+  esac
+  cp -p "$overlay" "$TEMP_DIR/before.nix"
+  if OVERLAY_FILE="$overlay" FX_TEST_RELEASE_JSON="$TEMP_DIR/bad.json" bash "$SCRIPT" fx-harness >/dev/null; then
+    return 1
+  fi
+  cmp "$TEMP_DIR/before.nix" "$overlay"
+}
+
+It 'updates the fx version and all four exact platform hashes'
+When run update_fx
+The output should include 'version = "0.0.20"'
+The output should include '"aarch64-linux" = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"'
+The output should include '"x86_64-linux" = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"'
+The output should include '"aarch64-darwin" = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"'
+The output should include '"x86_64-darwin" = "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"'
+The output should include 'version = "3000.10.20"'
+The status should be success
+End
+
+It 'leaves the overlay intact when an fx release digest is malformed'
+When run reject_fx malformed
+The status should be success
+End
+
+It 'leaves the overlay intact when an fx release asset is missing'
+When run reject_fx missing
 The status should be success
 End
 
