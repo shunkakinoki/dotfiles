@@ -20,7 +20,7 @@ function _hm_load_env_file --description 'Load environment variables from .env'
 
   set -l candidates $HOME/dotfiles/.env $HOME/.env \
     $HOME/.config/agenix/agents-prd.env $HOME/.config/agenix/traces.env
-  set -l key "#hm-dotenv-v1 $printer|$DOTFILES_ENV_FILE|"
+  set -l key "#hm-dotenv-v2 $printer|$DOTFILES_ENV_FILE|"
   for src in $candidates
     test -f $src; and set key "$key$src:"
   end

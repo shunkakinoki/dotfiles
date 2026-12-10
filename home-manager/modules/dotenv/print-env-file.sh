@@ -57,6 +57,9 @@ emit_file() {
       SURPLUS_BILLING_API_KEY | SURPLUS_BILLING_API_KEYS | SURPLUS_BILLING_API_KEY_* | \
       HERMES_GATEWAY_TOKEN | OPENCLAW_GATEWAY_TOKEN | OPENCLAW_HOOKS_TOKEN | \
       GH_FLEET_APP_*_PRIVATE_KEY_B64) continue ;;
+    # `doppler secrets download` adds these config markers. Exported, they
+    # retarget every implicit `doppler` call at the downloaded config.
+    DOPPLER_PROJECT | DOPPLER_CONFIG | DOPPLER_ENVIRONMENT) continue ;;
     esac
     if [ -n "$only_key" ] && [ "$key" != "$only_key" ]; then
       continue
@@ -75,9 +78,13 @@ if [ -n "$env_file" ]; then
   emit_file "$env_file" ""
 fi
 
-# The host identity overrides a stale shared dotenv token on every shell path.
+# On Linux fleet hosts the agents/prd host identity overrides a stale shared
+# dotenv token on every shell path. macOS is an operator machine: an exported
+# DOPPLER_TOKEN beats the personal `doppler login` for every --project call, so
+# its shells keep the login and fleet tooling reads the identity file directly.
 # Explicit DOTFILES_ENV_FILE reads stay scoped to their requested file.
-if [ -z "${DOTFILES_ENV_FILE:-}" ] && [ -f "$HOME/.config/agenix/agents-prd.env" ]; then
+if [ -z "${DOTFILES_ENV_FILE:-}" ] && [ -f "$HOME/.config/agenix/agents-prd.env" ] &&
+  [ "$(uname -s)" = Linux ]; then
   emit_file "$HOME/.config/agenix/agents-prd.env" "DOPPLER_TOKEN"
 fi
 

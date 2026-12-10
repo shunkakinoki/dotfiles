@@ -33,9 +33,11 @@ _hm_load_env_file() {
     _hm_cache="${_hm_cache_dir%/}/hm-dotenv.cache"
   fi
 
+  # The printer is a Nix store symlink whose mtime never changes, so bump the
+  # version (here and in the fish loader) whenever its output rules change.
   # Existence of each candidate is part of the key: deleting a file leaves
   # nothing newer than the cache, so only the key can notice it.
-  _hm_key="#hm-dotenv-v1 $_hm_printer|${DOTFILES_ENV_FILE:-}|"
+  _hm_key="#hm-dotenv-v2 $_hm_printer|${DOTFILES_ENV_FILE:-}|"
   for _hm_src in "$HOME/dotfiles/.env" "$HOME/.env" \
     "$HOME/.config/agenix/agents-prd.env" "$HOME/.config/agenix/traces.env"; do
     [ -f "$_hm_src" ] && _hm_key="$_hm_key$_hm_src:"
