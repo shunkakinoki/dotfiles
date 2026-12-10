@@ -27,7 +27,7 @@ should_drop() {
     ;;
   beskar)
     case "$key" in
-    OPENCLAW_* | GH_FLEET_APP_*_PRIVATE_KEY_B64)
+    GH_FLEET_APP_*_PRIVATE_KEY_B64)
       return 0
       ;;
     esac

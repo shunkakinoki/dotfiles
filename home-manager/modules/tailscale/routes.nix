@@ -18,15 +18,15 @@
       localPort = 9120;
       manager = "activation";
     }
-  ];
-
-  kyber = [
     {
       name = "openclaw";
-      httpsPort = 443;
+      httpsPort = 18789;
       localPort = 18789;
       manager = "activation";
     }
+  ];
+
+  kyber = [
     {
       name = "t3";
       httpsPort = 8443;
