@@ -803,6 +803,10 @@ let
         assert lib.hasSuffix "/bin/herdr" (lib.head herdr.Service.ExecStart);
         assert herdr.Install.WantedBy == [ "default.target" ];
         assert cfg.systemd.user.services ? cliproxyapi-backup-auth;
+        assert cfg.systemd.user.services.cliproxyapi-backup.Service.IOAccounting;
+        assert cfg.systemd.user.services.cliproxyapi-backup.Service.IOWeight == 10;
+        assert !(cfg.systemd.user.services.cliproxyapi-backup.Service ? IOReadBandwidthMax);
+        assert !(cfg.systemd.user.services.cliproxyapi-backup.Service ? IOReadIOPSMax);
         assert !(cfg.systemd.user.services ? cliproxyapi-ingress);
         assert cfg.systemd.user.services ? cloudflared-cliproxy;
         assert cfg.systemd.user.services ? cloudflared-cliproxy-2;
@@ -973,11 +977,10 @@ let
         assert cfg.systemd.user.services.cass-daily.Service.IOWriteBandwidthMax == "/ 10M";
         assert cfg.systemd.user.services.cass-daily.Service.IOReadIOPSMax == "/ 50";
         assert cfg.systemd.user.services.cass-daily.Service.IOWriteIOPSMax == "/ 25";
-        assert cfg.systemd.user.services.cliproxyapi-backup.Service.IOAccounting;
-        assert cfg.systemd.user.services.cliproxyapi-backup.Service.IOWeight == 10;
+        assert !(cfg.systemd.user.services ? cliproxyapi-backup);
+        assert !(cfg.systemd.user.services ? cliproxyapi-backup-auth);
+        assert !(cfg.systemd.user.services ? kamino-tunnel-1);
         assert !(cfg.systemd.user.services ? cliproxyapi-ingress);
-        assert !(cfg.systemd.user.services.cliproxyapi-backup.Service ? IOReadBandwidthMax);
-        assert !(cfg.systemd.user.services.cliproxyapi-backup.Service ? IOReadIOPSMax);
         assert
           cfg.systemd.user.paths.cliproxyapi-env-reload.Path.PathChanged == [
             "%h/.cli-proxy-api/config.template.yaml"

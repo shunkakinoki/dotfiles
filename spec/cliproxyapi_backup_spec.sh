@@ -541,7 +541,7 @@ End
 It 'keeps OAuth auth sync and backups on kyber and beskar only'
 When run bash -c "grep -E 'objectstoreEnabled =|lib.mkIf objectstoreEnabled|launchd.agents' '$NIX_MODULE'"
 The status should be success
-The output should include 'objectstoreEnabled = pkgs.stdenv.hostPlatform.isLinux && (host.isKyber || host.isBeskar);'
+The output should include 'objectstoreEnabled = pkgs.stdenv.hostPlatform.isLinux && host.isBeskar;'
 The output should include 'home.activation.hydrateCliproxyAuths = lib.mkIf objectstoreEnabled'
 The output should include 'systemd.user.paths.cliproxyapi-backup-auth = lib.mkIf objectstoreEnabled'
 The output should include 'systemd.user.services.cliproxyapi-backup-auth = lib.mkIf objectstoreEnabled'
