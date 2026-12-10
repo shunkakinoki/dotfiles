@@ -5,31 +5,30 @@ source $fn/_gco_function.fish
 set call_log (mktemp)
 set lock (mktemp)
 rm -f $lock
-set checkout_attempts 0
-
-function sleep
-end
 
 function git
     echo $argv >> $call_log
     switch "$argv[1]"
         case symbolic-ref
-            echo "refs/remotes/origin/main"
-        case rev-parse
-            test "$argv[2]" = --git-path; and echo $lock
-        case checkout
-            set checkout_attempts (math $checkout_attempts + 1)
-            if test $checkout_attempts -eq 1
-                touch $lock
-                return 128
+            if contains -- refs/remotes/origin/HEAD $argv
+                echo refs/remotes/origin/main
+            else
+                echo topic
             end
+        case rev-parse
+            echo $lock
+        case checkout
+            touch $lock
+            return 128
     end
 end
 
 _gco_function 2>/dev/null
+set checkout_status $status
 
-@test "retries checkout after a racing index.lock" (grep -c "^checkout main" $call_log) -eq 2
-@test "clears the stale lock before retrying" (test -e $lock; echo $status) -eq 1
-@test "continues to pull after retry" (grep -c "^pull" $call_log) -ge 1
+@test "propagates a checkout failure" $checkout_status -eq 128
+@test "does not retry a checkout that failed with a lock still present" (grep -c "^checkout main" $call_log) -eq 1
+@test "does not unlink a lock acquired during checkout" (test -e $lock; echo $status) -eq 0
+@test "does not pull if the checkout failed" (grep -c "^pull " $call_log) -eq 0
 
 rm -f $call_log $lock
