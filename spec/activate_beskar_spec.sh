@@ -118,6 +118,7 @@ The path "$SSHD_CONFIG_DIR/99-kyber-hardening.conf" should not be exist
 The contents of file "$SSHD_CONFIG_DIR/99-beskar-hardening.conf" should include 'PermitRootLogin prohibit-password'
 The contents of file "$SSHD_CONFIG_DIR/99-beskar-hardening.conf" should include 'AllowUsers root'
 The contents of file "$SSHD_CONFIG_DIR/99-beskar-hardening.conf" should not include 'AllowUsers root ubuntu'
+The contents of file "$SSHD_CONFIG_DIR/99-beskar-hardening.conf" should include 'MaxStartups 64:30:128'
 The contents of file "$SSHD_CONFIG_DIR/99-beskar-hardening.conf" should include 'PasswordAuthentication no'
 The contents of file "$COMMAND_LOG" should include 'systemctl reload ssh'
 End

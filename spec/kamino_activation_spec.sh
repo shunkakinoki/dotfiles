@@ -464,7 +464,7 @@ sshd_setup
 When run run_phase sshd-key-only "$TEST_ROOT/10-kamino-key-only.conf"
 The status should be success
 The output should include "Wrote $TEST_ROOT/10-kamino-key-only.conf."
-The contents of file "$TEST_ROOT/10-kamino-key-only.conf" should equal $'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitEmptyPasswords no\nPermitRootLogin prohibit-password\nPubkeyAuthentication yes\nAuthenticationMethods publickey\nMaxAuthTries 3\nX11Forwarding no\nAllowAgentForwarding no\nPermitTunnel no\nLoginGraceTime 30\nClientAliveInterval 300\nClientAliveCountMax 2\nKexAlgorithms sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org\nCiphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com\nMACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com,umac-128-etm@openssh.com'
+The contents of file "$TEST_ROOT/10-kamino-key-only.conf" should equal $'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitEmptyPasswords no\nPermitRootLogin prohibit-password\nPubkeyAuthentication yes\nAuthenticationMethods publickey\nMaxAuthTries 3\nMaxStartups 64:30:128\nX11Forwarding no\nAllowAgentForwarding no\nPermitTunnel no\nLoginGraceTime 30\nClientAliveInterval 300\nClientAliveCountMax 2\nKexAlgorithms sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org\nCiphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com\nMACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com,umac-128-etm@openssh.com'
 The contents of file "$TEST_ROOT/commands" should include $'sshd -t\nsystemctl reload ssh'
 End
 
