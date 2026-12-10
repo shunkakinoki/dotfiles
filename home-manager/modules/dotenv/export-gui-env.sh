@@ -9,6 +9,13 @@ set -euo pipefail
 LAUNCHCTL="@launchctl@"
 PRINTER="@printer@"
 
+# launchd keeps a value until it is unset, and the printer never emits Doppler
+# CLI auth or scope on macOS, so clear any earlier export: GUI apps and the
+# shells they spawn must resolve Doppler through the personal login.
+for key in DOPPLER_TOKEN DOPPLER_PROJECT DOPPLER_CONFIG DOPPLER_ENVIRONMENT; do
+  "$LAUNCHCTL" unsetenv "$key"
+done
+
 while IFS= read -r assignment; do
   [ -n "$assignment" ] || continue
   key="${assignment%%=*}"

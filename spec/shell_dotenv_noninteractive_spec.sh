@@ -48,6 +48,21 @@ When call run_bash_env 'printf "%s:%s" "${DOPPLER_TOKEN:-<unset>}" "${UNRELATED:
 The output should equal 'scoped-token:<unset>'
 End
 
+It 'keeps the host identity out of macOS shells so the personal Doppler login wins'
+setup_darwin_identity() {
+  mkdir -p "$TEST_HOME/bin"
+  printf '#!/bin/sh\necho Darwin\n' >"$TEST_HOME/bin/uname"
+  chmod +x "$TEST_HOME/bin/uname"
+  printf '%s\n' 'DOPPLER_TOKEN=scoped-token' >"$TEST_HOME/.config/agenix/agents-prd.env"
+}
+run_darwin_bash_env() {
+  env -i HOME="$TEST_HOME" PATH="$TEST_HOME/bin:$PATH" BASH_ENV="$BASH_ENV_FILE" "$BASH_BIN" -c "$1"
+}
+BeforeCall 'setup_darwin_identity'
+When call run_darwin_bash_env 'printf "%s:%s" "${DOPPLER_TOKEN:-<unset>}" "${CLIPROXY_API_KEY:-<unset>}"'
+The output should equal '<unset>:from-dotenv'
+End
+
 It 'loads the host identity without a shared dotenv file'
 setup_only_agents_identity() {
   rm -f "$TEST_HOME/dotfiles/.env"

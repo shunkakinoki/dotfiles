@@ -91,6 +91,14 @@ The line 1 of output should equal 'AMP_API_KEY=amp'
 The line 2 of output should equal 'OPENCODE_API_KEY=opencode'
 End
 
+It 'drops the config markers that doppler secrets download adds'
+When call print_env 'DOPPLER_PROJECT=dotfiles
+DOPPLER_CONFIG=prd
+DOPPLER_ENVIRONMENT=prd
+CLIPROXY_API_KEY=cliproxy-value'
+The output should equal 'CLIPROXY_API_KEY=cliproxy-value'
+End
+
 It 'filters out upstream OpenRouter and daemon-only keys while keeping other vars'
 When call print_env 'CLIPROXY_API_KEY=cliproxy-value
 OPENROUTER_API_KEY=or-val

@@ -67,8 +67,24 @@ After 'cleanup'
 run_with_env() {
   printf '%s\n' "$1" >"$TEST_HOME/env"
   DOTFILES_ENV_FILE="$TEST_HOME/env" HOME="$TEST_HOME" bash "$PROCESSED_SCRIPT" >/dev/null 2>&1
-  cat "$LAUNCHCTL_LOG"
+  grep '^setenv ' "$LAUNCHCTL_LOG"
 }
+
+run_unsets() {
+  printf '%s\n' 'DOPPLER_PROJECT=dotfiles' >"$TEST_HOME/env"
+  DOTFILES_ENV_FILE="$TEST_HOME/env" HOME="$TEST_HOME" bash "$PROCESSED_SCRIPT" >/dev/null 2>&1
+  grep -c '^setenv ' "$LAUNCHCTL_LOG"
+  grep '^unsetenv ' "$LAUNCHCTL_LOG"
+}
+
+It 'clears Doppler CLI auth and scope from the GUI session instead of exporting them'
+When call run_unsets
+The line 1 of output should equal '0'
+The line 2 of output should equal 'unsetenv DOPPLER_TOKEN value=<>'
+The line 3 of output should equal 'unsetenv DOPPLER_PROJECT value=<>'
+The line 4 of output should equal 'unsetenv DOPPLER_CONFIG value=<>'
+The line 5 of output should equal 'unsetenv DOPPLER_ENVIRONMENT value=<>'
+End
 
 It 'exports every valid assignment emitted by the shared parser'
 When call run_with_env 'AMP_API_KEY=amp-value
