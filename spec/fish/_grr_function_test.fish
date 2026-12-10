@@ -205,7 +205,7 @@ set exit_code $status
 
 rm -f $call_log $err_log
 
-# --- Test: an unheld Git index lock is reaped before the cycle ---
+# --- Test: an apparently stale index lock is preserved ---
 
 set call_log (mktemp)
 set err_log (mktemp)
@@ -240,10 +240,10 @@ end
 _grr_function --once 2>$err_log
 set exit_code $status
 
-@test "stale lock: succeeds" $exit_code -eq 0
-@test "stale lock: fetches" (grep -c "fetch" $call_log) -eq 1
-@test "stale lock: pulls" (grep -c "pull" $call_log) -eq 1
-@test "stale lock: is removed" (test -e $lock_path; echo $status) -ne 0
+@test "stale lock: returns non-zero" $exit_code -ne 0
+@test "stale lock: skips fetch" (grep -c "fetch" $call_log) -eq 0
+@test "stale lock: skips pull" (grep -c "pull" $call_log) -eq 0
+@test "stale lock: remains in place" (test -e $lock_path; echo $status) -eq 0
 
 rm -f $call_log $err_log $lock_path
 
