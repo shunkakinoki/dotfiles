@@ -9,6 +9,8 @@ set -g tracking_branch ""
 set -g tracked_dirty 0
 set -g staged_dirty 0
 set -g diverged 0
+set -g retaining_ref ""
+set -g on_remote 0
 
 function git
     echo $argv >> $call_log
@@ -23,6 +25,8 @@ function git
             if contains -- '--verify' $argv
                 if string match -q 'refs/remotes/origin/*' -- "$argv[-1]"
                     echo fetched-commit
+                else if test "$argv[-1]" = "HEAD^{commit}"
+                    echo detached-commit
                 else
                     echo local-commit
                 end
@@ -37,7 +41,14 @@ function git
             end
             return $tracked_dirty
         case merge-base
+            if contains -- detached-commit $argv
+                test "$on_remote" -eq 1
+                return
+            end
             return $diverged
+        case for-each-ref
+            test -n "$retaining_ref"; and echo "$retaining_ref"
+            return 0
     end
 end
 
@@ -68,6 +79,24 @@ set refused $status
 @test "refuses divergent history before moving local work" $refused -ne 0
 @test "does not stash or merge on divergence" (grep -Ec '^(stash|merge) ' "$call_log") -eq 0
 set diverged 0
+
+printf '' >"$call_log"
+set current_branch ''
+_gco_function 2>/dev/null
+set refused $status
+@test "refuses to leave an unanchored detached commit" $refused -ne 0
+@test "does not stash or switch away from an unanchored detached commit" (grep -Ec '^(stash|checkout) ' "$call_log") -eq 0
+
+printf '' >"$call_log"
+set retaining_ref refs/tags/keep-work
+_gco_function
+@test "can leave detached work retained by a tag" (grep -c '^checkout main --$' "$call_log") -eq 1
+
+printf '' >"$call_log"
+set retaining_ref ''
+set on_remote 1
+_gco_function
+@test "can leave detached work already in the fetched default" (grep -c '^checkout main --$' "$call_log") -eq 1
 
 printf '' >$call_log
 set remote_head ''

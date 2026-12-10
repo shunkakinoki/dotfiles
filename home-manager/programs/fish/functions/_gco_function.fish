@@ -24,6 +24,18 @@ function _gco_function --description "Switch to the default branch and fast-forw
   end
 
   set -l current_branch (git symbolic-ref --quiet --short HEAD)
+  if test -z "$current_branch"
+    set -l detached_tip (git rev-parse --verify 'HEAD^{commit}'); or return
+    # Do not rely on the HEAD reflog or stale remote-tracking refs to save
+    # detached work. An ancestor of the freshly fetched default is safe.
+    if not git merge-base --is-ancestor "$detached_tip" "$target"
+      set -l retaining_ref (git for-each-ref --count=1 --contains="$detached_tip" --format='%(refname)' refs/heads/ refs/tags/); or return
+      if test -z "$retaining_ref"
+        echo "gco: detached commit $detached_tip is not reachable from a local branch, tag, or origin/$default_branch. Create a branch to keep it before retrying." >&2
+        return 1
+      end
+    end
+  end
   if test "$current_branch" = "$default_branch"; and test "$local_tip" = "$target"
     return 0
   end
