@@ -44,7 +44,7 @@ let
 in
 # Only enable on kyber (gateway host) - desktops already get pkgs.obsidian
 # directly via home-manager/packages/default.nix.
-lib.mkIf host.isKyber {
+lib.mkIf host.isBeskar {
   home.packages = [
     obsidianHeadless
     pkgs.dejavu_fonts
