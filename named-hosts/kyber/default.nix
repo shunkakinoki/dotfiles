@@ -36,8 +36,8 @@ home-manager.lib.homeManagerConfiguration {
       host = baseHost // {
         isAndor = false;
         isKyber = true;
-        isK3sServer = true;
-        k3s = baseHost.k3sHostConfigs.kyber;
+        isK3sServer = false;
+        k3s = null;
         nodeName = "kyber";
       };
     };
