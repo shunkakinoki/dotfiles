@@ -553,7 +553,7 @@ openai-compatibility:
   # Dedicated 99%-off Surplus bulk pool fanning across 8 high-liquidity markets
   # (~7,000+ sellers). Multi-key sharding (SURPLUS_BULK_API_KEYS) scales past
   # the 1,200 RPM single-key ceiling; SURPLUS_BULK_API_KEY enforces a hard 99%
-  # discount floor, so /min99/v1 is the sole bulk tier before spilling to other providers.
+  # discount floor, so the /min99/v1 tiers run before the /min98/v1 tier and other providers.
   - name: "surplus-bulk"
     priority: 302
     prefix: "surplus-bulk"
@@ -938,6 +938,85 @@ openai-compatibility:
       - name: "__GEMINI_FLASH_PREVIEW__"
         alias: "__GLM_5_3__"
       - name: "__GEMINI_FLASH_PREVIEW__"
+        alias: "__GLM_5_3_FLASH__"
+  # Last Surplus tier for bulk aliases, below every /min99/v1 tier: when the
+  # whole marketplace dips under 99% (minimum_discount_not_met on every model),
+  # serve the exact model at >=98% off before dropping to OpenRouter free.
+  - name: "surplus-bulk-min98"
+    priority: 295
+    base-url: "https://api.surplusintelligence.ai/min98/v1"
+    support-prompt-cache-key: false
+    disable-cooling: true
+    request-scoped-errors:
+      - status: 400
+        match:
+          - "Model is unavailable"
+          - "is deprecated and no longer available"
+        action: "continue"
+      - status: 402
+        action: "continue-and-cooldown"
+      - status: 404
+        match:
+          - "minimum_discount_not_met"
+          - "no_healthy_sellers"
+        action: "continue"
+      - status: 500
+        match:
+          - "secret_masking_failed"
+        action: "stop"
+      - status: 502
+        action: "continue"
+      - status: 503
+        action: "continue"
+    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
+    models:
+      - name: "__QWEN_27B__"
+        alias: "surplus-bulk"
+      - name: "__GPT_OSS_120B__"
+        alias: "surplus-bulk"
+      - name: "__GEMINI_FLASH_LITE__"
+        alias: "surplus-bulk"
+      - name: "__GEMMA_26B__"
+        alias: "surplus-bulk"
+      - name: "__GEMINI_FLASH_PREVIEW__"
+        alias: "surplus-bulk"
+      - name: "__GEMINI_FLASH__"
+        alias: "surplus-bulk"
+      - name: "__GLM_5_3__"
+        alias: "surplus-bulk"
+      - name: "__GLM_5_3_FLASH__"
+        alias: "surplus-bulk"
+      - name: "__QWEN_235B__"
+        alias: "surplus-bulk"
+      - name: "__KIMI_K2_THINKING__"
+        alias: "surplus-bulk"
+      - name: "__QWEN_3_5_FLASH__"
+        alias: "surplus-bulk"
+      - name: "__NEMOTRON_30B__"
+        alias: "surplus-bulk"
+      - name: "__QWEN_27B__"
+        alias: "__QWEN_27B__"
+      - name: "__GPT_OSS_120B__"
+        alias: "__GPT_OSS_120B__"
+      - name: "__QWEN_235B__"
+        alias: "__QWEN_235B__"
+      - name: "__KIMI_K2_THINKING__"
+        alias: "__KIMI_K2_THINKING__"
+      - name: "__QWEN_3_5_FLASH__"
+        alias: "__QWEN_3_5_FLASH__"
+      - name: "__NEMOTRON_30B__"
+        alias: "__NEMOTRON_30B__"
+      - name: "__GEMINI_FLASH_LITE__"
+        alias: "__GEMINI_FLASH_LITE__"
+      - name: "__GEMMA_26B__"
+        alias: "__GEMMA_26B__"
+      - name: "__GEMINI_FLASH_PREVIEW__"
+        alias: "__GEMINI_FLASH_PREVIEW__"
+      - name: "__GEMINI_FLASH__"
+        alias: "__GEMINI_FLASH__"
+      - name: "__GLM_5_3__"
+        alias: "__GLM_5_3__"
+      - name: "__GLM_5_3_FLASH__"
         alias: "__GLM_5_3_FLASH__"
   # Split from "surplus" so DeepSeek can outrank the OAuth tier (pinned to 300)
   # without also moving gpt-6-luna off Codex OAuth. Enforces /min90/v1 so bursts
@@ -1393,8 +1472,8 @@ openai-compatibility:
         alias: "claude-haiku-5-5"
       - name: "openrouter/free"
         alias: "free"
-      # Last-resort $0 failover for Surplus /min99/v1 bulk routes when all
-      # 99%-off bulk sellers dip (404/502/503/402).
+      # Last-resort $0 failover for Surplus bulk routes when every /min99/v1
+      # and /min98/v1 bulk seller dips (404/502/503/402).
       - name: "openrouter/free"
         alias: "surplus-bulk"
       - name: "openrouter/free"

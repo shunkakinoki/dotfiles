@@ -410,6 +410,22 @@ When run bash -c '
 The status should be success
 End
 
+It 'serves bulk aliases from a Surplus /min98 tier below every /min99 tier'
+When run bash -c '
+  min98=$(sed -n '\''/name: "surplus-bulk-min98"/,/^  - name:/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
+  printf "%s\n" "$min98" | grep -Fq "priority: 295" &&
+  printf "%s\n" "$min98" | grep -Fq "base-url: \"https://api.surplusintelligence.ai/min98/v1\"" &&
+  printf "%s\n" "$min98" | grep -Fq "support-prompt-cache-key: false" &&
+  printf "%s\n" "$min98" | grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" &&
+  ! printf "%s\n" "$min98" | grep -Fq "prefix:" &&
+  for model in qwen-3-8-27b openai-gpt-oss-120b qwen3-235b-a22b-2507 kimi-k2-thinking qwen3.5-flash nvidia-nemotron-3-nano-30b-a3b gemini-3.1-flash-lite gemma-4-26b-a4b-it gemini-3-flash-preview gemini-3.8-flash glm-5.3 glm-5.3-flash; do
+    printf "%s\n" "$min98" | grep -A 1 "name: \"$model\"" | grep -Fq "alias: \"$model\"" || exit 1
+    printf "%s\n" "$min98" | grep -A 1 "name: \"$model\"" | grep -Fq "alias: \"surplus-bulk\"" || exit 1
+  done
+'
+The status should be success
+End
+
 It 'spills exhausted Surplus DeepSeek aliases across 5 deterministic /min99 workhorse tiers and OpenRouter free'
 When run bash -c '
   ds_bulk=$(sed -n '\''/name: "surplus-deepseek-bulk-fallback"/,/name: "openrouter-campaign"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
@@ -768,6 +784,7 @@ surplus-bulk-fallback-2
 surplus-bulk-fallback-3
 surplus-bulk-fallback-4
 surplus-bulk-fallback-5
+surplus-bulk-min98
 surplus-deepseek
 nvidia
 opencode
@@ -854,7 +871,7 @@ End
 
 It 'retries Surplus deprecated-seller 400s without cooling down Surplus'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
-  for provider in surplus-bulk surplus-deepseek-min95 surplus-deepseek surplus; do
+  for provider in surplus-bulk surplus-bulk-min98 surplus-deepseek-min95 surplus-deepseek surplus; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     printf "%s\n" "$section" | grep -A4 "status: 400" | grep -Fq "is deprecated and no longer available" || exit 1
     printf "%s\n" "$section" | grep -A4 "status: 400" | grep -Fq "action: \"continue\"" || exit 1
@@ -865,7 +882,7 @@ End
 
 It 'stops Surplus secret_masking_failed 500s without cooling down Surplus'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
-  for provider in surplus-bulk surplus-deepseek-min95 surplus-deepseek surplus; do
+  for provider in surplus-bulk surplus-bulk-min98 surplus-deepseek-min95 surplus-deepseek surplus; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     printf "%s\n" "$section" | grep -Fq "status: 500" || exit 1
     printf "%s\n" "$section" | grep -Fq "secret_masking_failed" || exit 1
@@ -1112,7 +1129,7 @@ End
 
 It 'fails over Surplus 404 minimum_discount_not_met and no_healthy_sellers without cooling down'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
-  for provider in surplus-bulk surplus-deepseek-min95 surplus-deepseek surplus; do
+  for provider in surplus-bulk surplus-bulk-min98 surplus-deepseek-min95 surplus-deepseek surplus; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     printf "%s\n" "$section" | grep -A4 "status: 404" | grep -Fq "action: \"continue\"" || exit 1
     printf "%s\n" "$section" | grep -A1 "status: 402" | grep -Fq "action: \"continue-and-cooldown\"" || exit 1
