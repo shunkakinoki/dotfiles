@@ -145,6 +145,63 @@
         "__MINIMAX_M2_5__": {
           "name": "__MINIMAX_M2_5_PRETTY__ (via shunkakinoki's CLIProxy)"
         },
+        "__GPT_OSS_20B__": {
+          "name": "__GPT_OSS_20B_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
+        "__GPT_OSS_SAFEGUARD_20B__": {
+          "name": "__GPT_OSS_SAFEGUARD_20B_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
+        "__GPT_OSS_SAFEGUARD_120B__": {
+          "name": "__GPT_OSS_SAFEGUARD_120B_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
+        "__GEMMA_4_31B__": {
+          "name": "__GEMMA_4_31B_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
+        "__GEMMA_3_12B__": {
+          "name": "__GEMMA_3_12B_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
+        "__GEMMA_3_4B__": {
+          "name": "__GEMMA_3_4B_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
+        "__DEVSTRAL_2_123B__": {
+          "name": "__DEVSTRAL_2_123B_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
+        "__MAGISTRAL_SMALL__": {
+          "name": "__MAGISTRAL_SMALL_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
+        "__MINISTRAL_14B__": {
+          "name": "__MINISTRAL_14B_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
+        "__MINISTRAL_8B__": {
+          "name": "__MINISTRAL_8B_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
+        "__VOXTRAL_24B__": {
+          "name": "__VOXTRAL_24B_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
+        "__MINIMAX_M2__": {
+          "name": "__MINIMAX_M2_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
+        "__NEMOTRON_12B__": {
+          "name": "__NEMOTRON_12B_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
+        "__NEMOTRON_9B__": {
+          "name": "__NEMOTRON_9B_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
+        "__GLM_5__": {
+          "name": "__GLM_5_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
+        "__GLM_4_7_FLASH__": {
+          "name": "__GLM_4_7_FLASH_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
+        "__DEEPSEEK_V3_2__": {
+          "name": "__DEEPSEEK_V3_2_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
+        "__QWEN_3_6_27B__": {
+          "name": "__QWEN_3_6_27B_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
+        "__PALMYRA_VISION_7B__": {
+          "name": "__PALMYRA_VISION_7B_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
         "__FREE_MINIMAX_FLASH__": {
           "name": "MiniMax M3.1 Flash Free (via CLIProxy)"
         }
@@ -245,6 +302,63 @@
         },
         "__MINIMAX_M2_5__": {
           "name": "__MINIMAX_M2_5_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__GPT_OSS_20B__": {
+          "name": "__GPT_OSS_20B_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__GPT_OSS_SAFEGUARD_20B__": {
+          "name": "__GPT_OSS_SAFEGUARD_20B_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__GPT_OSS_SAFEGUARD_120B__": {
+          "name": "__GPT_OSS_SAFEGUARD_120B_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__GEMMA_4_31B__": {
+          "name": "__GEMMA_4_31B_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__GEMMA_3_12B__": {
+          "name": "__GEMMA_3_12B_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__GEMMA_3_4B__": {
+          "name": "__GEMMA_3_4B_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__DEVSTRAL_2_123B__": {
+          "name": "__DEVSTRAL_2_123B_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__MAGISTRAL_SMALL__": {
+          "name": "__MAGISTRAL_SMALL_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__MINISTRAL_14B__": {
+          "name": "__MINISTRAL_14B_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__MINISTRAL_8B__": {
+          "name": "__MINISTRAL_8B_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__VOXTRAL_24B__": {
+          "name": "__VOXTRAL_24B_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__MINIMAX_M2__": {
+          "name": "__MINIMAX_M2_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__NEMOTRON_12B__": {
+          "name": "__NEMOTRON_12B_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__NEMOTRON_9B__": {
+          "name": "__NEMOTRON_9B_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__GLM_5__": {
+          "name": "__GLM_5_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__GLM_4_7_FLASH__": {
+          "name": "__GLM_4_7_FLASH_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__DEEPSEEK_V3_2__": {
+          "name": "__DEEPSEEK_V3_2_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__QWEN_3_6_27B__": {
+          "name": "__QWEN_3_6_27B_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__PALMYRA_VISION_7B__": {
+          "name": "__PALMYRA_VISION_7B_PRETTY__ (via local CLIProxyAPI)"
         },
         "__FREE_MINIMAX_FLASH__": {
           "name": "MiniMax M3.1 Flash Free (via local CLIProxyAPI)"

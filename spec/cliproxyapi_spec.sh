@@ -729,7 +729,7 @@ The status should be success
 End
 
 It 'does not route the retired GLM model through OpenRouter'
-When run bash -c "sed -n '/name: \"openrouter\"/,/name: \"z-ai\"/p' '$PWD/config/cliproxyapi/config.template.yaml'"
+When run bash -c "sed -n '/^  - name: \"openrouter\"/,/^  - name: \"z-ai\"/p' '$PWD/config/cliproxyapi/config.template.yaml'"
 The output should not include 'glm-4.7'
 The output should not include '@preset/glm-4-7'
 The status should be success
@@ -1210,19 +1210,19 @@ When run bash -c '
   printf "%s\n" "$fb98" | grep -A1 "name: \"gemini-3-6-flash\"" | grep -Fq "alias: \"qwen-3-8-27b\"" &&
   printf "%s\n" "$fb98_2" | grep -Fq "priority: 293" &&
   printf "%s\n" "$fb98_2" | grep -Fq "base-url: \"https://api.surplusintelligence.ai/min98/v1\"" &&
-  printf "%s\n" "$fb98_2" | grep -A1 "name: \"qwen3-235b-a22b-2507\"" | grep -Fq "alias: \"glm-5.3\"" &&
+  printf "%s\n" "$fb98_2" | grep -A1 "name: \"gemini-3-5-flash-lite\"" | grep -Fq "alias: \"glm-5.3\"" &&
   printf "%s\n" "$fb98_3" | grep -Fq "priority: 292" &&
   printf "%s\n" "$fb98_3" | grep -A1 "name: \"gemini-3-flash-preview\"" | grep -Fq "alias: \"glm-5.3\"" &&
   printf "%s\n" "$fb98_4" | grep -Fq "priority: 291" &&
-  printf "%s\n" "$fb98_4" | grep -A1 "name: \"kimi-k2.5\"" | grep -Fq "alias: \"glm-5.3\"" &&
+  printf "%s\n" "$fb98_4" | grep -A1 "name: \"openai-gpt-oss-120b\"" | grep -Fq "alias: \"glm-5.3\"" &&
   printf "%s\n" "$fb98_5" | grep -Fq "priority: 290" &&
-  printf "%s\n" "$fb98_5" | grep -A1 "name: \"minimax-m2.5\"" | grep -Fq "alias: \"glm-5.3\"" &&
+  printf "%s\n" "$fb98_5" | grep -A1 "name: \"devstral-2-123b\"" | grep -Fq "alias: \"glm-5.3\"" &&
   printf "%s\n" "$ds98" | grep -Fq "priority: 135" &&
   printf "%s\n" "$ds98" | grep -Fq "base-url: \"https://api.surplusintelligence.ai/min98/v1\"" &&
   printf "%s\n" "$ds98" | grep -A1 "name: \"gemini-3-6-flash\"" | grep -Fq "alias: \"deepseek-v4.1-flash\"" &&
   printf "%s\n" "$ds98_2" | grep -Fq "priority: 134" &&
   printf "%s\n" "$ds98_2" | grep -Fq "base-url: \"https://api.surplusintelligence.ai/min98/v1\"" &&
-  printf "%s\n" "$ds98_2" | grep -A1 "name: \"qwen3-235b-a22b-2507\"" | grep -Fq "alias: \"deepseek-v4.1-flash\"" &&
+  printf "%s\n" "$ds98_2" | grep -A1 "name: \"gemini-3-5-flash-lite\"" | grep -Fq "alias: \"deepseek-v4.1-flash\"" &&
   printf "%s\n" "$ds98_3" | grep -Fq "priority: 133" &&
   printf "%s\n" "$ds98_4" | grep -Fq "priority: 132" &&
   printf "%s\n" "$ds98_5" | grep -Fq "priority: 131"

@@ -559,6 +559,452 @@
             "supportsStore": false,
             "maxTokensField": "max_tokens"
           }
+        },
+        {
+          "id": "openai-gpt-oss-20b",
+          "name": "Openai GPT Oss 20b",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.03,
+            "output": 0.15,
+            "cacheRead": 0.0175,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 16000,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
+          "id": "openai-gpt-oss-safeguard-20b",
+          "name": "Openai GPT Oss Safeguard 20b",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.12,
+            "output": 0.28,
+            "cacheRead": 0.09,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 16000,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
+          "id": "openai-gpt-oss-safeguard-120b",
+          "name": "Openai GPT Oss Safeguard 120b",
+          "api": "openai-completions",
+          "reasoning": false,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.15,
+            "output": 0.6,
+            "cacheRead": 0.0225,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 16000,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
+          "id": "gemma-4-31b",
+          "name": "Gemma 4 31b",
+          "api": "openai-completions",
+          "reasoning": false,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0.144,
+            "output": 0.408,
+            "cacheRead": 0.06,
+            "cacheWrite": 0
+          },
+          "contextWindow": 256000,
+          "maxTokens": 128000,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
+          "id": "gemma-3-12b-it",
+          "name": "Gemma 3 12b It",
+          "api": "openai-completions",
+          "reasoning": false,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0.0625,
+            "output": 0.1875,
+            "cacheRead": 0.05,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 8000,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
+          "id": "gemma-3-4b-it",
+          "name": "Gemma 3 4b It",
+          "api": "openai-completions",
+          "reasoning": false,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0.045,
+            "output": 0.09,
+            "cacheRead": 0.02,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 8000,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
+          "id": "devstral-2-123b",
+          "name": "Devstral 2 123b",
+          "api": "openai-completions",
+          "reasoning": false,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.4,
+            "output": 2.0,
+            "cacheRead": 0.06,
+            "cacheWrite": 0
+          },
+          "contextWindow": 256000,
+          "maxTokens": 32000,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
+          "id": "magistral-small-2509",
+          "name": "Magistral Small 2509",
+          "api": "openai-completions",
+          "reasoning": false,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0.5,
+            "output": 1.5,
+            "cacheRead": 0.075,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 40000,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
+          "id": "ministral-3-14b-instruct",
+          "name": "Ministral 3 14b Instruct",
+          "api": "openai-completions",
+          "reasoning": false,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0.2,
+            "output": 0.2,
+            "cacheRead": 0.02,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 8000,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
+          "id": "ministral-3-8b-instruct",
+          "name": "Ministral 3 8b Instruct",
+          "api": "openai-completions",
+          "reasoning": false,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0.15,
+            "output": 0.15,
+            "cacheRead": 0.015,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 8000,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
+          "id": "voxtral-small-24b-2507",
+          "name": "Voxtral Small 24b.2507",
+          "api": "openai-completions",
+          "reasoning": false,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.1,
+            "output": 0.3,
+            "cacheRead": 0.01,
+            "cacheWrite": 0
+          },
+          "contextWindow": 32000,
+          "maxTokens": 4096,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
+          "id": "minimax-m2",
+          "name": "Minimax M2",
+          "api": "openai-completions",
+          "reasoning": false,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.3,
+            "output": 1.2,
+            "cacheRead": 0.045,
+            "cacheWrite": 0
+          },
+          "contextWindow": 1000000,
+          "maxTokens": 8000,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
+          "id": "nvidia-nemotron-nano-12b-v2",
+          "name": "Nvidia Nemotron Nano 12b V2",
+          "api": "openai-completions",
+          "reasoning": false,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0.2,
+            "output": 0.6,
+            "cacheRead": 0.03,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 8000,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
+          "id": "nvidia-nemotron-nano-9b-v2",
+          "name": "Nvidia Nemotron Nano 9b V2",
+          "api": "openai-completions",
+          "reasoning": false,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.06,
+            "output": 0.23,
+            "cacheRead": 0.009,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 8000,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
+          "id": "glm-5",
+          "name": "Glm 5",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.95,
+            "output": 2.55,
+            "cacheRead": 0.17,
+            "cacheWrite": 0
+          },
+          "contextWindow": 198000,
+          "maxTokens": 32768,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
+          "id": "glm-4.7-flash",
+          "name": "Glm 4.7 Flash",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.0605,
+            "output": 0.4,
+            "cacheRead": 0.0091,
+            "cacheWrite": 0
+          },
+          "contextWindow": 198000,
+          "maxTokens": 4096,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
+          "id": "deepseek-v3.2",
+          "name": "Deepseek V3.2",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.312,
+            "output": 0.456,
+            "cacheRead": 0.114,
+            "cacheWrite": 0
+          },
+          "contextWindow": 160000,
+          "maxTokens": 32768,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
+          "id": "qwen3.6-27b",
+          "name": "Qwen3.6 27b",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0.32,
+            "output": 3.2,
+            "cacheRead": 0.048,
+            "cacheWrite": 0
+          },
+          "contextWindow": 256000,
+          "maxTokens": 32768,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
+          "id": "palmyra-vision-7b",
+          "name": "Palmyra Vision 7b",
+          "api": "openai-completions",
+          "reasoning": false,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0.15,
+            "output": 0.6,
+            "cacheRead": 0.0225,
+            "cacheWrite": 0
+          },
+          "contextWindow": 4000,
+          "maxTokens": 2000,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
         }
       ]
     },
