@@ -37,5 +37,4 @@ exec "$BIN" serve \
   --token-file "$TOKEN_FILE" \
   --port-file "${STATE_DIR}/port" \
   --pid-file "${STATE_DIR}/pid" \
-  --session-events \
   --no-open
