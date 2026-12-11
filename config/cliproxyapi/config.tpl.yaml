@@ -1972,6 +1972,250 @@ openai-compatibility:
         alias: "__QWEN_3_6_27B__"
       - name: "__GPT_OSS_20B__"
         alias: "__PALMYRA_VISION_7B__"
+  - name: "surplus-bulk-min98-fallback-6"
+    priority: 289
+    base-url: "https://api.surplusintelligence.ai/min98/v1"
+    support-prompt-cache-key: false
+    disable-cooling: false
+    request-retry: 0
+    request-scoped-errors:
+      - status: 400
+        match:
+          - "Model is unavailable"
+          - "is deprecated and no longer available"
+          - "Tool call id"
+        action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
+      - status: 402
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "model_not_in_key_scope"
+        action: "continue-and-cooldown"
+      - status: 404
+        match:
+          - "minimum_discount_not_met"
+          - "no_healthy_sellers"
+        action: "continue"
+      - status: 404
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
+      - status: 429
+        action: "continue-and-cooldown"
+      - status: 500
+        match:
+          - "secret_masking_failed"
+        action: "stop"
+      - status: 502
+        action: "continue"
+      - status: 503
+        action: "continue"
+    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
+    models:
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__QWEN_27B__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__GPT_OSS_120B__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__QWEN_235B__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__KIMI_K2_THINKING__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__QWEN_3_5_FLASH__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__NEMOTRON_30B__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__GEMINI_FLASH_LITE__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__GEMMA_26B__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__GEMINI_FLASH_PREVIEW__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__GEMINI_FLASH__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__GLM_5_3__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__GLM_5_3_FLASH__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__GEMINI_3_6_FLASH__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__KIMI_K2_5__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__MINIMAX_M2_5__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__GEMINI_3_5_FLASH_LITE__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__GEMMA_31B__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__GPT_OSS_20B__"
+      - name: "__GEMMA_26B__"
+        alias: "__GPT_OSS_SAFEGUARD_20B__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__GPT_OSS_SAFEGUARD_120B__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__GEMMA_4_31B__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__GEMMA_3_12B__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__GEMMA_3_4B__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__DEVSTRAL_2_123B__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__MAGISTRAL_SMALL__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__MINISTRAL_14B__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__MINISTRAL_8B__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__VOXTRAL_24B__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__MINIMAX_M2__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__NEMOTRON_12B__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__NEMOTRON_9B__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__GLM_5__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__GLM_4_7_FLASH__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__DEEPSEEK_V3_2__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__QWEN_3_6_27B__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__PALMYRA_VISION_7B__"
+  - name: "surplus-bulk-min98-fallback-7"
+    priority: 288
+    base-url: "https://api.surplusintelligence.ai/min98/v1"
+    support-prompt-cache-key: false
+    disable-cooling: false
+    request-retry: 0
+    request-scoped-errors:
+      - status: 400
+        match:
+          - "Model is unavailable"
+          - "is deprecated and no longer available"
+          - "Tool call id"
+        action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
+      - status: 402
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "model_not_in_key_scope"
+        action: "continue-and-cooldown"
+      - status: 404
+        match:
+          - "minimum_discount_not_met"
+          - "no_healthy_sellers"
+        action: "continue"
+      - status: 404
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
+      - status: 429
+        action: "continue-and-cooldown"
+      - status: 500
+        match:
+          - "secret_masking_failed"
+        action: "stop"
+      - status: 502
+        action: "continue"
+      - status: 503
+        action: "continue"
+    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
+    models:
+      - name: "__GEMMA_26B__"
+        alias: "__QWEN_27B__"
+      - name: "__GEMMA_26B__"
+        alias: "__GPT_OSS_120B__"
+      - name: "__GEMMA_26B__"
+        alias: "__QWEN_235B__"
+      - name: "__GEMMA_26B__"
+        alias: "__KIMI_K2_THINKING__"
+      - name: "__GEMMA_26B__"
+        alias: "__QWEN_3_5_FLASH__"
+      - name: "__GEMMA_26B__"
+        alias: "__NEMOTRON_30B__"
+      - name: "__GEMMA_26B__"
+        alias: "__GEMINI_FLASH_LITE__"
+      - name: "__QWEN_235B__"
+        alias: "__GEMMA_26B__"
+      - name: "__GEMMA_26B__"
+        alias: "__GEMINI_FLASH_PREVIEW__"
+      - name: "__GEMMA_26B__"
+        alias: "__GEMINI_FLASH__"
+      - name: "__GEMMA_26B__"
+        alias: "__GLM_5_3__"
+      - name: "__GEMMA_26B__"
+        alias: "__GLM_5_3_FLASH__"
+      - name: "__GEMMA_26B__"
+        alias: "__GEMINI_3_6_FLASH__"
+      - name: "__GEMMA_26B__"
+        alias: "__KIMI_K2_5__"
+      - name: "__GEMMA_26B__"
+        alias: "__MINIMAX_M2_5__"
+      - name: "__GEMMA_26B__"
+        alias: "__GEMINI_3_5_FLASH_LITE__"
+      - name: "__GEMMA_26B__"
+        alias: "__GEMMA_31B__"
+      - name: "__GEMMA_26B__"
+        alias: "__GPT_OSS_20B__"
+      - name: "__GEMMA_26B__"
+        alias: "__GPT_OSS_SAFEGUARD_20B__"
+      - name: "__GEMMA_26B__"
+        alias: "__GPT_OSS_SAFEGUARD_120B__"
+      - name: "__GEMMA_26B__"
+        alias: "__GEMMA_4_31B__"
+      - name: "__GEMMA_26B__"
+        alias: "__GEMMA_3_12B__"
+      - name: "__GEMMA_26B__"
+        alias: "__GEMMA_3_4B__"
+      - name: "__GEMMA_26B__"
+        alias: "__DEVSTRAL_2_123B__"
+      - name: "__GEMMA_26B__"
+        alias: "__MAGISTRAL_SMALL__"
+      - name: "__GEMMA_26B__"
+        alias: "__MINISTRAL_14B__"
+      - name: "__GEMMA_26B__"
+        alias: "__MINISTRAL_8B__"
+      - name: "__GEMMA_26B__"
+        alias: "__VOXTRAL_24B__"
+      - name: "__GEMMA_26B__"
+        alias: "__MINIMAX_M2__"
+      - name: "__GEMMA_26B__"
+        alias: "__NEMOTRON_12B__"
+      - name: "__GEMMA_26B__"
+        alias: "__NEMOTRON_9B__"
+      - name: "__GEMMA_26B__"
+        alias: "__GLM_5__"
+      - name: "__GEMMA_26B__"
+        alias: "__GLM_4_7_FLASH__"
+      - name: "__GEMMA_26B__"
+        alias: "__DEEPSEEK_V3_2__"
+      - name: "__GEMMA_26B__"
+        alias: "__QWEN_3_6_27B__"
+      - name: "__GEMMA_26B__"
+        alias: "__PALMYRA_VISION_7B__"
   # Split from "surplus" so DeepSeek can outrank the OAuth tier (pinned to 300)
   # without also moving gpt-6-luna off Codex OAuth. Enforces /min90/v1 so bursts
   # spill to flat-rate tiers (ollama-cloud, aliyun) instead of weak Surplus discounts.
@@ -2806,6 +3050,118 @@ openai-compatibility:
       - name: "__GPT_OSS_20B__"
         alias: "deepseek-v4.1-flash"
       - name: "__GPT_OSS_20B__"
+        alias: "deepseek-v4-flash"
+  - name: "surplus-deepseek-bulk-min98-fallback-6"
+    priority: 130
+    base-url: "https://api.surplusintelligence.ai/min98/v1"
+    support-prompt-cache-key: false
+    disable-cooling: false
+    request-retry: 0
+    request-scoped-errors:
+      - status: 400
+        match:
+          - "Model is unavailable"
+          - "is deprecated and no longer available"
+          - "Tool call id"
+        action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
+      - status: 402
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "model_not_in_key_scope"
+        action: "continue-and-cooldown"
+      - status: 404
+        match:
+          - "minimum_discount_not_met"
+          - "no_healthy_sellers"
+        action: "continue"
+      - status: 404
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
+      - status: 429
+        action: "continue-and-cooldown"
+      - status: 500
+        match:
+          - "secret_masking_failed"
+        action: "stop"
+      - status: 502
+        action: "continue"
+      - status: 503
+        action: "continue"
+    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
+    models:
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "__DEEPSEEK_FLASH__"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "deepseek-v4.1-flash"
+      - name: "__GPT_OSS_SAFEGUARD_20B__"
+        alias: "deepseek-v4-flash"
+  - name: "surplus-deepseek-bulk-min98-fallback-7"
+    priority: 129
+    base-url: "https://api.surplusintelligence.ai/min98/v1"
+    support-prompt-cache-key: false
+    disable-cooling: false
+    request-retry: 0
+    request-scoped-errors:
+      - status: 400
+        match:
+          - "Model is unavailable"
+          - "is deprecated and no longer available"
+          - "Tool call id"
+        action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
+      - status: 402
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "model_not_in_key_scope"
+        action: "continue-and-cooldown"
+      - status: 404
+        match:
+          - "minimum_discount_not_met"
+          - "no_healthy_sellers"
+        action: "continue"
+      - status: 404
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
+      - status: 429
+        action: "continue-and-cooldown"
+      - status: 500
+        match:
+          - "secret_masking_failed"
+        action: "stop"
+      - status: 502
+        action: "continue"
+      - status: 503
+        action: "continue"
+    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
+    models:
+      - name: "__GEMMA_26B__"
+        alias: "__DEEPSEEK_FLASH__"
+      - name: "__GEMMA_26B__"
+        alias: "deepseek-v4.1-flash"
+      - name: "__GEMMA_26B__"
         alias: "deepseek-v4-flash"
   # Temporary campaign provider: serves stealth/union-alpha under the same
   # "free" alias so callers keep using "free" while union-alpha is evaluated.
