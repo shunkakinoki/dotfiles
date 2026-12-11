@@ -2855,7 +2855,7 @@ openai-compatibility:
         alias: "qwen-3-8-27b"
       - name: "qwen3-235b-a22b-2507"
         alias: "openai-gpt-oss-120b"
-      - name: "gemini-3-flash-preview"
+      - name: "qwen3-235b-a22b-2507"
         alias: "qwen3-235b-a22b-2507"
       - name: "qwen3-235b-a22b-2507"
         alias: "kimi-k2-thinking"
@@ -2986,7 +2986,7 @@ openai-compatibility:
         alias: "gemini-3.1-flash-lite"
       - name: "gemini-3-flash-preview"
         alias: "gemma-4-26b-a4b-it"
-      - name: "qwen3.5-flash"
+      - name: "gemini-3-flash-preview"
         alias: "gemini-3-flash-preview"
       - name: "gemini-3-flash-preview"
         alias: "gemini-3.8-flash"
@@ -3097,7 +3097,7 @@ openai-compatibility:
         alias: "qwen3-235b-a22b-2507"
       - name: "qwen3.5-flash"
         alias: "kimi-k2-thinking"
-      - name: "qwen-3-8-27b"
+      - name: "qwen3.5-flash"
         alias: "qwen3.5-flash"
       - name: "qwen3.5-flash"
         alias: "nvidia-nemotron-3-nano-30b-a3b"
@@ -4341,11 +4341,11 @@ openai-compatibility:
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
-      - name: "qwen3-235b-a22b-2507"
+      - name: "openai-gpt-oss-120b"
         alias: "deepseek-v4.1-flash-1017"
-      - name: "qwen3-235b-a22b-2507"
+      - name: "openai-gpt-oss-120b"
         alias: "deepseek-v4.1-flash"
-      - name: "qwen3-235b-a22b-2507"
+      - name: "openai-gpt-oss-120b"
         alias: "deepseek-v4-flash"
   - name: "surplus-deepseek-bulk-min95-fallback-5"
     priority: 124
@@ -4394,11 +4394,11 @@ openai-compatibility:
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
-      - name: "gemini-3-flash-preview"
+      - name: "openai-gpt-oss-120b"
         alias: "deepseek-v4.1-flash-1017"
-      - name: "gemini-3-flash-preview"
+      - name: "openai-gpt-oss-120b"
         alias: "deepseek-v4.1-flash"
-      - name: "gemini-3-flash-preview"
+      - name: "openai-gpt-oss-120b"
         alias: "deepseek-v4-flash"
   # Temporary campaign provider: serves stealth/union-alpha under the same
   # "free" alias so callers keep using "free" while union-alpha is evaluated.
