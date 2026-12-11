@@ -375,7 +375,7 @@ When run bash -c '
   printf "%s\n" "$bulk99" | grep -Fq "priority: 302" &&
   printf "%s\n" "$bulk99" | grep -Fq "base-url: \"https://api.surplusintelligence.ai/min99/v1\"" &&
   printf "%s\n" "$bulk99" | grep -Fq "disable-cooling: false" &&
-  printf "%s\n" "$bulk99" | grep -Fq "request-retry: 1" &&
+  printf "%s\n" "$bulk99" | grep -Fq "request-retry: 0" &&
   printf "%s\n" "$bulk99" | grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" &&
   ! grep -Fq '\''name: "surplus-bulk-min95"'\'' "$PWD/config/cliproxyapi/config.template.yaml" &&
   for model in qwen-3-8-27b openai-gpt-oss-120b gemini-3.1-flash-lite gemma-4-26b-a4b-it gemini-3-flash-preview gemini-3.8-flash glm-5.3 glm-5.3-flash; do
@@ -885,8 +885,8 @@ It 'retries Surplus deprecated-seller 400s without cooling down Surplus'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
   for provider in surplus-bulk surplus-bulk-min98 surplus-deepseek-min95 surplus-deepseek surplus; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
-    printf "%s\n" "$section" | grep -A4 "status: 400" | grep -Fq "is deprecated and no longer available" || exit 1
-    printf "%s\n" "$section" | grep -A4 "status: 400" | grep -Fq "action: \"continue\"" || exit 1
+    printf "%s\n" "$section" | grep -A5 "status: 400" | grep -Fq "is deprecated and no longer available" || exit 1
+    printf "%s\n" "$section" | grep -A5 "status: 400" | grep -Fq "action: \"continue\"" || exit 1
   done
 done'
 The status should be success
@@ -1027,7 +1027,7 @@ When run bash -c '
   bulk_keys=$(printf "%s\n" "$bulk" | sed -n '\''s/^      - api-key: "\(.*\)"/\1/p'\'' | paste -sd, -)
   deepseek_keys=$(printf "%s\n" "$deepseek" | sed -n '\''s/^      - api-key: "\(.*\)"/\1/p'\'' | paste -sd, -)
   shared_keys=$(printf "%s\n" "$shared" | sed -n '\''s/^      - api-key: "\(.*\)"/\1/p'\'' | paste -sd, -)
-  [ "$bulk_keys" = "BULK_SINGLE,DS_SINGLE,SHARED" ] &&
+  [ "$bulk_keys" = "BULK_SINGLE" ] &&
   [ "$deepseek_keys" = "DS_SINGLE,BULK_SINGLE,SHARED" ] &&
   [ "$shared_keys" = "SHARED,BULK_SINGLE,DS_SINGLE" ] &&
   grep -Fq '\''surplus: SHARED'\'' "$1/.cli-proxy-api/config.yaml"
@@ -1050,7 +1050,7 @@ When run bash -c '
   bulk_keys=$(printf "%s\n" "$bulk" | sed -n '\''s/^      - api-key: "\(.*\)"/\1/p'\'' | paste -sd, -)
   deepseek_keys=$(printf "%s\n" "$deepseek" | sed -n '\''s/^      - api-key: "\(.*\)"/\1/p'\'' | paste -sd, -)
   shared_keys=$(printf "%s\n" "$shared" | sed -n '\''s/^      - api-key: "\(.*\)"/\1/p'\'' | paste -sd, -)
-  [ "$bulk_keys" = "BULK_ONE,BULK_TWO,DS_ONE,DS_TWO,SHARED" ] &&
+  [ "$bulk_keys" = "BULK_ONE,BULK_TWO" ] &&
   [ "$deepseek_keys" = "DS_ONE,DS_TWO,BULK_ONE,BULK_TWO,SHARED" ] &&
   [ "$shared_keys" = "SHARED,BULK_ONE,BULK_TWO,DS_ONE,DS_TWO" ] &&
   ! grep -Fq '\''BULK_IGNORED'\'' "$1/.cli-proxy-api/config.yaml" &&
@@ -1090,7 +1090,7 @@ When run bash -c '
   shared_keys=$(printf "%s\n" "$shared" | sed -n '\''s/^      - api-key: "\(.*\)"/\1/p'\'' | paste -sd, -)
   bulk_keys=$(printf "%s\n" "$bulk" | sed -n '\''s/^      - api-key: "\(.*\)"/\1/p'\'' | paste -sd, -)
   deepseek_keys=$(printf "%s\n" "$deepseek" | sed -n '\''s/^      - api-key: "\(.*\)"/\1/p'\'' | paste -sd, -)
-  [ "$bulk_keys" = "BULK_1,BULK_2,DS_1,SHARED_1,SHARED_CSV,SHARED_2,SHARED_3" ] &&
+  [ "$bulk_keys" = "BULK_1,BULK_2" ] &&
   [ "$deepseek_keys" = "DS_1,BULK_2,BULK_1,SHARED_1,SHARED_CSV,SHARED_2,SHARED_3" ] &&
   [ "$shared_keys" = "SHARED_1,SHARED_CSV,SHARED_2,SHARED_3,BULK_1,BULK_2,DS_1" ] &&
   ! grep -Fq -- '\''- api-key: "SHARED_IGNORED"'\'' "$1/.cli-proxy-api/config.yaml"
@@ -1151,12 +1151,14 @@ It 'cools down dry upper Surplus 404 tiers while keeping /min98 and general surp
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
   for provider in surplus-bulk surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-fallback-3 surplus-bulk-fallback-4 surplus-bulk-fallback-5 surplus-deepseek-min95 surplus-deepseek surplus-deepseek-bulk-fallback surplus-deepseek-bulk-fallback-2 surplus-deepseek-bulk-fallback-3 surplus-deepseek-bulk-fallback-4 surplus-deepseek-bulk-fallback-5; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
-    printf "%s\n" "$section" | grep -A4 "status: 404" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 404 cooldown in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A8 "status: 404" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 404 cooldown in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A8 "status: 404" | grep -Fq "model_not_found" || { echo "missing invalid-model 404 cooldown in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 402" | grep -Fq "action: \"continue-and-cooldown\"" || exit 1
   done
   for provider in surplus-bulk-min98 surplus-bulk-min98-fallback surplus-bulk-min98-fallback-2 surplus-bulk-min98-fallback-3 surplus-bulk-min98-fallback-4 surplus-bulk-min98-fallback-5 surplus-deepseek-bulk-min98-fallback surplus-deepseek-bulk-min98-fallback-2 surplus-deepseek-bulk-min98-fallback-3 surplus-deepseek-bulk-min98-fallback-4 surplus-deepseek-bulk-min98-fallback-5 surplus; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     printf "%s\n" "$section" | grep -A4 "status: 404" | grep -Fq "action: \"continue\"" || { echo "missing 404 continue in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A6 "model_not_found" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing invalid-model cooldown in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 402" | grep -Fq "action: \"continue-and-cooldown\"" || exit 1
   done
 done'
@@ -1165,7 +1167,7 @@ End
 
 It 'avoids 502/503 blackouts while enabling per-key 402/403/429 cooldowns and bounded retries across all Surplus pools'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
-  for provider in surplus-bulk surplus-deepseek-min95 surplus-deepseek surplus; do
+  for provider in surplus-deepseek-min95 surplus-deepseek surplus; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     printf "%s\n" "$section" | grep -Fq "disable-cooling: false" || { echo "missing disable-cooling: false in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -Fq "request-retry: 1" || { echo "missing request-retry: 1 in $file $provider"; exit 1; }
@@ -1176,7 +1178,7 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     printf "%s\n" "$section" | grep -A1 "status: 502" | grep -Fq "action: \"continue\"" || { echo "missing 502 continue in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 503" | grep -Fq "action: \"continue\"" || { echo "missing 503 continue in $file $provider"; exit 1; }
   done
-  for provider in surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-fallback-3 surplus-bulk-fallback-4 surplus-bulk-fallback-5 surplus-bulk-min98 surplus-bulk-min98-fallback surplus-bulk-min98-fallback-2 surplus-bulk-min98-fallback-3 surplus-bulk-min98-fallback-4 surplus-bulk-min98-fallback-5 surplus-deepseek-bulk-fallback surplus-deepseek-bulk-fallback-2 surplus-deepseek-bulk-fallback-3 surplus-deepseek-bulk-fallback-4 surplus-deepseek-bulk-fallback-5 surplus-deepseek-bulk-min98-fallback surplus-deepseek-bulk-min98-fallback-2 surplus-deepseek-bulk-min98-fallback-3 surplus-deepseek-bulk-min98-fallback-4 surplus-deepseek-bulk-min98-fallback-5; do
+  for provider in surplus-bulk surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-fallback-3 surplus-bulk-fallback-4 surplus-bulk-fallback-5 surplus-bulk-min98 surplus-bulk-min98-fallback surplus-bulk-min98-fallback-2 surplus-bulk-min98-fallback-3 surplus-bulk-min98-fallback-4 surplus-bulk-min98-fallback-5 surplus-deepseek-bulk-fallback surplus-deepseek-bulk-fallback-2 surplus-deepseek-bulk-fallback-3 surplus-deepseek-bulk-fallback-4 surplus-deepseek-bulk-fallback-5 surplus-deepseek-bulk-min98-fallback surplus-deepseek-bulk-min98-fallback-2 surplus-deepseek-bulk-min98-fallback-3 surplus-deepseek-bulk-min98-fallback-4 surplus-deepseek-bulk-min98-fallback-5; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     printf "%s\n" "$section" | grep -Fq "disable-cooling: false" || { echo "missing disable-cooling: false in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -Fq "request-retry: 0" || { echo "missing request-retry: 0 in $file $provider"; exit 1; }
