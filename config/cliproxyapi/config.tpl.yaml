@@ -560,7 +560,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 0
+    request-retry: 1
     request-scoped-errors:
       - status: 400
         match:
@@ -647,7 +647,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min95/v1"
     support-prompt-cache-key: true
     disable-cooling: false
-    request-retry: 0
+    request-retry: 1
     request-scoped-errors:
       - status: 400
         match:
@@ -698,7 +698,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 0
+    request-retry: 1
     request-scoped-errors:
       - status: 400
         match:
@@ -757,7 +757,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 0
+    request-retry: 1
     request-scoped-errors:
       - status: 400
         match:
@@ -816,7 +816,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 0
+    request-retry: 1
     request-scoped-errors:
       - status: 400
         match:
@@ -875,7 +875,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 0
+    request-retry: 1
     request-scoped-errors:
       - status: 400
         match:
@@ -934,7 +934,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 0
+    request-retry: 1
     request-scoped-errors:
       - status: 400
         match:
@@ -996,7 +996,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min98/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 0
+    request-retry: 1
     request-scoped-errors:
       - status: 400
         match:
@@ -1086,7 +1086,7 @@ openai-compatibility:
     # are transient per-request conditions; never cool down this dedicated DeepSeek tier
     # for 30m while morph-deepseek hits its 10M TPM 429 burst ceiling.
     disable-cooling: false
-    request-retry: 0
+    request-retry: 1
     # A provider can report temporary model capacity as HTTP 400. Treat only
     # this known response as provider failure; malformed client requests stay
     # terminal 400s. Continue and cool down so the next DeepSeek provider is tried.
@@ -1278,7 +1278,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/v1"
     support-prompt-cache-key: true
     disable-cooling: false
-    request-retry: 0
+    request-retry: 1
     request-scoped-errors:
       - status: 400
         match:
@@ -1339,7 +1339,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 0
+    request-retry: 1
     request-scoped-errors:
       - status: 400
         match:
@@ -1380,7 +1380,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 0
+    request-retry: 1
     request-scoped-errors:
       - status: 400
         match:
@@ -1421,7 +1421,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 0
+    request-retry: 1
     request-scoped-errors:
       - status: 400
         match:
@@ -1462,7 +1462,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 0
+    request-retry: 1
     request-scoped-errors:
       - status: 400
         match:
@@ -1503,7 +1503,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 0
+    request-retry: 1
     request-scoped-errors:
       - status: 400
         match:
