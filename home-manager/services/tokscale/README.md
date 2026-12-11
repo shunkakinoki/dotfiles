@@ -22,8 +22,10 @@ On Beskar, `submit-vm-pool.sh` pulls VM Pool session transcripts from R2 and
 submits them as a separate "VM Pool" device with the `TOKSCALE_VM_POOL_API_TOKEN`
 secret from Doppler `agents/prd`. Tokscale runs with its own home under
 `~/.local/state/tokscale-vm-pool`, so only the pulled sessions are counted and
-the host's own submit never includes them. Without the token, the VM Pool submit
-is skipped.
+the host's own submit never includes them. It counts Claude, Codex, Pi and
+OpenCode sessions; OpenCode sessions arrive as one JSONL of message rows per
+session and are expanded into Tokscale's per-message layout before each submit.
+Without the token, the VM Pool submit is skipped.
 
 Cursor authentication still needs a valid saved session. Run
 `tokscale cursor status` to check it and `tokscale cursor login` to renew it.

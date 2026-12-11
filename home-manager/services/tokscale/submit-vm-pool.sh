@@ -38,5 +38,37 @@ unset CLAUDE_CONFIG_DIR CODEX_HOME XDG_CONFIG_HOME TOKSCALE_CONFIG_DIR
 export HOME="$tokscale_home"
 export TOKSCALE_API_TOKEN="$token"
 export TOKSCALE_DEVICE_NAME="VM Pool"
-export TOKSCALE_EXTRA_DIRS="claude:${root}/claude/projects,claude:${root}/claude-cliproxy/projects,codex:${root}/codex-cliproxy/sessions"
-timeout 900 bun "$tokscale_bin" --no-spinner submit --client claude,codex </dev/null
+
+# VM Pool OpenCode sessions arrive as one JSONL of message rows per session,
+# while Tokscale reads OpenCode's per-message layout, so rebuild that view.
+# Session dirs are prefixed by VM so one VM's rows cannot replace another's.
+opencode_messages="${tokscale_home}/opencode-messages"
+max_opencode_messages=500000
+rm -rf "$opencode_messages"
+mkdir -p "$opencode_messages"
+if [ -d "$root/opencode/sessions" ]; then
+  find "$root/opencode/sessions" -mindepth 2 -maxdepth 2 -type f -name '*.jsonl' -print0 |
+    while IFS= read -r -d '' file; do
+      vm="$(basename "$(dirname "$file")")"
+      jq -r --arg vm "$vm" 'select((.sessionID | type) == "string" and (.id | type) == "string")
+        | select((.sessionID | test("\\A[A-Za-z0-9_-]+\\z")) and (.id | test("\\A[A-Za-z0-9_-]+\\z")))
+        | "\($vm)-\(.sessionID)\t\(.id)\t\(tojson)"' "$file" ||
+        echo "skipping unreadable OpenCode session ${file}" >&2
+    done |
+    {
+      count=0
+      while IFS=$'\t' read -r session id message; do
+        [[ $session =~ ^[A-Za-z0-9_-]+$ && $id =~ ^[A-Za-z0-9_-]+$ ]] || continue
+        if [ "$count" -ge "$max_opencode_messages" ]; then
+          echo "OpenCode message cap ${max_opencode_messages} reached; skipping the rest" >&2
+          break
+        fi
+        mkdir -p "$opencode_messages/$session"
+        printf '%s\n' "$message" >"$opencode_messages/$session/$id.json"
+        count=$((count + 1))
+      done
+    }
+fi
+
+export TOKSCALE_EXTRA_DIRS="claude:${root}/claude/projects,claude:${root}/claude-cliproxy/projects,codex:${root}/codex-cliproxy/sessions,pi:${root}/pi-cliproxy/sessions,opencode:${opencode_messages}"
+timeout 900 bun "$tokscale_bin" --no-spinner submit --client claude,codex,opencode,pi </dev/null
