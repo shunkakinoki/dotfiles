@@ -1222,7 +1222,7 @@ When run bash -c '
   printf "%s\n" "$fb98_4" | grep -Fq "priority: 291" &&
   printf "%s\n" "$fb98_4" | grep -A1 "name: \"openai-gpt-oss-120b\"" | grep -Fq "alias: \"glm-5.3\"" &&
   printf "%s\n" "$fb98_5" | grep -Fq "priority: 290" &&
-  printf "%s\n" "$fb98_5" | grep -A1 "name: \"openai-gpt-oss-20b\"" | grep -Fq "alias: \"glm-5.3\"" &&
+  printf "%s\n" "$fb98_5" | grep -A1 "name: \"qwen-3-8-27b\"" | grep -Fq "alias: \"glm-5.3\"" &&
   printf "%s\n" "$ds98" | grep -Fq "priority: 135" &&
   printf "%s\n" "$ds98" | grep -Fq "base-url: \"https://api.surplusintelligence.ai/min98/v1\"" &&
   printf "%s\n" "$ds98" | grep -A1 "name: \"gemini-3-6-flash\"" | grep -Fq "alias: \"deepseek-v4.1-flash\"" &&
