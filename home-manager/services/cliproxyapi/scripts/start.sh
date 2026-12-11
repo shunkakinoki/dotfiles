@@ -123,7 +123,7 @@ render_api_key_entries() {
     local -a prefix_list=()
     local -a collected=()
     local prefix plural_var base var val union_mode=0
-    if [[ "$env_prefixes" == *"+"* ]]; then
+    if [[ $env_prefixes == *"+"* ]]; then
       union_mode=1
       IFS='+' read -r -a prefix_list <<<"$env_prefixes"
     else
