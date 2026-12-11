@@ -25,23 +25,16 @@ Never hand-edit a generated config. Edit the `.tpl.*` file, regenerate, and comm
 | `__GPT_ASTRA__` | `gpt-6.3-astra` |
 | `__GPT_SOL__` | `gpt-6.2-sol` |
 | `__GPT_LUNA__` | `gpt-6-luna` |
-| `__GPT_OSS_120B__` | `openai-gpt-oss-120b` |
 | `__GPT_IMAGE__` | `gpt-image-2` |
 | `__GEMINI_FLASH__` | `gemini-3.8-flash` |
-| `__GEMINI_FLASH_LITE__` | `gemini-3.1-flash-lite` |
-| `__GEMINI_FLASH_PREVIEW__` | `gemini-3-flash-preview` |
 | `__GEMINI_NEON__` | `gemini-4-neon` |
 | `__DEEPSEEK_FLASH__` | `deepseek-v4.1-flash-1017` |
 | `__DEEPSEEK_FLASH_UNCENSORED__` | `deepseek-v4.1-flash-uncensored` |
-| `__GLM_5_3__` | `glm-5.3` |
-| `__GLM_5_3_FLASH__` | `glm-5.3-flash` |
 | `__GEMMA_LOCAL__` | `gemma3:4b` |
-| `__GEMMA_26B__` | `gemma-4-26b-a4b-it` |
 | `__MINIMAX__` | `minimax-m3` |
 | `__KIMI__` | `kimi-k3` |
 | `__GROK__` | `grok-4.6` |
 | `__QWEN__` | `qwen3.6-plus` |
-| `__QWEN_27B__` | `qwen-3-8-27b` |
 | `__QWEN_LOCAL__` | `qwen3.5-0.8b-optiq` |
 
 This table is the complete set of keys in [models.json](models.json). Every key
@@ -66,6 +59,21 @@ because the upstream ID differs from the canonical one:
 | `__DEEPSEEK_FLASH_UNVERSIONED__` | `deepseek-v4.1-flash` | Ollama and NVIDIA upstream IDs |
 | `__DEEPSEEK_FLASH_0731__` | `deepseek-v4-flash-0731` | Aliyun, aliased back to `deepseek-v4.1-flash-1017` |
 | `__DEEPSEEK_FLASH_ZEN__` | `deepseek-v4-flash` | OpenCode Zen, aliased back to `deepseek-v4.1-flash-1017` |
+
+## Bulk models
+
+[models.bulks.json](models.bulks.json) is the source of truth for Surplus bulk
+marketplace models routed through CLIProxy
+([config.tpl.yaml](config/cliproxyapi/config.tpl.yaml)). Keys in
+`models.bulks.json` must be disjoint from [models.json](models.json);
+`make llm-update` feeds both files through the same placeholder generator, so
+every bulk key produces `__<KEY>__`, `__<KEY>_PRETTY__`, and `__<KEY>_NONDOT__`
+substitutions.
+
+When a bulk model is added, rotated, or retired, edit
+[models.bulks.json](models.bulks.json) and its entries in
+[config.tpl.yaml](config/cliproxyapi/config.tpl.yaml), then run
+`make llm-update`.
 
 ## Free campaign models
 
@@ -257,7 +265,8 @@ provider responses; refresh them when a provider trace shows a different
 body. Do not add a blanket HTTP 400 retry rule.
 ## Changing a model
 
-1. To swap a model version everywhere: edit [models.json](models.json), run
+1. To swap a model version everywhere: edit [models.json](models.json) (or
+   [models.bulks.json](models.bulks.json) for Surplus bulk models), run
    `make llm-update`, commit the template and generated files together.
 2. To change a default or a fallback hop for one harness: edit that harness's
    `.tpl.*` file, run `make llm-update`.
