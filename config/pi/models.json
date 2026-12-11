@@ -138,7 +138,7 @@
             "cacheWrite": 0
           },
           "contextWindow": 1000000,
-          "maxTokens": 131072,
+          "maxTokens": 65536,
           "compat": {
             "supportsDeveloperRole": false,
             "supportsReasoningEffort": false,
@@ -645,7 +645,7 @@
             "cacheWrite": 0
           },
           "contextWindow": 256000,
-          "maxTokens": 128000,
+          "maxTokens": 65536,
           "compat": {
             "supportsDeveloperRole": false,
             "supportsReasoningEffort": false,
