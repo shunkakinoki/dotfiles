@@ -18,7 +18,7 @@ The helper reads saved credentials directly and sends the cookie in HTTP
 headers; it never passes the cookie through process arguments. It honors
 `TOKSCALE_CONFIG_DIR` and `XDG_CONFIG_HOME` like Tokscale.
 
-On Kyber, `submit-vm-pool.sh` pulls VM Pool session transcripts from R2 and
+On Beskar, `submit-vm-pool.sh` pulls VM Pool session transcripts from R2 and
 submits them as a separate "VM Pool" device with the `TOKSCALE_VM_POOL_API_TOKEN`
 secret from Doppler `agents/prd`. Tokscale runs with its own home under
 `~/.local/state/tokscale-vm-pool`, so only the pulled sessions are counted and

@@ -39,7 +39,7 @@ let
         ) (lib.importJSON ../../../config/t3code/server-settings.json).providerInstances
       )
   );
-  # Kyber alone pulls VM Pool sessions so each pool VM's usage is counted once.
+  # Beskar alone pulls VM Pool sessions so each pool VM's usage is counted once.
   vmPoolSessionsRoot = "${config.home.homeDirectory}/.local/share/vm-pool-sessions";
   # Every 3 hours, aligned to the wall clock.
   calendarHours = [
@@ -92,7 +92,7 @@ in
         "PATH=${binPath}:/usr/bin:/bin:/usr/sbin:/sbin"
         "TOKSCALE_EXTRA_DIRS=${t3ExtraDirs}"
       ]
-      ++ lib.optionals inputs.host.isKyber [
+      ++ lib.optionals inputs.host.isBeskar [
         "VM_POOL_SESSIONS_ROOT=${vmPoolSessionsRoot}"
         "VM_POOL_SESSIONS_PULL=${./pull-vm-pool-sessions.sh}"
         "VM_POOL_SUBMIT=${./submit-vm-pool.sh}"
