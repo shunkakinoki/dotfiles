@@ -141,8 +141,8 @@ ALIYUN_TOKEN_PLAN_API_KEY="sk-sp-..."
 MORPH_API_KEY="..."
 VERBOO_API_KEY="..."
 SURPLUS_API_KEY="..."
-# Optional dedicated Surplus keys (comma-separated plural pools take precedence;
-# single keys and pools fall back to SURPLUS_API_KEY when unset)
+# Optional additional Surplus keys (all SURPLUS_* key families are unioned and
+# deduplicated across every Surplus route so every pool uses full account RPM)
 # SURPLUS_BULK_API_KEYS="first-bulk-key,second-bulk-key"
 # SURPLUS_BULK_API_KEY="..."
 # SURPLUS_DEEPSEEK_API_KEYS="first-deepseek-key,second-deepseek-key"
@@ -152,21 +152,16 @@ OLLAMA_API_KEY="..."
 NVIDIA_API_KEY="..."
 ```
 
-`SURPLUS_BULK_API_KEYS` (or singular `SURPLUS_BULK_API_KEY`) plus any
-`SURPLUS_BULK_API_KEY_*` env vars are optional (falling back to the shared
-`SURPLUS_API_KEYS`/`SURPLUS_API_KEY` + `SURPLUS_API_KEY_*` pool when unset) and
-feed the priority-302 `surplus-bulk` `/min99/v1` 8-model pool (`qwen-3-8-27b`,
-`openai-gpt-oss-120b`, `gemini-3.1-flash-lite`, `gemma-4-26b-a4b-it`,
-`gemini-3-flash-preview`, `gemini-3.8-flash`, `glm-5.3`, `glm-5.3-flash`) so
-multiple accounts/keys shard past the 1,200 RPM per-key ceiling.
-`SURPLUS_DEEPSEEK_API_KEYS` (or singular `SURPLUS_DEEPSEEK_API_KEY`) plus any
-`SURPLUS_DEEPSEEK_API_KEY_*` env vars feed the priority-302
-`surplus-deepseek-min95` (`/min95/v1`) and priority-301 `surplus-deepseek`
-(`/min90/v1`) routes. When unset, either falls back to the shared
-`SURPLUS_API_KEYS` / `SURPLUS_API_KEY` + `SURPLUS_API_KEY_*` pool (which also
-feeds the general `surplus` provider). Suffixed env vars (`*_API_KEY_*`) are
-sorted deterministically and deduplicated into each pool, and the same pattern
-applies to `OPENCODE_API_KEY_*` and `NVIDIA_API_KEY_*`.
+Every Surplus pool (`surplus-bulk` `/min99/v1` and `/min98/v1`,
+`surplus-deepseek-min95` `/min95/v1`, `surplus-deepseek` `/min90/v1`, and the
+general `surplus` provider) receives the deduplicated union of all configured
+`SURPLUS_API_KEY*`, `SURPLUS_BULK_API_KEY*`, and `SURPLUS_DEEPSEEK_API_KEY*`
+keys (with each pool's own prefix listed first, plural `*_API_KEYS` preferred
+over singular `*_API_KEY` within each prefix, and suffixed `*_API_KEY_*` vars
+sorted deterministically). That shards every Surplus route across every
+available account/key past the 1,200 RPM per-key ceiling. The same suffixed
+`*_API_KEY_*` expansion pattern applies to `OPENCODE_API_KEY_*` and
+`NVIDIA_API_KEY_*`.
 
 NVIDIA serves `deepseek-v4.1-flash`, `deepseek-v4-flash`, and `gemma-4-31b-it`
 at priority 120, after every other DeepSeek provider except OpenRouter. The
