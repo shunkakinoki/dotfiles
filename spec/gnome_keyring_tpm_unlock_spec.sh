@@ -95,7 +95,8 @@ End
 Describe 'systemd wiring in named-hosts/matic/default.nix'
 It 'watches the keyring control socket per UID'
 When run bash -c "awk '/systemd.paths.\"gnome-keyring-tpm-unlock@\" = \\{/{in_unit=1} in_unit{print} in_unit && /^        \\};/{exit}' '$CONFIG'"
-The output should include 'PathExists = "/run/user/%i/keyring/control";'
+The output should include 'PathChanged = "/run/user/%i/keyring/control";'
+The output should not include 'PathExists'
 The output should include 'Unit = "gnome-keyring-tpm-unlock@%i.service";'
 End
 

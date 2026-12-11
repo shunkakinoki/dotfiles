@@ -373,11 +373,15 @@ import ../../hosts/nixos {
         #     systemd-ask-password "Keyring password:" | \
         #     systemd-creds encrypt --name=gnome-keyring --with-key=tpm2+host \
         #     - /etc/credstore.encrypted/gnome-keyring.cred'
+        # PathChanged, not PathExists: PathExists restarts the oneshot every time it
+        # exits while the socket is present, looping into start-limit-hit and
+        # failing every NixOS switch. The timer's OnActiveSec covers a socket that
+        # already exists when the watch starts.
         systemd.paths."gnome-keyring-tpm-unlock@" = {
           description = "Watch for a GNOME Keyring control socket for UID %i";
           partOf = [ "user@%i.service" ];
           pathConfig = {
-            PathExists = "/run/user/%i/keyring/control";
+            PathChanged = "/run/user/%i/keyring/control";
             Unit = "gnome-keyring-tpm-unlock@%i.service";
           };
         };
