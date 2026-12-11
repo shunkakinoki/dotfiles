@@ -80,7 +80,7 @@ pull_vm() {
       then error("too many or duplicate files") else . end
     | if all(.[];
       ((.path | type) == "string") and
-      (.path | test("^(claude/projects|claude-cliproxy/projects|codex-cliproxy/sessions)(/[A-Za-z0-9._-]+)+\\.jsonl$")) and
+      (.path | test("^(claude/projects|claude-cliproxy/projects|codex-cliproxy/sessions|pi-cliproxy/sessions|opencode/sessions)(/[A-Za-z0-9._-]+)+\\.jsonl$")) and
       (.path | split("/") | all(. != "." and . != "..")) and
       ((.size | type) == "number") and (.size >= 0 and .size == (.size | floor) and .size <= $max_file))
       then . else error("invalid manifest entry") end

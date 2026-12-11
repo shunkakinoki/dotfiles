@@ -38,5 +38,25 @@ unset CLAUDE_CONFIG_DIR CODEX_HOME XDG_CONFIG_HOME TOKSCALE_CONFIG_DIR
 export HOME="$tokscale_home"
 export TOKSCALE_API_TOKEN="$token"
 export TOKSCALE_DEVICE_NAME="VM Pool"
-export TOKSCALE_EXTRA_DIRS="claude:${root}/claude/projects,claude:${root}/claude-cliproxy/projects,codex:${root}/codex-cliproxy/sessions"
-timeout 900 bun "$tokscale_bin" --no-spinner submit --client claude,codex </dev/null
+
+# VM Pool OpenCode sessions arrive as one JSONL of message rows per session,
+# while Tokscale reads OpenCode's per-message layout, so rebuild that view.
+opencode_messages="${tokscale_home}/opencode-messages"
+rm -rf "$opencode_messages"
+mkdir -p "$opencode_messages"
+if [ -d "$root/opencode/sessions" ]; then
+  find "$root/opencode/sessions" -type f -name '*.jsonl' -print0 |
+    while IFS= read -r -d '' file; do
+      jq -r 'select((.sessionID | type) == "string" and (.id | type) == "string")
+        | select((.sessionID | test("^[A-Za-z0-9_-]+$")) and (.id | test("^[A-Za-z0-9_-]+$")))
+        | "\(.sessionID)\t\(.id)\t\(tojson)"' "$file" ||
+        echo "skipping unreadable OpenCode session ${file}" >&2
+    done |
+    while IFS=$'\t' read -r session id message; do
+      mkdir -p "$opencode_messages/$session"
+      printf '%s\n' "$message" >"$opencode_messages/$session/$id.json"
+    done
+fi
+
+export TOKSCALE_EXTRA_DIRS="claude:${root}/claude/projects,claude:${root}/claude-cliproxy/projects,codex:${root}/codex-cliproxy/sessions,pi:${root}/pi-cliproxy/sessions,opencode:${opencode_messages}"
+timeout 900 bun "$tokscale_bin" --no-spinner submit --client claude,codex,opencode,pi </dev/null
