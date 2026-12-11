@@ -559,7 +559,8 @@ openai-compatibility:
     prefix: "surplus-bulk"
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
-    disable-cooling: true
+    disable-cooling: false
+    request-retry: 0
     request-scoped-errors:
       - status: 400
         match:
@@ -567,6 +568,10 @@ openai-compatibility:
           - "is deprecated and no longer available"
         action: "continue"
       - status: 402
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "model_not_in_key_scope"
         action: "continue-and-cooldown"
       - status: 404
         match:
@@ -641,7 +646,8 @@ openai-compatibility:
     prefix: "surplus"
     base-url: "https://api.surplusintelligence.ai/min95/v1"
     support-prompt-cache-key: true
-    disable-cooling: true
+    disable-cooling: false
+    request-retry: 0
     request-scoped-errors:
       - status: 400
         match:
@@ -649,6 +655,10 @@ openai-compatibility:
           - "is deprecated and no longer available"
         action: "continue"
       - status: 402
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "model_not_in_key_scope"
         action: "continue-and-cooldown"
       - status: 404
         match:
@@ -687,7 +697,8 @@ openai-compatibility:
     priority: 301
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
-    disable-cooling: true
+    disable-cooling: false
+    request-retry: 0
     request-scoped-errors:
       - status: 400
         match:
@@ -695,6 +706,10 @@ openai-compatibility:
           - "is deprecated and no longer available"
         action: "continue"
       - status: 402
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "model_not_in_key_scope"
         action: "continue-and-cooldown"
       - status: 404
         match:
@@ -741,7 +756,8 @@ openai-compatibility:
     priority: 299
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
-    disable-cooling: true
+    disable-cooling: false
+    request-retry: 0
     request-scoped-errors:
       - status: 400
         match:
@@ -749,6 +765,10 @@ openai-compatibility:
           - "is deprecated and no longer available"
         action: "continue"
       - status: 402
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "model_not_in_key_scope"
         action: "continue-and-cooldown"
       - status: 404
         match:
@@ -795,7 +815,8 @@ openai-compatibility:
     priority: 298
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
-    disable-cooling: true
+    disable-cooling: false
+    request-retry: 0
     request-scoped-errors:
       - status: 400
         match:
@@ -803,6 +824,10 @@ openai-compatibility:
           - "is deprecated and no longer available"
         action: "continue"
       - status: 402
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "model_not_in_key_scope"
         action: "continue-and-cooldown"
       - status: 404
         match:
@@ -849,7 +874,8 @@ openai-compatibility:
     priority: 297
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
-    disable-cooling: true
+    disable-cooling: false
+    request-retry: 0
     request-scoped-errors:
       - status: 400
         match:
@@ -857,6 +883,10 @@ openai-compatibility:
           - "is deprecated and no longer available"
         action: "continue"
       - status: 402
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "model_not_in_key_scope"
         action: "continue-and-cooldown"
       - status: 404
         match:
@@ -903,7 +933,8 @@ openai-compatibility:
     priority: 296
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
-    disable-cooling: true
+    disable-cooling: false
+    request-retry: 0
     request-scoped-errors:
       - status: 400
         match:
@@ -911,6 +942,10 @@ openai-compatibility:
           - "is deprecated and no longer available"
         action: "continue"
       - status: 402
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "model_not_in_key_scope"
         action: "continue-and-cooldown"
       - status: 404
         match:
@@ -960,7 +995,8 @@ openai-compatibility:
     priority: 295
     base-url: "https://api.surplusintelligence.ai/min98/v1"
     support-prompt-cache-key: false
-    disable-cooling: true
+    disable-cooling: false
+    request-retry: 0
     request-scoped-errors:
       - status: 400
         match:
@@ -968,6 +1004,10 @@ openai-compatibility:
           - "is deprecated and no longer available"
         action: "continue"
       - status: 402
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "model_not_in_key_scope"
         action: "continue-and-cooldown"
       - status: 404
         match:
@@ -1045,7 +1085,8 @@ openai-compatibility:
     # Marketplace discount/seller dips (404 minimum_discount_not_met / no_healthy_sellers)
     # are transient per-request conditions; never cool down this dedicated DeepSeek tier
     # for 30m while morph-deepseek hits its 10M TPM 429 burst ceiling.
-    disable-cooling: true
+    disable-cooling: false
+    request-retry: 0
     # A provider can report temporary model capacity as HTTP 400. Treat only
     # this known response as provider failure; malformed client requests stay
     # terminal 400s. Continue and cool down so the next DeepSeek provider is tried.
@@ -1056,6 +1097,10 @@ openai-compatibility:
           - "is deprecated and no longer available"
         action: "continue"
       - status: 402
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "model_not_in_key_scope"
         action: "continue-and-cooldown"
       - status: 404
         match:
@@ -1232,6 +1277,8 @@ openai-compatibility:
     priority: 150
     base-url: "https://api.surplusintelligence.ai/v1"
     support-prompt-cache-key: true
+    disable-cooling: false
+    request-retry: 0
     request-scoped-errors:
       - status: 400
         match:
@@ -1239,6 +1286,10 @@ openai-compatibility:
           - "is deprecated and no longer available"
         action: "continue"
       - status: 402
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "model_not_in_key_scope"
         action: "continue-and-cooldown"
       - status: 404
         match:
@@ -1287,7 +1338,8 @@ openai-compatibility:
     priority: 140
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
-    disable-cooling: true
+    disable-cooling: false
+    request-retry: 0
     request-scoped-errors:
       - status: 400
         match:
@@ -1295,6 +1347,10 @@ openai-compatibility:
           - "is deprecated and no longer available"
         action: "continue"
       - status: 402
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "model_not_in_key_scope"
         action: "continue-and-cooldown"
       - status: 404
         match:
@@ -1323,7 +1379,8 @@ openai-compatibility:
     priority: 139
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
-    disable-cooling: true
+    disable-cooling: false
+    request-retry: 0
     request-scoped-errors:
       - status: 400
         match:
@@ -1331,6 +1388,10 @@ openai-compatibility:
           - "is deprecated and no longer available"
         action: "continue"
       - status: 402
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "model_not_in_key_scope"
         action: "continue-and-cooldown"
       - status: 404
         match:
@@ -1359,7 +1420,8 @@ openai-compatibility:
     priority: 138
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
-    disable-cooling: true
+    disable-cooling: false
+    request-retry: 0
     request-scoped-errors:
       - status: 400
         match:
@@ -1367,6 +1429,10 @@ openai-compatibility:
           - "is deprecated and no longer available"
         action: "continue"
       - status: 402
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "model_not_in_key_scope"
         action: "continue-and-cooldown"
       - status: 404
         match:
@@ -1395,7 +1461,8 @@ openai-compatibility:
     priority: 137
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
-    disable-cooling: true
+    disable-cooling: false
+    request-retry: 0
     request-scoped-errors:
       - status: 400
         match:
@@ -1403,6 +1470,10 @@ openai-compatibility:
           - "is deprecated and no longer available"
         action: "continue"
       - status: 402
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "model_not_in_key_scope"
         action: "continue-and-cooldown"
       - status: 404
         match:
@@ -1431,7 +1502,8 @@ openai-compatibility:
     priority: 136
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
-    disable-cooling: true
+    disable-cooling: false
+    request-retry: 0
     request-scoped-errors:
       - status: 400
         match:
@@ -1439,6 +1511,10 @@ openai-compatibility:
           - "is deprecated and no longer available"
         action: "continue"
       - status: 402
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "model_not_in_key_scope"
         action: "continue-and-cooldown"
       - status: 404
         match:
