@@ -21,14 +21,16 @@ local colors = {
 local mod = "SUPER"
 local hyper = "CTRL + ALT + SHIFT + SUPER"
 local home = os.getenv("HOME") or ""
+local cursor_theme = "Adwaita"
+local cursor_size = "24"
 
 -- =============================================================================
 -- Environment
 -- =============================================================================
-hl.env("XCURSOR_THEME", "Adwaita")
-hl.env("XCURSOR_SIZE", "24")
-hl.env("HYPRCURSOR_SIZE", "24")
-hl.env("HYPRCURSOR_THEME", "Adwaita")
+hl.env("XCURSOR_THEME", cursor_theme)
+hl.env("XCURSOR_SIZE", cursor_size)
+hl.env("HYPRCURSOR_SIZE", cursor_size)
+hl.env("HYPRCURSOR_THEME", cursor_theme)
 hl.env("GDK_SCALE", "1.5")
 hl.env("QT_AUTO_SCREEN_SCALE_FACTOR", "1")
 hl.env("QT_QPA_PLATFORM", "wayland")
@@ -41,7 +43,7 @@ hl.env("HYPRSHOT_DIR", home .. "/Desktop")
 hl.env("NOCTALIA_PAM_SERVICE", "noctalia-shell")
 
 -- =============================================================================
--- Startup
+-- Startup & Reload
 -- =============================================================================
 hl.on("hyprland.start", function()
 	hl.exec_cmd("dbus-update-activation-environment --systemd --all")
@@ -57,6 +59,10 @@ hl.on("hyprland.start", function()
 
 	-- Clipboard persistence
 	hl.exec_cmd("wl-clip-persist --clipboard regular")
+end)
+
+hl.on("config.reloaded", function()
+	hl.exec_cmd("hyprctl setcursor " .. cursor_theme .. " " .. cursor_size)
 end)
 
 -- =============================================================================

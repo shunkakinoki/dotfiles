@@ -26,6 +26,10 @@
   # the matching C++ runtime for the compositor closure.
   xdg.configFile."uwsm/env".text = ''
     unset LD_LIBRARY_PATH
+    export XCURSOR_THEME=Adwaita
+    export XCURSOR_SIZE=24
+    export HYPRCURSOR_THEME=Adwaita
+    export HYPRCURSOR_SIZE=24
   '';
 
   xdg.configFile."hypr/scripts/toggle-terminal.sh" = {
