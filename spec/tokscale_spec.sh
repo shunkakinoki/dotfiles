@@ -256,17 +256,17 @@ End
 submit_with_opencode_sessions() {
   mkdir -p "$FAKE_HOME/pool/opencode/sessions/vm_a"
   printf '%s\n' '{"role":"user","id":"msg_1","sessionID":"ses_a"}' '{"role":"assistant","text":"a\tb","id":"msg_2","sessionID":"ses_a"}' \
-    '{"id":"msg_3","sessionID":"../escape"}' >"$FAKE_HOME/pool/opencode/sessions/vm_a/ses_a.jsonl"
+    '{"id":"msg_3","sessionID":"../escape"}' '{"id":"msg_4","sessionID":"ok\n../../x"}' >"$FAKE_HOME/pool/opencode/sessions/vm_a/ses_a.jsonl"
   submit_vm_pool TOKSCALE_VM_POOL_API_TOKEN=vm-pool-token VM_POOL_SESSIONS_ROOT="$FAKE_HOME/pool" >/dev/null
   messages="$FAKE_HOME/.local/state/tokscale-vm-pool/opencode-messages"
   (cd "$messages" && find . -type f | sort)
-  jq -r .text "$messages/ses_a/msg_2.json"
+  jq -r .text "$messages/vm_a-ses_a/msg_2.json"
 }
 
 It 'expands OpenCode session rows into the per-message layout Tokscale reads'
 When call submit_with_opencode_sessions
-The line 1 of output should equal './ses_a/msg_1.json'
-The line 2 of output should equal './ses_a/msg_2.json'
+The line 1 of output should equal './vm_a-ses_a/msg_1.json'
+The line 2 of output should equal './vm_a-ses_a/msg_2.json'
 The line 3 of output should equal "$(printf 'a\tb')"
 The lines of output should equal 3
 End
