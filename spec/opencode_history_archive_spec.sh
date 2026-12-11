@@ -203,6 +203,26 @@ The path "${OPENCODE_DATA_DIR}/opencode-pass-b.db" should be file
 Assert [ -z "$(ls -A "$TMP_STAGE_ROOT")" ]
 End
 
+It 'stages under OPENCODE_ARCHIVE_STAGE_DIR without touching TMPDIR'
+cat >"$ENV_FILE" <<'EOF'
+TRACES_R2_ACCESS_KEY_ID="test-key"
+TRACES_R2_SECRET_ACCESS_KEY="test-secret"
+R2_ACCOUNT_ID="acct123"
+EOF
+
+stage_override="${TEST_ROOT}/disk-stage"
+export OPENCODE_ARCHIVE_STAGE_DIR="$stage_override"
+make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-staged.db"
+touch -t 202402030405 "${OPENCODE_DATA_DIR}/opencode-pass-staged.db"
+
+When run bash "$SCRIPT"
+The status should be success
+The stderr should include 'archived=1 pruned=1'
+Assert [ -d "$stage_override" ]
+Assert [ -z "$(ls -A "$stage_override")" ]
+Assert [ -z "$(ls -A "$TMP_STAGE_ROOT")" ]
+End
+
 It 'loads TRACES_R2 credentials from Doppler agents/prd and archives pi, codex, and claude JSONL sessions'
 : >"$ENV_FILE"
 printf 'DOPPLER_TOKEN="dp.st.test-agents-prd"\n' >"$AGENTS_PRD_ENV_FILE"

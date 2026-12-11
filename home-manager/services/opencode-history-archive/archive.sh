@@ -252,6 +252,7 @@ archive_pass_databases() {
   build_open_paths_snapshot "$OPENCODE_DATA_DIR" "$open_before"
 
   local archived=0 pruned=0 skipped_recent=0 skipped_held=0 failed=0
+  local -a prune_queue=()
   local db base mtime wal_mtime effective_mtime date_path dst_zst s3_key
 
   shopt -s nullglob
@@ -307,23 +308,51 @@ archive_pass_databases() {
     archived=$((archived + 1))
 
     if [ "$OPENCODE_PRUNE_LOCAL" = "1" ]; then
-      build_open_paths_snapshot "$OPENCODE_DATA_DIR" "$open_after"
+      prune_queue+=("$db")
+    fi
+  done
+  shopt -u nullglob
+
+  if [ "${#prune_queue[@]}" -gt 0 ]; then
+    build_open_paths_snapshot "$OPENCODE_DATA_DIR" "$open_after"
+    for db in "${prune_queue[@]}"; do
       if is_db_held "$db" "$open_after"; then
         skipped_held=$((skipped_held + 1))
       else
         rm -f "${db}-wal" "${db}-shm" "$db"
         pruned=$((pruned + 1))
       fi
-    fi
-  done
-  shopt -u nullglob
+    done
+  fi
 
   echo "opencode-history-archive: host=${HOST_NAME} bucket=${BUCKET} archived=${archived} pruned=${pruned} skipped_recent=${skipped_recent} skipped_held=${skipped_held} failed=${failed}" >&2
+}
+
+MANIFEST_LOADED=0
+if [ "${BASH_VERSINFO[0]:-0}" -ge 4 ]; then
+  declare -A MANIFEST_MAP=()
+fi
+
+load_manifest() {
+  local manifest="$1"
+  [ "$MANIFEST_LOADED" -eq 1 ] && return 0
+  MANIFEST_LOADED=1
+  if [ "${BASH_VERSINFO[0]:-0}" -ge 4 ] && [ -f "$manifest" ]; then
+    local line
+    while IFS= read -r line; do
+      [ -n "$line" ] && MANIFEST_MAP["$line"]=1
+    done <"$manifest"
+  fi
 }
 
 manifest_has_entry() {
   local manifest="$1"
   local record="$2"
+  if [ "${BASH_VERSINFO[0]:-0}" -ge 4 ]; then
+    load_manifest "$manifest"
+    [ -n "${MANIFEST_MAP["$record"]+x}" ]
+    return $?
+  fi
   [ -f "$manifest" ] && grep -Fxq "$record" "$manifest"
 }
 
@@ -332,6 +361,9 @@ record_manifest_entry() {
   local record="$2"
   mkdir -p "$(dirname "$manifest")"
   printf '%s\n' "$record" >>"$manifest"
+  if [ "${BASH_VERSINFO[0]:-0}" -ge 4 ]; then
+    MANIFEST_MAP["$record"]=1
+  fi
 }
 
 remove_empty_parents() {
@@ -350,7 +382,7 @@ archive_jsonl_harnesses() {
   prune_cutoff=$((now_epoch - HARNESS_PRUNE_MIN_AGE_DAYS * 86400))
 
   local manifest="${STATE_DIR}/jsonl-uploaded.tsv"
-  local archived=0 pruned=0 skipped_cached=0 skipped_recent=0 skipped_held=0 failed=0
+  local archived=0 head_checked=0 pruned=0 skipped_cached=0 skipped_recent=0 skipped_held=0 failed=0
 
   local spec harness root_dir
   local -a specs=()
@@ -367,9 +399,10 @@ archive_jsonl_harnesses() {
     local open_after="${STAGE_DIR}/harness-${harness}-open-after.txt"
     build_open_paths_snapshot "$root_dir" "$open_before"
 
+    local -a prune_queue=()
     local file rel mtime size record s3_key dst_zst remote_size
     while IFS= read -r -d '' file; do
-      if [ "$archived" -ge "$HARNESS_MAX_FILES" ]; then
+      if [ $((archived + head_checked)) -ge "$HARNESS_MAX_FILES" ]; then
         break 2
       fi
 
@@ -397,6 +430,7 @@ archive_jsonl_harnesses() {
       if manifest_has_entry "$manifest" "$record"; then
         skipped_cached=$((skipped_cached + 1))
         if [ "$HARNESS_PRUNE_LOCAL" = "1" ] && [ "$mtime" -le "$prune_cutoff" ]; then
+          head_checked=$((head_checked + 1))
           remote_size="$(s3_head_size "$s3_key")"
           if [ -n "$remote_size" ] && [ "$remote_size" != "0" ] && [ "$remote_size" != "None" ]; then
             verified_remote=1
@@ -423,7 +457,13 @@ archive_jsonl_harnesses() {
       fi
 
       if [ "$HARNESS_PRUNE_LOCAL" = "1" ] && [ "$verified_remote" -eq 1 ] && [ "$mtime" -le "$prune_cutoff" ]; then
-        build_open_paths_snapshot "$root_dir" "$open_after"
+        prune_queue+=("$file")
+      fi
+    done < <(find "$root_dir" -type f -name '*.jsonl' -print0 2>/dev/null | sort -z)
+
+    if [ "${#prune_queue[@]}" -gt 0 ]; then
+      build_open_paths_snapshot "$root_dir" "$open_after"
+      for file in "${prune_queue[@]}"; do
         if is_path_held "$file" "$open_after"; then
           skipped_held=$((skipped_held + 1))
         else
@@ -431,8 +471,8 @@ archive_jsonl_harnesses() {
           remove_empty_parents "$(dirname "$file")" "$root_dir"
           pruned=$((pruned + 1))
         fi
-      fi
-    done < <(find "$root_dir" -type f -name '*.jsonl' -print0 2>/dev/null | sort -z)
+      done
+    fi
   done
 
   echo "harness-history-archive: host=${HOST_NAME} bucket=${BUCKET} archived=${archived} pruned=${pruned} cached=${skipped_cached} skipped_recent=${skipped_recent} skipped_held=${skipped_held} failed=${failed}" >&2
@@ -484,7 +524,9 @@ main() {
   export AWS_DEFAULT_REGION="${TRACES_R2_REGION:-auto}"
   export AWS_EC2_METADATA_DISABLED=true
 
-  STAGE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/opencode-archive.XXXXXX")"
+  STAGE_ROOT="${OPENCODE_ARCHIVE_STAGE_DIR:-${TMPDIR:-${XDG_CACHE_HOME:-${HOME}/.cache}/opencode-history-archive}}"
+  [ -d "$STAGE_ROOT" ] || mkdir -p "$STAGE_ROOT"
+  STAGE_DIR="$(mktemp -d "${STAGE_ROOT}/opencode-archive.XXXXXX")"
 
   archive_main_databases
   archive_pass_databases

@@ -34,6 +34,7 @@ in
       Type = "oneshot";
       Environment = [
         "HOME=${config.home.homeDirectory}"
+        "OPENCODE_ARCHIVE_STAGE_DIR=${config.home.homeDirectory}/.cache/opencode-history-archive"
         "PATH=${servicePath}"
       ];
       Nice = 15;
