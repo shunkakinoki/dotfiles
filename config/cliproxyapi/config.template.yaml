@@ -521,6 +521,15 @@ openai-compatibility:
     base-url: "__OPENROUTER_BASE_URL__"
     support-prompt-cache-key: true
     request-retry: 0
+    request-scoped-errors:
+      - status: 403
+        match:
+          - "Permission denied"
+        action: "continue-and-cooldown"
+      - status: 429
+        action: "continue-and-cooldown"
+      - status: 502
+        action: "continue-and-cooldown"
     api-key-entries:
       - api-key: "__OPENROUTER_API_KEY__"
         proxy-url: "direct"
@@ -854,6 +863,10 @@ openai-compatibility:
       - status: 502
         action: "continue"
       - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
+      - status: 503
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
@@ -924,6 +937,10 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
+      - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
@@ -996,6 +1013,10 @@ openai-compatibility:
       - status: 502
         action: "continue"
       - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
+      - status: 503
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
@@ -1067,6 +1088,10 @@ openai-compatibility:
       - status: 502
         action: "continue"
       - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
+      - status: 503
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
@@ -1137,6 +1162,10 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
+      - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
@@ -1393,9 +1422,6 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue"
-      - status: 404
-        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -1409,6 +1435,10 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
+      - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
@@ -1515,9 +1545,6 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue"
-      - status: 404
-        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -1531,6 +1558,10 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
+      - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
@@ -1637,9 +1668,6 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue"
-      - status: 404
-        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -1653,6 +1681,10 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
+      - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
@@ -1759,9 +1791,6 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue"
-      - status: 404
-        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -1775,6 +1804,10 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
+      - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
@@ -1881,9 +1914,6 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue"
-      - status: 404
-        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -1897,6 +1927,10 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
+      - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
@@ -2003,9 +2037,6 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue"
-      - status: 404
-        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -2019,6 +2050,10 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
+      - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
@@ -2125,9 +2160,6 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue"
-      - status: 404
-        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -2141,6 +2173,10 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
+      - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
@@ -2548,6 +2584,10 @@ openai-compatibility:
       - status: 502
         action: "continue"
       - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
+      - status: 503
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
@@ -2600,6 +2640,10 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
+      - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
@@ -2654,6 +2698,10 @@ openai-compatibility:
       - status: 502
         action: "continue"
       - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
+      - status: 503
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
@@ -2706,6 +2754,10 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
+      - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
@@ -2760,6 +2812,10 @@ openai-compatibility:
       - status: 502
         action: "continue"
       - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
+      - status: 503
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
@@ -2802,9 +2858,6 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue"
-      - status: 404
-        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -2818,6 +2871,10 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
+      - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
@@ -2858,9 +2915,6 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue"
-      - status: 404
-        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -2874,6 +2928,10 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
+      - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
@@ -2914,9 +2972,6 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue"
-      - status: 404
-        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -2930,6 +2985,10 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
+      - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
@@ -2970,9 +3029,6 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue"
-      - status: 404
-        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -2986,6 +3042,10 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
+      - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
@@ -3026,9 +3086,6 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue"
-      - status: 404
-        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -3042,6 +3099,10 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
+      - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
@@ -3082,9 +3143,6 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue"
-      - status: 404
-        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -3098,6 +3156,10 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
+      - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
@@ -3138,9 +3200,6 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue"
-      - status: 404
-        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -3154,6 +3213,10 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
+      - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
@@ -3174,6 +3237,15 @@ openai-compatibility:
     base-url: "__OPENROUTER_BASE_URL__"
     support-prompt-cache-key: true
     request-retry: 0
+    request-scoped-errors:
+      - status: 403
+        match:
+          - "Permission denied"
+        action: "continue-and-cooldown"
+      - status: 429
+        action: "continue-and-cooldown"
+      - status: 502
+        action: "continue-and-cooldown"
     api-key-entries:
       - api-key: "__OPENROUTER_API_KEY__"
     models:
@@ -3188,6 +3260,14 @@ openai-compatibility:
     request-scoped-errors:
       - status: 400
         match: ["Model is unavailable"]
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "Permission denied"
+        action: "continue-and-cooldown"
+      - status: 429
+        action: "continue-and-cooldown"
+      - status: 502
         action: "continue-and-cooldown"
     api-key-entries:
       - api-key: "__OPENROUTER_API_KEY__"
