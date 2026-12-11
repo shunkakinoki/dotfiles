@@ -96,6 +96,120 @@
       "cache_read_input_token_cost_per_million_tokens": 0.015,
       "source": "https://models.dev/api.json"
     },
+    "openai-gpt-oss-20b": {
+      "input_cost_per_million_tokens": 0.03,
+      "output_cost_per_million_tokens": 0.15,
+      "cache_read_input_token_cost_per_million_tokens": 0.0175,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "openai-gpt-oss-safeguard-20b": {
+      "input_cost_per_million_tokens": 0.12,
+      "output_cost_per_million_tokens": 0.28,
+      "cache_read_input_token_cost_per_million_tokens": 0.09,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "openai-gpt-oss-safeguard-120b": {
+      "input_cost_per_million_tokens": 0.15,
+      "output_cost_per_million_tokens": 0.6,
+      "cache_read_input_token_cost_per_million_tokens": 0.0225,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "gemma-4-31b": {
+      "input_cost_per_million_tokens": 0.144,
+      "output_cost_per_million_tokens": 0.408,
+      "cache_read_input_token_cost_per_million_tokens": 0.06,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "gemma-3-12b-it": {
+      "input_cost_per_million_tokens": 0.0625,
+      "output_cost_per_million_tokens": 0.1875,
+      "cache_read_input_token_cost_per_million_tokens": 0.05,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "gemma-3-4b-it": {
+      "input_cost_per_million_tokens": 0.045,
+      "output_cost_per_million_tokens": 0.09,
+      "cache_read_input_token_cost_per_million_tokens": 0.02,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "devstral-2-123b": {
+      "input_cost_per_million_tokens": 0.4,
+      "output_cost_per_million_tokens": 2.0,
+      "cache_read_input_token_cost_per_million_tokens": 0.06,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "magistral-small-2509": {
+      "input_cost_per_million_tokens": 0.5,
+      "output_cost_per_million_tokens": 1.5,
+      "cache_read_input_token_cost_per_million_tokens": 0.075,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "ministral-3-14b-instruct": {
+      "input_cost_per_million_tokens": 0.2,
+      "output_cost_per_million_tokens": 0.2,
+      "cache_read_input_token_cost_per_million_tokens": 0.02,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "ministral-3-8b-instruct": {
+      "input_cost_per_million_tokens": 0.15,
+      "output_cost_per_million_tokens": 0.15,
+      "cache_read_input_token_cost_per_million_tokens": 0.015,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "voxtral-small-24b-2507": {
+      "input_cost_per_million_tokens": 0.1,
+      "output_cost_per_million_tokens": 0.3,
+      "cache_read_input_token_cost_per_million_tokens": 0.01,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "minimax-m2": {
+      "input_cost_per_million_tokens": 0.3,
+      "output_cost_per_million_tokens": 1.2,
+      "cache_read_input_token_cost_per_million_tokens": 0.045,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "nvidia-nemotron-nano-12b-v2": {
+      "input_cost_per_million_tokens": 0.2,
+      "output_cost_per_million_tokens": 0.6,
+      "cache_read_input_token_cost_per_million_tokens": 0.03,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "nvidia-nemotron-nano-9b-v2": {
+      "input_cost_per_million_tokens": 0.06,
+      "output_cost_per_million_tokens": 0.23,
+      "cache_read_input_token_cost_per_million_tokens": 0.009,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "glm-5": {
+      "input_cost_per_million_tokens": 0.95,
+      "output_cost_per_million_tokens": 2.55,
+      "cache_read_input_token_cost_per_million_tokens": 0.17,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "glm-4.7-flash": {
+      "input_cost_per_million_tokens": 0.0605,
+      "output_cost_per_million_tokens": 0.4,
+      "cache_read_input_token_cost_per_million_tokens": 0.0091,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "deepseek-v3.2": {
+      "input_cost_per_million_tokens": 0.312,
+      "output_cost_per_million_tokens": 0.456,
+      "cache_read_input_token_cost_per_million_tokens": 0.114,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "qwen3.6-27b": {
+      "input_cost_per_million_tokens": 0.32,
+      "output_cost_per_million_tokens": 3.2,
+      "cache_read_input_token_cost_per_million_tokens": 0.048,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "palmyra-vision-7b": {
+      "input_cost_per_million_tokens": 0.15,
+      "output_cost_per_million_tokens": 0.6,
+      "cache_read_input_token_cost_per_million_tokens": 0.0225,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
     "free": {
       "input_cost_per_million_tokens": 0,
       "output_cost_per_million_tokens": 0,
