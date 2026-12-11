@@ -133,6 +133,18 @@
         "gemma-4-31b-it": {
           "name": "Gemma 4 31b It (via shunkakinoki's CLIProxy)"
         },
+        "gemini-3-6-flash": {
+          "name": "Gemini 3.6 Flash (via shunkakinoki's CLIProxy)"
+        },
+        "gemini-3-5-flash-lite": {
+          "name": "Gemini 3.5 Flash Lite (via shunkakinoki's CLIProxy)"
+        },
+        "kimi-k2.5": {
+          "name": "Kimi K2.5 (via shunkakinoki's CLIProxy)"
+        },
+        "minimax-m2.5": {
+          "name": "Minimax M2.5 (via shunkakinoki's CLIProxy)"
+        },
         "minimax-m3.1-flash-free": {
           "name": "MiniMax M3.1 Flash Free (via CLIProxy)"
         }
@@ -221,6 +233,18 @@
         },
         "gemma-4-31b-it": {
           "name": "Gemma 4 31b It (via local CLIProxyAPI)"
+        },
+        "gemini-3-6-flash": {
+          "name": "Gemini 3.6 Flash (via local CLIProxyAPI)"
+        },
+        "gemini-3-5-flash-lite": {
+          "name": "Gemini 3.5 Flash Lite (via local CLIProxyAPI)"
+        },
+        "kimi-k2.5": {
+          "name": "Kimi K2.5 (via local CLIProxyAPI)"
+        },
+        "minimax-m2.5": {
+          "name": "Minimax M2.5 (via local CLIProxyAPI)"
         },
         "minimax-m3.1-flash-free": {
           "name": "MiniMax M3.1 Flash Free (via local CLIProxyAPI)"
