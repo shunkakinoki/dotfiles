@@ -474,7 +474,7 @@ generate: ## Regenerate checked-in hook artifacts.
 	@./scripts/generate-hooks.sh
 
 .PHONY: llm-update
-llm-update: ## Regenerate tool configs from models.json.
+llm-update: ## Regenerate tool configs from models.json, models.bulks.json, and models.free.json.
 	@echo "🤖 Updating LLM tool configs..."
 	@./scripts/llm-update.sh
 	@echo "✅ LLM configs updated"

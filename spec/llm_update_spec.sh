@@ -285,7 +285,7 @@ The status should be success
 End
 
 It 'registers the Surplus /min99 bulk pool and GPT-OSS 120B routes'
-When run bash -c "jq -e '.[\"gpt-oss-120b\"] == \"openai-gpt-oss-120b\" and .[\"qwen-27b\"] == \"qwen-3-8-27b\" and .[\"gemini-flash-lite\"] == \"gemini-3.1-flash-lite\" and .[\"gemma-26b\"] == \"gemma-4-26b-a4b-it\"' models.json >/dev/null && bulk=\$(sed -n '/name: \"surplus-bulk\"/,/name: \"surplus-deepseek-min95\"/p' config/cliproxyapi/config.template.yaml) && printf '%s\n' \"\$bulk\" | grep -Fq 'base-url: \"https://api.surplusintelligence.ai/min99/v1\"' && for id in qwen-3-8-27b openai-gpt-oss-120b gemini-3.1-flash-lite gemma-4-26b-a4b-it; do printf '%s\n' \"\$bulk\" | grep -A 1 \"name: \\\"\$id\\\"\" | grep -Fq 'alias: \"surplus-bulk\"' || exit 1; printf '%s\n' \"\$bulk\" | grep -A 1 \"name: \\\"\$id\\\"\" | grep -Fq \"alias: \\\"\$id\\\"\" || exit 1; done && sed -n '/name: \"surplus\"/,/name: \"openrouter-campaign\"/p' config/cliproxyapi/config.template.yaml | grep -A 1 'name: \"openai-gpt-oss-120b\"' | grep -Fq 'alias: \"openai-gpt-oss-120b\"'"
+When run bash -c "jq -e '.[\"gpt-oss-120b\"] == \"openai-gpt-oss-120b\" and .[\"qwen-27b\"] == \"qwen-3-8-27b\" and .[\"gemini-flash-lite\"] == \"gemini-3.1-flash-lite\" and .[\"gemma-26b\"] == \"gemma-4-26b-a4b-it\"' models.bulks.json >/dev/null && bulk=\$(sed -n '/name: \"surplus-bulk\"/,/name: \"surplus-deepseek-min95\"/p' config/cliproxyapi/config.template.yaml) && printf '%s\n' \"\$bulk\" | grep -Fq 'base-url: \"https://api.surplusintelligence.ai/min99/v1\"' && for id in qwen-3-8-27b openai-gpt-oss-120b gemini-3.1-flash-lite gemma-4-26b-a4b-it; do printf '%s\n' \"\$bulk\" | grep -A 1 \"name: \\\"\$id\\\"\" | grep -Fq 'alias: \"surplus-bulk\"' || exit 1; printf '%s\n' \"\$bulk\" | grep -A 1 \"name: \\\"\$id\\\"\" | grep -Fq \"alias: \\\"\$id\\\"\" || exit 1; done && sed -n '/name: \"surplus\"/,/name: \"openrouter-campaign\"/p' config/cliproxyapi/config.template.yaml | grep -A 1 'name: \"openai-gpt-oss-120b\"' | grep -Fq 'alias: \"openai-gpt-oss-120b\"'"
 The status should be success
 End
 
@@ -434,8 +434,13 @@ When run bash -c "! grep -E '^      - name: \"(stealth/|[^_\"]*-free\")' config/
 The status should be success
 End
 
+It 'hydrates every bulk model from models.bulks.json and keeps keys disjoint from models.json'
+When run bash -c "jq -en --slurpfile core models.json --slurpfile bulk models.bulks.json '[(\$core[0] | keys[]) as \$k | select(\$bulk[0] | has(\$k)) | \$k] | length == 0' >/dev/null && jq -r '.[]' models.bulks.json | while IFS= read -r id; do grep -Fq \"name: \\\"\$id\\\"\" config/cliproxyapi/config.template.yaml || grep -Fq \"alias: \\\"\$id\\\"\" config/cliproxyapi/config.template.yaml || { echo \"missing bulk model: \$id\"; exit 1; }; done"
+The status should be success
+End
+
 It 'only exposes the routed models through the compatibility aliases'
-When run bash -c "allowed=\$(jq -r '.[\"gpt-luna\"], .[\"gpt-oss-120b\"], .[\"qwen-27b\"], .[\"qwen-235b\"], .[\"kimi-k2-5\"], .[\"kimi-k2-thinking\"], .[\"minimax-m2-5\"], .[\"gpt-oss-20b\"], .[\"gpt-oss-safeguard-20b\"], .[\"gpt-oss-safeguard-120b\"], .[\"gemma-4-31b\"], .[\"gemma-3-12b\"], .[\"gemma-3-4b\"], .[\"devstral-2-123b\"], .[\"magistral-small\"], .[\"ministral-14b\"], .[\"ministral-8b\"], .[\"voxtral-24b\"], .[\"minimax-m2\"], .[\"nemotron-12b\"], .[\"nemotron-9b\"], .[\"glm-5\"], .[\"glm-4-7-flash\"], .[\"deepseek-v3-2\"], .[\"qwen-3-6-27b\"], .[\"palmyra-vision-7b\"], .[\"qwen-3-5-flash\"], .[\"nemotron-30b\"], .[\"gemini-flash\"], .[\"gemini-3-6-flash\"], .[\"gemini-3-5-flash-lite\"], .[\"gemini-flash-lite\"], .[\"gemini-flash-preview\"], .[\"gemma-26b\"], .[\"glm-5-3\"], .[\"glm-5-3-flash\"], .[\"deepseek-flash\"], .[\"deepseek-flash-uncensored\"], .[\"gemini-neon\"], (.[\"gemini-neon\"] + (\"-low\", \"-medium\", \"-high\", \"-xhigh\"))' models.json; jq -r '.[]' models.free.json; printf '%s\n' surplus-bulk deepseek-v4-flash deepseek-v4.1-flash gemma-4-31b-it priority:free claude-haiku claude-haiku-5-5); while IFS= read -r alias; do [ \"\$alias\" = free ] || printf '%s\n' \"\$allowed\" | grep -Fxq \"\$alias\" || { echo \"unexpected alias: \$alias\"; exit 1; }; done < <(sed -n 's/^[[:space:]]*alias: \"\\(.*\\)\"/\\1/p' config/cliproxyapi/config.template.yaml)"
+When run bash -c "allowed=\$(jq -r '.[\"gpt-luna\"], .[\"gemini-flash\"], .[\"deepseek-flash\"], .[\"deepseek-flash-uncensored\"], .[\"gemini-neon\"], (.[\"gemini-neon\"] + (\"-low\", \"-medium\", \"-high\", \"-xhigh\"))' models.json; jq -r '.[]' models.bulks.json; jq -r '.[]' models.free.json; printf '%s\n' surplus-bulk deepseek-v4-flash deepseek-v4.1-flash priority:free claude-haiku claude-haiku-5-5); while IFS= read -r alias; do [ \"\$alias\" = free ] || printf '%s\n' \"\$allowed\" | grep -Fxq \"\$alias\" || { echo \"unexpected alias: \$alias\"; exit 1; }; done < <(sed -n 's/^[[:space:]]*alias: \"\\(.*\\)\"/\\1/p' config/cliproxyapi/config.template.yaml)"
 The status should be success
 End
 End
@@ -514,6 +519,7 @@ mkdir -p "$FIXTURE/scripts" "$FIXTURE/config/codex/profiles"
 cp -f "$SCRIPT" "$FIXTURE/scripts/llm-update.sh"
 cp -f config/codex/profiles/*.tpl.toml "$FIXTURE/config/codex/profiles/"
 jq '.["gpt-astra"] = "astra-fixture" | .["gpt-sol"] = "sol-fixture" | .["gpt-luna"] = "luna-fixture"' models.json >"$FIXTURE/models.json"
+cp -f models.bulks.json "$FIXTURE/models.bulks.json"
 cp -f models.free.json "$FIXTURE/models.free.json"
 When run bash -c 'bash "$1/scripts/llm-update.sh" >/dev/null && for profile in cliproxy-astra cliproxy-sol cliproxy-luna cliproxy; do grep "^model = " "$1/config/codex/profiles/$profile.config.toml"; done' _ "$FIXTURE"
 The status should be success
@@ -570,6 +576,7 @@ setup_provider_override_fixture() {
   mkdir -p "$TEMP_ROOT/scripts" "$TEMP_ROOT/config/cliproxyapi"
   cp -f "$SCRIPT" "$TEMP_ROOT/scripts/llm-update.sh"
   cp -f "$PWD/models.json" "$TEMP_ROOT/models.json"
+  cp -f "$PWD/models.bulks.json" "$TEMP_ROOT/models.bulks.json"
   cp -f "$PWD/models.free.json" "$TEMP_ROOT/models.free.json"
 
   cat >"$TEMP_ROOT/config/cliproxyapi/config.tpl.yaml" <<'EOF'
@@ -605,6 +612,7 @@ setup_failure_fixture() {
   mkdir -p "$TEMP_ROOT/scripts" "$(dirname "$TARGET")"
   cp -f "$SCRIPT" "$TEMP_ROOT/scripts/llm-update.sh"
   cp -f "$PWD/models.json" "$TEMP_ROOT/models.json"
+  cp -f "$PWD/models.bulks.json" "$TEMP_ROOT/models.bulks.json"
   cp -f "$PWD/models.free.json" "$TEMP_ROOT/models.free.json"
   cp -f "$PWD/home-manager/programs/fish/functions/_pixelh_function.tpl.fish" "$TEMP_ROOT/home-manager/programs/fish/functions/_pixelh_function.tpl.fish"
   printf 'sentinel\n' >"$TARGET"
@@ -638,6 +646,21 @@ End
 It 'preserves generated outputs when jq is unavailable'
 When run bash -c "PATH='$MOCK_BIN:$REAL_BIN_DIRS' bash '$TEMP_ROOT/scripts/llm-update.sh' >/dev/null 2>&1 || true; cat '$TARGET'"
 The output should equal 'sentinel'
+End
+
+It 'fails cleanly when models.bulks.json is missing'
+rm -f "$TEMP_ROOT/models.bulks.json"
+When run bash "$TEMP_ROOT/scripts/llm-update.sh"
+The status should be failure
+The stderr should include 'models.bulks.json not found'
+End
+
+It 'fails cleanly when models.bulks.json duplicates a key from models.json'
+jq '. + {"gpt-luna": "duplicate-model"}' "$PWD/models.bulks.json" >"$TEMP_ROOT/models.bulks.json"
+When run bash "$TEMP_ROOT/scripts/llm-update.sh"
+The status should be failure
+The stderr should include 'duplicate model keys'
+The stderr should include 'gpt-luna'
 End
 End
 

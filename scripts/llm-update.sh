@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
-# llm-update.sh — Propagate models.json into tool configs via template substitution.
+# llm-update.sh — Propagate models.json, models.bulks.json, and models.free.json into tool configs via template substitution.
 # Template files (.tpl.*) contain __PLACEHOLDER__ tokens that get sed-replaced
-# with concrete model IDs, display names, and nondot variants from models.json.
+# with concrete model IDs, display names, and nondot variants from models.json and models.bulks.json.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MODELS="$ROOT/models.json"
-
+BULK_MODELS="$ROOT/models.bulks.json"
 FREE_MODELS="$ROOT/models.free.json"
 
 [[ -f $MODELS ]] || {
   echo "ERROR: models.json not found" >&2
+  exit 1
+}
+[[ -f $BULK_MODELS ]] || {
+  echo "ERROR: models.bulks.json not found" >&2
   exit 1
 }
 [[ -f $FREE_MODELS ]] || {
@@ -58,16 +62,30 @@ JQ_PRETTY='def pretty:
       else (.[0:1] | ascii_upcase) + .[1:] end) |
   join(" ");'
 
-# Build sed args from models.json
+# Verify models.json and models.bulks.json have no overlapping keys
+duplicate_keys="$(
+  jq -rn --slurpfile core "$MODELS" --slurpfile bulk "$BULK_MODELS" '
+    [($core[0] | keys[]) as $k | select($bulk[0] | has($k)) | $k] | join(", ")
+  '
+)" || {
+  echo "ERROR: failed to parse models.json or models.bulks.json" >&2
+  exit 1
+}
+if [[ -n $duplicate_keys ]]; then
+  echo "ERROR: duplicate model keys in models.json and models.bulks.json: $duplicate_keys" >&2
+  exit 1
+fi
+
+# Build sed args from models.json and models.bulks.json
 # Order: PRETTY, NONDOT, then base — longer patterns must be replaced first
 sed_args=()
 model_rows="$(
   jq -r "$JQ_PRETTY"'
     to_entries[] |
     [.key, .value, (.value | pretty), (.value | gsub("\\.";"-"))] |
-    @tsv' "$MODELS"
+    @tsv' "$MODELS" "$BULK_MODELS"
 )" || {
-  echo "ERROR: failed to parse models.json" >&2
+  echo "ERROR: failed to parse models.json or models.bulks.json" >&2
   exit 1
 }
 
