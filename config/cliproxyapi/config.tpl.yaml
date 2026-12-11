@@ -573,6 +573,8 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
         action: "continue"
+      - status: 429
+        action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
@@ -653,6 +655,8 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
         action: "continue"
+      - status: 429
+        action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
@@ -697,6 +701,8 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
         action: "continue"
+      - status: 429
+        action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
@@ -749,6 +755,8 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
         action: "continue"
+      - status: 429
+        action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
@@ -801,6 +809,8 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
         action: "continue"
+      - status: 429
+        action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
@@ -853,6 +863,8 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
         action: "continue"
+      - status: 429
+        action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
@@ -905,6 +917,8 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
         action: "continue"
+      - status: 429
+        action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
@@ -960,6 +974,8 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
         action: "continue"
+      - status: 429
+        action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
@@ -1046,6 +1062,8 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
         action: "continue"
+      - status: 429
+        action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
@@ -1227,6 +1245,8 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
         action: "continue"
+      - status: 429
+        action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
@@ -1281,6 +1301,8 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
         action: "continue"
+      - status: 429
+        action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
@@ -1315,6 +1337,8 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
         action: "continue"
+      - status: 429
+        action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
@@ -1349,6 +1373,8 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
         action: "continue"
+      - status: 429
+        action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
@@ -1383,6 +1409,8 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
         action: "continue"
+      - status: 429
+        action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
@@ -1417,6 +1445,8 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
         action: "continue"
+      - status: 429
+        action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"

@@ -1068,7 +1068,9 @@ When run bash -c '
     "SURPLUS_API_KEY_2=SHARED_2" \
     "SURPLUS_BULK_API_KEY=BULK_1" \
     "SURPLUS_BULK_API_KEY_2=BULK_2" \
-    "SURPLUS_BULK_API_KEY_DUP=BULK_1" >"$1/dotfiles/.env"
+    "SURPLUS_BULK_API_KEY_DUP=BULK_1" \
+    "SURPLUS_DEEPSEEK_API_KEY=DS_1" \
+    "SURPLUS_DEEPSEEK_API_KEY_DUP=BULK_2" >"$1/dotfiles/.env"
   env -u SURPLUS_API_KEYS -u SURPLUS_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_DEEPSEEK_API_KEYS -u SURPLUS_DEEPSEEK_API_KEY HOME="$1" bash "$1/start.sh" render
   bulk=$(sed -n '\''/name: "surplus-bulk"/,/name: "surplus-deepseek"/p'\'' "$1/.cli-proxy-api/config.yaml")
   deepseek=$(sed -n '\''/name: "surplus-deepseek"/,/name: "surplus"/p'\'' "$1/.cli-proxy-api/config.yaml")
@@ -1076,9 +1078,9 @@ When run bash -c '
   shared_keys=$(printf "%s\n" "$shared" | sed -n '\''s/^      - api-key: "\(.*\)"/\1/p'\'' | paste -sd, -)
   bulk_keys=$(printf "%s\n" "$bulk" | sed -n '\''s/^      - api-key: "\(.*\)"/\1/p'\'' | paste -sd, -)
   deepseek_keys=$(printf "%s\n" "$deepseek" | sed -n '\''s/^      - api-key: "\(.*\)"/\1/p'\'' | paste -sd, -)
-  [ "$bulk_keys" = "BULK_1,BULK_2,SHARED_1,SHARED_CSV,SHARED_2,SHARED_3" ] &&
-  [ "$deepseek_keys" = "BULK_1,BULK_2,SHARED_1,SHARED_CSV,SHARED_2,SHARED_3" ] &&
-  [ "$shared_keys" = "SHARED_1,SHARED_CSV,SHARED_2,SHARED_3,BULK_1,BULK_2" ] &&
+  [ "$bulk_keys" = "BULK_1,BULK_2,DS_1,SHARED_1,SHARED_CSV,SHARED_2,SHARED_3" ] &&
+  [ "$deepseek_keys" = "DS_1,BULK_2,BULK_1,SHARED_1,SHARED_CSV,SHARED_2,SHARED_3" ] &&
+  [ "$shared_keys" = "SHARED_1,SHARED_CSV,SHARED_2,SHARED_3,BULK_1,BULK_2,DS_1" ] &&
   ! grep -Fq -- '\''- api-key: "SHARED_IGNORED"'\'' "$1/.cli-proxy-api/config.yaml"
 ' _ "$TEMP_HOME"
 The status should be success
@@ -1151,6 +1153,16 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     printf "%s\n" "$section" | grep -Fq "disable-cooling: true" || exit 1
     printf "%s\n" "$section" | grep -A1 "status: 502" | grep -Fq "action: \"continue\"" || exit 1
     printf "%s\n" "$section" | grep -A1 "status: 503" | grep -Fq "action: \"continue\"" || exit 1
+  done
+done'
+The status should be success
+End
+
+It 'fails over Surplus 429 rate limits with per-key cooldown across all Surplus pools'
+When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
+  for provider in surplus-bulk surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-fallback-3 surplus-bulk-fallback-4 surplus-bulk-fallback-5 surplus-bulk-min98 surplus-deepseek-min95 surplus-deepseek surplus surplus-deepseek-bulk-fallback surplus-deepseek-bulk-fallback-2 surplus-deepseek-bulk-fallback-3 surplus-deepseek-bulk-fallback-4 surplus-deepseek-bulk-fallback-5; do
+    section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
+    printf "%s\n" "$section" | grep -A1 "status: 429" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 429 rule in $file $provider"; exit 1; }
   done
 done'
 The status should be success
