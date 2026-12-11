@@ -2477,6 +2477,9 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+        action: "continue"
+      - status: 404
+        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -2596,6 +2599,9 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+        action: "continue"
+      - status: 404
+        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -2715,6 +2721,9 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+        action: "continue"
+      - status: 404
+        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -2834,6 +2843,9 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+        action: "continue"
+      - status: 404
+        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -2953,6 +2965,9 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+        action: "continue"
+      - status: 404
+        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -3072,6 +3087,9 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+        action: "continue"
+      - status: 404
+        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -4165,6 +4183,9 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+        action: "continue"
+      - status: 404
+        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -4218,6 +4239,9 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+        action: "continue"
+      - status: 404
+        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -4271,6 +4295,9 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+        action: "continue"
+      - status: 404
+        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -4324,6 +4351,9 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+        action: "continue"
+      - status: 404
+        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -4377,6 +4407,9 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+        action: "continue"
+      - status: 404
+        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
