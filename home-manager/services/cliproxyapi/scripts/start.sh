@@ -124,7 +124,6 @@ render_api_key_entries() {
     local -a parts=()
     local prefix plural_var base var val
     IFS=':+' read -r -a prefix_list <<<"$env_prefixes"
-    key_source=""
     for prefix in "${prefix_list[@]}"; do
       [ -n "$prefix" ] || continue
       plural_var="${prefix}S"
@@ -651,7 +650,7 @@ if [ -f "$TEMPLATE" ]; then
     render_api_key_entries __NVIDIA_API_KEY_ENTRIES__ "${NVIDIA_API_KEYS:-${NVIDIA_API_KEY:-}}" "" "NVIDIA_API_KEY" |
     render_api_key_entries __OLLAMA_API_KEY_ENTRIES__ "${OLLAMA_API_KEYS:-},${OLLAMA_API_KEY:-}" ollama-cloud |
     render_api_key_entries __SURPLUS_API_KEY_ENTRIES__ "${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}" "" "SURPLUS_API_KEY:SURPLUS_BULK_API_KEY:SURPLUS_DEEPSEEK_API_KEY" |
-    render_api_key_entries __SURPLUS_BULK_API_KEY_ENTRIES__ "${SURPLUS_BULK_API_KEYS:-${SURPLUS_BULK_API_KEY:-${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}}}" "" "SURPLUS_BULK_API_KEY:SURPLUS_DEEPSEEK_API_KEY:SURPLUS_API_KEY" |
+    render_api_key_entries __SURPLUS_BULK_API_KEY_ENTRIES__ "${SURPLUS_BULK_API_KEYS:-${SURPLUS_BULK_API_KEY:-${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}}}" "" "SURPLUS_BULK_API_KEY" |
     render_api_key_entries __SURPLUS_DEEPSEEK_API_KEY_ENTRIES__ "${SURPLUS_DEEPSEEK_API_KEYS:-${SURPLUS_DEEPSEEK_API_KEY:-${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}}}" "" "SURPLUS_DEEPSEEK_API_KEY:SURPLUS_BULK_API_KEY:SURPLUS_API_KEY" |
     render_secret_placeholders |
     render_bind_settings |

@@ -560,13 +560,21 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 1
+    request-retry: 0
     request-scoped-errors:
       - status: 400
         match:
           - "Model is unavailable"
           - "is deprecated and no longer available"
+          - "Tool call id"
         action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
       - status: 403
@@ -577,6 +585,10 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
         action: "continue-and-cooldown"
       - status: 429
         action: "continue-and-cooldown"
@@ -745,7 +757,15 @@ openai-compatibility:
         match:
           - "Model is unavailable"
           - "is deprecated and no longer available"
+          - "Tool call id"
         action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
       - status: 403
@@ -756,6 +776,10 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
         action: "continue-and-cooldown"
       - status: 429
         action: "continue-and-cooldown"
@@ -796,7 +820,15 @@ openai-compatibility:
         match:
           - "Model is unavailable"
           - "is deprecated and no longer available"
+          - "Tool call id"
         action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
       - status: 403
@@ -807,6 +839,10 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
         action: "continue-and-cooldown"
       - status: 429
         action: "continue-and-cooldown"
@@ -855,7 +891,15 @@ openai-compatibility:
         match:
           - "Model is unavailable"
           - "is deprecated and no longer available"
+          - "Tool call id"
         action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
       - status: 403
@@ -866,6 +910,10 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
         action: "continue-and-cooldown"
       - status: 429
         action: "continue-and-cooldown"
@@ -914,7 +962,15 @@ openai-compatibility:
         match:
           - "Model is unavailable"
           - "is deprecated and no longer available"
+          - "Tool call id"
         action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
       - status: 403
@@ -925,6 +981,10 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
         action: "continue-and-cooldown"
       - status: 429
         action: "continue-and-cooldown"
@@ -973,7 +1033,15 @@ openai-compatibility:
         match:
           - "Model is unavailable"
           - "is deprecated and no longer available"
+          - "Tool call id"
         action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
       - status: 403
@@ -984,6 +1052,10 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
         action: "continue-and-cooldown"
       - status: 429
         action: "continue-and-cooldown"
@@ -1032,7 +1104,15 @@ openai-compatibility:
         match:
           - "Model is unavailable"
           - "is deprecated and no longer available"
+          - "Tool call id"
         action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
       - status: 403
@@ -1043,6 +1123,10 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
         action: "continue-and-cooldown"
       - status: 429
         action: "continue-and-cooldown"
@@ -1094,7 +1178,15 @@ openai-compatibility:
         match:
           - "Model is unavailable"
           - "is deprecated and no longer available"
+          - "Tool call id"
         action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
       - status: 403
@@ -1106,6 +1198,13 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
         action: "continue"
+      - status: 404
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 429
         action: "continue-and-cooldown"
       - status: 500
@@ -1274,7 +1373,15 @@ openai-compatibility:
         match:
           - "Model is unavailable"
           - "is deprecated and no longer available"
+          - "Tool call id"
         action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
       - status: 403
@@ -1286,6 +1393,13 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
         action: "continue"
+      - status: 404
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 429
         action: "continue-and-cooldown"
       - status: 500
@@ -1381,7 +1495,15 @@ openai-compatibility:
         match:
           - "Model is unavailable"
           - "is deprecated and no longer available"
+          - "Tool call id"
         action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
       - status: 403
@@ -1393,6 +1515,13 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
         action: "continue"
+      - status: 404
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 429
         action: "continue-and-cooldown"
       - status: 500
@@ -1488,7 +1617,15 @@ openai-compatibility:
         match:
           - "Model is unavailable"
           - "is deprecated and no longer available"
+          - "Tool call id"
         action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
       - status: 403
@@ -1500,6 +1637,13 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
         action: "continue"
+      - status: 404
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 429
         action: "continue-and-cooldown"
       - status: 500
@@ -1595,7 +1739,15 @@ openai-compatibility:
         match:
           - "Model is unavailable"
           - "is deprecated and no longer available"
+          - "Tool call id"
         action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
       - status: 403
@@ -1607,6 +1759,13 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
         action: "continue"
+      - status: 404
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 429
         action: "continue-and-cooldown"
       - status: 500
@@ -1702,7 +1861,15 @@ openai-compatibility:
         match:
           - "Model is unavailable"
           - "is deprecated and no longer available"
+          - "Tool call id"
         action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
       - status: 403
@@ -1714,6 +1881,13 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
         action: "continue"
+      - status: 404
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 429
         action: "continue-and-cooldown"
       - status: 500
@@ -1819,7 +1993,15 @@ openai-compatibility:
         match:
           - "Model is unavailable"
           - "is deprecated and no longer available"
+          - "Tool call id"
         action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
       - status: 403
@@ -1830,6 +2012,10 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
         action: "continue-and-cooldown"
       - status: 429
         action: "continue-and-cooldown"
@@ -2008,7 +2194,15 @@ openai-compatibility:
         match:
           - "Model is unavailable"
           - "is deprecated and no longer available"
+          - "Tool call id"
         action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
       - status: 403
@@ -2020,6 +2214,13 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
         action: "continue"
+      - status: 404
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 429
         action: "continue-and-cooldown"
       - status: 500
@@ -2069,7 +2270,15 @@ openai-compatibility:
         match:
           - "Model is unavailable"
           - "is deprecated and no longer available"
+          - "Tool call id"
         action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
       - status: 403
@@ -2080,6 +2289,10 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
         action: "continue-and-cooldown"
       - status: 429
         action: "continue-and-cooldown"
@@ -2110,7 +2323,15 @@ openai-compatibility:
         match:
           - "Model is unavailable"
           - "is deprecated and no longer available"
+          - "Tool call id"
         action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
       - status: 403
@@ -2121,6 +2342,10 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
         action: "continue-and-cooldown"
       - status: 429
         action: "continue-and-cooldown"
@@ -2151,7 +2376,15 @@ openai-compatibility:
         match:
           - "Model is unavailable"
           - "is deprecated and no longer available"
+          - "Tool call id"
         action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
       - status: 403
@@ -2162,6 +2395,10 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
         action: "continue-and-cooldown"
       - status: 429
         action: "continue-and-cooldown"
@@ -2192,7 +2429,15 @@ openai-compatibility:
         match:
           - "Model is unavailable"
           - "is deprecated and no longer available"
+          - "Tool call id"
         action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
       - status: 403
@@ -2203,6 +2448,10 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
         action: "continue-and-cooldown"
       - status: 429
         action: "continue-and-cooldown"
@@ -2233,7 +2482,15 @@ openai-compatibility:
         match:
           - "Model is unavailable"
           - "is deprecated and no longer available"
+          - "Tool call id"
         action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
       - status: 403
@@ -2244,6 +2501,10 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
         action: "continue-and-cooldown"
       - status: 429
         action: "continue-and-cooldown"
@@ -2277,7 +2538,15 @@ openai-compatibility:
         match:
           - "Model is unavailable"
           - "is deprecated and no longer available"
+          - "Tool call id"
         action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
       - status: 403
@@ -2289,6 +2558,13 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
         action: "continue"
+      - status: 404
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 429
         action: "continue-and-cooldown"
       - status: 500
@@ -2318,7 +2594,15 @@ openai-compatibility:
         match:
           - "Model is unavailable"
           - "is deprecated and no longer available"
+          - "Tool call id"
         action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
       - status: 403
@@ -2330,6 +2614,13 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
         action: "continue"
+      - status: 404
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 429
         action: "continue-and-cooldown"
       - status: 500
@@ -2359,7 +2650,15 @@ openai-compatibility:
         match:
           - "Model is unavailable"
           - "is deprecated and no longer available"
+          - "Tool call id"
         action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
       - status: 403
@@ -2371,6 +2670,13 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
         action: "continue"
+      - status: 404
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 429
         action: "continue-and-cooldown"
       - status: 500
@@ -2400,7 +2706,15 @@ openai-compatibility:
         match:
           - "Model is unavailable"
           - "is deprecated and no longer available"
+          - "Tool call id"
         action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
       - status: 403
@@ -2412,6 +2726,13 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
         action: "continue"
+      - status: 404
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 429
         action: "continue-and-cooldown"
       - status: 500
@@ -2441,7 +2762,15 @@ openai-compatibility:
         match:
           - "Model is unavailable"
           - "is deprecated and no longer available"
+          - "Tool call id"
         action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
       - status: 403
@@ -2453,6 +2782,13 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
         action: "continue"
+      - status: 404
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
       - status: 429
         action: "continue-and-cooldown"
       - status: 500
