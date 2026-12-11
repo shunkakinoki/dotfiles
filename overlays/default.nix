@@ -112,17 +112,17 @@
     # Use the first tagged release that includes --attach on issue and PR commands.
     gh = prev.gh.overrideAttrs (_: {
       pname = "gh";
-      version = "2.106.1";
+      version = "2.107.0";
       src = prev.fetchFromGitHub {
         owner = "cli";
         repo = "cli";
-        rev = "9171e63e7e6028db976bd064d9f65ce62c93d2ff";
-        hash = "sha256-suLzzy113dLBd5S4V1UDJUnNSVNCmqN4DvxEZSaf40I=";
+        rev = "402901daf95f1035868ff9b3ca73ed4e5a9c9e5c";
+        hash = "sha256-YH9UQ+XDLNwYvcLvH+lNRwVBLsyLUFvadzJoTvr135M=";
       };
-      vendorHash = "sha256-Be3ziofiKo2ZrsM0bpb310DrbQhELDTY+R4qdpbHBUo=";
+      vendorHash = "sha256-D3ENR85VD6Q+3zBOA1M4TCuierFeXBgLmnuuVhRthH4=";
       buildPhase = ''
         runHook preBuild
-        make GO_LDFLAGS="-s -w -X github.com/cli/cli/v2/internal/build.Date=nixpkgs" GH_VERSION=2.106.1 bin/gh manpages
+        make GO_LDFLAGS="-s -w -X github.com/cli/cli/v2/internal/build.Date=nixpkgs" GH_VERSION=2.107.0 bin/gh manpages
         runHook postBuild
       '';
     });
@@ -205,16 +205,16 @@
   (_: prev: {
     boat-cli = prev.stdenvNoCC.mkDerivation rec {
       pname = "boat-cli";
-      version = "1.0.139";
+      version = "1.0.145";
       src = prev.fetchurl {
         url = "https://github.com/ariana-dot-dev/agent-server/releases/download/boat-cli-v${version}/boat-${
           if prev.stdenv.hostPlatform.isDarwin then "darwin" else "linux"
         }-${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "x64"}";
         sha256 =
           {
-            "aarch64-darwin" = "018y7mm69lc66i4xy292hch1qy9v3y3f4a6v9wy819jvl9y3qhw9";
-            "aarch64-linux" = "1y7d1h4ca25bz2791xz3fx9wnj9wgwsl4vdk4b6ryhh7w5crbkn5";
-            "x86_64-linux" = "15v3sp98rwmd1fnhmbgig20kw6vawnl6q41w8crlvhaa0d0w33lw";
+            "aarch64-darwin" = "1x237gljl3fhfx9996r7d3g5i2aqwq93p350jsv124myg90kgxf3";
+            "aarch64-linux" = "18s20b7fs4fxq0yv820vbh2wa5byjs2akvlv4sxcrng3c87l181p";
+            "x86_64-linux" = "1a6w8sapn9a1gr6vlj07aynygy9hdwvblyi6rwb0iziams11jy1d";
           }
           .${prev.stdenv.hostPlatform.system};
       };
@@ -227,20 +227,20 @@
 
     blacksmith-testbox-cli = prev.stdenvNoCC.mkDerivation rec {
       pname = "blacksmith-testbox-cli";
-      version = "0.7.110";
+      version = "0.7.116";
       src = prev.fetchurl {
         url = "https://clireleases.blacksmith.sh/cli/v${version}/${
           if prev.stdenv.hostPlatform.isDarwin then "darwin" else "linux"
         }/${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "amd64"}/blacksmith";
         sha256 =
           if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isx86_64 then
-            "b8b79c8a3fea3b29c50315e6a0e8d21ef45b83820989dc603fdd390e640fd266"
+            "dc9200a8167f41e36500b8a0453b9f557011f490c41ddc3d85df613ab37fb8e8"
           else if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isAarch64 then
-            "2448a9d178ba5a1f2b4750a0b1e7eb437676f05865aa9c1c1e66d3667886a959"
+            "dc606f8d37d88489dc69a24d42e4d66a2221261e72256e6cd99ac8194311bd33"
           else if prev.stdenv.hostPlatform.isDarwin && prev.stdenv.hostPlatform.isAarch64 then
-            "f085b92d9b4a4b727c6569baae6579ff7c6dbb982fbe5208ce6c6e67f39f76bc"
+            "ac6a14b415585b1557546ddc867d207350acf333fbd61f8d2dd59abe028b6093"
           else
-            "1a3ed2f2e14749f0f314a00d465d50fbc1b4a73aab22b4b4b3ad83e52a398407";
+            "ce5bedbe50871f7df88e2de214684af57cf1a63bdf69437ab904959d0bf7a864";
       };
       dontUnpack = true;
       installPhase = ''
