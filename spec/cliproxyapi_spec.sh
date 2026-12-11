@@ -398,7 +398,7 @@ When run bash -c '
   printf "%s\n" "$fallback" | grep -Fq "base-url: \"https://api.surplusintelligence.ai/min99/v1\"" &&
   printf "%s\n" "$fallback" | grep -Fq "support-prompt-cache-key: false" &&
   printf "%s\n" "$fallback" | grep -Fq "disable-cooling: false" &&
-  printf "%s\n" "$fallback" | grep -Fq "request-retry: 1" &&
+  printf "%s\n" "$fallback" | grep -Fq "request-retry: 0" &&
   printf "%s\n" "$fallback" | grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" &&
   for model in qwen-3-8-27b openai-gpt-oss-120b qwen3-235b-a22b-2507 kimi-k2-thinking qwen3.5-flash nvidia-nemotron-3-nano-30b-a3b gemini-3.1-flash-lite gemma-4-26b-a4b-it gemini-3-flash-preview gemini-3.8-flash glm-5.3 glm-5.3-flash; do
     for workhorse in qwen-3-8-27b openai-gpt-oss-120b qwen3-235b-a22b-2507 glm-5.3 gemini-3-flash-preview; do
@@ -787,6 +787,7 @@ surplus-bulk-fallback-3
 surplus-bulk-fallback-4
 surplus-bulk-fallback-5
 surplus-bulk-min98
+surplus-bulk-min98-fallback
 surplus-deepseek
 nvidia
 opencode
@@ -1137,20 +1138,25 @@ The output should not include '__NVIDIA_API_KEY_ENTRIES__'
 The status should be success
 End
 
-It 'fails over Surplus 404 minimum_discount_not_met and no_healthy_sellers without cooling down'
+It 'cools down dry upper Surplus 404 tiers while keeping /min98 and general surplus floors uncooled'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
-  for provider in surplus-bulk surplus-bulk-min98 surplus-deepseek-min95 surplus-deepseek surplus; do
+  for provider in surplus-bulk surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-fallback-3 surplus-bulk-fallback-4 surplus-bulk-fallback-5 surplus-deepseek-min95 surplus-deepseek surplus-deepseek-bulk-fallback surplus-deepseek-bulk-fallback-2 surplus-deepseek-bulk-fallback-3 surplus-deepseek-bulk-fallback-4 surplus-deepseek-bulk-fallback-5; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
-    printf "%s\n" "$section" | grep -A4 "status: 404" | grep -Fq "action: \"continue\"" || exit 1
+    printf "%s\n" "$section" | grep -A4 "status: 404" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 404 cooldown in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A1 "status: 402" | grep -Fq "action: \"continue-and-cooldown\"" || exit 1
+  done
+  for provider in surplus-bulk-min98 surplus-bulk-min98-fallback surplus; do
+    section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
+    printf "%s\n" "$section" | grep -A4 "status: 404" | grep -Fq "action: \"continue\"" || { echo "missing 404 continue in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 402" | grep -Fq "action: \"continue-and-cooldown\"" || exit 1
   done
 done'
 The status should be success
 End
 
-It 'avoids 502/503 blackouts while enabling per-key 402/403/429 cooldowns and zero retry-amplification across all Surplus pools'
+It 'avoids 502/503 blackouts while enabling per-key 402/403/429 cooldowns and bounded retries across all Surplus pools'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
-  for provider in surplus-bulk surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-fallback-3 surplus-bulk-fallback-4 surplus-bulk-fallback-5 surplus-bulk-min98 surplus-deepseek-min95 surplus-deepseek surplus surplus-deepseek-bulk-fallback surplus-deepseek-bulk-fallback-2 surplus-deepseek-bulk-fallback-3 surplus-deepseek-bulk-fallback-4 surplus-deepseek-bulk-fallback-5; do
+  for provider in surplus-bulk surplus-bulk-min98 surplus-bulk-min98-fallback surplus-deepseek-min95 surplus-deepseek surplus; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     printf "%s\n" "$section" | grep -Fq "disable-cooling: false" || { echo "missing disable-cooling: false in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -Fq "request-retry: 1" || { echo "missing request-retry: 1 in $file $provider"; exit 1; }
@@ -1161,7 +1167,30 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     printf "%s\n" "$section" | grep -A1 "status: 502" | grep -Fq "action: \"continue\"" || { echo "missing 502 continue in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 503" | grep -Fq "action: \"continue\"" || { echo "missing 503 continue in $file $provider"; exit 1; }
   done
+  for provider in surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-fallback-3 surplus-bulk-fallback-4 surplus-bulk-fallback-5 surplus-deepseek-bulk-fallback surplus-deepseek-bulk-fallback-2 surplus-deepseek-bulk-fallback-3 surplus-deepseek-bulk-fallback-4 surplus-deepseek-bulk-fallback-5; do
+    section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
+    printf "%s\n" "$section" | grep -Fq "disable-cooling: false" || { echo "missing disable-cooling: false in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -Fq "request-retry: 0" || { echo "missing request-retry: 0 in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A1 "status: 402" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 402 rule in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A3 "status: 403" | grep -Fq "model_not_in_key_scope" || { echo "missing 403 scope match in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A3 "status: 403" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 403 rule in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A1 "status: 429" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 429 rule in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A1 "status: 502" | grep -Fq "action: \"continue\"" || { echo "missing 502 continue in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A1 "status: 503" | grep -Fq "action: \"continue\"" || { echo "missing 503 continue in $file $provider"; exit 1; }
+  done
 done'
+The status should be success
+End
+
+It 'provides a /min98 cross-model workhorse fallback below surplus-bulk-min98'
+When run bash -c '
+  fb98=$(sed -n '\''/name: "surplus-bulk-min98-fallback"/,/^  - name:/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
+  printf "%s\n" "$fb98" | grep -Fq "priority: 294" &&
+  printf "%s\n" "$fb98" | grep -Fq "base-url: \"https://api.surplusintelligence.ai/min98/v1\"" &&
+  printf "%s\n" "$fb98" | grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" &&
+  printf "%s\n" "$fb98" | grep -A1 "name: \"qwen-3-8-27b\"" | grep -Fq "alias: \"glm-5.3\"" &&
+  printf "%s\n" "$fb98" | grep -A1 "name: \"openai-gpt-oss-120b\"" | grep -Fq "alias: \"qwen-3-8-27b\""
+'
 The status should be success
 End
 
