@@ -520,6 +520,7 @@ openai-compatibility:
     priority: 303
     base-url: "__OPENROUTER_BASE_URL__"
     support-prompt-cache-key: true
+    request-retry: 0
     api-key-entries:
       - api-key: "__OPENROUTER_API_KEY__"
         proxy-url: "direct"
@@ -3172,6 +3173,7 @@ openai-compatibility:
     priority: 102
     base-url: "__OPENROUTER_BASE_URL__"
     support-prompt-cache-key: true
+    request-retry: 0
     api-key-entries:
       - api-key: "__OPENROUTER_API_KEY__"
     models:
@@ -3182,6 +3184,7 @@ openai-compatibility:
     priority: 100
     base-url: "__OPENROUTER_BASE_URL__"
     support-prompt-cache-key: true
+    request-retry: 0
     request-scoped-errors:
       - status: 400
         match: ["Model is unavailable"]
@@ -3230,6 +3233,14 @@ openai-compatibility:
         alias: "__QWEN_3_5_FLASH__"
       - name: "openrouter/free"
         alias: "__NEMOTRON_30B__"
+      - name: "openrouter/free"
+        alias: "__GEMINI_3_6_FLASH__"
+      - name: "openrouter/free"
+        alias: "__GEMINI_3_5_FLASH_LITE__"
+      - name: "openrouter/free"
+        alias: "__GPT_OSS_20B__"
+      - name: "openrouter/free"
+        alias: "__GPT_OSS_SAFEGUARD_20B__"
       # Last-resort $0 failover for DeepSeek aliases when Surplus DeepSeek ($15/day),
       # flat-rate DeepSeek providers, and Surplus /min99/v1 bulk spillover all dip.
       - name: "openrouter/free"
