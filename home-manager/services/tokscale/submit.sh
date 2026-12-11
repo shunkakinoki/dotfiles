@@ -34,9 +34,15 @@ if ! timeout 300 bun "$TOKSCALE_BIN" antigravity sync </dev/null; then
   echo "Antigravity sync failed; submit will use the existing cache" >&2
 fi
 
-if [ -n "${VM_POOL_SESSIONS_PULL:-}" ]; then
-  if ! timeout 900 bash "$VM_POOL_SESSIONS_PULL" </dev/null; then
-    echo "VM Pool session pull failed; submit will use sessions already pulled" >&2
+# VM Pool usage goes to its own Tokscale device, so it never enters the host's
+# submit below.
+vm_pool_status=0
+if [ -n "${VM_POOL_SUBMIT:-}" ]; then
+  if bash "$VM_POOL_SUBMIT" "$TOKSCALE_BIN" </dev/null; then
+    :
+  else
+    vm_pool_status=$?
+    echo "VM Pool submit failed; submitting this host's usage before reporting failure" >&2
   fi
 fi
 
@@ -49,4 +55,7 @@ fi
 # next three-hour timer slot, but allow the observed cold scan more than the
 # previous four-minute budget.
 timeout 900 bun "$TOKSCALE_BIN" --no-spinner submit </dev/null
-exit "$cursor_status"
+if [ "$cursor_status" -ne 0 ]; then
+  exit "$cursor_status"
+fi
+exit "$vm_pool_status"

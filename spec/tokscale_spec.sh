@@ -180,6 +180,86 @@ The output should include 'submitted'
 The stderr should include 'Antigravity sync failed'
 The status should be success
 End
+
+submit_with_vm_pool() {
+  printf '%s\n' 'echo "vm pool submit"' "exit $1" >"$MOCK_BIN/submit-vm-pool.sh"
+  env HOME="$FAKE_HOME" VM_POOL_SUBMIT="$MOCK_BIN/submit-vm-pool.sh" bash "$SCRIPT"
+}
+
+It 'runs the VM Pool submit alongside the host submit'
+When call submit_with_vm_pool 0
+The output should include 'vm pool submit'
+The output should include 'submitted'
+The status should be success
+End
+
+It 'uploads host usage but reports a failed VM Pool submit'
+When call submit_with_vm_pool 23
+The output should include 'submitted'
+The stderr should include 'VM Pool submit failed'
+The status should equal 23
+End
+End
+
+Describe 'tokscale/submit-vm-pool.sh'
+VM_POOL_SCRIPT="$PWD/home-manager/services/tokscale/submit-vm-pool.sh"
+setup() {
+  MOCK_BIN=$(mktemp -d)
+  MOCK_ORIGINAL_PATH="$PATH"
+  export PATH="$MOCK_BIN:$PATH"
+  FAKE_HOME=$(mktemp -d)
+  export SUBMIT_ENV_LOG="$FAKE_HOME/submit-env"
+  cat >"$MOCK_BIN/timeout" <<'EOF'
+#!/usr/bin/env bash
+shift
+exec "$@"
+EOF
+  cat >"$MOCK_BIN/bun" <<'EOF'
+#!/usr/bin/env bash
+{
+  echo "args=$*"
+  echo "HOME=$HOME"
+  echo "TOKSCALE_API_TOKEN=$TOKSCALE_API_TOKEN"
+  echo "TOKSCALE_DEVICE_NAME=$TOKSCALE_DEVICE_NAME"
+  echo "TOKSCALE_EXTRA_DIRS=$TOKSCALE_EXTRA_DIRS"
+  echo "CLAUDE_CONFIG_DIR=${CLAUDE_CONFIG_DIR:-}"
+} >"$SUBMIT_ENV_LOG"
+EOF
+  echo 'echo pulled' >"$MOCK_BIN/pull.sh"
+  chmod +x "$MOCK_BIN/timeout" "$MOCK_BIN/bun"
+}
+
+cleanup() {
+  export PATH="$MOCK_ORIGINAL_PATH"
+  rm -rf "$MOCK_BIN" "$FAKE_HOME"
+}
+
+Before 'setup'
+After 'cleanup'
+
+submit_vm_pool() {
+  env HOME="$FAKE_HOME" CLAUDE_CONFIG_DIR="$FAKE_HOME/.claude-host" VM_POOL_SESSIONS_ROOT=/pool \
+    VM_POOL_SESSIONS_PULL="$MOCK_BIN/pull.sh" "$@" bash "$VM_POOL_SCRIPT" /tokscale/bin.js
+}
+
+It 'submits only pulled VM Pool sessions as the VM Pool device'
+When call submit_vm_pool TOKSCALE_VM_POOL_API_TOKEN=vm-pool-token
+The output should include 'pulled'
+The contents of file "$SUBMIT_ENV_LOG" should include 'args=/tokscale/bin.js --no-spinner submit --client claude,codex'
+The contents of file "$SUBMIT_ENV_LOG" should include "HOME=$FAKE_HOME/.local/state/tokscale-vm-pool"
+The contents of file "$SUBMIT_ENV_LOG" should include 'TOKSCALE_API_TOKEN=vm-pool-token'
+The contents of file "$SUBMIT_ENV_LOG" should include 'TOKSCALE_DEVICE_NAME=VM Pool'
+The contents of file "$SUBMIT_ENV_LOG" should include 'TOKSCALE_EXTRA_DIRS=claude:/pool/claude/projects,claude:/pool/claude-cliproxy/projects,codex:/pool/codex-cliproxy/sessions'
+The contents of file "$SUBMIT_ENV_LOG" should not include '.claude-host'
+End
+
+It 'skips the submit without a VM Pool token'
+When call submit_vm_pool AGENTS_PRD_ENV_FILE=/nonexistent
+The output should include 'pulled'
+The stderr should include 'skipping VM Pool submit'
+The path "$SUBMIT_ENV_LOG" should not be exist
+The status should be success
+End
 End
 
 Describe 'tokscale service schedule'

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Pull VM Pool session transcripts (harvested when each VM is reaped) from the
-# vm-pool-sessions R2 bucket into Kyber's private Tokscale usage cache. The
+# vm-pool-sessions R2 bucket into Beskar's private Tokscale usage cache. The
 # source bucket retains raw history; the host does not re-export those files.
 set -euo pipefail
 umask 077
