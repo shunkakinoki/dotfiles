@@ -25,6 +25,14 @@ The output should include '--port-file'
 The output should include '--pid-file'
 End
 
+It 'does not pass removed --session-events flag to reasonix serve'
+check() {
+  grep -c -F -- '--session-events' "$START" || true
+}
+When call check
+The output should equal '0'
+End
+
 It 'generates the token once and reuses it across restarts'
 When run bash -c "grep -c 'TOKEN_FILE' '$START'"
 The status should be success
