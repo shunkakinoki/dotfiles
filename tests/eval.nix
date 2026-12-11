@@ -348,6 +348,10 @@ let
           cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
         assert lib.hasInfix "Environment=TMPDIR=%h/.t3/tmp"
           cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
+        assert
+          !(lib.hasInfix "T3CODE_SERVER_BROWSER_SANDBOX=0"
+            cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text
+          );
         assert lib.hasInfix "sweep-tmp.sh" (
           toString cfg.systemd.user.services.t3-tmp-sweep.Service.ExecStart
         );
@@ -452,6 +456,8 @@ let
         assert lib.hasInfix "Environment=T3CODE_TAILSCALE_SERVE_PORT=443"
           cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
         assert lib.hasInfix "Environment=T3CODE_HOST=127.0.0.1"
+          cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
+        assert lib.hasInfix "Environment=T3CODE_SERVER_BROWSER_SANDBOX=0"
           cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
         # Ubuntu ships the desktop libraries; a Nix-built copy would break every
         # agent the service spawns with GLIBC_ABI_GNU2_TLS, so the unit must not
@@ -894,6 +900,8 @@ let
         assert lib.hasInfix "Environment=T3CODE_TAILSCALE_SERVE=true"
           cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
         assert lib.hasInfix "Environment=T3CODE_TAILSCALE_SERVE_PORT=443"
+          cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
+        assert lib.hasInfix "Environment=T3CODE_SERVER_BROWSER_SANDBOX=0"
           cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
         assert cfg.home.sessionVariables.CLIPROXY_BASE_URL == "http://127.0.0.1:8317";
         assert cfg.systemd.user.sessionVariables.CLIPROXY_BASE_URL == "http://127.0.0.1:8317";
