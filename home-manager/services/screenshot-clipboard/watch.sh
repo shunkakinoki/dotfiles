@@ -62,7 +62,7 @@ fi
 # Patterns:
 #   - "Screenshot ..." / "Screen Shot ..." : macOS defaults (current / legacy)
 #   - "*_hyprshot.png"                     : hyprshot default name on Linux
-#     (HYPRSHOT_DIR is set to $HOME/Desktop in config/hyprland/hyprland.conf)
+#     (HYPRSHOT_DIR is set to $HOME/Desktop in config/hyprland/hyprland.lua)
 # The default 1s latency batches events and is the bulk of the capture-to-
 # clipboard delay.
 fswatch -0 --latency 0.1 "${fswatch_args[@]}" "$DESKTOP_DIR" |

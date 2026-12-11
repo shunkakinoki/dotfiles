@@ -12,7 +12,7 @@ End
 It 'closes all open windows via hyprctl'
 When run bash -c "cat '$SCRIPT'"
 The output should include 'hyprctl clients -j'
-The output should include 'hyprctl dispatch closewindow'
+The output should include 'hyprctl dispatch "hl.dsp.window.close('
 End
 
 End

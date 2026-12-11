@@ -16,13 +16,13 @@ while true; do
     if [ -n "$SWAYIDLE_PID" ] && kill -0 "$SWAYIDLE_PID" 2>/dev/null; then
       kill "$SWAYIDLE_PID" 2>/dev/null
       SWAYIDLE_PID=""
-      hyprctl dispatch dpms on
+      hyprctl dispatch 'hl.dsp.dpms({ action = "on" })'
     fi
   else
     if [ -z "$SWAYIDLE_PID" ] || ! kill -0 "$SWAYIDLE_PID" 2>/dev/null; then
       swayidle -w \
-        timeout 300 'hyprctl dispatch dpms off' \
-        resume 'hyprctl dispatch dpms on' \
+        timeout 300 "hyprctl dispatch 'hl.dsp.dpms({ action = \"off\" })'" \
+        resume "hyprctl dispatch 'hl.dsp.dpms({ action = \"on\" })'" \
         timeout 600 'systemctl suspend' &
       SWAYIDLE_PID=$!
     fi

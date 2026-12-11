@@ -22,7 +22,7 @@ End
 
 It 'toggles scratchpad workspace'
 When run bash -c "cat '$SCRIPT'"
-The output should include 'togglespecialworkspace scratchpad'
+The output should include 'hl.dsp.workspace.toggle_special("scratchpad")'
 End
 
 It 'launches ghostty with custom class if not running'
