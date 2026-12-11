@@ -606,6 +606,14 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "glm-5.3-flash"
         alias: "surplus-bulk"
+      - name: "gemini-3-6-flash"
+        alias: "surplus-bulk"
+      - name: "kimi-k2.5"
+        alias: "surplus-bulk"
+      - name: "minimax-m2.5"
+        alias: "surplus-bulk"
+      - name: "gemini-3-5-flash-lite"
+        alias: "surplus-bulk"
       - name: "qwen3-235b-a22b-2507"
         alias: "surplus-bulk"
       - name: "kimi-k2-thinking"
@@ -638,6 +646,14 @@ openai-compatibility:
         alias: "glm-5.3"
       - name: "glm-5.3-flash"
         alias: "glm-5.3-flash"
+      - name: "gemini-3-6-flash"
+        alias: "gemini-3-6-flash"
+      - name: "kimi-k2.5"
+        alias: "kimi-k2.5"
+      - name: "minimax-m2.5"
+        alias: "minimax-m2.5"
+      - name: "gemini-3-5-flash-lite"
+        alias: "gemini-3-5-flash-lite"
   # Top Surplus DeepSeek discount floor (>=95% off). Prefers the unversioned
   # deepseek-v4.1-flash market (98% best, deeper liquidity, 180 TPS) alongside
   # revision 1017; transient 404s fall straight through to surplus-deepseek (/min90).
@@ -996,7 +1012,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min98/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 1
+    request-retry: 0
     request-scoped-errors:
       - status: 400
         match:
@@ -1042,6 +1058,14 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "glm-5.3-flash"
         alias: "surplus-bulk"
+      - name: "gemini-3-6-flash"
+        alias: "surplus-bulk"
+      - name: "kimi-k2.5"
+        alias: "surplus-bulk"
+      - name: "minimax-m2.5"
+        alias: "surplus-bulk"
+      - name: "gemini-3-5-flash-lite"
+        alias: "surplus-bulk"
       - name: "qwen3-235b-a22b-2507"
         alias: "surplus-bulk"
       - name: "kimi-k2-thinking"
@@ -1074,8 +1098,18 @@ openai-compatibility:
         alias: "glm-5.3"
       - name: "glm-5.3-flash"
         alias: "glm-5.3-flash"
+      - name: "gemini-3-6-flash"
+        alias: "gemini-3-6-flash"
+      - name: "kimi-k2.5"
+        alias: "kimi-k2.5"
+      - name: "minimax-m2.5"
+        alias: "minimax-m2.5"
+      - name: "gemini-3-5-flash-lite"
+        alias: "gemini-3-5-flash-lite"
   # Cross-model /min98/v1 workhorse fallback right below surplus-bulk-min98:
-  # catches /min99 dips on the exact model without spilling to OpenRouter free.
+  # leads with deepest >=98% median markets (gemini-3-6-flash, qwen3-235b,
+  # gemini-3-flash-preview, kimi-k2.5, minimax-m2.5) so dry primary models
+  # fail over in one hop without spilling to rate-limited free pools.
   - name: "surplus-bulk-min98-fallback"
     priority: 294
     base-url: "https://api.surplusintelligence.ai/min98/v1"
@@ -1111,30 +1145,38 @@ openai-compatibility:
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
-      - name: "openai-gpt-oss-120b"
+      - name: "gemini-3-6-flash"
         alias: "qwen-3-8-27b"
-      - name: "qwen-3-8-27b"
+      - name: "gemini-3-6-flash"
         alias: "openai-gpt-oss-120b"
-      - name: "qwen-3-8-27b"
+      - name: "gemini-3-6-flash"
         alias: "qwen3-235b-a22b-2507"
-      - name: "qwen-3-8-27b"
+      - name: "gemini-3-6-flash"
         alias: "kimi-k2-thinking"
-      - name: "qwen-3-8-27b"
+      - name: "gemini-3-6-flash"
         alias: "qwen3.5-flash"
-      - name: "qwen-3-8-27b"
+      - name: "gemini-3-6-flash"
         alias: "nvidia-nemotron-3-nano-30b-a3b"
-      - name: "qwen-3-8-27b"
+      - name: "gemini-3-6-flash"
         alias: "gemini-3.1-flash-lite"
-      - name: "qwen-3-8-27b"
+      - name: "gemini-3-6-flash"
         alias: "gemma-4-26b-a4b-it"
-      - name: "qwen-3-8-27b"
+      - name: "gemini-3-6-flash"
         alias: "gemini-3-flash-preview"
-      - name: "qwen-3-8-27b"
+      - name: "gemini-3-6-flash"
         alias: "gemini-3.8-flash"
-      - name: "qwen-3-8-27b"
+      - name: "gemini-3-6-flash"
         alias: "glm-5.3"
-      - name: "qwen-3-8-27b"
+      - name: "gemini-3-6-flash"
         alias: "glm-5.3-flash"
+      - name: "qwen3-235b-a22b-2507"
+        alias: "gemini-3-6-flash"
+      - name: "gemini-3-6-flash"
+        alias: "kimi-k2.5"
+      - name: "gemini-3-6-flash"
+        alias: "minimax-m2.5"
+      - name: "gemini-3-6-flash"
+        alias: "gemini-3-5-flash-lite"
   - name: "surplus-bulk-min98-fallback-2"
     priority: 293
     base-url: "https://api.surplusintelligence.ai/min98/v1"
@@ -1170,30 +1212,38 @@ openai-compatibility:
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
-      - name: "gemini-3-flash-preview"
+      - name: "qwen3-235b-a22b-2507"
+        alias: "qwen-3-8-27b"
+      - name: "qwen3-235b-a22b-2507"
         alias: "openai-gpt-oss-120b"
       - name: "gemini-3-flash-preview"
-        alias: "qwen-3-8-27b"
-      - name: "openai-gpt-oss-120b"
         alias: "qwen3-235b-a22b-2507"
-      - name: "openai-gpt-oss-120b"
+      - name: "qwen3-235b-a22b-2507"
         alias: "kimi-k2-thinking"
-      - name: "openai-gpt-oss-120b"
+      - name: "qwen3-235b-a22b-2507"
         alias: "qwen3.5-flash"
-      - name: "openai-gpt-oss-120b"
+      - name: "qwen3-235b-a22b-2507"
         alias: "nvidia-nemotron-3-nano-30b-a3b"
-      - name: "openai-gpt-oss-120b"
+      - name: "qwen3-235b-a22b-2507"
         alias: "gemini-3.1-flash-lite"
-      - name: "openai-gpt-oss-120b"
+      - name: "qwen3-235b-a22b-2507"
         alias: "gemma-4-26b-a4b-it"
-      - name: "openai-gpt-oss-120b"
+      - name: "qwen3-235b-a22b-2507"
         alias: "gemini-3-flash-preview"
-      - name: "openai-gpt-oss-120b"
+      - name: "qwen3-235b-a22b-2507"
         alias: "gemini-3.8-flash"
-      - name: "openai-gpt-oss-120b"
+      - name: "qwen3-235b-a22b-2507"
         alias: "glm-5.3"
-      - name: "openai-gpt-oss-120b"
+      - name: "qwen3-235b-a22b-2507"
         alias: "glm-5.3-flash"
+      - name: "gemini-3-flash-preview"
+        alias: "gemini-3-6-flash"
+      - name: "qwen3-235b-a22b-2507"
+        alias: "kimi-k2.5"
+      - name: "qwen3-235b-a22b-2507"
+        alias: "minimax-m2.5"
+      - name: "qwen3-235b-a22b-2507"
+        alias: "gemini-3-5-flash-lite"
   - name: "surplus-bulk-min98-fallback-3"
     priority: 292
     base-url: "https://api.surplusintelligence.ai/min98/v1"
@@ -1229,11 +1279,11 @@ openai-compatibility:
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
-      - name: "glm-5.3"
-        alias: "qwen-3-8-27b"
-      - name: "glm-5.3"
-        alias: "openai-gpt-oss-120b"
       - name: "gemini-3-flash-preview"
+        alias: "qwen-3-8-27b"
+      - name: "gemini-3-flash-preview"
+        alias: "openai-gpt-oss-120b"
+      - name: "kimi-k2.5"
         alias: "qwen3-235b-a22b-2507"
       - name: "gemini-3-flash-preview"
         alias: "kimi-k2-thinking"
@@ -1245,7 +1295,7 @@ openai-compatibility:
         alias: "gemini-3.1-flash-lite"
       - name: "gemini-3-flash-preview"
         alias: "gemma-4-26b-a4b-it"
-      - name: "glm-5.3"
+      - name: "kimi-k2.5"
         alias: "gemini-3-flash-preview"
       - name: "gemini-3-flash-preview"
         alias: "gemini-3.8-flash"
@@ -1253,6 +1303,148 @@ openai-compatibility:
         alias: "glm-5.3"
       - name: "gemini-3-flash-preview"
         alias: "glm-5.3-flash"
+      - name: "kimi-k2.5"
+        alias: "gemini-3-6-flash"
+      - name: "gemini-3-flash-preview"
+        alias: "kimi-k2.5"
+      - name: "gemini-3-flash-preview"
+        alias: "minimax-m2.5"
+      - name: "gemini-3-flash-preview"
+        alias: "gemini-3-5-flash-lite"
+  - name: "surplus-bulk-min98-fallback-4"
+    priority: 291
+    base-url: "https://api.surplusintelligence.ai/min98/v1"
+    support-prompt-cache-key: false
+    disable-cooling: false
+    request-retry: 0
+    request-scoped-errors:
+      - status: 400
+        match:
+          - "Model is unavailable"
+          - "is deprecated and no longer available"
+        action: "continue"
+      - status: 402
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "model_not_in_key_scope"
+        action: "continue-and-cooldown"
+      - status: 404
+        match:
+          - "minimum_discount_not_met"
+          - "no_healthy_sellers"
+        action: "continue"
+      - status: 429
+        action: "continue-and-cooldown"
+      - status: 500
+        match:
+          - "secret_masking_failed"
+        action: "stop"
+      - status: 502
+        action: "continue"
+      - status: 503
+        action: "continue"
+    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
+    models:
+      - name: "kimi-k2.5"
+        alias: "qwen-3-8-27b"
+      - name: "kimi-k2.5"
+        alias: "openai-gpt-oss-120b"
+      - name: "minimax-m2.5"
+        alias: "qwen3-235b-a22b-2507"
+      - name: "kimi-k2.5"
+        alias: "kimi-k2-thinking"
+      - name: "kimi-k2.5"
+        alias: "qwen3.5-flash"
+      - name: "kimi-k2.5"
+        alias: "nvidia-nemotron-3-nano-30b-a3b"
+      - name: "kimi-k2.5"
+        alias: "gemini-3.1-flash-lite"
+      - name: "kimi-k2.5"
+        alias: "gemma-4-26b-a4b-it"
+      - name: "minimax-m2.5"
+        alias: "gemini-3-flash-preview"
+      - name: "kimi-k2.5"
+        alias: "gemini-3.8-flash"
+      - name: "kimi-k2.5"
+        alias: "glm-5.3"
+      - name: "kimi-k2.5"
+        alias: "glm-5.3-flash"
+      - name: "minimax-m2.5"
+        alias: "gemini-3-6-flash"
+      - name: "minimax-m2.5"
+        alias: "kimi-k2.5"
+      - name: "kimi-k2.5"
+        alias: "minimax-m2.5"
+      - name: "kimi-k2.5"
+        alias: "gemini-3-5-flash-lite"
+  - name: "surplus-bulk-min98-fallback-5"
+    priority: 290
+    base-url: "https://api.surplusintelligence.ai/min98/v1"
+    support-prompt-cache-key: false
+    disable-cooling: false
+    request-retry: 0
+    request-scoped-errors:
+      - status: 400
+        match:
+          - "Model is unavailable"
+          - "is deprecated and no longer available"
+        action: "continue"
+      - status: 402
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "model_not_in_key_scope"
+        action: "continue-and-cooldown"
+      - status: 404
+        match:
+          - "minimum_discount_not_met"
+          - "no_healthy_sellers"
+        action: "continue"
+      - status: 429
+        action: "continue-and-cooldown"
+      - status: 500
+        match:
+          - "secret_masking_failed"
+        action: "stop"
+      - status: 502
+        action: "continue"
+      - status: 503
+        action: "continue"
+    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
+    models:
+      - name: "minimax-m2.5"
+        alias: "qwen-3-8-27b"
+      - name: "minimax-m2.5"
+        alias: "openai-gpt-oss-120b"
+      - name: "openai-gpt-oss-120b"
+        alias: "qwen3-235b-a22b-2507"
+      - name: "minimax-m2.5"
+        alias: "kimi-k2-thinking"
+      - name: "minimax-m2.5"
+        alias: "qwen3.5-flash"
+      - name: "minimax-m2.5"
+        alias: "nvidia-nemotron-3-nano-30b-a3b"
+      - name: "minimax-m2.5"
+        alias: "gemini-3.1-flash-lite"
+      - name: "minimax-m2.5"
+        alias: "gemma-4-26b-a4b-it"
+      - name: "openai-gpt-oss-120b"
+        alias: "gemini-3-flash-preview"
+      - name: "minimax-m2.5"
+        alias: "gemini-3.8-flash"
+      - name: "minimax-m2.5"
+        alias: "glm-5.3"
+      - name: "minimax-m2.5"
+        alias: "glm-5.3-flash"
+      - name: "openai-gpt-oss-120b"
+        alias: "gemini-3-6-flash"
+      - name: "openai-gpt-oss-120b"
+        alias: "kimi-k2.5"
+      - name: "openai-gpt-oss-120b"
+        alias: "minimax-m2.5"
+      - name: "minimax-m2.5"
+        alias: "gemini-3-5-flash-lite"
   # Split from "surplus" so DeepSeek can outrank the OAuth tier (pinned to 300)
   # without also moving gpt-6-luna off Codex OAuth. Enforces /min90/v1 so bursts
   # spill to flat-rate tiers (ollama-cloud, aliyun) instead of weak Surplus discounts.
@@ -1756,11 +1948,11 @@ openai-compatibility:
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
-      - name: "qwen-3-8-27b"
+      - name: "gemini-3-6-flash"
         alias: "deepseek-v4.1-flash-1017"
-      - name: "qwen-3-8-27b"
+      - name: "gemini-3-6-flash"
         alias: "deepseek-v4.1-flash"
-      - name: "qwen-3-8-27b"
+      - name: "gemini-3-6-flash"
         alias: "deepseek-v4-flash"
   - name: "surplus-deepseek-bulk-min98-fallback-2"
     priority: 134
@@ -1797,11 +1989,11 @@ openai-compatibility:
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
-      - name: "openai-gpt-oss-120b"
+      - name: "qwen3-235b-a22b-2507"
         alias: "deepseek-v4.1-flash-1017"
-      - name: "openai-gpt-oss-120b"
+      - name: "qwen3-235b-a22b-2507"
         alias: "deepseek-v4.1-flash"
-      - name: "openai-gpt-oss-120b"
+      - name: "qwen3-235b-a22b-2507"
         alias: "deepseek-v4-flash"
   - name: "surplus-deepseek-bulk-min98-fallback-3"
     priority: 133
@@ -1843,6 +2035,88 @@ openai-compatibility:
       - name: "gemini-3-flash-preview"
         alias: "deepseek-v4.1-flash"
       - name: "gemini-3-flash-preview"
+        alias: "deepseek-v4-flash"
+  - name: "surplus-deepseek-bulk-min98-fallback-4"
+    priority: 132
+    base-url: "https://api.surplusintelligence.ai/min98/v1"
+    support-prompt-cache-key: false
+    disable-cooling: false
+    request-retry: 0
+    request-scoped-errors:
+      - status: 400
+        match:
+          - "Model is unavailable"
+          - "is deprecated and no longer available"
+        action: "continue"
+      - status: 402
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "model_not_in_key_scope"
+        action: "continue-and-cooldown"
+      - status: 404
+        match:
+          - "minimum_discount_not_met"
+          - "no_healthy_sellers"
+        action: "continue"
+      - status: 429
+        action: "continue-and-cooldown"
+      - status: 500
+        match:
+          - "secret_masking_failed"
+        action: "stop"
+      - status: 502
+        action: "continue"
+      - status: 503
+        action: "continue"
+    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
+    models:
+      - name: "kimi-k2.5"
+        alias: "deepseek-v4.1-flash-1017"
+      - name: "kimi-k2.5"
+        alias: "deepseek-v4.1-flash"
+      - name: "kimi-k2.5"
+        alias: "deepseek-v4-flash"
+  - name: "surplus-deepseek-bulk-min98-fallback-5"
+    priority: 131
+    base-url: "https://api.surplusintelligence.ai/min98/v1"
+    support-prompt-cache-key: false
+    disable-cooling: false
+    request-retry: 0
+    request-scoped-errors:
+      - status: 400
+        match:
+          - "Model is unavailable"
+          - "is deprecated and no longer available"
+        action: "continue"
+      - status: 402
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "model_not_in_key_scope"
+        action: "continue-and-cooldown"
+      - status: 404
+        match:
+          - "minimum_discount_not_met"
+          - "no_healthy_sellers"
+        action: "continue"
+      - status: 429
+        action: "continue-and-cooldown"
+      - status: 500
+        match:
+          - "secret_masking_failed"
+        action: "stop"
+      - status: 502
+        action: "continue"
+      - status: 503
+        action: "continue"
+    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
+    models:
+      - name: "minimax-m2.5"
+        alias: "deepseek-v4.1-flash-1017"
+      - name: "minimax-m2.5"
+        alias: "deepseek-v4.1-flash"
+      - name: "minimax-m2.5"
         alias: "deepseek-v4-flash"
   # Temporary campaign provider: serves stealth/union-alpha under the same
   # "free" alias so callers keep using "free" while union-alpha is evaluated.
@@ -2199,6 +2473,14 @@ payload:
         - name: "qwen3.5-flash"
           protocol: "openai"
         - name: "nvidia-nemotron-3-nano-30b-a3b"
+          protocol: "openai"
+        - name: "gemini-3-6-flash"
+          protocol: "openai"
+        - name: "kimi-k2.5"
+          protocol: "openai"
+        - name: "minimax-m2.5"
+          protocol: "openai"
+        - name: "gemini-3-5-flash-lite"
           protocol: "openai"
       params:
         - "prompt_cache_key"
