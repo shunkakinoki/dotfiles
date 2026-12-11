@@ -27,8 +27,8 @@
   ],
   "providerModelPreferences": {},
   "defaultModelSelection": {
-    "instanceId": "claude-cliproxy",
-    "model": "__CLAUDE_OPUS__"
+    "instanceId": "codex",
+    "model": "__GPT_ASTRA__"
   },
   "fallbackModelSelection": {
     "instanceId": "codex-cliproxy",
