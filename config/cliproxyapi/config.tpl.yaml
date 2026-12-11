@@ -1172,7 +1172,7 @@ openai-compatibility:
     models:
       - name: "__GEMINI_FLASH_PREVIEW__"
         alias: "__GPT_OSS_120B__"
-      - name: "__GPT_OSS_120B__"
+      - name: "__GEMINI_FLASH_PREVIEW__"
         alias: "__QWEN_27B__"
       - name: "__GPT_OSS_120B__"
         alias: "__QWEN_235B__"
@@ -1193,6 +1193,65 @@ openai-compatibility:
       - name: "__GPT_OSS_120B__"
         alias: "__GLM_5_3__"
       - name: "__GPT_OSS_120B__"
+        alias: "__GLM_5_3_FLASH__"
+  - name: "surplus-bulk-min98-fallback-3"
+    priority: 292
+    base-url: "https://api.surplusintelligence.ai/min98/v1"
+    support-prompt-cache-key: false
+    disable-cooling: false
+    request-retry: 1
+    request-scoped-errors:
+      - status: 400
+        match:
+          - "Model is unavailable"
+          - "is deprecated and no longer available"
+        action: "continue"
+      - status: 402
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "model_not_in_key_scope"
+        action: "continue-and-cooldown"
+      - status: 404
+        match:
+          - "minimum_discount_not_met"
+          - "no_healthy_sellers"
+        action: "continue"
+      - status: 429
+        action: "continue-and-cooldown"
+      - status: 500
+        match:
+          - "secret_masking_failed"
+        action: "stop"
+      - status: 502
+        action: "continue"
+      - status: 503
+        action: "continue"
+    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
+    models:
+      - name: "__GLM_5_3__"
+        alias: "__QWEN_27B__"
+      - name: "__GLM_5_3__"
+        alias: "__GPT_OSS_120B__"
+      - name: "__GEMINI_FLASH_PREVIEW__"
+        alias: "__QWEN_235B__"
+      - name: "__GEMINI_FLASH_PREVIEW__"
+        alias: "__KIMI_K2_THINKING__"
+      - name: "__GEMINI_FLASH_PREVIEW__"
+        alias: "__QWEN_3_5_FLASH__"
+      - name: "__GEMINI_FLASH_PREVIEW__"
+        alias: "__NEMOTRON_30B__"
+      - name: "__GEMINI_FLASH_PREVIEW__"
+        alias: "__GEMINI_FLASH_LITE__"
+      - name: "__GEMINI_FLASH_PREVIEW__"
+        alias: "__GEMMA_26B__"
+      - name: "__GLM_5_3__"
+        alias: "__GEMINI_FLASH_PREVIEW__"
+      - name: "__GEMINI_FLASH_PREVIEW__"
+        alias: "__GEMINI_FLASH__"
+      - name: "__GEMINI_FLASH_PREVIEW__"
+        alias: "__GLM_5_3__"
+      - name: "__GEMINI_FLASH_PREVIEW__"
         alias: "__GLM_5_3_FLASH__"
   # Split from "surplus" so DeepSeek can outrank the OAuth tier (pinned to 300)
   # without also moving gpt-6-luna off Codex OAuth. Enforces /min90/v1 so bursts
@@ -1743,6 +1802,47 @@ openai-compatibility:
       - name: "__GPT_OSS_120B__"
         alias: "deepseek-v4.1-flash"
       - name: "__GPT_OSS_120B__"
+        alias: "deepseek-v4-flash"
+  - name: "surplus-deepseek-bulk-min98-fallback-3"
+    priority: 133
+    base-url: "https://api.surplusintelligence.ai/min98/v1"
+    support-prompt-cache-key: false
+    disable-cooling: false
+    request-retry: 1
+    request-scoped-errors:
+      - status: 400
+        match:
+          - "Model is unavailable"
+          - "is deprecated and no longer available"
+        action: "continue"
+      - status: 402
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "model_not_in_key_scope"
+        action: "continue-and-cooldown"
+      - status: 404
+        match:
+          - "minimum_discount_not_met"
+          - "no_healthy_sellers"
+        action: "continue"
+      - status: 429
+        action: "continue-and-cooldown"
+      - status: 500
+        match:
+          - "secret_masking_failed"
+        action: "stop"
+      - status: 502
+        action: "continue"
+      - status: 503
+        action: "continue"
+    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
+    models:
+      - name: "__GEMINI_FLASH_PREVIEW__"
+        alias: "__DEEPSEEK_FLASH__"
+      - name: "__GEMINI_FLASH_PREVIEW__"
+        alias: "deepseek-v4.1-flash"
+      - name: "__GEMINI_FLASH_PREVIEW__"
         alias: "deepseek-v4-flash"
   # Temporary campaign provider: serves stealth/union-alpha under the same
   # "free" alias so callers keep using "free" while union-alpha is evaluated.
