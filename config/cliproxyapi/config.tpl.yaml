@@ -1098,7 +1098,7 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 429
         action: "continue-and-cooldown"
       - status: 500
@@ -1157,7 +1157,7 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 429
         action: "continue-and-cooldown"
       - status: 500
@@ -1743,7 +1743,7 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 429
         action: "continue-and-cooldown"
       - status: 500
@@ -1784,7 +1784,7 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 429
         action: "continue-and-cooldown"
       - status: 500
