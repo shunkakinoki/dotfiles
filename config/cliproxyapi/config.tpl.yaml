@@ -1081,7 +1081,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min98/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 1
+    request-retry: 0
     request-scoped-errors:
       - status: 400
         match:
@@ -1098,7 +1098,7 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue"
+        action: "continue-and-cooldown"
       - status: 429
         action: "continue-and-cooldown"
       - status: 500
@@ -1140,7 +1140,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min98/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 1
+    request-retry: 0
     request-scoped-errors:
       - status: 400
         match:
@@ -1157,7 +1157,7 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue"
+        action: "continue-and-cooldown"
       - status: 429
         action: "continue-and-cooldown"
       - status: 500
@@ -1199,7 +1199,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min98/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 1
+    request-retry: 0
     request-scoped-errors:
       - status: 400
         match:
@@ -1726,7 +1726,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min98/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 1
+    request-retry: 0
     request-scoped-errors:
       - status: 400
         match:
@@ -1743,7 +1743,7 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue"
+        action: "continue-and-cooldown"
       - status: 429
         action: "continue-and-cooldown"
       - status: 500
@@ -1767,7 +1767,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min98/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 1
+    request-retry: 0
     request-scoped-errors:
       - status: 400
         match:
@@ -1784,7 +1784,7 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue"
+        action: "continue-and-cooldown"
       - status: 429
         action: "continue-and-cooldown"
       - status: 500
@@ -1808,7 +1808,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min98/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 1
+    request-retry: 0
     request-scoped-errors:
       - status: 400
         match:
