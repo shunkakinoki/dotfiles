@@ -1005,22 +1005,25 @@ The output should include 'same-inode'
 The status should be success
 End
 
-It 'hydrates dedicated singular Surplus bulk and DeepSeek keys'
+It 'wires all Surplus key families into every Surplus pool in preferred-prefix order'
 When run bash -c '
   printf "%s\\n" "SURPLUS_BULK_API_KEY=BULK_SINGLE" "SURPLUS_DEEPSEEK_API_KEY=DS_SINGLE" "SURPLUS_API_KEY=SHARED" >"$1/dotfiles/.env"
   env -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_DEEPSEEK_API_KEYS -u SURPLUS_DEEPSEEK_API_KEY -u SURPLUS_API_KEY HOME="$1" bash "$1/start.sh" render
   bulk=$(sed -n '\''/name: "surplus-bulk"/,/name: "surplus-deepseek"/p'\'' "$1/.cli-proxy-api/config.yaml")
   deepseek=$(sed -n '\''/name: "surplus-deepseek"/,/name: "surplus"/p'\'' "$1/.cli-proxy-api/config.yaml")
-  printf "%s\n" "$bulk" | grep -Fq -- '\''- api-key: "BULK_SINGLE"'\'' &&
-  ! printf "%s\n" "$bulk" | grep -Fq -- '\''- api-key: "SHARED"'\'' &&
-  printf "%s\n" "$deepseek" | grep -Fq -- '\''- api-key: "DS_SINGLE"'\'' &&
-  ! printf "%s\n" "$deepseek" | grep -Fq -- '\''- api-key: "SHARED"'\'' &&
+  shared=$(sed -n '\''/name: "surplus"/,/surplus:/p'\'' "$1/.cli-proxy-api/config.yaml")
+  bulk_keys=$(printf "%s\n" "$bulk" | sed -n '\''s/^      - api-key: "\(.*\)"/\1/p'\'' | paste -sd, -)
+  deepseek_keys=$(printf "%s\n" "$deepseek" | sed -n '\''s/^      - api-key: "\(.*\)"/\1/p'\'' | paste -sd, -)
+  shared_keys=$(printf "%s\n" "$shared" | sed -n '\''s/^      - api-key: "\(.*\)"/\1/p'\'' | paste -sd, -)
+  [ "$bulk_keys" = "BULK_SINGLE,DS_SINGLE,SHARED" ] &&
+  [ "$deepseek_keys" = "DS_SINGLE,BULK_SINGLE,SHARED" ] &&
+  [ "$shared_keys" = "SHARED,BULK_SINGLE,DS_SINGLE" ] &&
   grep -Fq '\''surplus: SHARED'\'' "$1/.cli-proxy-api/config.yaml"
 ' _ "$TEMP_HOME"
 The status should be success
 End
 
-It 'prefers plural Surplus key pools over singular keys and expands CSV entries'
+It 'prefers plural Surplus key pools over singular keys per prefix and unions across all Surplus routes'
 When run bash -c '
   printf "%s\\n" \
     "SURPLUS_BULK_API_KEYS=BULK_ONE,BULK_TWO" \
@@ -1031,12 +1034,15 @@ When run bash -c '
   env -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_DEEPSEEK_API_KEYS -u SURPLUS_DEEPSEEK_API_KEY -u SURPLUS_API_KEY HOME="$1" bash "$1/start.sh" render
   bulk=$(sed -n '\''/name: "surplus-bulk"/,/name: "surplus-deepseek"/p'\'' "$1/.cli-proxy-api/config.yaml")
   deepseek=$(sed -n '\''/name: "surplus-deepseek"/,/name: "surplus"/p'\'' "$1/.cli-proxy-api/config.yaml")
-  printf "%s\n" "$bulk" | grep -Fq -- '\''- api-key: "BULK_ONE"'\'' &&
-  printf "%s\n" "$bulk" | grep -Fq -- '\''- api-key: "BULK_TWO"'\'' &&
-  ! printf "%s\n" "$bulk" | grep -Fq -- '\''BULK_IGNORED'\'' &&
-  printf "%s\n" "$deepseek" | grep -Fq -- '\''- api-key: "DS_ONE"'\'' &&
-  printf "%s\n" "$deepseek" | grep -Fq -- '\''- api-key: "DS_TWO"'\'' &&
-  ! printf "%s\n" "$deepseek" | grep -Fq -- '\''DS_IGNORED'\''
+  shared=$(sed -n '\''/name: "surplus"/,/surplus:/p'\'' "$1/.cli-proxy-api/config.yaml")
+  bulk_keys=$(printf "%s\n" "$bulk" | sed -n '\''s/^      - api-key: "\(.*\)"/\1/p'\'' | paste -sd, -)
+  deepseek_keys=$(printf "%s\n" "$deepseek" | sed -n '\''s/^      - api-key: "\(.*\)"/\1/p'\'' | paste -sd, -)
+  shared_keys=$(printf "%s\n" "$shared" | sed -n '\''s/^      - api-key: "\(.*\)"/\1/p'\'' | paste -sd, -)
+  [ "$bulk_keys" = "BULK_ONE,BULK_TWO,DS_ONE,DS_TWO,SHARED" ] &&
+  [ "$deepseek_keys" = "DS_ONE,DS_TWO,BULK_ONE,BULK_TWO,SHARED" ] &&
+  [ "$shared_keys" = "SHARED,BULK_ONE,BULK_TWO,DS_ONE,DS_TWO" ] &&
+  ! grep -Fq '\''BULK_IGNORED'\'' "$1/.cli-proxy-api/config.yaml" &&
+  ! grep -Fq '\''DS_IGNORED'\'' "$1/.cli-proxy-api/config.yaml"
 ' _ "$TEMP_HOME"
 The status should be success
 End
@@ -1053,7 +1059,7 @@ When run bash -c '
 The status should be success
 End
 
-It 'rotates Surplus accounts from CSV pools and suffixed env-pattern keys'
+It 'rotates and deduplicates all Surplus accounts from CSV pools and suffixed env-pattern keys across every pool'
 When run bash -c '
   printf "%s\\n" \
     "SURPLUS_API_KEYS=SHARED_1,SHARED_CSV" \
@@ -1070,10 +1076,10 @@ When run bash -c '
   shared_keys=$(printf "%s\n" "$shared" | sed -n '\''s/^      - api-key: "\(.*\)"/\1/p'\'' | paste -sd, -)
   bulk_keys=$(printf "%s\n" "$bulk" | sed -n '\''s/^      - api-key: "\(.*\)"/\1/p'\'' | paste -sd, -)
   deepseek_keys=$(printf "%s\n" "$deepseek" | sed -n '\''s/^      - api-key: "\(.*\)"/\1/p'\'' | paste -sd, -)
-  [ "$bulk_keys" = "BULK_1,BULK_2" ] &&
-  [ "$shared_keys" = "SHARED_1,SHARED_CSV,SHARED_2,SHARED_3" ] &&
-  [ "$deepseek_keys" = "SHARED_1,SHARED_CSV,SHARED_2,SHARED_3" ] &&
-  ! printf "%s\n" "$shared" | grep -Fq -- '\''- api-key: "SHARED_IGNORED"'\''
+  [ "$bulk_keys" = "BULK_1,BULK_2,SHARED_1,SHARED_CSV,SHARED_2,SHARED_3" ] &&
+  [ "$deepseek_keys" = "BULK_1,BULK_2,SHARED_1,SHARED_CSV,SHARED_2,SHARED_3" ] &&
+  [ "$shared_keys" = "SHARED_1,SHARED_CSV,SHARED_2,SHARED_3,BULK_1,BULK_2" ] &&
+  ! grep -Fq -- '\''- api-key: "SHARED_IGNORED"'\'' "$1/.cli-proxy-api/config.yaml"
 ' _ "$TEMP_HOME"
 The status should be success
 End
