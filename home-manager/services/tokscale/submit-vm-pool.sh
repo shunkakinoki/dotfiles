@@ -18,8 +18,11 @@ if [ -z "$token" ]; then
   env_file="${AGENTS_PRD_ENV_FILE:-${HOME}/.config/agenix/agents-prd.env}"
   doppler_token="$(sed -n 's/^DOPPLER_TOKEN=//p' "$env_file" 2>/dev/null | head -n 1 | tr -d "\"'" || true)"
   if [ -n "$doppler_token" ]; then
-    token="$(env -u DOPPLER_PROJECT -u DOPPLER_CONFIG DOPPLER_TOKEN="$doppler_token" \
-      doppler secrets get TOKSCALE_VM_POOL_API_TOKEN --plain --project agents --config prd 2>/dev/null || true)"
+    token="$(
+      unset DOPPLER_PROJECT DOPPLER_CONFIG
+      export DOPPLER_TOKEN="$doppler_token"
+      doppler secrets get TOKSCALE_VM_POOL_API_TOKEN --plain --project agents --config prd 2>/dev/null || true
+    )"
   fi
 fi
 if [ -z "$token" ]; then
@@ -31,9 +34,9 @@ fi
 # to read, so only the pulled sessions below are counted, and keeps the VM Pool
 # device's credentials and device id apart from the host's.
 mkdir -p "$tokscale_home"
-timeout 900 env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u XDG_CONFIG_HOME -u TOKSCALE_CONFIG_DIR \
-  HOME="$tokscale_home" \
-  TOKSCALE_API_TOKEN="$token" \
-  TOKSCALE_DEVICE_NAME="VM Pool" \
-  TOKSCALE_EXTRA_DIRS="claude:${root}/claude/projects,claude:${root}/claude-cliproxy/projects,codex:${root}/codex-cliproxy/sessions" \
-  bun "$tokscale_bin" --no-spinner submit --client claude,codex </dev/null
+unset CLAUDE_CONFIG_DIR CODEX_HOME XDG_CONFIG_HOME TOKSCALE_CONFIG_DIR
+export HOME="$tokscale_home"
+export TOKSCALE_API_TOKEN="$token"
+export TOKSCALE_DEVICE_NAME="VM Pool"
+export TOKSCALE_EXTRA_DIRS="claude:${root}/claude/projects,claude:${root}/claude-cliproxy/projects,codex:${root}/codex-cliproxy/sessions"
+timeout 900 bun "$tokscale_bin" --no-spinner submit --client claude,codex </dev/null
