@@ -4371,11 +4371,11 @@ openai-compatibility:
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
-      - name: "__GPT_OSS_120B__"
+      - name: "__GEMINI_FLASH_PREVIEW__"
         alias: "__DEEPSEEK_FLASH__"
-      - name: "__GPT_OSS_120B__"
+      - name: "__GEMINI_FLASH_PREVIEW__"
         alias: "deepseek-v4.1-flash"
-      - name: "__GPT_OSS_120B__"
+      - name: "__GEMINI_FLASH_PREVIEW__"
         alias: "deepseek-v4-flash"
   - name: "surplus-deepseek-bulk-min95-fallback-5"
     priority: 124
@@ -4427,11 +4427,11 @@ openai-compatibility:
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
-      - name: "__GPT_OSS_120B__"
+      - name: "__QWEN_3_5_FLASH__"
         alias: "__DEEPSEEK_FLASH__"
-      - name: "__GPT_OSS_120B__"
+      - name: "__QWEN_3_5_FLASH__"
         alias: "deepseek-v4.1-flash"
-      - name: "__GPT_OSS_120B__"
+      - name: "__QWEN_3_5_FLASH__"
         alias: "deepseek-v4-flash"
   # Temporary campaign provider: serves stealth/union-alpha under the same
   # "free" alias so callers keep using "free" while union-alpha is evaluated.

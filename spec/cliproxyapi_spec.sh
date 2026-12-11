@@ -1270,6 +1270,51 @@ When run bash -c '
 The status should be success
 End
 
+It 'maps surplus-deepseek-bulk-min95-fallback tiers 1-5 to 5 distinct models in both templates'
+When run bash -c '
+  check_file() {
+    local file="$1"
+    shift
+    local seen=""
+    local count=0
+    local entry provider expected section models primary_alias
+    if [ "$file" = "config/cliproxyapi/config.tpl.yaml" ]; then
+      primary_alias="__DEEPSEEK_FLASH__"
+    else
+      primary_alias="deepseek-v4.1-flash-1017"
+    fi
+    for entry in "$@"; do
+      provider="${entry%%=*}"
+      expected="${entry#*=}"
+      section=$(sed -n "/^  - name: \"$provider\"$/,/^  - name:/p" "$PWD/$file")
+      models=$(printf "%s\n" "$section" | sed -n "s/^      - name: \"\(.*\)\"$/\1/p" | sort -u)
+      [ "$models" = "$expected" ] || { echo "expected $file $provider -> $expected, got: $models"; exit 1; }
+      for alias in "$primary_alias" "deepseek-v4.1-flash" "deepseek-v4-flash"; do
+        printf "%s\n" "$section" | grep -A1 "name: \"$expected\"" | grep -Fq "alias: \"$alias\"" || { echo "missing alias $alias -> $expected in $file $provider"; exit 1; }
+      done
+      seen="${seen}${models}"$'\''\n'\''
+    done
+    count=$(printf "%s" "$seen" | sort -u | wc -l | tr -d " ")
+    [ "$count" -eq 5 ] || { echo "expected 5 distinct models in $file, got $count"; exit 1; }
+  }
+
+  check_file "config/cliproxyapi/config.tpl.yaml" \
+    "surplus-deepseek-bulk-min95-fallback=__GEMINI_3_5_FLASH_LITE__" \
+    "surplus-deepseek-bulk-min95-fallback-2=__QWEN_27B__" \
+    "surplus-deepseek-bulk-min95-fallback-3=__GPT_OSS_120B__" \
+    "surplus-deepseek-bulk-min95-fallback-4=__GEMINI_FLASH_PREVIEW__" \
+    "surplus-deepseek-bulk-min95-fallback-5=__QWEN_3_5_FLASH__"
+
+  check_file "config/cliproxyapi/config.template.yaml" \
+    "surplus-deepseek-bulk-min95-fallback=gemini-3-5-flash-lite" \
+    "surplus-deepseek-bulk-min95-fallback-2=qwen-3-8-27b" \
+    "surplus-deepseek-bulk-min95-fallback-3=openai-gpt-oss-120b" \
+    "surplus-deepseek-bulk-min95-fallback-4=gemini-3-flash-preview" \
+    "surplus-deepseek-bulk-min95-fallback-5=qwen3.5-flash"
+'
+The status should be success
+End
+
 It 'fails over dead 401 tiers on verboo and commandcode and prefers IPv4 in cliproxyapi container'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
   for provider in verboo commandcode; do
