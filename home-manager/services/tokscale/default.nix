@@ -41,11 +41,6 @@ let
   );
   # Kyber alone pulls VM Pool sessions so each pool VM's usage is counted once.
   vmPoolSessionsRoot = "${config.home.homeDirectory}/.local/share/vm-pool-sessions";
-  vmPoolExtraDirs = lib.concatStringsSep "," [
-    "claude:${vmPoolSessionsRoot}/claude/projects"
-    "claude:${vmPoolSessionsRoot}/claude-cliproxy/projects"
-    "codex:${vmPoolSessionsRoot}/codex-cliproxy/sessions"
-  ];
   # Every 3 hours, aligned to the wall clock.
   calendarHours = [
     0
@@ -95,17 +90,13 @@ in
       Environment = [
         "HOME=${config.home.homeDirectory}"
         "PATH=${binPath}:/usr/bin:/bin:/usr/sbin:/sbin"
+        "TOKSCALE_EXTRA_DIRS=${t3ExtraDirs}"
       ]
-      ++ (
-        if inputs.host.isKyber then
-          [
-            "TOKSCALE_EXTRA_DIRS=${t3ExtraDirs},${vmPoolExtraDirs}"
-            "VM_POOL_SESSIONS_ROOT=${vmPoolSessionsRoot}"
-            "VM_POOL_SESSIONS_PULL=${./pull-vm-pool-sessions.sh}"
-          ]
-        else
-          [ "TOKSCALE_EXTRA_DIRS=${t3ExtraDirs}" ]
-      );
+      ++ lib.optionals inputs.host.isKyber [
+        "VM_POOL_SESSIONS_ROOT=${vmPoolSessionsRoot}"
+        "VM_POOL_SESSIONS_PULL=${./pull-vm-pool-sessions.sh}"
+        "VM_POOL_SUBMIT=${./submit-vm-pool.sh}"
+      ];
       # Logs go to the journal: on hosts with several users a shared /tmp log
       # owned by another user cannot be opened (fs.protected_regular), and the
       # unit fails before it starts.
