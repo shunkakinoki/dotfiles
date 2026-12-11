@@ -208,7 +208,7 @@ setup() {
   MOCK_ORIGINAL_PATH="$PATH"
   export PATH="$MOCK_BIN:$PATH"
   FAKE_HOME=$(mktemp -d)
-  export SUBMIT_ENV_LOG="$FAKE_HOME/submit-env"
+  SUBMIT_ENV_LOG="$FAKE_HOME/.local/state/tokscale-vm-pool/submit-env"
   cat >"$MOCK_BIN/timeout" <<'EOF'
 #!/usr/bin/env bash
 shift
@@ -223,7 +223,9 @@ EOF
   echo "TOKSCALE_DEVICE_NAME=$TOKSCALE_DEVICE_NAME"
   echo "TOKSCALE_EXTRA_DIRS=$TOKSCALE_EXTRA_DIRS"
   echo "CLAUDE_CONFIG_DIR=${CLAUDE_CONFIG_DIR:-}"
-} >"$SUBMIT_ENV_LOG"
+  echo "XDG_DATA_HOME=${XDG_DATA_HOME:-}"
+  echo "XDG_CACHE_HOME=${XDG_CACHE_HOME:-}"
+} >"$HOME/submit-env"
 EOF
   echo 'echo pulled' >"$MOCK_BIN/pull.sh"
   chmod +x "$MOCK_BIN/timeout" "$MOCK_BIN/bun"
@@ -238,7 +240,8 @@ Before 'setup'
 After 'cleanup'
 
 submit_vm_pool() {
-  env HOME="$FAKE_HOME" CLAUDE_CONFIG_DIR="$FAKE_HOME/.claude-host" VM_POOL_SESSIONS_ROOT=/pool \
+  env HOME="$FAKE_HOME" CLAUDE_CONFIG_DIR="$FAKE_HOME/.claude-host" XDG_DATA_HOME="$FAKE_HOME/.data-host" \
+    XDG_CACHE_HOME="$FAKE_HOME/.cache-host" VM_POOL_SESSIONS_ROOT=/pool \
     VM_POOL_SESSIONS_PULL="$MOCK_BIN/pull.sh" "$@" bash "$VM_POOL_SCRIPT" /tokscale/bin.js
 }
 
@@ -251,6 +254,8 @@ The contents of file "$SUBMIT_ENV_LOG" should include 'TOKSCALE_API_TOKEN=vm-poo
 The contents of file "$SUBMIT_ENV_LOG" should include 'TOKSCALE_DEVICE_NAME=VM Pool'
 The contents of file "$SUBMIT_ENV_LOG" should include "TOKSCALE_EXTRA_DIRS=claude:/pool/claude/projects,claude:/pool/claude-cliproxy/projects,codex:/pool/codex-cliproxy/sessions,pi:/pool/pi-cliproxy/sessions,opencode:$FAKE_HOME/.local/state/tokscale-vm-pool/opencode-messages"
 The contents of file "$SUBMIT_ENV_LOG" should not include '.claude-host'
+The contents of file "$SUBMIT_ENV_LOG" should not include '.data-host'
+The contents of file "$SUBMIT_ENV_LOG" should not include '.cache-host'
 End
 
 submit_with_opencode_sessions() {

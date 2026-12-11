@@ -34,7 +34,15 @@ fi
 # to read, so only the pulled sessions below are counted, and keeps the VM Pool
 # device's credentials and device id apart from the host's.
 mkdir -p "$tokscale_home"
-unset CLAUDE_CONFIG_DIR CODEX_HOME XDG_CONFIG_HOME TOKSCALE_CONFIG_DIR
+# Client stores also resolve through variables such as XDG_DATA_HOME that the
+# systemd user manager points at the host, bypassing HOME, so keep only an
+# allowlist instead of chasing each one.
+while IFS= read -r var; do
+  case "$var" in
+  PATH | LANG | LC_ALL | TZ | SSL_CERT_FILE | NIX_SSL_CERT_FILE) ;;
+  *) unset "$var" ;;
+  esac
+done < <(compgen -e)
 export HOME="$tokscale_home"
 export TOKSCALE_API_TOKEN="$token"
 export TOKSCALE_DEVICE_NAME="VM Pool"
