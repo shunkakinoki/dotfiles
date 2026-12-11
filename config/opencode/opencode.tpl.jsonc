@@ -133,6 +133,18 @@
         "__GEMMA_31B__": {
           "name": "__GEMMA_31B_PRETTY__ (via shunkakinoki's CLIProxy)"
         },
+        "__GEMINI_3_6_FLASH__": {
+          "name": "__GEMINI_3_6_FLASH_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
+        "__GEMINI_3_5_FLASH_LITE__": {
+          "name": "__GEMINI_3_5_FLASH_LITE_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
+        "__KIMI_K2_5__": {
+          "name": "__KIMI_K2_5_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
+        "__MINIMAX_M2_5__": {
+          "name": "__MINIMAX_M2_5_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
         "__FREE_MINIMAX_FLASH__": {
           "name": "MiniMax M3.1 Flash Free (via CLIProxy)"
         }
@@ -221,6 +233,18 @@
         },
         "__GEMMA_31B__": {
           "name": "__GEMMA_31B_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__GEMINI_3_6_FLASH__": {
+          "name": "__GEMINI_3_6_FLASH_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__GEMINI_3_5_FLASH_LITE__": {
+          "name": "__GEMINI_3_5_FLASH_LITE_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__KIMI_K2_5__": {
+          "name": "__KIMI_K2_5_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__MINIMAX_M2_5__": {
+          "name": "__MINIMAX_M2_5_PRETTY__ (via local CLIProxyAPI)"
         },
         "__FREE_MINIMAX_FLASH__": {
           "name": "MiniMax M3.1 Flash Free (via local CLIProxyAPI)"
