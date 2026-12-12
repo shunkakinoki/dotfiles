@@ -3462,6 +3462,23 @@ openai-compatibility:
         alias: "deepseek-v4.1-flash"
       - name: "__DEEPSEEK_FLASH__"
         alias: "deepseek-v4-flash"
+  # Duplicate of morph-deepseek placed just below `surplus` (150) so a request
+  # that fell through Morph to Surplus gets one more Morph attempt last.
+  - name: "morph-deepseek-fallback"
+    priority: 149
+    base-url: "https://api.morphllm.com/v1"
+    support-prompt-cache-key: true
+    request-scoped-errors:
+      - status: 400
+        match: ["Model is unavailable"]
+        action: "continue-and-cooldown"
+    api-key-entries:
+      - api-key: "__MORPH_API_KEY__"
+        proxy-url: "direct"
+    models:
+      - name: "morph-dsv41flash-abliterated"
+        alias: "__DEEPSEEK_FLASH_UNCENSORED__"
+        force-mapping: true
   # Dedicated Surplus /min99/v1 spillover for DeepSeek aliases once the $15/day
   # Surplus DeepSeek budget (402) and flat-rate DeepSeek providers are exhausted.
   # Uses the separate SURPLUS_BULK_API_KEY pool so fleet DeepSeek traffic keeps
