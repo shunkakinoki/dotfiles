@@ -22,7 +22,7 @@
         "@opencode/cli": "^2.4.5",
         "@posthog/cli": "^0.20.2",
         "@pulumi/pulumi": "^3.279.0",
-        "@railway/cli": "^5.77.2",
+        "@railway/cli": "5.80.0",
         "@redwoodjs/agent-ci": "^0.18.1",
         "@schpet/linear-cli": "^4.0.0",
         "@sentry/cli": "^3.8.2",
