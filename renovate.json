@@ -192,6 +192,17 @@
       ]
     },
     {
+      "description": "Floating latest tags have no versioned release to age against, so minimumReleaseAge would hold their digest updates forever",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "eceasy/cli-proxy-api",
+        "seakee/cpa-manager-plus"
+      ],
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
+    },
+    {
       "description": "Patched packages require a manual patch port and clean-install verification",
       "matchManagers": [
         "bun",
