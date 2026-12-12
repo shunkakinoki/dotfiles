@@ -20,28 +20,28 @@ find_recent_entry() {
   find "$target" \
     \( -newermt "-$minutes minutes" -print -quit \) \
     -o \( -type d \( \
-      -name node_modules \
-      -o -name .turbo \
-      -o -name .next \
-      -o -name .nuxt \
-      -o -name .svelte-kit \
-      -o -name .vite \
-      -o -name .parcel-cache \
-      -o -name .venv \
-      -o -name venv \
-      -o -name target \
-      -o -name .cache \
-      -o -name __pycache__ \
-      -o -name .mypy_cache \
-      -o -name .pytest_cache \
-      -o -name .ruff_cache \
-      -o -name .pnpm-store \
-      -o -name .gradle \
-      -o -name Pods \
-      -o -name DerivedData \
-      -o -path '*/.git/objects' \
-      -o -path '*/.git/lfs/objects' \
-      -o -path '*/.git/modules/*/objects' \
+    -name node_modules \
+    -o -name .turbo \
+    -o -name .next \
+    -o -name .nuxt \
+    -o -name .svelte-kit \
+    -o -name .vite \
+    -o -name .parcel-cache \
+    -o -name .venv \
+    -o -name venv \
+    -o -name target \
+    -o -name .cache \
+    -o -name __pycache__ \
+    -o -name .mypy_cache \
+    -o -name .pytest_cache \
+    -o -name .ruff_cache \
+    -o -name .pnpm-store \
+    -o -name .gradle \
+    -o -name Pods \
+    -o -name DerivedData \
+    -o -path '*/.git/objects' \
+    -o -path '*/.git/lfs/objects' \
+    -o -path '*/.git/modules/*/objects' \
     \) -prune \) \
     2>/dev/null
 }
