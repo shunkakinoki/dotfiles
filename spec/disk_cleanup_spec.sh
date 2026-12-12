@@ -260,4 +260,132 @@ When call macos_unknown_cwd
 The status should equal 1
 The output should include 'stale@1.0.0'
 End
+
+seed_pruned_recency() {
+  local repo="$CLEANUP_ROOT/repo" trees="$HOME/.codex/worktrees" old=202001010000
+  local d heavy
+  git init -q --bare "$CLEANUP_ROOT/origin.git"
+  git init -q "$repo"
+  mkdir -p "$repo/src"
+  touch "$repo/src/app.ts" "$repo/src/lib.rs"
+  git -C "$repo" add src/app.ts src/lib.rs
+  git -C "$repo" -c commit.gpgSign=false -c user.name=t -c user.email=t@t commit -q -m init
+  git -C "$repo" remote add origin "$CLEANUP_ROOT/origin.git"
+  git -C "$repo" push -q origin HEAD:main
+  git -C "$repo" fetch -q origin
+  printf 'node_modules/\n.turbo/\n.next/\n.venv/\ntarget/\n' >"$repo/.git/info/exclude"
+  mkdir -p "$trees"
+
+  # Scratch checkouts testing recent source, git metadata, pruned-dir mtime, and pruned subtrees.
+  mkdir -p \
+    "$TMPDIR/pr-followthrough-recent-src/src" \
+    "$TMPDIR/pr-followthrough-recent-git-head/.git/objects/ab" \
+    "$TMPDIR/pr-followthrough-recent-git-log/.git/logs" \
+    "$TMPDIR/pr-followthrough-recent-nm-dir/node_modules/pkg" \
+    "$TMPDIR/pr-followthrough-heavy-idle/node_modules/pkg" \
+    "$TMPDIR/pr-followthrough-heavy-idle/.turbo/cache" \
+    "$TMPDIR/pr-followthrough-heavy-idle/.next/cache" \
+    "$TMPDIR/pr-followthrough-heavy-idle/.venv/lib" \
+    "$TMPDIR/pr-followthrough-heavy-idle/target/debug" \
+    "$TMPDIR/pr-followthrough-heavy-idle/.git/objects/ab"
+  touch \
+    "$TMPDIR/pr-followthrough-recent-src/src/index.ts" \
+    "$TMPDIR/pr-followthrough-recent-git-head/.git/HEAD" \
+    "$TMPDIR/pr-followthrough-recent-git-head/.git/objects/ab/obj" \
+    "$TMPDIR/pr-followthrough-recent-git-log/.git/logs/HEAD" \
+    "$TMPDIR/pr-followthrough-recent-nm-dir/node_modules/pkg/index.js" \
+    "$TMPDIR/pr-followthrough-heavy-idle/.git/HEAD" \
+    "$TMPDIR/pr-followthrough-heavy-idle/node_modules/pkg/recent.js" \
+    "$TMPDIR/pr-followthrough-heavy-idle/.turbo/cache/recent" \
+    "$TMPDIR/pr-followthrough-heavy-idle/.next/cache/recent" \
+    "$TMPDIR/pr-followthrough-heavy-idle/.venv/lib/recent.py" \
+    "$TMPDIR/pr-followthrough-heavy-idle/target/debug/recent" \
+    "$TMPDIR/pr-followthrough-heavy-idle/.git/objects/ab/recent"
+  find "$TMPDIR" -exec touch -h -t "$old" {} +
+
+  # Mark only the expected active paths recent, keeping their parent directories old.
+  touch "$TMPDIR/pr-followthrough-recent-src/src/index.ts"
+  touch -t "$old" "$TMPDIR/pr-followthrough-recent-src/src" "$TMPDIR/pr-followthrough-recent-src"
+  touch "$TMPDIR/pr-followthrough-recent-git-head/.git/HEAD"
+  touch -t "$old" "$TMPDIR/pr-followthrough-recent-git-head/.git" "$TMPDIR/pr-followthrough-recent-git-head"
+  touch "$TMPDIR/pr-followthrough-recent-git-log/.git/logs/HEAD"
+  touch -t "$old" "$TMPDIR/pr-followthrough-recent-git-log/.git/logs" "$TMPDIR/pr-followthrough-recent-git-log/.git" "$TMPDIR/pr-followthrough-recent-git-log"
+  touch "$TMPDIR/pr-followthrough-recent-nm-dir/node_modules"
+  touch -t "$old" "$TMPDIR/pr-followthrough-recent-nm-dir"
+
+  # Make deep files inside pruned directories recent while keeping the pruned
+  # directories themselves old; only pruned traversal allows removal.
+  heavy="$TMPDIR/pr-followthrough-heavy-idle"
+  touch \
+    "$heavy/node_modules/pkg/recent.js" \
+    "$heavy/.turbo/cache/recent" \
+    "$heavy/.next/cache/recent" \
+    "$heavy/.venv/lib/recent.py" \
+    "$heavy/target/debug/recent" \
+    "$heavy/.git/objects/ab/recent"
+  for d in \
+    "$heavy/node_modules/pkg" "$heavy/node_modules" \
+    "$heavy/.turbo/cache" "$heavy/.turbo" \
+    "$heavy/.next/cache" "$heavy/.next" \
+    "$heavy/.venv/lib" "$heavy/.venv" \
+    "$heavy/target/debug" "$heavy/target" \
+    "$heavy/.git/objects/ab" "$heavy/.git/objects" "$heavy/.git" \
+    "$heavy"; do
+    touch -t "$old" "$d"
+  done
+
+  # Clean pushed worktrees: active tracked source, root named "target", and idle heavy tree.
+  git -C "$repo" worktree add -q --detach "$trees/active-src" origin/main
+  git -C "$repo" worktree add -q --detach "$trees/target" origin/main
+  git -C "$repo" worktree add -q --detach "$trees/heavy-idle" origin/main
+  mkdir -p \
+    "$trees/heavy-idle/node_modules/pkg" \
+    "$trees/heavy-idle/.turbo/cache" \
+    "$trees/heavy-idle/.next/cache" \
+    "$trees/heavy-idle/.venv/lib" \
+    "$trees/heavy-idle/target/debug"
+  touch \
+    "$trees/heavy-idle/node_modules/pkg/recent.js" \
+    "$trees/heavy-idle/.turbo/cache/recent" \
+    "$trees/heavy-idle/.next/cache/recent" \
+    "$trees/heavy-idle/.venv/lib/recent.py" \
+    "$trees/heavy-idle/target/debug/recent"
+  find "$trees" -exec touch -h -t "$old" {} +
+
+  # Touch tracked files (status stays clean) so only the recency scan keeps them.
+  touch "$trees/active-src/src/app.ts"
+  touch -t "$old" "$trees/active-src/src" "$trees/active-src"
+  touch "$trees/target/src/lib.rs"
+  touch -t "$old" "$trees/target/src" "$trees/target"
+
+  heavy="$trees/heavy-idle"
+  touch \
+    "$heavy/node_modules/pkg/recent.js" \
+    "$heavy/.turbo/cache/recent" \
+    "$heavy/.next/cache/recent" \
+    "$heavy/.venv/lib/recent.py" \
+    "$heavy/target/debug/recent"
+  for d in \
+    "$heavy/node_modules/pkg" "$heavy/node_modules" \
+    "$heavy/.turbo/cache" "$heavy/.turbo" \
+    "$heavy/.next/cache" "$heavy/.next" \
+    "$heavy/.venv/lib" "$heavy/.venv" \
+    "$heavy/target/debug" "$heavy/target" \
+    "$heavy"; do
+    touch -t "$old" "$d"
+  done
+
+  bash "$SCRIPT" >/dev/null
+  printf 'tmp:%s\n' "$(find "$TMPDIR" -mindepth 1 -maxdepth 1 -name 'pr-followthrough-*' -exec basename {} \; | LC_ALL=C sort | paste -sd ' ' -)"
+  printf 'trees:%s\n' "$(find "$trees" -mindepth 1 -maxdepth 1 -exec basename {} \; | LC_ALL=C sort | paste -sd ' ' -)"
+  git -C "$repo" worktree list
+}
+
+It 'prunes heavy dependency, build, and git object trees while keeping recent source and git metadata'
+When call seed_pruned_recency
+The status should be success
+The line 1 of output should equal 'tmp:pr-followthrough-recent-git-head pr-followthrough-recent-git-log pr-followthrough-recent-nm-dir pr-followthrough-recent-src'
+The line 2 of output should equal 'trees:active-src target'
+The output should not match pattern '*worktrees/heavy-idle *'
+End
 End
