@@ -57,17 +57,17 @@ fi
 
 WRAPPER_MODE=""
 case "$TOOL_NAME" in
-  *delegate_task*)
-    WRAPPER_MODE="direct"
-    DELEGATE_ARGS="$TOOL_INPUT"
-    ;;
-  *tool_call*)
-    INNER_NAME="$(printf '%s' "$TOOL_INPUT" | jq -r '.name // empty' 2>/dev/null || true)"
-    if [ "$INNER_NAME" = "delegate_task" ]; then
-      WRAPPER_MODE="tool_call"
-      DELEGATE_ARGS="$(printf '%s' "$TOOL_INPUT" | jq -c '.arguments // {}' 2>/dev/null || true)"
-    fi
-    ;;
+*delegate_task*)
+  WRAPPER_MODE="direct"
+  DELEGATE_ARGS="$TOOL_INPUT"
+  ;;
+*tool_call*)
+  INNER_NAME="$(printf '%s' "$TOOL_INPUT" | jq -r '.name // empty' 2>/dev/null || true)"
+  if [ "$INNER_NAME" = "delegate_task" ]; then
+    WRAPPER_MODE="tool_call"
+    DELEGATE_ARGS="$(printf '%s' "$TOOL_INPUT" | jq -c '.arguments // {}' 2>/dev/null || true)"
+  fi
+  ;;
 esac
 
 if [ -z "$WRAPPER_MODE" ] || [ -z "$DELEGATE_ARGS" ]; then
@@ -90,12 +90,12 @@ fi
 PROVIDER_ID="$(printf '%s' "$DELEGATE_ARGS" | jq -r '.target.providerInstanceId // empty' 2>/dev/null || true)"
 MODEL_ID="$(printf '%s' "$DELEGATE_ARGS" | jq -r '.target.model // empty' 2>/dev/null || true)"
 case "$PROVIDER_ID" in
-  antigravity | antigravity-cliproxy | cursor | fx | kiro | muse)
-    case "$MODEL_ID" in
-      claude* | gpt* | o3* | o4* | opencode*) ;;
-      *) exit 0 ;;
-    esac
-    ;;
+antigravity | antigravity-cliproxy | cursor | fx | kiro | muse)
+  case "$MODEL_ID" in
+  claude* | gpt* | o3* | o4* | opencode*) ;;
+  *) exit 0 ;;
+  esac
+  ;;
 esac
 
 has_active_spill_link() {
