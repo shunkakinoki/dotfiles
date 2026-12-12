@@ -57,4 +57,52 @@ It 'succeeds when the directory is missing'
 When run env T3_TMP_DIR="$TEMP_DIR/missing" bash "$SCRIPT"
 The status should be success
 End
+
+sweep_pruned_subtrees() {
+  local old=202001010000 d heavy
+  rm -rf "$ROOT"
+  mkdir -p \
+    "$ROOT/stale-heavy/node_modules/pkg" \
+    "$ROOT/stale-heavy/.git/objects/ab" \
+    "$ROOT/active-git-head/.git/objects/ab" \
+    "$ROOT/active-nm-dir/node_modules/pkg" \
+    "$ROOT/target/src"
+  touch \
+    "$ROOT/stale-heavy/node_modules/pkg/recent.js" \
+    "$ROOT/stale-heavy/.git/objects/ab/recent" \
+    "$ROOT/stale-heavy/.git/HEAD" \
+    "$ROOT/active-git-head/.git/HEAD" \
+    "$ROOT/active-git-head/.git/objects/ab/obj" \
+    "$ROOT/active-nm-dir/node_modules/pkg/index.js" \
+    "$ROOT/target/src/main.rs"
+  find "$ROOT" -exec touch -h -t "$old" {} +
+
+  heavy="$ROOT/stale-heavy"
+  touch "$heavy/node_modules/pkg/recent.js" "$heavy/.git/objects/ab/recent"
+  for d in \
+    "$heavy/node_modules/pkg" "$heavy/node_modules" \
+    "$heavy/.git/objects/ab" "$heavy/.git/objects" "$heavy/.git" \
+    "$heavy"; do
+    touch -t "$old" "$d"
+  done
+
+  touch "$ROOT/active-git-head/.git/HEAD"
+  touch -t "$old" "$ROOT/active-git-head/.git" "$ROOT/active-git-head"
+  touch "$ROOT/active-nm-dir/node_modules"
+  touch -t "$old" "$ROOT/active-nm-dir"
+  touch "$ROOT/target/src/main.rs"
+  touch -t "$old" "$ROOT/target/src" "$ROOT/target"
+
+  T3_TMP_DIR="$ROOT" bash "$SCRIPT" || return 1
+  find "$ROOT" -mindepth 1 -maxdepth 1 -exec basename {} \; | LC_ALL=C sort
+}
+
+It 'prunes heavy dependency and git object subtrees while keeping recent git metadata and source'
+When call sweep_pruned_subtrees
+The status should be success
+The output should not include 'stale-heavy'
+The output should include 'active-git-head'
+The output should include 'active-nm-dir'
+The output should include 'target'
+End
 End
