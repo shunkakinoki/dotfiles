@@ -101,6 +101,7 @@
   "patchedDependencies": {
     "@google/jules@0.1.42": "patches/@google__jules@0.1.42.patch",
     "frog@1.1.0": "patches/frog@1.1.0.patch",
+    "@railway/cli@5.80.0": "patches/@railway__cli@5.80.0.patch",
     "openclaw@2026.10.8": "patches/openclaw@2026.10.8.patch",
     "@earendil-works/pi-coding-agent@1.5.2": "patches/pi-coding-agent@1.5.2.patch",
   },

@@ -1,0 +1,13 @@
+diff --git a/npm-install/postinstall.js b/npm-install/postinstall.js
+index 0307897..36c137e 100644
+--- a/npm-install/postinstall.js
++++ b/npm-install/postinstall.js
+@@ -4,7 +4,7 @@ import fetch from "node-fetch";
+ import path from "path";
+ import { pipeline } from "stream/promises";
+ import { fileURLToPath } from "url";
+-import tar from "tar";
++import * as tar from "tar";
+ 
+ import { CONFIG } from "./config.js";
+ 
