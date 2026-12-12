@@ -205,16 +205,16 @@
   (_: prev: {
     boat-cli = prev.stdenvNoCC.mkDerivation rec {
       pname = "boat-cli";
-      version = "1.0.150";
+      version = "1.0.151";
       src = prev.fetchurl {
         url = "https://github.com/ariana-dot-dev/agent-server/releases/download/boat-cli-v${version}/boat-${
           if prev.stdenv.hostPlatform.isDarwin then "darwin" else "linux"
         }-${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "x64"}";
         sha256 =
           {
-            "aarch64-darwin" = "07h6yhlzxfc247as4xxvxlkz19nhm14gv4nqacgpzqi4vlll93l8";
-            "aarch64-linux" = "105wnkk48nfk7l6g5lb3hz6d98rgmyrsiw9yh5s4c06821p0vss4";
-            "x86_64-linux" = "1la78zrrniw2rs6f04n13hmjkpbr651ikzgzziwmml4w284nil62";
+            "aarch64-darwin" = "0m5yfk0q3lii7jf0qjnihw23mwikx0r5m93myqlqkwj4p6bgr06k";
+            "aarch64-linux" = "1f3fmqyrd4b91061p76xkygljg1xkh4hfly4z38jm88dli7jjhn1";
+            "x86_64-linux" = "16cycn8ndbqs8fss7m20hvl9ji94dgjb50n7d51sczmixiaik199";
           }
           .${prev.stdenv.hostPlatform.system};
       };
@@ -227,20 +227,20 @@
 
     blacksmith-testbox-cli = prev.stdenvNoCC.mkDerivation rec {
       pname = "blacksmith-testbox-cli";
-      version = "0.7.128";
+      version = "0.7.133";
       src = prev.fetchurl {
         url = "https://clireleases.blacksmith.sh/cli/v${version}/${
           if prev.stdenv.hostPlatform.isDarwin then "darwin" else "linux"
         }/${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "amd64"}/blacksmith";
         sha256 =
           if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isx86_64 then
-            "07c24ebd0013280f394fb81cf7be0d9b00ac244e0dfeb75b8c1a93ba53673b05"
+            "80007c5b433e5ae390f807dc45f9da591a949e93a6ba1bc2d0cfd925110264e1"
           else if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isAarch64 then
-            "161b2270c83000e0b35c589fcb4b01ff3e43342ddfa72ba15cb73d1656dce2e3"
+            "fa6d333d406b7b8e01e9ebf743952ff13a9dac0790d92bb465c3cebb98c8602c"
           else if prev.stdenv.hostPlatform.isDarwin && prev.stdenv.hostPlatform.isAarch64 then
-            "f17dd54ae37c235a201fcf373bfc6b8cfa1f2f5d547a7cd75bf663b88b002d05"
+            "6b1bc7f7f96e5f081ca2ed234a310077a25a699569d12ae5d51e4487d8d0f878"
           else
-            "88ba1cacdff437c58e4bd50522fa1798553987942e3d9b356598245e31b9bfb0";
+            "7e40d8f268d6b9f92e0b8d6a30a2f0f27c47f236d6b4969dbee60f40e36ddb60";
       };
       dontUnpack = true;
       installPhase = ''
