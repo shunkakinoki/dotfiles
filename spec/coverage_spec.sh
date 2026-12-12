@@ -125,6 +125,10 @@ It 'has spec file for home-manager/services/cliproxyapi/scripts/common.sh'
 The path "spec/cliproxyapi_backup_spec.sh" should be exist
 End
 
+It 'has spec file for home-manager/services/cliproxyapi/scripts/egress.sh'
+The path "spec/cliproxyapi_egress_spec.sh" should be exist
+End
+
 It 'has spec file for home-manager/services/cliproxyapi/scripts/swap.sh'
 The path "spec/cliproxyapi_swap_spec.sh" should be exist
 End
@@ -820,6 +824,7 @@ home-manager/services/cliproxyapi/scripts/backup.sh
 home-manager/services/cliproxyapi/scripts/backup-check.sh
 home-manager/services/cliproxyapi/scripts/common.sh
 home-manager/services/cliproxyapi/scripts/docker-start.sh
+home-manager/services/cliproxyapi/scripts/egress.sh
 home-manager/services/cliproxyapi/scripts/hydrate.sh
 home-manager/services/cliproxyapi/scripts/ingress.sh
 home-manager/services/cliproxyapi/scripts/start.sh
