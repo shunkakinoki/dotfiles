@@ -214,7 +214,8 @@
         "frog",
         "openclaw",
         "@earendil-works/pi-coding-agent",
-        "@google/jules"
+        "@google/jules",
+        "@railway/cli"
       ],
       "enabled": false
     }
