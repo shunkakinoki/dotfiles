@@ -43,7 +43,8 @@ let
     "--accept-dns=true"
     # Other workers use Tailscale SSH identity policy for host login.
     "--ssh=${if isCiBox then "false" else "true"}"
-  ];
+  ]
+  ++ exitNodeArgs;
   # Crabbox-only CI workers. Activation removes any T3 link and service here
   # and the keepalive timer is not installed, so nothing recreates them.
   t3ConnectDisabledHosts = [
@@ -58,9 +59,51 @@ let
     "kamino15"
   ];
   t3ConnectMode = if host.t3ConnectDisabled then "disabled" else "publish-only";
-  isEgressHost = builtins.any (entry: entry.host == name) (
-    builtins.fromJSON (builtins.readFile ../../kamino-tunnels.json)
+  tunnelEntries = builtins.fromJSON (builtins.readFile ../../kamino-tunnels.json);
+  hostTunnelEntries = builtins.filter (entry: entry.host == name) tunnelEntries;
+  isEgressHost = hostTunnelEntries != [ ];
+  # Per-account egress region: an entry's exit_node decides where that
+  # credential's traffic leaves from. It may name one exit node or a pool; the
+  # first is the host's baseline and the rotation daemon may switch the host to
+  # any other entry in the pool. One host carries at most one credential in
+  # practice, so disagreeing entries are a mapping bug, not a preference.
+  declaredExitNodeLists = pkgs.lib.unique (
+    map (
+      entry:
+      let
+        value = entry.exit_node or [ ];
+      in
+      if builtins.isList value then value else [ value ]
+    ) hostTunnelEntries
   );
+  exitNodeList =
+    if pkgs.lib.length declaredExitNodeLists > 1 then
+      throw "kamino-tunnels.json: entries for ${name} disagree on exit_node"
+    else
+      builtins.head (declaredExitNodeLists ++ [ [ ] ]);
+  exitNode = builtins.head (exitNodeList ++ [ "" ]);
+  # An exit node moves the whole host, so a host shared with another provider's
+  # OAuth would drag that credential into the same region. Two credentials of one
+  # provider may share a host: the rotation daemon is allowed to land a second
+  # Codex account on a Codex host, and both then use that region on purpose.
+  hostFamilies = pkgs.lib.unique (
+    map (
+      entry:
+      if (entry.provider or "") != "" then
+        entry.provider
+      else
+        builtins.elemAt (pkgs.lib.splitString "-" (entry.credential or "")) 0
+    ) hostTunnelEntries
+  );
+  exitNodeArgs =
+    if exitNode == "" then
+      [ ]
+    else if builtins.elem name exitNodeList then
+      throw "kamino-tunnels.json: ${name} cannot use itself as an exit node"
+    else if pkgs.lib.length hostFamilies > 1 then
+      throw "kamino-tunnels.json: ${name} carries several credentials, so exit_node is host-wide; split them or drop it"
+    else
+      [ "--exit-node=${exitNode}" ];
   tailnetSocks = pkgs.replaceVars ./kamino-tailnet-socks.sh {
     tailscale = "${pkgs.tailscale}/bin/tailscale";
     microsocks = "${pkgs.microsocks}/bin/microsocks";

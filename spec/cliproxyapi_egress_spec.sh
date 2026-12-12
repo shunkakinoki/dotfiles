@@ -1,0 +1,384 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2329,SC2016
+
+Describe 'cliproxyapi/egress.sh'
+SCRIPT="$PWD/home-manager/services/cliproxyapi/scripts/egress.sh"
+
+setup_egress() {
+  TEMP_EGRESS=$(mktemp -d)
+  mkdir -p "$TEMP_EGRESS/bin" "$TEMP_EGRESS/dotfiles" "$TEMP_EGRESS/geo" \
+    "$TEMP_EGRESS/.cli-proxy-api/objectstore/auths"
+  printf '%s\n' 'CLIPROXY_MANAGEMENT_PASSWORD=test-management-key' >"$TEMP_EGRESS/dotfiles/.env"
+  printf '%s\n' '[
+    {"credential":"codex-dosages.json","host":"kamino1","port":1081},
+    {"credential":"codex-inkiest.json","host":"kamino2","port":1082},
+    {"credential":"codex-shun.json","host":"kamino3","port":1083},
+    {"credential":"codex-scrappy.json","host":"kamino4","port":1084},
+    {"credential":"claude-bears.json","host":"kamino5","port":1085},
+    {"provider":"ollama-cloud","key_index":1,"host":"kamino7","port":1087}
+  ]' >"$TEMP_EGRESS/kamino-tunnels.json"
+  sed -e "s|@jq@|jq|g" \
+    -e "s|@curl@|$TEMP_EGRESS/bin/curl|g" \
+    -e "s|@flock@|flock|g" \
+    -e "s|@ssh@|$TEMP_EGRESS/bin/ssh|g" \
+    -e "s|@mapping@|$TEMP_EGRESS/kamino-tunnels.json|g" \
+    -e "s|@management_url@|http://kyber.test/v0/management|g" \
+    "$SCRIPT" >"$TEMP_EGRESS/egress.sh"
+  chmod +x "$TEMP_EGRESS/egress.sh"
+
+  auth_dir="$TEMP_EGRESS/.cli-proxy-api/objectstore/auths"
+  write_credential "$auth_dir/codex-dosages.json" a1 acct-1 1081
+  write_credential "$auth_dir/codex-inkiest.json" a2 acct-2 1082
+  write_credential "$auth_dir/codex-shun.json" a3 acct-3 1083
+  write_credential "$auth_dir/codex-scrappy.json" a4 acct-4 1084
+  write_credential "$auth_dir/claude-bears.json" b1 acct-c 1085 claude
+
+  # Fake curl: logs every request (argv, then body) and answers from fixtures.
+  cat >"$TEMP_EGRESS/bin/curl" <<'STUB'
+#!/usr/bin/env bash
+url="" body=""
+for arg in "$@"; do
+  case "$arg" in
+  http*) url="$arg" ;;
+  @-) body="$(cat)" ;;
+  esac
+done
+printf 'ARGV %s\n' "$*" >>"$CURL_LOG"
+[ -z "$body" ] || printf 'BODY %s\n' "$body" >>"$CURL_LOG"
+listed() { case " ${1:-} " in *" ${2} "*) return 0 ;; esac; return 1; }
+case "$url" in
+*/auth-files)
+  cat <<'JSON'
+{"files":[
+  {"name":"codex-dosages.json","auth_index":"a1","provider":"codex","disabled":false,
+   "id_token":{"chatgpt_account_id":"acct-1"}},
+  {"name":"codex-inkiest.json","auth_index":"a2","provider":"codex","disabled":false,
+   "id_token":{"chatgpt_account_id":"acct-2"}},
+  {"name":"codex-shun.json","auth_index":"a3","provider":"codex","disabled":false,
+   "id_token":{"chatgpt_account_id":"acct-3"}},
+  {"name":"codex-scrappy.json","auth_index":"a4","provider":"codex","disabled":false,
+   "id_token":{"chatgpt_account_id":"acct-4"}},
+  {"name":"claude-bears.json","auth_index":"b1","provider":"claude","disabled":false},
+  {"name":"codex-off.json","auth_index":"d9","provider":"codex","disabled":true}
+]}
+JSON
+  ;;
+*/api-call)
+  port="$(grep -o '127\.0\.0\.1:[0-9]*' <<<"$body" | head -1 | cut -d: -f2)"
+  if listed "${FAKE_DOWN_PORTS:-}" "$port"; then
+    echo '{"error":"request failed"}'
+    exit 22
+  fi
+  host_for_port() {
+    case "${1:-}" in
+    1081) echo kamino1 ;;
+    1082) echo kamino2 ;;
+    1083) echo kamino3 ;;
+    1084) echo kamino4 ;;
+    *) echo "" ;;
+    esac
+  }
+  geo="$(cat "$GEO_DIR/$(host_for_port "$port")" 2>/dev/null || true)"
+  if [ -n "$geo" ] && listed "${FAKE_OVERLOAD_GEOS:-}" "$geo"; then
+    jq -nc '{status_code: 503, body: ({error: {type: "server_is_overloaded"}} | tojson)}'
+    exit 0
+  fi
+  if listed "${FAKE_OVERLOAD_PORTS:-}" "$port"; then
+    jq -nc '{status_code: 503, body: ({error: {type: "server_is_overloaded"}} | tojson)}'
+    exit 0
+  fi
+  if listed "${FAKE_FLAKY_PORTS:-}" "$port"; then
+    flaky="$CURL_LOG.flaky.$port"
+    seen="$(cat "$flaky" 2>/dev/null || echo 0)"
+    echo "$((seen + 1))" >"$flaky"
+    if [ "$seen" = 0 ]; then
+      jq -nc '{status_code: 200, body: ({type: "response.failed", code: "server_is_overloaded"} | tojson)}'
+      exit 0
+    fi
+  fi
+  if listed "${FAKE_QUOTA_PORTS:-}" "$port"; then
+    jq -nc '{status_code: 429, body: ({error: {type: "usage_limit_reached"}} | tojson)}'
+    exit 0
+  fi
+  jq -nc '{status_code: 200, body: ({output: []} | tojson)}'
+  ;;
+*) exit 7 ;;
+esac
+STUB
+  chmod +x "$TEMP_EGRESS/bin/curl"
+  export CURL_LOG="$TEMP_EGRESS/curl.log"
+  export CLIPROXY_EGRESS_RETRY_SECONDS=0
+  export CLIPROXY_EGRESS_GEO_SETTLE_SECONDS=0
+  : >"$CURL_LOG"
+
+  # Fake ssh: records the exit-node switch and makes the stubbed region answer
+  # from whatever node the host is actually on.
+  cat >"$TEMP_EGRESS/bin/ssh" <<'STUB'
+#!/usr/bin/env bash
+node="" host=""
+for arg in "$@"; do
+  case "$arg" in
+  *--exit-node=*) node="${arg##*--exit-node=}" ;;
+  root@*) host="${arg#root@}" ;;
+  esac
+done
+printf '%s %s\n' "$host" "$node" >>"$SSH_LOG"
+printf '%s\n' "$node" >"$GEO_DIR/$host"
+STUB
+  chmod +x "$TEMP_EGRESS/bin/ssh"
+  export SSH_LOG="$TEMP_EGRESS/ssh.log"
+  export GEO_DIR="$TEMP_EGRESS/geo"
+  : >"$SSH_LOG"
+}
+
+write_credential() {
+  local path="$1" index="$2" account="$3" port="$4" provider="${5:-codex}"
+  jq -n --arg index "$index" --arg account "$account" --arg port "$port" \
+    --arg provider "$provider" \
+    '{provider: $provider, access_token: "secret-access-token", id_token: {chatgpt_account_id: $account},
+      auth_index: $index, priority: 300, proxy_url: ("socks5://127.0.0.1:" + $port)}' \
+    >"$path"
+}
+
+cleanup_egress() {
+  rm -rf "$TEMP_EGRESS"
+}
+
+# A pool makes the host's region a rotation target. The stub learns the baseline
+# from the geo directory, the way real tailscaled already knows it from the
+# mapping, so a probe before any switch measures the baseline region.
+set_pool() {
+  jq 'map(if ((.credential // "") | startswith("codex-"))
+        then .exit_node = ["geo1.mullvad.ts.net", "geo2.mullvad.ts.net"]
+        else . end)' "$TEMP_EGRESS/kamino-tunnels.json" >"$TEMP_EGRESS/map.json" &&
+    mv -f "$TEMP_EGRESS/map.json" "$TEMP_EGRESS/kamino-tunnels.json"
+  local h
+  for h in 1 2 3 4; do
+    printf '%s\n' 'geo1.mullvad.ts.net' >"$GEO_DIR/kamino$h"
+  done
+}
+
+Before 'setup_egress'
+After 'cleanup_egress'
+
+egress() {
+  HOME="$TEMP_EGRESS" bash "$TEMP_EGRESS/egress.sh" "$@"
+}
+
+quiet_egress() {
+  HOME="$TEMP_EGRESS" bash "$TEMP_EGRESS/egress.sh" 2>/dev/null
+}
+
+auth_file() { printf '%s/.cli-proxy-api/objectstore/auths/%s' "$TEMP_EGRESS" "$1"; }
+state_file() { printf '%s/.local/state/cliproxyapi/egress.json' "$TEMP_EGRESS"; }
+probe_calls() {
+  quiet_egress
+  sed -n 's/^BODY //p' "$CURL_LOG" | jq -c 'select(.url == "https://chatgpt.com/backend-api/codex/responses")'
+}
+probe_accounts() {
+  probe_calls | jq -r '"\(.proxy_url | sub(".*:"; "")) \(.header["Chatgpt-Account-Id"])"' | sort
+}
+
+Describe 'rotate'
+It 'moves a credential off a saturated region onto a green node'
+export FAKE_OVERLOAD_PORTS=1082
+When call egress
+The status should be success
+The stderr should include 'kamino2 overloaded'
+The stderr should include 'bound codex-inkiest.json -> kamino1 (socks5://127.0.0.1:1081)'
+The contents of file "$(auth_file codex-inkiest.json)" should include '"proxy_url": "socks5://127.0.0.1:1081"'
+The contents of file "$(state_file)" should include '"codex-inkiest.json": "kamino1"'
+End
+
+It 'leaves the other credentials on their mapped nodes'
+export FAKE_OVERLOAD_PORTS=1082
+When call quiet_egress
+The contents of file "$(auth_file codex-dosages.json)" should include '"proxy_url": "socks5://127.0.0.1:1081"'
+The contents of file "$(auth_file codex-shun.json)" should include '"proxy_url": "socks5://127.0.0.1:1083"'
+The contents of file "$(auth_file codex-scrappy.json)" should include '"proxy_url": "socks5://127.0.0.1:1084"'
+The contents of file "$(auth_file claude-bears.json)" should include '"proxy_url": "socks5://127.0.0.1:1085"'
+End
+
+It 'asks a failed probe again before calling the node red'
+export FAKE_FLAKY_PORTS=1082
+When call egress
+The status should be success
+The stderr should include 'kamino2 healthy'
+The stderr should not include 'bound '
+End
+
+It 'treats a tunnel that answers nothing as red'
+export FAKE_DOWN_PORTS=1083
+When call egress
+The status should be success
+The stderr should include 'kamino3 unreachable'
+The contents of file "$(auth_file codex-shun.json)" should include '"proxy_url": "socks5://127.0.0.1:1081"'
+End
+
+It 'keeps a spent account on its node, because the region is fine'
+export FAKE_QUOTA_PORTS=1081
+When call egress
+The status should be success
+The stderr should include 'kamino1 healthy'
+The contents of file "$(auth_file codex-dosages.json)" should include '"proxy_url": "socks5://127.0.0.1:1081"'
+The contents of file "$(state_file)" should include '"red_until": 0'
+End
+
+It 'probes each node once, with the account its mapping row owns'
+When call probe_accounts
+The output should equal '1081 acct-1
+1082 acct-2
+1083 acct-3
+1084 acct-4'
+The output should not include '1085'
+End
+
+It 'probes through the management api-call endpoint without the access token'
+When call probe_calls
+The output should include '"proxy_url":"socks5://127.0.0.1:1082"'
+The output should include '"Authorization":"Bearer $TOKEN$"'
+The output should include '"Chatgpt-Account-Id":"acct-2"'
+The output should include 'max_output_tokens'
+The contents of file "$CURL_LOG" should not include 'test-management-key'
+The contents of file "$CURL_LOG" should not include 'secret-access-token'
+End
+
+It 'does not move a credential when every node is red'
+export FAKE_OVERLOAD_PORTS='1081 1082 1083 1084'
+When call egress
+The status should be success
+The stderr should include 'every egress node is red; leaving codex-dosages.json on kamino1'
+The stderr should not include 'bound '
+The contents of file "$(auth_file codex-inkiest.json)" should include '"proxy_url": "socks5://127.0.0.1:1082"'
+End
+
+It 'spreads moves across green nodes instead of piling them on one'
+export FAKE_OVERLOAD_PORTS='1081 1082'
+When call quiet_egress
+The contents of file "$(auth_file codex-dosages.json)" should include '"proxy_url": "socks5://127.0.0.1:1083"'
+The contents of file "$(auth_file codex-inkiest.json)" should include '"proxy_url": "socks5://127.0.0.1:1084"'
+End
+
+It 'keeps a moved credential where it is on the next run'
+export FAKE_OVERLOAD_PORTS=1082
+When run bash -c 'HOME="$1" bash "$1/egress.sh" >/dev/null 2>&1 && HOME="$1" bash "$1/egress.sh"' _ "$TEMP_EGRESS"
+The status should be success
+The stderr should include 'kamino2 overloaded'
+The stderr should not include 'bound '
+The contents of file "$(auth_file codex-inkiest.json)" should include '"proxy_url": "socks5://127.0.0.1:1081"'
+End
+
+It 'reports without rewriting on a dry run'
+export FAKE_OVERLOAD_PORTS=1082 CLIPROXY_EGRESS_DRY_RUN=1
+When call egress
+The status should be success
+The stderr should include 'would bind codex-inkiest.json -> kamino1'
+The contents of file "$(auth_file codex-inkiest.json)" should include '"proxy_url": "socks5://127.0.0.1:1082"'
+The path "$(state_file)" should not be exist
+End
+
+It 'skips a host with no codex credential'
+When run bash -c 'rm -f "$1/.cli-proxy-api/objectstore/auths/codex-"*.json && HOME="$1" bash "$1/egress.sh"' _ "$TEMP_EGRESS"
+The status should be success
+The stderr should include 'no enabled codex credential on this host'
+End
+End
+
+Describe 'geo rotation'
+It 'switches a saturated host to another exit node instead of moving the account'
+set_pool
+export FAKE_OVERLOAD_GEOS='geo1.mullvad.ts.net'
+When call egress
+The status should be success
+The stderr should include 'kamino1 healthy on geo2.mullvad.ts.net'
+The contents of file "$SSH_LOG" should include 'kamino1 geo2.mullvad.ts.net'
+The contents of file "$(auth_file codex-dosages.json)" should include '"proxy_url": "socks5://127.0.0.1:1081"'
+The contents of file "$(state_file)" should include '"geo": "geo2.mullvad.ts.net"'
+The contents of file "$(state_file)" should not include '"bindings"'
+End
+
+It 'returns the host to its previous exit node when the whole pool is saturated'
+set_pool
+export FAKE_OVERLOAD_GEOS='geo1.mullvad.ts.net geo2.mullvad.ts.net'
+When call egress
+The status should be success
+The stderr should include 'kamino1 overloaded on geo2.mullvad.ts.net'
+The stderr should include 'every egress node is red'
+The contents of file "$GEO_DIR/kamino1" should equal 'geo1.mullvad.ts.net'
+The contents of file "$(auth_file codex-dosages.json)" should include '"proxy_url": "socks5://127.0.0.1:1081"'
+End
+
+It 'leaves a host alone when another custody host holds its credential'
+set_pool
+rm -f "$(auth_file codex-inkiest.json)"
+export FAKE_OVERLOAD_GEOS='geo1.mullvad.ts.net'
+When call egress
+The status should be success
+The stderr should include 'kamino2 overloaded'
+The contents of file "$SSH_LOG" should not include 'kamino2'
+The contents of file "$GEO_DIR/kamino2" should equal 'geo1.mullvad.ts.net'
+End
+
+It 'reports the switch without calling the host on a dry run'
+set_pool
+export FAKE_OVERLOAD_GEOS='geo1.mullvad.ts.net' CLIPROXY_EGRESS_DRY_RUN=1
+When call egress
+The status should be success
+The stderr should include 'would set kamino1 exit node -> geo2.mullvad.ts.net'
+The contents of file "$SSH_LOG" should not include 'kamino1'
+The path "$(state_file)" should not be exist
+End
+
+It 'restores the baseline exit node on reset'
+set_pool
+export FAKE_OVERLOAD_GEOS='geo1.mullvad.ts.net'
+When run bash -c 'HOME="$1" bash "$1/egress.sh" >/dev/null 2>&1; HOME="$1" bash "$1/egress.sh" reset' _ "$TEMP_EGRESS"
+The status should be success
+The stderr should include 'set kamino1 exit node -> geo1.mullvad.ts.net'
+The contents of file "$GEO_DIR/kamino1" should equal 'geo1.mullvad.ts.net'
+The contents of file "$(state_file)" should not include '"geo"'
+End
+
+It 'shows the exit node a host was moved to'
+set_pool
+export FAKE_OVERLOAD_GEOS='geo1.mullvad.ts.net'
+When run bash -c 'HOME="$1" bash "$1/egress.sh" >/dev/null 2>&1; HOME="$1" bash "$1/egress.sh" status' _ "$TEMP_EGRESS"
+The output should match pattern '*kamino1*geo2.mullvad.ts.net*'
+The output should match pattern '*kamino1*codex-dosages.json*'
+End
+End
+
+Describe 'status'
+It 'lists every node with the credential bound to it'
+When call egress status
+The status should be success
+The line 1 of output should match pattern 'NODE*PROBE*RED*CREDENTIALS'
+The output should match pattern '*kamino1*unknown*-*codex-dosages.json*'
+The output should match pattern '*kamino4*unknown*-*codex-scrappy.json*'
+The output should not include 'kamino5'
+End
+
+It 'shows a move recorded by a previous run'
+export FAKE_OVERLOAD_PORTS=1082
+When run bash -c 'HOME="$1" bash "$1/egress.sh" >/dev/null 2>&1; HOME="$1" bash "$1/egress.sh" status' _ "$TEMP_EGRESS"
+The output should match pattern '*kamino1*healthy*-*codex-dosages.json, codex-inkiest.json*'
+The output should match pattern '*kamino2*healthy*-*-*'
+End
+End
+
+Describe 'reset'
+It 'returns every credential to its mapped node'
+export FAKE_OVERLOAD_PORTS=1082
+When run bash -c 'HOME="$1" bash "$1/egress.sh" >/dev/null 2>&1; HOME="$1" bash "$1/egress.sh" reset >/dev/null 2>&1' _ "$TEMP_EGRESS"
+The status should be success
+The contents of file "$(auth_file codex-inkiest.json)" should include '"proxy_url": "socks5://127.0.0.1:1082"'
+The contents of file "$(state_file)" should include '"bindings": {}'
+End
+
+It 'fails on an unknown command'
+When call egress nope
+The status should be failure
+The stderr should include 'Usage: cliproxy-egress'
+End
+End
+End

@@ -2,22 +2,58 @@
   {
     "credential": "codex-406a3ac1-dosages_01chortle@icloud.com-prolite.json",
     "host": "kamino1",
-    "port": 1081
+    "port": 1081,
+    "exit_node": [
+      "nl-ams-wg-201.mullvad.ts.net",
+      "de-fra-wg-001.mullvad.ts.net",
+      "se-sto-wg-001.mullvad.ts.net",
+      "us-was-wg-001.mullvad.ts.net",
+      "us-chi-wg-303.mullvad.ts.net",
+      "us-lax-wg-402.mullvad.ts.net",
+      "sg-sin-wg-001.mullvad.ts.net"
+    ]
   },
   {
     "credential": "codex-a9b90dd5-inkiest_cloche7h@icloud.com-prolite.json",
     "host": "kamino2",
-    "port": 1082
+    "port": 1082,
+    "exit_node": [
+      "us-was-wg-001.mullvad.ts.net",
+      "us-chi-wg-303.mullvad.ts.net",
+      "us-lax-wg-402.mullvad.ts.net",
+      "nl-ams-wg-201.mullvad.ts.net",
+      "de-fra-wg-001.mullvad.ts.net",
+      "se-sto-wg-001.mullvad.ts.net",
+      "sg-sin-wg-001.mullvad.ts.net"
+    ]
   },
   {
     "credential": "codex-286cfba9-shunkakinoki@shunkakinoki.com-pro.json",
     "host": "kamino3",
-    "port": 1083
+    "port": 1083,
+    "exit_node": [
+      "sg-sin-wg-001.mullvad.ts.net",
+      "us-lax-wg-402.mullvad.ts.net",
+      "us-chi-wg-303.mullvad.ts.net",
+      "us-was-wg-001.mullvad.ts.net",
+      "nl-ams-wg-201.mullvad.ts.net",
+      "de-fra-wg-001.mullvad.ts.net",
+      "se-sto-wg-001.mullvad.ts.net"
+    ]
   },
   {
     "credential": "codex-9c05e492-69-scrappy.corpus@icloud.com-prolite.json",
     "host": "kamino4",
-    "port": 1084
+    "port": 1084,
+    "exit_node": [
+      "us-chi-wg-303.mullvad.ts.net",
+      "us-was-wg-001.mullvad.ts.net",
+      "us-lax-wg-402.mullvad.ts.net",
+      "nl-ams-wg-201.mullvad.ts.net",
+      "de-fra-wg-001.mullvad.ts.net",
+      "se-sto-wg-001.mullvad.ts.net",
+      "sg-sin-wg-001.mullvad.ts.net"
+    ]
   },
   {
     "credential": "claude-2738f2fb-jangly-bears6h@icloud.com.json",
