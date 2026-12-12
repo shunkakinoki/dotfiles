@@ -13,16 +13,20 @@
       "model": "claude-opus-5-5"
     },
     {
-      "provider": "codex-cliproxy",
-      "model": "gpt-6.2-sol"
-    },
-    {
       "provider": "antigravity",
       "model": "gemini-4-neon"
     },
     {
       "provider": "opencode",
       "model": "shunkakinoki/deepseek-v4.1-flash-uncensored"
+    },
+    {
+      "provider": "codex-cliproxy",
+      "model": "gpt-6.3-astra"
+    },
+    {
+      "provider": "claude-cliproxy",
+      "model": "claude-fable-5-2"
     }
   ],
   "providerModelPreferences": {},
