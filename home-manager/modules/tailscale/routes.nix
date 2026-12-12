@@ -29,7 +29,7 @@
   kyber = [
     {
       name = "t3";
-      httpsPort = 8443;
+      httpsPort = 443;
       localPort = 3773;
       manager = "t3-service";
     }

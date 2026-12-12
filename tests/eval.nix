@@ -1008,10 +1008,10 @@ let
             "crabbox"
           ];
         assert lib.hasInfix " 10443 18080" cfg.home.activation.tailscaleServeRoutes.data;
-        assert !(lib.hasInfix " 8443 3773" cfg.home.activation.tailscaleServeRoutes.data);
+        assert !(lib.hasInfix " 443 3773" cfg.home.activation.tailscaleServeRoutes.data);
         assert lib.hasInfix "Environment=T3CODE_TAILSCALE_SERVE=true"
           cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
-        assert lib.hasInfix "Environment=T3CODE_TAILSCALE_SERVE_PORT=8443"
+        assert lib.hasInfix "Environment=T3CODE_TAILSCALE_SERVE_PORT=443"
           cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
         assert lib.hasInfix "CPUWeight=1000"
           cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
