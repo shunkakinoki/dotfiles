@@ -2,6 +2,7 @@
   "claude-opus": "claude-opus-5-5",
   "claude-sonnet": "claude-sonnet-5-5",
   "claude-haiku": "claude-haiku-5-5",
+  "claude-fable": "claude-fable-5-2",
   "gpt-astra": "gpt-6.3-astra",
   "gpt-sol": "gpt-6.2-sol",
   "gpt-image": "gpt-image-2",
