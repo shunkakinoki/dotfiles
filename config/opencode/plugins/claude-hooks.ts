@@ -30,11 +30,29 @@ function toolName(tool: string): string {
   return tool === "shell" ? "bash" : tool;
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function extractUpdatedInput(stdout: string): Record<string, unknown> | null {
+  const trimmed = stdout.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = JSON.parse(trimmed) as {
+      hookSpecificOutput?: { updatedInput?: unknown };
+    };
+    const updated = parsed?.hookSpecificOutput?.updatedInput;
+    return isPlainObject(updated) ? updated : null;
+  } catch {
+    return null;
+  }
+}
+
 async function runHook(
   hook: Hook,
   payload: string,
   directory: string
-): Promise<void> {
+): Promise<Record<string, unknown> | null> {
   const timeout = hook.timeout ?? DEFAULT_TIMEOUT_MS;
   const child = Bun.spawn(["sh", "-c", hook.command!], {
     cwd: directory,
@@ -44,7 +62,7 @@ async function runHook(
       OPENCODE_COMPAT: "true",
     },
     stdin: new TextEncoder().encode(payload),
-    stdout: "ignore",
+    stdout: "pipe",
     stderr: "pipe",
   });
   let timedOut = false;
@@ -52,8 +70,9 @@ async function runHook(
     timedOut = true;
     child.kill();
   }, timeout);
-  const [code, stderr] = await Promise.all([
+  const [code, stdout, stderr] = await Promise.all([
     child.exited,
+    new Response(child.stdout).text(),
     new Response(child.stderr).text(),
   ]);
   clearTimeout(timer);
@@ -65,6 +84,7 @@ async function runHook(
   if (code === 2) {
     throw new Error(stderr.trim() || `BLOCKED by hook: ${hook.command}`);
   }
+  return extractUpdatedInput(stdout);
 }
 
 async function gate(
@@ -85,7 +105,13 @@ async function gate(
         tool_name: name,
         tool_input: input ?? {},
       });
-      await runHook(hook, payload, directory);
+      const updated = await runHook(hook, payload, directory);
+      if (updated && isPlainObject(input)) {
+        for (const key of Object.keys(input)) {
+          delete input[key];
+        }
+        Object.assign(input, updated);
+      }
     }
   }
 }

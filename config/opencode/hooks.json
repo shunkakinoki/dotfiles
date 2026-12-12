@@ -15,6 +15,16 @@
             "timeout": 5000
           }
         ]
+      },
+      {
+        "matcher": ".*delegate_task.*|.*tool_call.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/dotfiles/config/shared/hooks/t3-vmpool-spill.sh",
+            "timeout": 5000
+          }
+        ]
       }
     ]
   }

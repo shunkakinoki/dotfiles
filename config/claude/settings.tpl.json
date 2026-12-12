@@ -310,6 +310,16 @@
           }
         ],
         "matcher": "Read|Glob"
+      },
+      {
+        "hooks": [
+          {
+            "command": "$HOME/dotfiles/config/shared/hooks/t3-vmpool-spill.sh",
+            "timeout": 5,
+            "type": "command"
+          }
+        ],
+        "matcher": "mcp__t3-code__delegate_task|mcp__t3-code__tool_call"
       }
     ],
     "SessionEnd": [

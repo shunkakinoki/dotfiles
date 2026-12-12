@@ -110,3 +110,18 @@ uploading or `TRACES_HOOK_MAX_INFLIGHT_UPLOADS` (1) upload is in flight,
 It exits `0` in every case, including when `traces` is not installed, and the
 hook commands keep a trailing `# traces hook agent` marker so `traces hook
 install` recognizes them and does not append a second, unguarded hook.
+
+# T3 Code VM pool spilloff hook
+
+`t3-vmpool-spill.sh` is a shared `PreToolUse` hook wired into Claude Code,
+Codex, and OpenCode (`claude-hooks.ts` applies `hookSpecificOutput.updatedInput`
+in place). When the local host is under pressure (root disk usage `>= 88%`,
+Linux CPU PSI `some avg10 >= 25`, or 1-minute load per core `>= 1.5`) and has an
+active `full-access` link to `vm-pool` in
+`${T3CODE_HOME:-$HOME/.t3}/userdata/statev2.sqlite`, it automatically rewrites
+local `delegate_task` calls to target `vm-pool`, drops unsupported `isolation`
+and host-local `projectId` values, and maps host-only provider aliases
+(`claude`/`codex`/`opencode`/`pi`) to their `*-cliproxy` counterparts. Calls
+that already specify `target.environmentId`, reference host-only tools
+(`device_open`, `simctl`, `herdr`, `kubectl`, `k3s`, `localhost:*`), or opt out
+via `T3_VM_POOL_SPILL_DISABLE=1` pass through unchanged.
