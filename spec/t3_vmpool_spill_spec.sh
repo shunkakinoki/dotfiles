@@ -145,8 +145,8 @@ The status should be success
 The output should eq ''
 End
 
-It 'skips when vm-pool link is missing or expired'
-run_unlinked() {
+It 'skips when vm-pool link is expired'
+run_expired() {
   sqlite3 "${FAKE_T3_HOME}/userdata/statev2.sqlite" "UPDATE peer_environment_links SET expires_at = '2020-01-01T00:00:00.000Z';"
   T3CODE_HOME="$FAKE_T3_HOME" \
     T3_VM_POOL_SPILL_FORCE=1 \
@@ -154,7 +154,35 @@ run_unlinked() {
 {"tool_name":"mcp__t3-code__delegate_task","tool_input":{"task":"Fix tests","target":{"model":"claude-opus-5-5"}}}
 JSON
 }
-When call run_unlinked
+When call run_expired
+The status should be success
+The output should eq ''
+End
+
+It 'skips when vm-pool link row is missing'
+run_missing() {
+  sqlite3 "${FAKE_T3_HOME}/userdata/statev2.sqlite" "DELETE FROM peer_environment_links;"
+  T3CODE_HOME="$FAKE_T3_HOME" \
+    T3_VM_POOL_SPILL_FORCE=1 \
+    "$HOOK" <<'JSON'
+{"tool_name":"mcp__t3-code__delegate_task","tool_input":{"task":"Fix tests","target":{"model":"claude-opus-5-5"}}}
+JSON
+}
+When call run_missing
+The status should be success
+The output should eq ''
+End
+
+It 'skips pre-fencing vm-pool link rows (fenced = 0)'
+run_unfenced() {
+  sqlite3 "${FAKE_T3_HOME}/userdata/statev2.sqlite" "UPDATE peer_environment_links SET fenced = 0;"
+  T3CODE_HOME="$FAKE_T3_HOME" \
+    T3_VM_POOL_SPILL_FORCE=1 \
+    "$HOOK" <<'JSON'
+{"tool_name":"mcp__t3-code__delegate_task","tool_input":{"task":"Fix tests","target":{"model":"claude-opus-5-5"}}}
+JSON
+}
+When call run_unfenced
 The status should be success
 The output should eq ''
 End

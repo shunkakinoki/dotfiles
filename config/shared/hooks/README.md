@@ -115,13 +115,18 @@ install` recognizes them and does not append a second, unguarded hook.
 
 `t3-vmpool-spill.sh` is a shared `PreToolUse` hook wired into Claude Code,
 Codex, and OpenCode (`claude-hooks.ts` applies `hookSpecificOutput.updatedInput`
-in place). When the local host is under pressure (root disk usage `>= 88%`,
-Linux CPU PSI `some avg10 >= 25`, or 1-minute load per core `>= 1.5`) and has an
-active `full-access` link to `vm-pool` in
-`${T3CODE_HOME:-$HOME/.t3}/userdata/statev2.sqlite`, it automatically rewrites
-local `delegate_task` calls to target `vm-pool`, drops unsupported `isolation`
-and host-local `projectId` values, and maps host-only provider aliases
-(`claude`/`codex`/`opencode`/`pi`) to their `*-cliproxy` counterparts. Calls
-that already specify `target.environmentId`, reference host-only tools
-(`device_open`, `simctl`, `herdr`, `kubectl`, `k3s`, `localhost:*`), or opt out
-via `T3_VM_POOL_SPILL_DISABLE=1` pass through unchanged.
+in place). By default, it triggers at root disk usage `>= 88%`, Linux CPU PSI
+`some avg10 >= 25`, or 1-minute load per core `>= 1.5`; override these
+thresholds with `T3_VM_POOL_SPILL_DISK_PCT`, `T3_VM_POOL_SPILL_CPU_PSI`, and
+`T3_VM_POOL_SPILL_LOAD_PER_CORE`, or bypass pressure checks with
+`T3_VM_POOL_SPILL_FORCE=1`. It requires an active fenced (`fenced = 1`)
+`full-access` link to `${T3_VM_POOL_SPILL_ENV:-vm-pool}` in
+`${T3CODE_HOME:-$HOME/.t3}/userdata/statev2.sqlite`, and rewrites eligible
+local `delegate_task` calls (supported provider/model pairs) to target the
+pool, drops unsupported `isolation` and host-local `projectId` values, and maps
+host-only provider aliases (`claude`/`codex`/`opencode`/`pi`) to their
+`*-cliproxy` counterparts. Calls that already specify `target.environmentId`,
+reference host-only tools (`device_open`, `simctl`, `herdr`, `kubectl`, `k3s`,
+`localhost:*`), target non-CLIProxy model families on `antigravity`, `cursor`,
+`fx`, `kiro`, or `muse`, or opt out via `T3_VM_POOL_SPILL_DISABLE=1` pass
+through unchanged.

@@ -109,7 +109,7 @@ has_active_spill_link() {
   local found
   found="$(
     sqlite3 -readonly -batch -noheader -list "$db" \
-      "SELECT 1 FROM peer_environment_links WHERE environment_id = '${SPILL_ENV}' AND access = 'full-access' AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now') LIMIT 1;" \
+      "SELECT 1 FROM peer_environment_links WHERE environment_id = '${SPILL_ENV}' AND access = 'full-access' AND fenced = 1 AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now') LIMIT 1;" \
       2>/dev/null || true
   )"
   [ "$found" = "1" ]
