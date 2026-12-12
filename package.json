@@ -31,7 +31,7 @@
     "@railway/cli": "^5.77.1",
     "@redwoodjs/agent-ci": "^0.18.1",
     "@schpet/linear-cli": "^4.0.0",
-    "@sentry/cli": "^3.8.2",
+    "@sentry/cli": "^4.3.0",
     "@tobilu/qmd": "^2.9.0",
     "@traces-sh/traces": "^0.6.49",
     "@upstash/context7-mcp": "^4.9.3",
