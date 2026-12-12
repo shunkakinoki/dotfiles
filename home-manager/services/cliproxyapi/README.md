@@ -11,6 +11,7 @@ This directory contains the Nix-based configuration for the cliproxyapi service 
 3. **cliproxyapi-backup** - Wall-clock hourly job that syncs auth files and CPA Manager Plus analytics to S3 (kyber, beskar)
 4. **cliproxyapi-env-reload** - Path unit that re-renders and hot-reloads the config when `~/.cli-proxy-api/config.template.yaml`, `~/dotfiles/.env`, or `~/.config/cliproxyapi/removed-models` changes (every Linux host)
 5. **cliproxyapi-ingress** - Opt-in legacy public HTTPS reverse proxy (Caddy) for `cliproxy.shunkakinoki.com` bound to the host's public IPv4 (disabled by default; beskar uses `cloudflared-cliproxy`)
+6. **cliproxyapi-egress** - Timer that probes every Codex egress tunnel, moves a saturated host to another exit node from its pool, and rebinds the credentials that still have no green node (custody hosts)
 
 ### OAuth custody (kyber, beskar)
 
@@ -36,6 +37,7 @@ To move a credential to beskar, delete it on kyber through the management API
 | `start.sh` | Load .env, hydrate auth cache if needed, generate config, start service |
 | `ingress.sh` | Render Caddyfile bound to beskar's public IPv4 and proxy `cliproxy.shunkakinoki.com` to `127.0.0.1:8317` |
 | `wrapper.sh` | Load .env, sync auth cache, exec binary (for CLI usage) |
+| `egress.sh` | Probe Codex egress tunnels, switch a saturated host's exit node, and rebind credentials off saturated regions (timer) |
 
 ### Directory Structure
 
@@ -252,7 +254,6 @@ Each mapped OAuth credential names a different kamino host. That host's public
 address is the account's egress. Credentials not mapped in `kamino-tunnels.json`
 leave from kyber. The four `ollama-cloud` keys share kamino7. The Haiku-only
 credential uses kamino8.
-
 | Account | Host |
 | --- | --- |
 | dosages Codex | kamino1 |
@@ -266,6 +267,69 @@ credential uses kamino8.
 
 `claude-7e57bdb7-shunkakinoki@shunkakinoki.com.json` has no row, so it leaves
 from kyber. Filenames in `kamino-tunnels.json` are the match keys.
+
+#### Codex egress rotation
+
+A Codex region can answer `server_is_overloaded` while every other region
+accepts work. `stream-bootstrap-buffering` hides that from the client, but the
+retry has nowhere to go when every Codex credential sits on its own fixed
+region, so the region has to change. `cliproxy-egress` (timer
+`cliproxyapi-egress`, every 10 minutes on the custody hosts) does the moving:
+
+1. It probes each tunnel that `kamino-tunnels.json` maps to a `codex-`
+   credential with a 16-token streaming request through that tunnel's SOCKS
+   port, using the credential the mapping row names and the management
+   `api-call` endpoint, so the access token never leaves the host and the probe
+   fails rather than leaking out of the host's IP. The backend rejects
+   `stream: false`, and a saturated region reports itself inside the streamed
+   body, which is why the probe is streaming and the body is inspected.
+2. A 5xx, an unreachable tunnel, or an overload message inside an otherwise
+   successful body marks that node red for 15 minutes. A 4xx stays green: a
+   spent account or an expired token says nothing about the region. Saturation
+   is reported per request, so the probe has to fail every attempt
+   (`CLIPROXY_EGRESS_PROBE_ATTEMPTS`) before the node is called red. A tunnel
+   that answers nothing is usually rebuilding its netmap, so the account is left
+   on it until `CLIPROXY_EGRESS_REBIND_DOWN_SECONDS` of silence have passed.
+3. A host that stays red is moved to another exit node from its `exit_node`
+   pool before its account is touched, because a region's capacity depends on
+   the hour and switching the host keeps the account on its own tunnel. The
+   pool is ordered by what each region did at this UTC hour: a region measured
+   green now is tried first, an unmeasured one next, and one measured red last.
+   The tally lives under `geo_stats` in the state file and needs
+   `CLIPROXY_EGRESS_MIN_GEO_SAMPLES` probes before it can reorder anything, so a
+   single bad request does not demote a region. `status` prints that order's
+   head as the HOUR column. The daemon changes the exit node with
+   `tailscale set --exit-node` over SSH, waits for the new netmap, and probes the
+   new region. Only the custody host that holds the row's credential makes that
+   choice, so two custody hosts cannot overwrite each other. If the whole pool
+   refuses work, the host returns to the node it was on.
+4. A credential bound to a host with no working region left is rebound to the
+   least-loaded green node by rewriting `proxy_url` in its auth file under the
+   same `proxy-url.lock` that `start.sh` and `kamino-tunnel.sh` take. CLIProxyAPI
+   hot-reloads auth files and a request already in flight keeps the proxy it
+   dialled, so no turn is cut.
+
+Only `codex-` auth files are ever rewritten, and only hosts whose mapping entry
+is a Codex credential are candidates, so Claude and Ollama egress never moves.
+
+Moves are sticky: nothing returns to the mapping on its own, because a cold
+binding and a fresh upstream session cost more than sitting on a green node.
+`start.sh` therefore honours a recorded move when it stamps `proxy_url` on a
+service start or config reload; the mapping is the baseline it falls back to.
+Placements and chosen exit nodes live in
+`~/.local/state/cliproxyapi/egress.json`. `reset` returns every host to its
+baseline exit node as well as dropping the bindings. A Nix switch re-runs
+activation, which applies the baseline, so a deploy starts the pool from the
+mapping again.
+
+```bash
+cliproxy-egress status                 # each node's last probe and the credentials on it
+cliproxy-egress rotate                 # what the timer runs
+cliproxy-egress reset                  # drop every move, re-derive from the mapping
+CLIPROXY_EGRESS_DRY_RUN=1 cliproxy-egress rotate   # probe and report, rewrite nothing
+```
+
+The probe model is `gpt-6.2-sol`; override it with `CLIPROXY_EGRESS_MODEL`.
 
 A credential row may also set `model_family` to `haiku`, `sonnet`, `opus`, or
 `fable`. The Kyber renderer writes the corresponding `excluded_models` rules to

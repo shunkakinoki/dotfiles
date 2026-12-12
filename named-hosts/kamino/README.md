@@ -69,6 +69,43 @@ resolvers answer only their own network, so lookups that miss MagicDNS
 since networkd manages foreign routing-policy rules; run
 `systemctl restart kamino-docker-egress.service` afterwards.
 
+## Egress region per credential
+
+Each entry in `kamino-tunnels.json` may name an `exit_node`: the exit node that
+entry's traffic leaves from. The entry already binds one credential to one
+host, so this sets the egress region per account rather than per host.
+
+The field is either one node or a pool. The first node is the baseline:
+activation applies it and `cliproxy-egress reset` restores it. The rotation
+daemon may move the host to any other node in the pool when that host's region
+starts refusing work, and it does so without touching the account's tunnel. That
+is the point of the pool: a region's capacity depends on the hour, so pinning one
+city per host cannot track it.
+
+The named nodes must be exit nodes this host may use: Mullvad exit nodes
+(`tailscale exit-node list`, which needs the tailnet's Mullvad add-on to grant
+this host access and a free license slot: the add-on allocates its pool to
+granted devices as they connect, first come, and a host without a slot sees no
+Mullvad nodes at all) or a device that advertises `--advertise-exit-node`. A host
+cannot be its own exit node, all entries sharing a host must agree, and a host
+that also carries another provider's credential may not set it at all: the exit
+node moves every flow on that host, so another provider's OAuth would be dragged
+into the same region. Each of these is an evaluation error. Two credentials of
+the same provider may share a host, because the rotation daemon can land a second
+Codex account on a Codex host on purpose.
+Omitting the field keeps direct egress, which is the right choice when the host
+already sits in the region you want.
+
+This is the static placement. At runtime `cliproxy-egress` on the custody hosts
+probes each tunnel and works the pool: a host whose region goes red is switched
+to the next node in its pool, ordered by what each region measured at the
+current UTC hour, and only an account whose host has no working region left is
+rebound to another tunnel. See
+[the CLIProxyAPI README](../../home-manager/services/cliproxyapi/README.md).
+
+Removing a previously assigned exit node needs one manual step, because
+activation only adds the flag: run `tailscale set --exit-node=` on that host.
+
 Host login uses Tailscale SSH, authorized by the tailnet policy as root. Activation
 adds the declared Galactica, Kyber, and Matic public keys to root's
 `authorized_keys`, preserving provider keys and other existing entries. It sets

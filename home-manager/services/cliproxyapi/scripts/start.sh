@@ -332,18 +332,26 @@ apply_model_policies() {
 }
 
 # Tunnel-mapped credentials get their SOCKS port here as well as from the
-# tunnel, so whichever writer runs last leaves the same value behind.
+# tunnel, so whichever writer runs last leaves the same value behind. A
+# credential the egress rotation moved keeps the node it was moved to: the
+# mapping is the baseline, not the current placement.
 assign_proxy_urls() {
   local auth_dir="$1"
   local mapping_file="$KAMINO_MAPPING_FILE"
   local mapping='[]'
-  local f existing_proxy target_proxy
+  local f existing_proxy target_proxy moved
+  local egress_state="${HOME}/.local/state/cliproxyapi/egress.json"
+  local egress_bindings='{}'
 
   if [ -f "$mapping_file" ]; then
-    mapping="$(@jq@ -c 'map(select(.credential and .port))' "$mapping_file")" || {
+    mapping="$(@jq@ -c 'map(select(.host and .port))' "$mapping_file")" || {
       echo "⚠️  Invalid kamino tunnel mapping: $mapping_file" >&2
       return 1
     }
+  fi
+
+  if [ -r "$egress_state" ]; then
+    egress_bindings="$(@jq@ -c '.bindings // {}' "$egress_state" 2>/dev/null || echo '{}')"
   fi
 
   (
@@ -361,8 +369,18 @@ assign_proxy_urls() {
       fi
 
       # shellcheck disable=SC2016
-      target_proxy="$(@jq@ -r --arg name "$(basename "$f")" \
-        'first(.[] | select(.credential == $name) | "socks5://127.0.0.1:\(.port)") // "direct"' <<<"$mapping")"
+      moved="$(@jq@ -r --arg name "$(basename "$f")" '.[$name] // ""' <<<"$egress_bindings")"
+      target_proxy=""
+      if [ -n "$moved" ]; then
+        # shellcheck disable=SC2016
+        target_proxy="$(@jq@ -r --arg host "$moved" \
+          'first(.[] | select(.host == $host) | "socks5://127.0.0.1:\(.port)") // ""' <<<"$mapping")"
+      fi
+      if [ -z "$target_proxy" ]; then
+        # shellcheck disable=SC2016
+        target_proxy="$(@jq@ -r --arg name "$(basename "$f")" \
+          'first(.[] | select(.credential == $name) | "socks5://127.0.0.1:\(.port)") // "direct"' <<<"$mapping")"
+      fi
 
       if [ "$existing_proxy" != "$target_proxy" ]; then
         # shellcheck disable=SC2016
