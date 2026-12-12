@@ -26,7 +26,7 @@
     },
     {
       "provider": "claude-cliproxy",
-      "model": "claude-fable-5-2"
+      "model": "__CLAUDE_FABLE__"
     }
   ],
   "providerModelPreferences": {},
