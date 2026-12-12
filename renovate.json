@@ -192,7 +192,7 @@
       ]
     },
     {
-      "description": "Floating latest tags have no versioned release to age against, so minimumReleaseAge would hold their digest updates forever",
+      "description": "Floating latest tags have no versioned release to age against, so minimumReleaseAge would hold their digest updates forever; without that quarantine, require review instead of automerge",
       "matchDatasources": [
         "docker"
       ],
@@ -200,7 +200,9 @@
         "eceasy/cli-proxy-api",
         "seakee/cpa-manager-plus"
       ],
-      "minimumReleaseAgeBehaviour": "timestamp-optional"
+      "minimumReleaseAgeBehaviour": "timestamp-optional",
+      "automerge": false,
+      "platformAutomerge": false
     },
     {
       "description": "Patched packages require a manual patch port and clean-install verification",
