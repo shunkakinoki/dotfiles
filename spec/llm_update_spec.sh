@@ -420,7 +420,7 @@ The status should be success
 End
 
 It 'hydrates the versioned Aliyun DeepSeek model behind the canonical alias'
-When run bash -c "section=\$(sed -n '/name: \"aliyun\"/,/name: \"opencode\"/p' config/cliproxyapi/config.template.yaml); printf '%s\n' \"\$section\" | grep -q 'name: \"deepseek-v4-flash-0731\"' && printf '%s\n' \"\$section\" | grep -q 'alias: \"deepseek-v4.1-flash\"'"
+When run bash -c "section=\$(sed -n '/name: \"aliyun\"/,/name: \"opencode\"/p' config/cliproxyapi/config.template.yaml); grep -q 'name: \"deepseek-v4-flash-0731\"' <<<\"\$section\" && grep -q 'alias: \"deepseek-v4.1-flash\"' <<<\"\$section\""
 The status should be success
 End
 
