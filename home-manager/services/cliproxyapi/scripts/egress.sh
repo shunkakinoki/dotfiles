@@ -8,7 +8,8 @@
 #
 # * A red host is moved to another exit node from its `exit_node` pool, which
 #   keeps the account on its own tunnel. Only the custody host holding the row's
-#   credential may switch it.
+#   credential may switch it. Candidate order comes from what each region did at
+#   this UTC hour, because a region's peak follows its own local day.
 # * A credential whose host has no green exit node left is rebound to another
 #   tunnel by rewriting `proxy_url` in its auth file. CLIProxyAPI hot-reloads
 #   auth files, and a request that already started keeps the proxy it dialled,
@@ -50,6 +51,9 @@ PROBE_RETRY_SECONDS="${CLIPROXY_EGRESS_RETRY_SECONDS:-3}"
 # tailscaled has reconciled the new netmap, and probing before that measures the
 # old region.
 GEO_SETTLE_SECONDS="${CLIPROXY_EGRESS_GEO_SETTLE_SECONDS:-8}"
+# Below this many probes for the current hour, a region's record is noise and the
+# pool's own order decides.
+MIN_GEO_SAMPLES="${CLIPROXY_EGRESS_MIN_GEO_SAMPLES:-3}"
 DRY_RUN="${CLIPROXY_EGRESS_DRY_RUN:-0}"
 CODEX_RESPONSES_URL="https://chatgpt.com/backend-api/codex/responses"
 CODEX_USER_AGENT="codex-tui/0.149.1 (Mac OS 26.5.2; arm64) iTerm.app/3.6.11 (codex-tui; 0.149.1)"
@@ -61,7 +65,8 @@ Usage: cliproxy-egress [rotate|status|reset]
   rotate  Probe every Codex egress node, move a red host to another exit node
           from its pool, then rebind any credential that still has no green node
           (default; runs from cliproxyapi-egress.timer).
-  status  Print each node's last probe, its exit node and the credentials on it.
+  status  Print each node's last probe, its exit node, the region with the best
+          record at this hour and the credentials on it.
   reset   Drop every move and re-derive bindings and exit nodes from
           kamino-tunnels.json.
 
@@ -170,6 +175,53 @@ node_is_red() {
   is_node "$host" "$nodes" || return 1
   "$JQ" -e --arg host "$host" --argjson now "$now" \
     '((.["nodes"][$host].red_until // 0) > $now)' <<<"$state" >/dev/null
+}
+
+# A region fills and drains with its own local day, so its record is kept per UTC
+# hour: an average across the day would describe no hour in particular.
+geo_hour() { date -u +%H; }
+
+tally_geo() {
+  local host="$1" geo="$2" result="$3" state="$4" hour key
+  [ -n "$geo" ] || {
+    printf '%s' "$state"
+    return 0
+  }
+  hour="$(geo_hour)"
+  if [ "$result" = "healthy" ]; then key=ok; else key=bad; fi
+  "$JQ" -c --arg host "$host" --arg geo "$geo" --arg hour "$hour" --arg key "$key" \
+    '.["geo_stats"][$host][$geo][$hour][$key] += 1' <<<"$state"
+}
+
+# The pool in the order worth trying at this hour: a region measured green now
+# first, then one with no record yet, then one measured red. The minimum sample
+# count is what keeps a single bad probe from demoting a region for good.
+geo_candidates() {
+  local host="$1" state="$2" nodes="$3" hour
+  hour="$(geo_hour)"
+  "$JQ" -r --arg host "$host" --arg hour "$hour" --argjson min "$MIN_GEO_SAMPLES" \
+    --argjson nodes "$nodes" --argjson state "$state" '
+    ($state["geo_stats"] // {}) as $stats
+    | [ $nodes[] | select(.host == $host) | .geos[] | select(. != "") ] as $pool
+    | [ range(0; $pool | length) as $i
+        | $pool[$i] as $geo
+        | ($stats[$host][$geo][$hour] // {}) as $h
+        | ($h.ok // 0) as $ok | ($h.bad // 0) as $bad
+        | ($ok + $bad) as $n
+        | {geo: $geo, i: $i, n: $n,
+           rate: (if $n >= $min then ($ok / $n) else 1 end)} ]
+    | sort_by([- (.rate), -(.n), .i]) | .[].geo' <<<"{}"
+}
+
+# "<region> <ok>/<n>" for the hour, from the same record geo_candidates reads.
+geo_hour_record() {
+  local host="$1" state="$2" nodes="$3" geo hour
+  geo="$(geo_candidates "$host" "$state" "$nodes" | head -n 1)"
+  [ -n "$geo" ] || return 0
+  hour="$(geo_hour)"
+  "$JQ" -r --arg host "$host" --arg geo "$geo" --arg hour "$hour" \
+    '. as $s | ($s["geo_stats"][$host][$geo][$hour] // {}) as $h
+     | "\($geo) \((($h.ok // 0)))/\((($h.ok // 0) + ($h.bad // 0)))"' <<<"$state"
 }
 
 # The exit node is a host-level setting, so only the custody host that holds the
@@ -307,7 +359,7 @@ bind_auth() {
 }
 
 rotate() {
-  local nodes files targets probe_auth state now counts node host port credential auth result name current target port_of_target
+  local nodes files targets probe_auth state now counts node host port credential auth result name current target port_of_target probed_geo candidates
   nodes="$(codex_nodes)" || die "invalid JSON in $MAPPING_FILE"
   if [ "$("$JQ" -r 'length' <<<"$nodes")" -eq 0 ]; then
     echo "no codex egress node in $MAPPING_FILE; nothing to rotate" >&2
@@ -345,7 +397,9 @@ rotate() {
     # account that would carry the traffic, and its token is the one in use.
     auth="$("$JQ" -c --arg name "$credential" 'map(select(.name == $name))[0] // empty' <<<"$files")"
     [ -n "$auth" ] || auth="$probe_auth"
+    probed_geo="$(node_geo "$host" "$state" "$nodes")"
     result="$(probe_node "socks5://127.0.0.1:${port}" "$auth")"
+    state="$(tally_geo "$host" "$probed_geo" "$result" "$state")"
     # A red node keeps its deadline until a probe clears it; a healthy one
     # clears it immediately, so recovery needs no separate timer.
     if [ "$result" = "healthy" ]; then
@@ -360,9 +414,10 @@ rotate() {
   done < <("$JQ" -c '.[]' <<<"$nodes")
 
   # A region's capacity depends on the hour, so a red host is first given a new
-  # exit node instead of losing its account: walk the host's pool and keep the
-  # first region that answers. The credential stays on its own tunnel, so this
-  # costs no cold bind, and only the custody host holding it makes the choice.
+  # exit node instead of losing its account: walk the host's pool in the order its
+  # regions have earned at this hour and keep the first that answers. The
+  # credential stays on its own tunnel, so this costs no cold bind, and only the
+  # custody host holding it makes the choice.
   while IFS= read -r node; do
     host="$("$JQ" -r '.host' <<<"$node")"
     credential="$("$JQ" -r '.credential // ""' <<<"$node")"
@@ -371,6 +426,7 @@ rotate() {
     pool="$(node_geos "$host" "$nodes")"
     [ "$(printf '%s\n' "$pool" | grep -c .)" -gt 1 ] || continue
     current="$(node_geo "$host" "$state" "$nodes")"
+    candidates="$(geo_candidates "$host" "$state" "$nodes")"
     auth="$("$JQ" -c --arg name "$credential" 'map(select(.name == $name))[0] // empty' <<<"$files")"
     [ -n "$auth" ] || auth="$probe_auth"
     port="$("$JQ" -r '.port' <<<"$node")"
@@ -382,6 +438,7 @@ rotate() {
       set_geo "$host" "$geo" || continue
       sleep "$GEO_SETTLE_SECONDS"
       result="$(probe_node "socks5://127.0.0.1:${port}" "$auth")"
+      state="$(tally_geo "$host" "$geo" "$result" "$state")"
       if [ "$result" = "healthy" ]; then
         state="$("$JQ" -c --arg host "$host" --arg geo "$geo" \
           --arg result "$result" --argjson now "$now" \
@@ -395,7 +452,7 @@ rotate() {
         --argjson now "$now" --argjson red "$((now + RED_SECONDS))" \
         '.["nodes"][$host] = {result: $result, probed_at: $now, red_until: $red}' <<<"$state")"
       printf '%s %s on %s\n' "$host" "$result" "$geo" >&2
-    done <<<"$pool"
+    done <<<"$candidates"
     # No region accepted work; go back to the road the host was on, so a later
     # pass starts from the same place instead of drifting through the pool.
     if [ -z "$switched" ] && [ -n "$current" ]; then
@@ -447,7 +504,7 @@ disk_codex_names() {
 }
 
 status() {
-  local nodes state host result probed red name place geo baseline
+  local nodes state host result probed red name place geo baseline record
   local -A placed=()
   nodes="$(codex_nodes)" || die "invalid JSON in $MAPPING_FILE"
   state="$(load_state)"
@@ -456,7 +513,7 @@ status() {
     [ -n "$place" ] || continue
     placed[$place]="${placed[$place]:-}${placed[$place]:+, }$name"
   done < <(disk_codex_names)
-  printf '%-10s %-24s %-8s %-32s %s\n' NODE PROBE RED GEO CREDENTIALS
+  printf '%-10s %-24s %-8s %-32s %-22s %s\n' NODE PROBE RED GEO HOUR CREDENTIALS
   while IFS= read -r host; do
     result="$("$JQ" -r --arg host "$host" '.["nodes"][$host].result // "unknown"' <<<"$state")"
     probed="$("$JQ" -r --arg host "$host" '.["nodes"][$host].probed_at // 0
@@ -470,7 +527,9 @@ status() {
     elif [ "$geo" = "$baseline" ]; then
       geo="${geo} (baseline)"
     fi
-    printf '%-10s %-24s %-8s %-32s %s\n' "$host" "$result $probed" "$red" "$geo" "${placed[$host]:--}"
+    record="$(geo_hour_record "$host" "$state" "$nodes" | sed 's/\.mullvad\.ts\.net / /')"
+    printf '%-10s %-24s %-8s %-32s %-22s %s\n' "$host" "$result $probed" "$red" "$geo" \
+      "${record:--}" "${placed[$host]:--}"
   done < <("$JQ" -r '.[].host' <<<"$nodes")
 }
 

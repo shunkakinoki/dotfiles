@@ -291,10 +291,16 @@ region, so the region has to change. `cliproxy-egress` (timer
 3. A host that stays red is moved to another exit node from its `exit_node`
    pool before its account is touched, because a region's capacity depends on
    the hour and switching the host keeps the account on its own tunnel. The
-   daemon changes it with `tailscale set --exit-node` over SSH, waits for the new
-   netmap, and probes the new region. Only the custody host that holds the row's
-   credential makes that choice, so two custody hosts cannot overwrite each
-   other. If the whole pool refuses work, the host returns to the node it was on.
+   pool is ordered by what each region did at this UTC hour: a region measured
+   green now is tried first, an unmeasured one next, and one measured red last.
+   The tally lives under `geo_stats` in the state file and needs
+   `CLIPROXY_EGRESS_MIN_GEO_SAMPLES` probes before it can reorder anything, so a
+   single bad request does not demote a region. `status` prints that order's
+   head as the HOUR column. The daemon changes the exit node with
+   `tailscale set --exit-node` over SSH, waits for the new netmap, and probes the
+   new region. Only the custody host that holds the row's credential makes that
+   choice, so two custody hosts cannot overwrite each other. If the whole pool
+   refuses work, the host returns to the node it was on.
 4. A credential bound to a host with no working region left is rebound to the
    least-loaded green node by rewriting `proxy_url` in its auth file under the
    same `proxy-url.lock` that `start.sh` and `kamino-tunnel.sh` take. CLIProxyAPI

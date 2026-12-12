@@ -148,14 +148,28 @@ cleanup_egress() {
 # from the geo directory, the way real tailscaled already knows it from the
 # mapping, so a probe before any switch measures the baseline region.
 set_pool() {
-  jq 'map(if ((.credential // "") | startswith("codex-"))
-        then .exit_node = ["geo1.mullvad.ts.net", "geo2.mullvad.ts.net"]
+  local geos
+  if [ "$#" -gt 0 ]; then geos=("$@"); else geos=(geo1.mullvad.ts.net geo2.mullvad.ts.net); fi
+  jq --argjson geos "$(printf '%s\n' "${geos[@]}" | jq -R . | jq -sc .)" \
+    'map(if ((.credential // "") | startswith("codex-"))
+        then .exit_node = $geos
         else . end)' "$TEMP_EGRESS/kamino-tunnels.json" >"$TEMP_EGRESS/map.json" &&
     mv -f "$TEMP_EGRESS/map.json" "$TEMP_EGRESS/kamino-tunnels.json"
   local h
   for h in 1 2 3 4; do
-    printf '%s\n' 'geo1.mullvad.ts.net' >"$GEO_DIR/kamino$h"
+    printf '%s\n' "${geos[0]}" >"$GEO_DIR/kamino$h"
   done
+}
+
+# A region's record is what the pool order is read from, so seed one directly
+# instead of depending on what a real probe would have measured.
+seed_geo_record() {
+  local host="$1" geo="$2" ok="$3" bad="$4" state='{}'
+  mkdir -p "$(dirname "$(state_file)")"
+  [ -f "$(state_file)" ] && state="$(cat "$(state_file)")"
+  jq -c --arg host "$host" --arg geo "$geo" --arg hour "$(date -u +%H)" \
+    --argjson ok "$ok" --argjson bad "$bad" \
+    '.geo_stats[$host][$geo][$hour] = {ok: $ok, bad: $bad}' <<<"$state" >"$(state_file)"
 }
 
 Before 'setup_egress'
@@ -345,6 +359,47 @@ export FAKE_OVERLOAD_GEOS='geo1.mullvad.ts.net'
 When run bash -c 'HOME="$1" bash "$1/egress.sh" >/dev/null 2>&1; HOME="$1" bash "$1/egress.sh" status' _ "$TEMP_EGRESS"
 The output should match pattern '*kamino1*geo2.mullvad.ts.net*'
 The output should match pattern '*kamino1*codex-dosages.json*'
+End
+
+It 'prefers the region whose record at this hour is green'
+set_pool geo1.mullvad.ts.net geo2.mullvad.ts.net geo3.mullvad.ts.net
+seed_geo_record kamino1 geo2.mullvad.ts.net 0 3
+seed_geo_record kamino1 geo3.mullvad.ts.net 3 0
+export FAKE_OVERLOAD_GEOS='geo1.mullvad.ts.net geo2.mullvad.ts.net'
+When call egress
+The status should be success
+The stderr should include 'kamino1 healthy on geo3.mullvad.ts.net'
+The stderr should not include 'kamino1 overloaded on geo2.mullvad.ts.net'
+End
+
+It 'keeps the pool order until a region has enough samples at this hour'
+set_pool geo1.mullvad.ts.net geo2.mullvad.ts.net geo3.mullvad.ts.net
+seed_geo_record kamino1 geo2.mullvad.ts.net 1 0
+seed_geo_record kamino1 geo3.mullvad.ts.net 0 1
+export FAKE_OVERLOAD_GEOS='geo1.mullvad.ts.net geo3.mullvad.ts.net'
+When call egress
+The status should be success
+The stderr should include 'kamino1 healthy on geo2.mullvad.ts.net'
+The stderr should not include 'on geo3.mullvad.ts.net'
+End
+
+It 'records each region outcome under the hour it happened'
+set_pool
+export FAKE_OVERLOAD_GEOS='geo1.mullvad.ts.net'
+When call egress
+The status should be success
+The stderr should include 'kamino1 healthy on geo2.mullvad.ts.net'
+The contents of file "$(state_file)" should include '"bad": 1'
+The contents of file "$(state_file)" should include '"ok": 1'
+End
+
+It 'shows the region with the best record at this hour'
+set_pool geo1.mullvad.ts.net geo2.mullvad.ts.net
+seed_geo_record kamino1 geo2.mullvad.ts.net 4 0
+When call egress status
+The status should be success
+The line 1 of output should match pattern 'NODE*PROBE*RED*GEO*HOUR*CREDENTIALS'
+The output should match pattern '*kamino1*geo2 4/4*'
 End
 End
 

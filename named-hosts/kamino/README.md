@@ -98,8 +98,9 @@ already sits in the region you want.
 
 This is the static placement. At runtime `cliproxy-egress` on the custody hosts
 probes each tunnel and works the pool: a host whose region goes red is switched
-to the next node in its pool, and only an account whose host has no working
-region left is rebound to another tunnel. See
+to the next node in its pool, ordered by what each region measured at the
+current UTC hour, and only an account whose host has no working region left is
+rebound to another tunnel. See
 [the CLIProxyAPI README](../../home-manager/services/cliproxyapi/README.md).
 
 Removing a previously assigned exit node needs one manual step, because
