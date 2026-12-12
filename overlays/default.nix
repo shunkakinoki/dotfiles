@@ -55,7 +55,15 @@
   (_: prev: {
     # gh-stack 0.3.0's cmd tests spawn git per rebase case and exceed Go's 600s
     # test timeout on loaded hosts, failing every NixOS build that includes it.
-    gh-stack = prev.gh-stack.overrideAttrs (_: {
+    gh-stack = prev.gh-stack.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [ ./gh-stack/create.patch ];
+      postPatch = (old.postPatch or "") + ''
+        cp ${./gh-stack/body_filter.go} internal/github/body_filter.go
+        cp ${./gh-stack/body_filter_test.go} internal/github/body_filter_test.go
+      '';
+      postBuild = (old.postBuild or "") + ''
+        go test -run ^TestStackCreateBody$ ./internal/github
+      '';
       doCheck = false;
     });
   })

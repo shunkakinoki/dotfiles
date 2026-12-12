@@ -1,0 +1,5 @@
+--- a/internal/github/github.go
++++ b/internal/github/github.go
+@@ -188 +188 @@
+-			Body:         body,
++			Body:         c.filterCreateBody(base, head, body),
