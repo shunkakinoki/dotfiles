@@ -813,6 +813,7 @@ openrouter-presets
 verboo
 commandcode
 surplus
+morph-deepseek-fallback
 surplus-deepseek-bulk-fallback
 surplus-deepseek-bulk-fallback-2
 surplus-deepseek-bulk-fallback-3
