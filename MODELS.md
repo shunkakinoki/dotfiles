@@ -60,6 +60,21 @@ because the upstream ID differs from the canonical one:
 | `__DEEPSEEK_FLASH_0731__` | `deepseek-v4-flash-0731` | Aliyun, aliased back to `deepseek-v4.1-flash-1017` |
 | `__DEEPSEEK_FLASH_ZEN__` | `deepseek-v4-flash` | OpenCode Zen, aliased back to `deepseek-v4.1-flash-1017` |
 
+## Media generation
+
+[models.image.json](models.image.json) and [models.video.json](models.video.json)
+list the exact provider IDs approved for image and video generation. The first
+ID in each list is the default. Use only IDs from the list for the requested
+medium. If the list is missing, invalid or empty, stop before generating.
+
+Model approval covers generation only. A person must review and approve each
+image or video separately before use or publication.
+
+These catalogs are independent of the CLI aliases and provider routing.
+`make llm-update` leaves them unchanged. When the approved IDs or their order
+change, update the corresponding catalog and [its tests](spec/media_models_spec.sh)
+together. Run `shellspec spec/media_models_spec.sh` to verify both lists.
+
 ## Bulk models
 
 [models.bulks.json](models.bulks.json) is the source of truth for Surplus bulk
