@@ -717,7 +717,7 @@ End
 It 'keeps provider selection sticky for one hour per client session'
 When run bash -c "sed -n '/^routing:/,/^[a-z]/p' '$PWD/config/cliproxyapi/config.template.yaml'"
 The output should include 'session-affinity: true'
-The output should include 'session-affinity-ttl: "1h"'
+The output should include 'session-affinity-ttl: "15m"'
 The output should include 'strategy: "round-robin"'
 The status should be success
 End
@@ -964,7 +964,7 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
   grep -Fxq "request-retry: 3" "$file" || exit 1
   grep -Fxq "max-retry-interval: 10" "$file" || exit 1
   grep -Fxq "save-cooldown-status: false" "$file" || exit 1
-  grep -Fxq "transient-error-cooldown-seconds: 60" "$file" || exit 1
+  grep -Fxq "transient-error-cooldown-seconds: 30" "$file" || exit 1
 done'
 The status should be success
 End

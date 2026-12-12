@@ -144,7 +144,7 @@ disable-cooling: false
 save-cooldown-status: false
 # Cooldown duration in seconds for transient upstream errors (408/500/502/503/504).
 # Set to 0 to keep the legacy 60-second cooldown; set to -1 to disable transient error cooldowns.
-transient-error-cooldown-seconds: 60
+transient-error-cooldown-seconds: 30
 # When true, globally disable Claude request cloaking (the Claude Code CLI disguise and
 # system prompt replacement), so the original system prompt is passed through to Claude as-is.
 # Individual credentials can still override this: a claude-api-key entry via its "cloak.mode",
@@ -199,7 +199,7 @@ routing:
   # OAuth/Ollama (300), Aliyun (200),
   # Verboo/CommandCode/Surplus (150), OpenRouter (100), OpenCode Go (90), and lower tiers.
   # Failover still rebinds when the bound plan 429s.
-  session-affinity-ttl: "1h"
+  session-affinity-ttl: "15m"
   # When true (default), subagents (child sessions with parent references) inherit and bind
   # to the parent's upstream credential across all providers, maximizing Prompt/KV Cache
   # reuse and minimizing TTFT. Ignored when routing.session-affinity is false.
