@@ -205,16 +205,16 @@
   (_: prev: {
     boat-cli = prev.stdenvNoCC.mkDerivation rec {
       pname = "boat-cli";
-      version = "1.0.145";
+      version = "1.0.150";
       src = prev.fetchurl {
         url = "https://github.com/ariana-dot-dev/agent-server/releases/download/boat-cli-v${version}/boat-${
           if prev.stdenv.hostPlatform.isDarwin then "darwin" else "linux"
         }-${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "x64"}";
         sha256 =
           {
-            "aarch64-darwin" = "1x237gljl3fhfx9996r7d3g5i2aqwq93p350jsv124myg90kgxf3";
-            "aarch64-linux" = "18s20b7fs4fxq0yv820vbh2wa5byjs2akvlv4sxcrng3c87l181p";
-            "x86_64-linux" = "1a6w8sapn9a1gr6vlj07aynygy9hdwvblyi6rwb0iziams11jy1d";
+            "aarch64-darwin" = "07h6yhlzxfc247as4xxvxlkz19nhm14gv4nqacgpzqi4vlll93l8";
+            "aarch64-linux" = "105wnkk48nfk7l6g5lb3hz6d98rgmyrsiw9yh5s4c06821p0vss4";
+            "x86_64-linux" = "1la78zrrniw2rs6f04n13hmjkpbr651ikzgzziwmml4w284nil62";
           }
           .${prev.stdenv.hostPlatform.system};
       };
@@ -336,20 +336,20 @@
 
     moshi-hook = prev.stdenv.mkDerivation rec {
       pname = "moshi-hook";
-      version = "0.4.80";
+      version = "0.4.81";
       src = prev.fetchurl {
         url = "https://cdn.getmoshi.app/hook/v${version}/moshi-hook_${
           if prev.stdenv.hostPlatform.isDarwin then "Darwin" else "Linux"
         }_${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "x86_64"}.tar.gz";
         sha256 =
           if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isx86_64 then
-            "1aa00c26528c2906a6ce47bf4fe3459e666ec1af4043b095bbd2f3da74d17e85"
+            "e4f98143180ecd0a1389fda31562854bf2246a1329aacffc00dc6bfa99fb7a49"
           else if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isAarch64 then
-            "7885aab2a6a4a4d7e9511e009138460c0ea3f88405933201102313c4e425d90a"
+            "abafb36328e64f5b25337d500b5f3589b0c4bc799bad1a89d8abf2c3cdb58fce"
           else if prev.stdenv.hostPlatform.isDarwin && prev.stdenv.hostPlatform.isAarch64 then
-            "6ada36e8e270d3f0a27c2bf89cafd2fd4d6c118733e1c8f99aadf342ad3d23e5"
+            "ef996e30adbd1e8213bc089eef8eaffc508ff1f47c086a6a052713cb115e0c8d"
           else
-            "ad9c141dc26d5c7d24b6af3e7d636c37634f5ef90afbc09258234a80dcb68d5b";
+            "34d9bfbcc22207b3bf7d6fc26c814a03aca7dc4ac4e1b481e369aedc726bd6d2";
       };
       sourceRoot = ".";
       dontConfigure = true;
