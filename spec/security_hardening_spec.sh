@@ -1028,6 +1028,7 @@ When run bash -c '
         grep -Fq -- "--ulimit core=0:0" "'"$PWD"'/$f" || { echo "missing core ulimit in $f"; exit 2; }
       done
       jq -e ".customManagers | map(.managerFilePatterns[]) | index(\"/^home-manager/services/docker-postgres/start-postgres\\\\.sh$/\") != null" "'"$PWD"'/renovate.json" >/dev/null || exit 3
+      jq -e "[.packageRules[] | select(.minimumReleaseAgeBehaviour == \"timestamp-optional\")] | length > 0 and all(.automerge == false and .platformAutomerge == false)" "'"$PWD"'/renovate.json" >/dev/null || exit 18
       ! grep -Fq -- "--remote-debugging-port=9222" "'"$PWD"'/home-manager/services/obsidian/obsidian-headless.sh" || exit 4
       grep -Fq "LimitCORE=0" "'"$PWD"'/config/k3s/k3s.service" || exit 5
       ! grep -Fq "LimitCORE=infinity" "'"$PWD"'/config/k3s/k3s.service" || exit 6
