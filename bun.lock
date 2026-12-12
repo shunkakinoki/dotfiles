@@ -12,7 +12,7 @@
         "@earendil-works/pi-coding-agent": "1.5.2",
         "@github/copilot": "^1.0.120",
         "@google/gemini-cli": "^0.72.0",
-        "@google/jules": "^0.1.42",
+        "@google/jules": "0.1.42",
         "@googleworkspace/cli": "^0.22.5",
         "@higgsfield/cli": "^1.2.2",
         "@oh-my-pi/pi-coding-agent": "^19.4.3",
@@ -99,6 +99,7 @@
     "playwright-chromium",
   ],
   "patchedDependencies": {
+    "@google/jules@0.1.42": "patches/@google__jules@0.1.42.patch",
     "frog@1.1.0": "patches/frog@1.1.0.patch",
     "openclaw@2026.10.8": "patches/openclaw@2026.10.8.patch",
     "@earendil-works/pi-coding-agent@1.5.2": "patches/pi-coding-agent@1.5.2.patch",
