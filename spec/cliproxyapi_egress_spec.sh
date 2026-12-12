@@ -79,6 +79,12 @@ JSON
     esac
   }
   geo="$(cat "$GEO_DIR/$(host_for_port "$port")" 2>/dev/null || true)"
+  if [ -n "${FAKE_SETTLE_GEO:-}" ] && [ "$geo" = "$FAKE_SETTLE_GEO" ] \
+    && [ ! -f "$CURL_LOG.settled.$port" ]; then
+    : >"$CURL_LOG.settled.$port"
+    echo '{"error":"request failed"}'
+    exit 22
+  fi
   if [ -n "$geo" ] && listed "${FAKE_OVERLOAD_GEOS:-}" "$geo"; then
     jq -nc '{status_code: 503, body: ({error: {type: "server_is_overloaded"}} | tojson)}'
     exit 0
@@ -222,11 +228,21 @@ The stderr should not include 'bound '
 End
 
 It 'treats a tunnel that answers nothing as red'
-export FAKE_DOWN_PORTS=1083
+export FAKE_DOWN_PORTS=1083 CLIPROXY_EGRESS_REBIND_DOWN_SECONDS=0
 When call egress
 The status should be success
 The stderr should include 'kamino3 unreachable'
 The contents of file "$(auth_file codex-shun.json)" should include '"proxy_url": "socks5://127.0.0.1:1081"'
+End
+
+It 'leaves an account on a silent tunnel during the pass that first sees it'
+export FAKE_DOWN_PORTS=1083
+When call egress
+The status should be success
+The stderr should include 'kamino3 unreachable'
+The stderr should not include 'bound '
+The contents of file "$(auth_file codex-shun.json)" should include '"proxy_url": "socks5://127.0.0.1:1083"'
+The contents of file "$(state_file)" should include '"down_since"'
 End
 
 It 'keeps a spent account on its node, because the region is fine'
@@ -370,6 +386,15 @@ When call egress
 The status should be success
 The stderr should include 'kamino1 healthy on geo3.mullvad.ts.net'
 The stderr should not include 'kamino1 overloaded on geo2.mullvad.ts.net'
+End
+
+It 'retries a fresh exit node before calling it unreachable'
+set_pool
+export FAKE_OVERLOAD_GEOS='geo1.mullvad.ts.net' FAKE_SETTLE_GEO='geo2.mullvad.ts.net'
+When call egress
+The status should be success
+The stderr should include 'kamino1 healthy on geo2.mullvad.ts.net'
+The contents of file "$(state_file)" should include '"geo": "geo2.mullvad.ts.net"'
 End
 
 It 'keeps the pool order until a region has enough samples at this hour'

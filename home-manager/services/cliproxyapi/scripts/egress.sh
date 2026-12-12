@@ -43,9 +43,13 @@ LOCK_FILE="${CONFIG_DIR}/proxy-url.lock"
 PROBE_MODEL="${CLIPROXY_EGRESS_MODEL:-gpt-6.2-sol}"
 RED_SECONDS="${CLIPROXY_EGRESS_RED_SECONDS:-900}"
 # The upstream reports saturation per request, not per region: sequential calls
-# from the same account seconds apart disagree. One sample is noise, so a failed
-# probe is asked again before the node is called red.
+# from the same account seconds apart disagree, so a run of failures is what
+# makes a region red, not one.
 PROBE_RETRY_SECONDS="${CLIPROXY_EGRESS_RETRY_SECONDS:-3}"
+PROBE_ATTEMPTS="${CLIPROXY_EGRESS_PROBE_ATTEMPTS:-3}"
+# A tunnel that answers nothing is usually being re-established rather than gone,
+# so its account is left where it is until it has been silent this long.
+REBIND_DOWN_SECONDS="${CLIPROXY_EGRESS_REBIND_DOWN_SECONDS:-900}"
 # A region's capacity depends on the hour, so a red node is first moved to
 # another exit node on the same host. The switch only takes effect once
 # tailscaled has reconciled the new netmap, and probing before that measures the
@@ -54,6 +58,9 @@ GEO_SETTLE_SECONDS="${CLIPROXY_EGRESS_GEO_SETTLE_SECONDS:-8}"
 # Below this many probes for the current hour, a region's record is noise and the
 # pool's own order decides.
 MIN_GEO_SAMPLES="${CLIPROXY_EGRESS_MIN_GEO_SAMPLES:-3}"
+# When the whole service is saturated, no city is better than the last one, so the
+# walk is bounded: the record picks the order and these are the only tries.
+GEO_TRIES="${CLIPROXY_EGRESS_GEO_TRIES:-2}"
 DRY_RUN="${CLIPROXY_EGRESS_DRY_RUN:-0}"
 CODEX_RESPONSES_URL="https://chatgpt.com/backend-api/codex/responses"
 CODEX_USER_AGENT="codex-tui/0.149.1 (Mac OS 26.5.2; arm64) iTerm.app/3.6.11 (codex-tui; 0.149.1)"
@@ -105,16 +112,16 @@ management() {
       --config <(curl_bearer "$MANAGEMENT_KEY") \
       -H 'Content-Type: application/json' --data-binary @- \
       "${MANAGEMENT_URL%/}${path}")" || {
-      echo "cliproxy-egress: $method $path failed: ${out:-no response}" >&2
-      return 1
-    }
+        echo "cliproxy-egress: $method $path failed: ${out:-no response}" >&2
+        return 1
+      }
   else
     out="$("$CURL" -sS --fail-with-body --max-time 90 -X "$method" \
       --config <(curl_bearer "$MANAGEMENT_KEY") \
       "${MANAGEMENT_URL%/}${path}")" || {
-      echo "cliproxy-egress: $method $path failed: ${out:-no response}" >&2
-      return 1
-    }
+        echo "cliproxy-egress: $method $path failed: ${out:-no response}" >&2
+        return 1
+      }
   fi
   printf '%s\n' "$out"
 }
@@ -235,9 +242,9 @@ set_geo() {
   fi
   "$SSH" -o BatchMode=yes -o ConnectTimeout=15 "root@${host}" \
     "tailscale set --exit-node=${geo}" >/dev/null || {
-    echo "cliproxy-egress: could not set $host exit node to $geo" >&2
-    return 1
-  }
+      echo "cliproxy-egress: could not set $host exit node to $geo" >&2
+      return 1
+    }
   echo "set $host exit node -> $geo" >&2
 }
 
@@ -279,13 +286,13 @@ classify() {
 
 probe_node() {
   local proxy="$1" auth="$2" attempt result
-  for attempt in 1 2; do
+  for attempt in $(seq 1 "$PROBE_ATTEMPTS"); do
     result="$(probe_once "$proxy" "$auth")"
     if [ "$result" = "healthy" ]; then
       printf '%s' "$result"
       return 0
     fi
-    if [ "$attempt" = 1 ]; then
+    if [ "$attempt" -lt "$PROBE_ATTEMPTS" ]; then
       sleep "$PROBE_RETRY_SECONDS"
     fi
   done
@@ -324,6 +331,33 @@ probe_once() {
   body="$("$JQ" -r 'if (.body | type) == "string" then .body else (.body | tostring) end' \
     <<<"${response:-null}" 2>/dev/null || true)"
   classify "$code" "$body"
+}
+
+# Records one probe outcome. down_since marks when a host first went silent, not
+# when a region refused work: a silent tunnel usually refills on its own, while a
+# region that answered with saturation is the reason to move the account.
+record_probe() {
+  local host="$1" result="$2" now="$3" state="$4" geo="${5:-}" down red
+  down="$("$JQ" -r --arg host "$host" '.["nodes"][$host].down_since // 0' <<<"$state")"
+  case "$result" in
+  healthy)
+    red=0
+    down=0
+    ;;
+  unreachable)
+    [ "$down" != "0" ] || down="$now"
+    red="$((now + RED_SECONDS))"
+    ;;
+  *)
+    down=0
+    red="$((now + RED_SECONDS))"
+    ;;
+  esac
+  "$JQ" -c --arg host "$host" --arg result "$result" --arg geo "$geo" \
+    --argjson now "$now" --argjson down "$down" --argjson red "$red" '
+    .["nodes"][$host] = ((.["nodes"][$host] // {})
+      + {result: $result, probed_at: $now, red_until: $red, down_since: $down}
+      + (if $geo == "" then {} else {geo: $geo} end))' <<<"$state"
 }
 
 load_state() {
@@ -400,16 +434,7 @@ rotate() {
     probed_geo="$(node_geo "$host" "$state" "$nodes")"
     result="$(probe_node "socks5://127.0.0.1:${port}" "$auth")"
     state="$(tally_geo "$host" "$probed_geo" "$result" "$state")"
-    # A red node keeps its deadline until a probe clears it; a healthy one
-    # clears it immediately, so recovery needs no separate timer.
-    if [ "$result" = "healthy" ]; then
-      state="$("$JQ" -c --arg host "$host" --arg result "$result" --argjson now "$now" \
-        '.["nodes"][$host] = {result: $result, probed_at: $now, red_until: 0}' <<<"$state")"
-    else
-      state="$("$JQ" -c --arg host "$host" --arg result "$result" \
-        --argjson now "$now" --argjson red "$((now + RED_SECONDS))" \
-        '.["nodes"][$host] = {result: $result, probed_at: $now, red_until: $red}' <<<"$state")"
-    fi
+    state="$(record_probe "$host" "$result" "$now" "$state")"
     printf '%s %s\n' "$host" "$result" >&2
   done < <("$JQ" -c '.[]' <<<"$nodes")
 
@@ -426,7 +451,7 @@ rotate() {
     pool="$(node_geos "$host" "$nodes")"
     [ "$(printf '%s\n' "$pool" | grep -c .)" -gt 1 ] || continue
     current="$(node_geo "$host" "$state" "$nodes")"
-    candidates="$(geo_candidates "$host" "$state" "$nodes")"
+    candidates="$(geo_candidates "$host" "$state" "$nodes" | grep -vx "$current" | head -n "$GEO_TRIES")"
     auth="$("$JQ" -c --arg name "$credential" 'map(select(.name == $name))[0] // empty' <<<"$files")"
     [ -n "$auth" ] || auth="$probe_auth"
     port="$("$JQ" -r '.port' <<<"$node")"
@@ -438,20 +463,20 @@ rotate() {
       set_geo "$host" "$geo" || continue
       sleep "$GEO_SETTLE_SECONDS"
       result="$(probe_node "socks5://127.0.0.1:${port}" "$auth")"
+      if [ "$result" = "unreachable" ]; then
+        # A fresh exit node needs longer than the first probe to carry traffic:
+        # until then tailscaled is still tearing the old netmap down, and calling
+        # that red would move the host off a region that is already fine.
+        sleep "$GEO_SETTLE_SECONDS"
+        result="$(probe_node "socks5://127.0.0.1:${port}" "$auth")"
+      fi
       state="$(tally_geo "$host" "$geo" "$result" "$state")"
+      state="$(record_probe "$host" "$result" "$now" "$state" "$geo")"
+      printf '%s %s on %s\n' "$host" "$result" "$geo" >&2
       if [ "$result" = "healthy" ]; then
-        state="$("$JQ" -c --arg host "$host" --arg geo "$geo" \
-          --arg result "$result" --argjson now "$now" \
-          '.["nodes"][$host] = {result: $result, probed_at: $now, red_until: 0, geo: $geo}' \
-          <<<"$state")"
-        printf '%s %s on %s\n' "$host" "$result" "$geo" >&2
         switched=1
         break
       fi
-      state="$("$JQ" -c --arg host "$host" --arg result "$result" \
-        --argjson now "$now" --argjson red "$((now + RED_SECONDS))" \
-        '.["nodes"][$host] = {result: $result, probed_at: $now, red_until: $red}' <<<"$state")"
-      printf '%s %s on %s\n' "$host" "$result" "$geo" >&2
     done <<<"$candidates"
     # No region accepted work; go back to the road the host was on, so a later
     # pass starts from the same place instead of drifting through the pool.
@@ -472,8 +497,14 @@ rotate() {
   while IFS= read -r name; do
     current="$(bound_host "$name" "$state" "$nodes")"
     is_node "$current" "$nodes" || continue
-    "$JQ" -e --arg host "$current" --argjson now "$now" \
-      '((.["nodes"][$host].red_until // 0) > $now)' <<<"$state" >/dev/null || continue
+    # A region that answered with saturation has refused this account's work, so
+    # moving it is justified. A tunnel that answered nothing is usually its own
+    # netmap being rebuilt, so it has to stay silent for a while first, otherwise
+    # one pass can pile every account onto whichever host happened to answer.
+    "$JQ" -e --arg host "$current" --argjson now "$now" --argjson down "$REBIND_DOWN_SECONDS" '
+      ((.["nodes"][$host].red_until // 0) > $now)
+      and ((.["nodes"][$host].result // "") != "unreachable"
+           or ($now - (.["nodes"][$host].down_since // 0)) >= $down)' <<<"$state" >/dev/null || continue
     # Least-loaded green node, never the one the credential is already on.
     target="$("$JQ" -r --argjson nodes "$nodes" --argjson counts "$counts" \
       --argjson state "$state" --argjson now "$now" --arg current "$current" '

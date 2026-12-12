@@ -286,8 +286,10 @@ region, so the region has to change. `cliproxy-egress` (timer
 2. A 5xx, an unreachable tunnel, or an overload message inside an otherwise
    successful body marks that node red for 15 minutes. A 4xx stays green: a
    spent account or an expired token says nothing about the region. Saturation
-   is reported per request, so a failed probe is asked once more before the node
-   is called red.
+   is reported per request, so the probe has to fail every attempt
+   (`CLIPROXY_EGRESS_PROBE_ATTEMPTS`) before the node is called red. A tunnel
+   that answers nothing is usually rebuilding its netmap, so the account is left
+   on it until `CLIPROXY_EGRESS_REBIND_DOWN_SECONDS` of silence have passed.
 3. A host that stays red is moved to another exit node from its `exit_node`
    pool before its account is touched, because a region's capacity depends on
    the hour and switching the host keeps the account on its own tunnel. The
