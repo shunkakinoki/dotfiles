@@ -88,4 +88,9 @@ rm -f "$T3_CODEX_CONFIG"
 cp -f "$HOOKS_JSON" "$T3_CODEX_HOME/hooks.json"
 chmod 644 "$T3_CODEX_HOME/hooks.json"
 
+# Ruler writes global instructions to ~/AGENTS.md, while Codex reads
+# $CODEX_HOME/AGENTS.md. Symlink both default and T3 CLIProxy Codex homes to it.
+ln -sfn "$HOME/AGENTS.md" "$HOME/.codex/AGENTS.md"
+ln -sfn "$HOME/AGENTS.md" "$T3_CODEX_HOME/AGENTS.md"
+
 "$SYNC_SCRIPT" "$DESKTOP_SETTINGS_JSON" "$JQ_BIN"

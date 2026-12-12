@@ -56,6 +56,20 @@ When run bash -c 'HOME="$1" bash "$2" "$3" "$4" "$5" "$6" "$7" "$8" && t3="$1/.c
 The status should be success
 End
 
+It 'symlinks default and T3 Code CLIProxy Codex homes to global ~/AGENTS.md'
+TMP_HOME="$(mktemp -d)"
+TMP_SYNC="$TMP_HOME/sync.sh"
+printf '#!/usr/bin/env bash\n' >"$TMP_SYNC"
+chmod +x "$TMP_SYNC"
+mkdir -p "$TMP_HOME/.codex" "$TMP_HOME/.codex-t3/cliproxy"
+printf '# Global Rules\n' >"$TMP_HOME/AGENTS.md"
+printf 'stale\n' >"$TMP_HOME/.codex/AGENTS.md"
+printf 'stale\n' >"$TMP_HOME/.codex-t3/cliproxy/AGENTS.md"
+
+When run bash -c 'HOME="$1" bash "$2" "$3" "$4" "$5" "$6" "$7" "$8" && test -L "$1/.codex/AGENTS.md" && test -L "$1/.codex-t3/cliproxy/AGENTS.md" && test "$(readlink "$1/.codex/AGENTS.md")" = "$1/AGENTS.md" && test "$(readlink "$1/.codex-t3/cliproxy/AGENTS.md")" = "$1/AGENTS.md" && cmp -s "$1/AGENTS.md" "$1/.codex/AGENTS.md" && cmp -s "$1/AGENTS.md" "$1/.codex-t3/cliproxy/AGENTS.md"' _ "$TMP_HOME" "$SCRIPT" "$CONFIG_TOML" "$HOOKS_JSON" "$DESKTOP_SETTINGS_JSON" "$(command -v jq)" "$TMP_SYNC" "$PROFILES_DIR"
+The status should be success
+End
+
 It 'declares the Codex Desktop Git and worktree preferences'
 When run jq -r '[.["git-branch-prefix"], .["git-pull-request-merge-method"], .["git-always-force-push"], .["git-create-pull-request-as-draft"], .["worktree-auto-cleanup-enabled"], .["worktree-keep-count"]] | @tsv' "$DESKTOP_SETTINGS_JSON"
 The output should eq 'codex/	squash	true	true	true	300'
@@ -423,6 +437,11 @@ End
 # CLIProxy; without it every MCP schema loads up front and auto-compact thrashes.
 It 'writes the same settings into the T3 Code Claude config dir'
 When run bash -c "temp_home=\$(mktemp -d); HOME=\"\$temp_home\" bash '$SCRIPT' '$PWD/config/claude/settings.json' '$PWD/config/claude/app-state.json' && jq -e '.env.CLAUDE_CODE_SUBAGENT_MODEL and .env.ENABLE_TOOL_SEARCH == \"auto\"' \"\$temp_home/.claude-cliproxy/settings.json\" >/dev/null && cmp -s \"\$temp_home/.claude/settings.json\" \"\$temp_home/.claude-cliproxy/settings.json\""
+The status should be success
+End
+
+It 'symlinks T3 Code Claude CLAUDE.md to global ~/.claude/CLAUDE.md'
+When run bash -c "temp_home=\$(mktemp -d); mkdir -p \"\$temp_home/.claude\" \"\$temp_home/.claude-cliproxy\"; printf '# Global Rules\\n' >\"\$temp_home/.claude/CLAUDE.md\"; printf 'stale\\n' >\"\$temp_home/.claude-cliproxy/CLAUDE.md\"; HOME=\"\$temp_home\" bash '$SCRIPT' '$PWD/config/claude/settings.json' '$PWD/config/claude/app-state.json' && test -L \"\$temp_home/.claude-cliproxy/CLAUDE.md\" && test \"\$(readlink \"\$temp_home/.claude-cliproxy/CLAUDE.md\")\" = \"\$temp_home/.claude/CLAUDE.md\" && cmp -s \"\$temp_home/.claude/CLAUDE.md\" \"\$temp_home/.claude-cliproxy/CLAUDE.md\""
 The status should be success
 End
 It 'merges the declared state into existing and missing Claude state files'
