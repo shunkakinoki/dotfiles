@@ -114,11 +114,17 @@ CLIPROXY_API_KEY="$cliproxy_api_key" \
 
 chmod 600 "$tmp"
 
+pending_marker="$(dirname "$svc")/.service-restart-pending"
+
 changed=false
 if [ ! -f "$svc" ] || [ "$(jq -S . "$tmp")" != "$(jq -S . "$svc")" ]; then
   mv -f "$tmp" "$svc"
   trap - EXIT
   changed=true
+  if [ "${OPENCODE_SERVICE_NO_RESTART:-0}" != "1" ]; then
+    : >"$pending_marker"
+    chmod 600 "$pending_marker"
+  fi
 else
   chmod 600 "$svc"
   rm -f "$tmp"
@@ -135,7 +141,7 @@ run_opencode_service() {
   fi
 }
 
-if [ "$changed" = true ] && [ "${OPENCODE_SERVICE_NO_RESTART:-0}" != "1" ]; then
+if { [ "$changed" = true ] || [ -f "$pending_marker" ]; } && [ "${OPENCODE_SERVICE_NO_RESTART:-0}" != "1" ]; then
   oc_bin="${OPENCODE_BIN:-}"
   if [ -z "$oc_bin" ]; then
     oc_bin="$(command -v opencode 2>/dev/null || true)"
@@ -148,8 +154,21 @@ if [ "$changed" = true ] && [ "${OPENCODE_SERVICE_NO_RESTART:-0}" != "1" ]; then
       fi
     done
   fi
-  if [ -n "$oc_bin" ] && [ -x "$oc_bin" ] && run_opencode_service "$oc_bin" status; then
-    run_opencode_service "$oc_bin" restart ||
-      echo "Warning: could not restart opencode service to pick up updated env" >&2
+  if [ -z "$oc_bin" ] || [ ! -x "$oc_bin" ]; then
+    rm -f "$pending_marker"
+  else
+    status_rc=0
+    run_opencode_service "$oc_bin" status || status_rc=$?
+    if [ "$status_rc" -eq 0 ]; then
+      if run_opencode_service "$oc_bin" restart; then
+        rm -f "$pending_marker"
+      else
+        echo "Warning: could not restart opencode service to pick up updated env" >&2
+      fi
+    elif [ "$status_rc" -eq 124 ]; then
+      echo "Warning: opencode service status timed out; restart remains pending" >&2
+    else
+      rm -f "$pending_marker"
+    fi
   fi
 fi
