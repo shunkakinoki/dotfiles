@@ -351,7 +351,12 @@ cooldown, for roughly 2k small requests per account per day.
    waits for the new netmap, and probes the new region. Only the custody host
    that holds the row's credential makes that choice, so two custody hosts
    cannot overwrite each other. If the whole pool refuses work, the host returns
-   to the node it was on.
+   to the node it was on. A switch rewrites the source address of every
+   connection through that tunnel, which drops the streams that are open on it,
+   so a moved host is then left alone for `CLIPROXY_EGRESS_MOVE_SETTLE_SECONDS`
+   (default 1800): walking it again on the next pass would measure the netmap the
+   previous switch was still tearing down, and would cut a long turn that was
+   already streaming.
 4. A credential bound to a host with no working region left is rebound to the
    least-loaded green node by rewriting `proxy_url` in its auth file under the
    same `proxy-url.lock` that `start.sh` and `kamino-tunnel.sh` take. CLIProxyAPI
