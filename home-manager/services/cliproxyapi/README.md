@@ -297,11 +297,13 @@ cooldown, for roughly 2k small requests per account per day.
    it carries, which is how a host stayed green while clients kept
    reconnecting. A tunnel can hold more than one cooling account after a
    displacement, so every cooling account on it is probed with its own token and
-   model, and only the accounts whose own probe passed have their cooldown
-   cleared. A refusal from a cooling account is confirmed with another loaded
-   account before the host is blamed: a throttled plan returns 503 wherever it
-   is moved, so only a tunnel that refuses the model for every account is
-   rotated off.
+   model, and a cooldown is cleared when that account answers or when another
+   loaded account gets the same model through the same tunnel. A refusal from a
+   cooling account is confirmed with another loaded account before the host is
+   blamed: a throttled plan returns 503 wherever it is moved, so only a tunnel
+   that refuses the model for every account is rotated off. Clearing the
+   cooldown is what keeps one overload burst from benching every account at
+   once until the deadline while the client sees a hard 503.
 2. A 5xx, an unreachable tunnel, or an overload message inside an otherwise
    successful body marks that node red for 15 minutes. A 4xx stays green: a
    spent account or an expired token says nothing about the region. Saturation

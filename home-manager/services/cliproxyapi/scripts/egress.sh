@@ -586,12 +586,18 @@ rotate() {
       # cannot get this model through the same tunnel either.
       if [ "$(region_serves "$port" "$model" "$credential")" = "healthy" ]; then
         verdict="healthy"
+        # The model is being served on this tunnel right now, so this account's
+        # refusal is capacity noise rather than a spent plan. Clearing the
+        # cooldown lets routing retry it now; a turn that is still refused
+        # re-arms the same cooldown. Without this, one overload burst benches
+        # every account for the deadline and the client sees a hard 503.
+        cleared="$cleared $credential"
         printf '%s serves %s to another account\n' "$host" "$model" >&2
       fi
     fi
-    # A displaced account cooling on this tunnel has to answer on its own model
-    # before the host, or that account's cooldown, is called well: one model
-    # passing says nothing about another one failing here.
+    # A displaced account cooling on this tunnel is judged by its own model, not
+    # by whatever the host's mapped account was probed with: one model passing
+    # says nothing about another one failing here.
     while IFS= read -r extra; do
       [ -n "$extra" ] || continue
       xname="$("$JQ" -r '.name' <<<"$extra")"
@@ -603,6 +609,7 @@ rotate() {
       if [ "$xresult" = "healthy" ]; then
         cleared="$cleared $xname"
       elif [ "$(region_serves "$port" "$xmodel" "$xname")" = "healthy" ]; then
+        cleared="$cleared $xname"
         printf '%s serves %s to another account\n' "$host" "$xmodel" >&2
       elif [ "$verdict" = "healthy" ]; then
         verdict="$xresult"
