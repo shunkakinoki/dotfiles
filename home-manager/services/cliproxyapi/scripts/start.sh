@@ -504,7 +504,7 @@ render_secret_placeholders() {
         return out str
       }
       function is_openrouter_provider(name) {
-        return (name == "openrouter-priority-free" || name == "openrouter-presets" || name == "openrouter-campaign" || name == "openrouter")
+        return (name == "openrouter" || index(name, "openrouter-") == 1)
       }
       function flush_trailing_to_entry(    i) {
         for (i = 1; i <= tc_n; i++) {

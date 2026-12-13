@@ -317,7 +317,7 @@ End
 
 Describe 'OpenRouter preset provider'
 It 'declares the dedicated priority route and environment key'
-When run bash -c "sed -n '/name: \"openrouter-presets\"/,/name: \"openrouter-campaign\"/p' '$PWD/config/cliproxyapi/config.template.yaml'"
+When run bash -c "sed -n '/name: \"openrouter-presets\"/,/name: \"verboo\"/p' '$PWD/config/cliproxyapi/config.template.yaml'"
 The output should include 'priority: 200'
 The output should include 'api-key: "__OPENROUTER_BYOK_API_KEY__"'
 The output should include 'name: "@preset/gpt-6-luna"'
@@ -371,7 +371,7 @@ End
 It 'declares the Surplus /min99 bulk pool without unfloored spillover'
 When run bash -c '
   bulk99=$(sed -n '\''/name: "surplus-bulk"/,/name: "surplus-deepseek-min95"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
-  surplus=$(sed -n '\''/name: "surplus"/,/name: "openrouter-campaign"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
+  surplus=$(sed -n '\''/name: "surplus"/,/name: "openrouter-free"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
   grep -Fq "priority: 302" <<<"$bulk99" &&
   grep -Fq "base-url: \"https://api.surplusintelligence.ai/min99/v1\"" <<<"$bulk99" &&
   grep -Fq "disable-cooling: false" <<<"$bulk99" &&
@@ -406,7 +406,14 @@ free_ids = %w[surplus-bulk qwen-3-8-27b openai-gpt-oss-120b qwen3-235b-a22b-2507
 routes = Hash.new { |h, key| h[key] = [] }
 pools = Hash.new { |h, key| h[key] = [] }
 last = {}
-free = []
+free_tiers = {
+  "openrouter-free" => "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "openrouter-free-2" => "nvidia/nemotron-3.5-super-vl:free",
+  "openrouter-free-3" => "nvidia/nemotron-3.5-lightning:free",
+  "openrouter-free-4" => "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+  "openrouter-free-fallback" => "openrouter/free",
+}
+free_by_tier = Hash.new { |h, key| h[key] = [] }
 providers = YAML.safe_load(File.read("config/cliproxyapi/config.template.yaml"), aliases: true)
 providers.fetch("openai-compatibility").each do |provider|
   name = provider.fetch("name")
@@ -414,7 +421,8 @@ providers.fetch("openai-compatibility").each do |provider|
   provider.fetch("models").each do |model|
     upstream = model.fetch("name")
     id = model["alias"] || upstream
-    free << id if name == "openrouter" && upstream == "openrouter/free"
+    abort "openrouter paid tier must not route openrouter/free: #{id}" if name == "openrouter" && upstream == "openrouter/free"
+    free_by_tier[name] << id if free_tiers[name] == upstream
     if floor == "min95" && !(protected_ids & [id, upstream]).empty?
       abort "protected /min95 route: #{name} #{id} -> #{upstream}"
     end
@@ -429,8 +437,10 @@ providers.fetch("openai-compatibility").each do |provider|
     routes[[floor, id]] << upstream
   end
 end
-missing = (free_ids + protected_ids + deepseek) - free
-abort "missing free routes: #{missing}" unless missing.empty?
+free_tiers.each_key do |tier|
+  missing = (free_ids + protected_ids + deepseek) - free_by_tier[tier]
+  abort "missing free routes on #{tier}: #{missing}" unless missing.empty?
+end
 %w[min99 min98].each do |floor|
   chat = bulk - %w[voxtral-small-24b-2507 palmyra-vision-7b]
   abort "#{floor} shared pool" unless pools[floor].sort == chat.sort
@@ -712,7 +722,7 @@ End
 
 Describe 'provider fallback routing'
 It 'reserves Morph for the highest-priority uncensored DeepSeek route'
-When run bash -c "sed -n '/name: \"morph-deepseek\"/,/name: \"openrouter-priority-free\"/p' '$PWD/config/cliproxyapi/config.template.yaml'"
+When run bash -c "sed -n '/name: \"morph-deepseek\"/,/name: \"opencode-campaign\"/p' '$PWD/config/cliproxyapi/config.template.yaml'"
 The output should include 'priority: 304'
 The output should include 'base-url: "https://api.morphllm.com/v1"'
 The output should include 'api-key: "__MORPH_API_KEY__"'
@@ -791,7 +801,6 @@ End
 It 'lists providers in descending priority order'
 When run bash -c "awk '/^openai-compatibility:/{p=1; next} p && /^# Official/{exit} p && /^  - name: /{print}' '$PWD/config/cliproxyapi/config.template.yaml' | sed 's/^  - name: //; s/\"//g'"
 The output should equal 'morph-deepseek
-openrouter-priority-free
 opencode-campaign
 surplus-bulk
 surplus-deepseek-min95
@@ -837,8 +846,12 @@ surplus-deepseek-bulk-min98-fallback-6
 surplus-deepseek-bulk-min95-fallback
 surplus-deepseek-bulk-min95-fallback-2
 surplus-deepseek-bulk-min95-fallback-3
-openrouter-campaign
+openrouter-free
+openrouter-free-2
+openrouter-free-3
+openrouter-free-4
 openrouter
+openrouter-free-fallback
 z-ai
 kimi
 qwen
@@ -1133,19 +1146,34 @@ import re
 import sys
 
 text = open(sys.argv[1]).read()
-block = re.search(r"^  - name: \"openrouter-priority-free\"\n(.*?)(?=^  - name: )", text, re.M | re.S).group(1)
-names = re.findall(r"^      - name: \"([^\"]+)\"", block, re.M)
-aliases = re.findall(r"^        alias: \"([^\"]+)\"", block, re.M)
-assert names == ["minimax/minimax-m3.1-flash:free"] * 2
-assert aliases == ["priority:free", "minimax-m3.1-flash-free"]
-assert "priority: 303" in block
-assert "proxy-url: \"direct\"" in block
-assert "api-key: \"free-test-key\"" in block
-assert text.count("alias: \"priority:free\"") == 1
-assert "\"provider.max_price.prompt\": 0" in text
-assert "\"provider.max_price.completion\": 0" in text
+expected_tiers = [
+    ("openrouter-free", 104, "nvidia/nemotron-3-ultra-550b-a55b:free"),
+    ("openrouter-free-2", 103, "nvidia/nemotron-3.5-super-vl:free"),
+    ("openrouter-free-3", 102, "nvidia/nemotron-3.5-lightning:free"),
+    ("openrouter-free-4", 101, "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"),
+]
+for provider, prio, model in expected_tiers:
+    block = re.search(rf'^  - name: "{re.escape(provider)}"\n(.*?)(?=^  - name: )', text, re.M | re.S).group(1)
+    names = set(re.findall(r'^      - name: "([^"]+)"', block, re.M))
+    aliases = re.findall(r'^        alias: "([^"]+)"', block, re.M)
+    assert names == {model}, (provider, names)
+    assert "priority:free" in aliases and "free" in aliases, (provider, aliases)
+    assert f"priority: {prio}" in block, provider
+    assert 'proxy-url: "direct"' in block, provider
+    assert 'api-key: "free-test-key"' in block, provider
+    assert f'name: "{model}"' in text.split("models: &priority-free-models", 1)[1].split("params:", 1)[0], model
+
+fallback_block = re.search(r'^  - name: "openrouter-free-fallback"\n(.*?)(?=^  - name: )', text, re.M | re.S).group(1)
+assert 'priority: 95' in fallback_block
+assert 'alias: "priority:free"' not in fallback_block
+assert 'alias: "free"' in fallback_block
+assert 'stealth/union-alpha' not in text
+assert 'minimax/minimax-m3.1-flash:free' not in text
+assert text.count('alias: "priority:free"') == 4
+assert '"provider.max_price.prompt": 0' in text
+assert '"provider.max_price.completion": 0' in text
 assert "models: *priority-free-models" in text
-assert "- \"models\"" in text and "- \"plugins\"" in text
+assert '- "models"' in text and '- "plugins"' in text
 print("free-only alias and zero-price boundary verified")
 PY
 }
@@ -1242,9 +1270,10 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     printf "%s\n" "$section" | grep -A3 "no_healthy_sellers" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 503 no_healthy_sellers cooldown in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 503" | grep -Fq "action: \"continue\"" || { echo "missing generic 503 continue in $file $provider"; exit 1; }
   done
-  for provider in openrouter-priority-free openrouter-campaign openrouter; do
+  for provider in openrouter-free openrouter-free-2 openrouter-free-3 openrouter-free-4 openrouter openrouter-free-fallback; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     printf "%s\n" "$section" | grep -A3 "status: 403" | grep -Fq "Permission denied" || { echo "missing 403 match in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A3 "status: 403" | grep -Fq "action: \"continue\"" || { echo "expected non-cooling 403 continue in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 429" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 429 cooldown in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 502" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 502 cooldown in $file $provider"; exit 1; }
   done
@@ -1983,7 +2012,7 @@ It 'uses __OPENROUTER_BASE_URL__ placeholder for every OpenRouter provider in bo
 When run bash -c '
   for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
     count=$(grep -Fc '\''    base-url: "__OPENROUTER_BASE_URL__"'\'' "$file")
-    [ "$count" -eq 4 ] || exit 1
+    [ "$count" -eq 7 ] || exit 1
     ! grep -Eq '\''^[^#]*base-url: "https://openrouter\.ai/api/v1"'\'' "$file" || exit 1
   done
 '
@@ -2012,15 +2041,15 @@ The output should equal '    base-url: "https://gateway.ai.cloudflare.com/v1/acc
 The status should be success
 End
 
-It 'injects cf-aig-authorization into all 4 OpenRouter providers when gateway URL and token are set'
+It 'injects cf-aig-authorization into all 7 OpenRouter providers when gateway URL and token are set'
 When run bash -c '
   source <(sed -n "/^render_secret_placeholders() {/,/^}/p" "'"$SCRIPT"'" | sed "s|@awk@|awk|g")
   rendered=$(OPENROUTER_BASE_URL="https://gateway.ai.cloudflare.com/v1/acct-123/cliproxy/openrouter" \
     CLOUDFLARE_AI_GATEWAY_TOKEN=$'\''cf-token-123\r\n'\'' \
     render_secret_placeholders <"$PWD/config/cliproxyapi/config.template.yaml")
   count=$(grep -Fc '\''      cf-aig-authorization: "Bearer cf-token-123"'\'' <<<"$rendered")
-  [ "$count" -eq 4 ] || { echo "expected 4 headers, got $count"; exit 1; }
-  for provider in openrouter-priority-free openrouter-presets openrouter-campaign openrouter; do
+  [ "$count" -eq 7 ] || { echo "expected 7 headers, got $count"; exit 1; }
+  for provider in openrouter-presets openrouter-free openrouter-free-2 openrouter-free-3 openrouter-free-4 openrouter openrouter-free-fallback; do
     block=$(awk -v p="$provider" '\''
       $0 == "  - name: \"" p "\"" { active = 1; next }
       active && (/^  - name: "/ || /^[^ #]/) { exit }
