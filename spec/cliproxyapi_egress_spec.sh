@@ -410,14 +410,18 @@ When call probe_index_count a2
 The output should equal '1'
 End
 
-It 'blames the account, not the region, when another account gets the model here'
+# A 503 is capacity, not a spent plan: while another account serves the model on
+# this tunnel the benched one can answer the next request, so it is retried now
+# instead of sitting out the five-minute deadline and failing the client.
+It 'retries the benched account without moving a region that still serves the model'
 set_pool
 export FAKE_COOLDOWN_PORTS=1081 FAKE_FAIL_INDEXES=a1
 When call egress
 The status should be success
 The stderr should include 'kamino1 serves gpt-6.3-astra to another account'
 The stderr should not include 'set kamino1 exit node'
-The contents of file "$CURL_LOG" should not include 'reset-quota'
+The contents of file "$CURL_LOG" should include 'reset-quota'
+The contents of file "$CURL_LOG" should include '"auth_index":"a1"'
 End
 
 It 'moves the host when no account can get the model through it'
