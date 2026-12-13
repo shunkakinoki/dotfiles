@@ -108,6 +108,9 @@ qwen-3-8-27b -> qwen3.6-27b -> minimax-m2.5 -> gemini-3-flash-preview
 The following chat and coding models use only those two Surplus floors.
 Limits, tool support (`supported_features`), and USD list prices per million
 tokens come from the [Surplus catalog](https://api.surplusintelligence.ai/v1/models).
+OpenCode accepts all three GLM 5.4 input types (text, image and video).
+The [Pi model schema](https://pi.dev/schemas/models.schema.json) permits
+only text and image inputs.
 Tokscale reports list prices for the requested alias. The seller discount
 and the actual fallback model can change the billed cost.
 
