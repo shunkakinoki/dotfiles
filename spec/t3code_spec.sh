@@ -175,6 +175,76 @@ When run env HOME="$TEMP_DIR" bash -c "bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER'
 The status should be success
 End
 
+# T3 re-renders this file in its own shape: sensitive values move into its secret
+# store and blank out, a key it owns is masked, and schema defaults drop. A byte
+# comparison then rewrites on every activation, and each write reloads provider
+# state and retires every live session on the instance.
+It 'leaves the render T3 keeps untouched'
+cat >"$TEMP_DIR/.env" <<'ENV'
+CLIPROXY_API_KEY=test_cliproxy_key
+ENV
+cat >"$TEMP_DIR/systemctl" <<SYSTEMCTL
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$TEMP_DIR/systemctl.log"
+SYSTEMCTL
+chmod +x "$TEMP_DIR/systemctl"
+GROK_PATH='/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-grok.sh'
+RENDER="bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' '$TEMP_DIR/systemctl' '$GROK_PATH' 'https://cliproxy.example'"
+SHAPE="jq 'del(.providers) | (.providerInstances[].environment[]? | select(.sensitive != true)) |= (. + {sensitive: false}) | (.providerInstances[].environment[]? | select(.sensitive == true)) |= (. + {value: \"\", valueRedacted: true}) | (.providerInstances[].config? | select(type == \"object\" and has(\"apiKey\"))) |= (.apiKey = \"#\")'"
+When run env -u CLIPROXY_API_KEY HOME="$TEMP_DIR" bash -c "$RENDER && $SHAPE '$STATE_DIR/settings.json' >'$STATE_DIR/shaped.json' && mv '$STATE_DIR/shaped.json' '$STATE_DIR/settings.json' && before=\$(stat -c %y '$STATE_DIR/settings.json') && $RENDER && [ \"\$before\" = \"\$(stat -c %y '$STATE_DIR/settings.json')\" ] && [ \"\$(wc -l <'$TEMP_DIR/systemctl.log')\" -eq 1 ]"
+The status should be success
+End
+
+It 'still rewrites and restarts when a managed value really changes'
+cat >"$TEMP_DIR/.env" <<'ENV'
+CLIPROXY_API_KEY=test_cliproxy_key
+ENV
+cat >"$TEMP_DIR/systemctl" <<SYSTEMCTL
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$TEMP_DIR/systemctl.log"
+SYSTEMCTL
+chmod +x "$TEMP_DIR/systemctl"
+GROK_PATH='/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-grok.sh'
+RENDER_FIRST="bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' '$TEMP_DIR/systemctl' '$GROK_PATH' 'https://old.example'"
+RENDER_SECOND="bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' '$TEMP_DIR/systemctl' '$GROK_PATH' 'https://new.example'"
+When run env -u CLIPROXY_API_KEY HOME="$TEMP_DIR" bash -c "$RENDER_FIRST && $RENDER_SECOND && jq -e '[.providerInstances[\"claude-cliproxy\"].environment[] | select(.name == \"ANTHROPIC_BASE_URL\") | .value] | first == \"https://new.example\"' '$STATE_DIR/settings.json' >/dev/null && [ \"\$(wc -l <'$TEMP_DIR/systemctl.log')\" -eq 2 ]"
+The status should be success
+End
+
+# A rebuilt wrapper gets a new store path, and the instance has to follow it or
+# it keeps running the old script until the store is collected.
+It 'rewrites when the wrapper moves to a new store path'
+cat >"$TEMP_DIR/.env" <<'ENV'
+CLIPROXY_API_KEY=test_cliproxy_key
+ENV
+cat >"$TEMP_DIR/systemctl" <<SYSTEMCTL
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$TEMP_DIR/systemctl.log"
+SYSTEMCTL
+chmod +x "$TEMP_DIR/systemctl"
+RENDER_OLD="bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' '$TEMP_DIR/systemctl' '/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-grok.sh'"
+RENDER_NEW="bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' '$TEMP_DIR/systemctl' '/nix/store/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-grok.sh'"
+When run env -u CLIPROXY_API_KEY HOME="$TEMP_DIR" bash -c "$RENDER_OLD && $RENDER_NEW && jq -e '.providerInstances.grok.config.binaryPath == \"/nix/store/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-grok.sh\"' '$STATE_DIR/settings.json' >/dev/null && [ \"\$(wc -l <'$TEMP_DIR/systemctl.log')\" -eq 2 ]"
+The status should be success
+End
+
+# T3 masks an instance key once it owns the value, so a rotation is invisible to
+# the fingerprint; the store write has to carry the new key into the settings too.
+It 'carries a rotated credential into the masked instance key'
+cat >"$TEMP_DIR/.env" <<'ENV'
+CLIPROXY_API_KEY=test_cliproxy_key
+ENV
+cat >"$TEMP_DIR/systemctl" <<SYSTEMCTL
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$TEMP_DIR/systemctl.log"
+SYSTEMCTL
+chmod +x "$TEMP_DIR/systemctl"
+RENDER="bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' '$TEMP_DIR/systemctl'"
+SHAPE="jq '(.providerInstances[].environment[]? | select(.sensitive == true)) |= (. + {value: \"\", valueRedacted: true}) | (.providerInstances[].config? | select(type == \"object\" and has(\"apiKey\"))) |= (.apiKey = \"#\")'"
+When run env -u CLIPROXY_API_KEY HOME="$TEMP_DIR" bash -c "$RENDER && $SHAPE '$STATE_DIR/settings.json' >'$STATE_DIR/shaped.json' && mv '$STATE_DIR/shaped.json' '$STATE_DIR/settings.json' && printf 'CLIPROXY_API_KEY=test_rotated_key\\n' >'$TEMP_DIR/.env' && $RENDER && jq -e '.providerInstances[\"antigravity-cliproxy\"].config.apiKey == \"test_rotated_key\"' '$STATE_DIR/settings.json' >/dev/null && [ \"\$(wc -l <'$TEMP_DIR/systemctl.log')\" -eq 2 ]"
+The status should be success
+End
+
 It 'preserves unmanaged app-owned settings and unrelated instances'
 cat >"$TEMP_DIR/.env" <<'ENV'
 CLIPROXY_API_KEY=test_cliproxy_key

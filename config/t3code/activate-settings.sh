@@ -62,6 +62,31 @@ fi
 # or the instance runs on whatever the store already holds.
 b64url() { printf '%s' "$1" | base64 | tr -d '\n=' | tr '+/' '-_'; }
 
+# T3 owns this file and re-renders it in its own shape: it moves sensitive values
+# into its secret store and blanks the settings copy, masks a key it owns, and
+# drops schema defaults. Comparing raw bytes therefore sees a change on every
+# activation, and each write reloads provider state and retires every live
+# session on the instance. Compare what activation can actually decide instead.
+# A binary path is deliberately not normalized: a rebuilt wrapper lands on a new
+# store path, and the instance has to be repointed at it.
+settings_fingerprint() {
+  "$JQ_BIN" -S '
+    .providerInstances[]?.environment[]? |= (
+      if .sensitive == true then .value = "__managed_secret__" else . end
+    )
+    | walk(if type == "object" then del(.sensitive, .valueRedacted) else . end)
+    | if has("providerInstances") then
+        .providerInstances[]? |= (
+          if (.config | type) == "object" and (.config | has("apiKey"))
+          then .config.apiKey = "__managed_secret__"
+          else . end
+        )
+      else . end
+    | .providers = ((.providers // {}) | with_entries(select(.value != {enabled: true})))
+    | if .providers == {} then del(.providers) else . end
+  ' "$1"
+}
+
 managed_secrets=()
 while IFS="$(printf '\t')" read -r instance variable; do
   [ -n "$instance" ] || continue
@@ -205,20 +230,6 @@ fi
       )
   ' "$settings_input" >"$TEMP_SETTINGS"
 
-# T3 Code watches this file and reloads provider state when it changes, so an
-# activation that renders the same content must leave it alone. A switch that
-# changes nothing then writes nothing and restarts nothing.
-settings_changed=false
-if [ ! -f "$SETTINGS" ] || [ "$(<"$TEMP_SETTINGS")" != "$(<"$SETTINGS")" ]; then
-  settings_changed=true
-  mv -f "$TEMP_SETTINGS" "$SETTINGS"
-  chmod 600 "$SETTINGS"
-else
-  rm -f "$TEMP_SETTINGS"
-fi
-TEMP_SETTINGS=""
-trap - EXIT
-
 # The store is what the provider actually runs on. Write it only when the value
 # differs so an unchanged render touches nothing and triggers no restart.
 secrets_changed=false
@@ -236,6 +247,23 @@ if [ -n "$CLIPROXY_API_KEY" ]; then
     secrets_changed=true
   done
 fi
+
+# T3 Code watches this file and reloads provider state when it changes, so an
+# activation that renders the same content must leave it alone. A switch that
+# changes nothing then writes nothing and restarts nothing. A rotated credential
+# is the exception: the settings copy of an instance key is masked once T3 owns
+# it, so the render only differs when the written value is the new key.
+settings_changed=false
+if [ ! -f "$SETTINGS" ] || [ "$secrets_changed" = true ] ||
+  [ "$(settings_fingerprint "$TEMP_SETTINGS")" != "$(settings_fingerprint "$SETTINGS")" ]; then
+  settings_changed=true
+  mv -f "$TEMP_SETTINGS" "$SETTINGS"
+  chmod 600 "$SETTINGS"
+else
+  rm -f "$TEMP_SETTINGS"
+fi
+TEMP_SETTINGS=""
+trap - EXIT
 
 # T3 Code reads the instance environment and provider config when it loads a
 # provider instance. A launchArg change (for example the root permission mode)
