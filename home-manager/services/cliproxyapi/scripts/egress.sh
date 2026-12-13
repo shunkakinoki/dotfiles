@@ -282,14 +282,14 @@ geo_candidates() {
         | ($f.ok // 0) as $fok | ($f.bad // 0) as $fbad
         | ([$hok, $hbad] | add) as $hn
         | ([$fok, $fbad] | add) as $fn
-        | (if $hn >= $min then {ok: $hok, n: $hn, seen: $h, standing: 0}
-           elif $fn >= $min then {ok: $fok, n: $fn, seen: $f, standing: 1}
+        | (if $hn >= $min then {ok: $hok, n: $hn, seen: $h, standing: (if $hok == 0 then 3 else 0 end)}
+           elif $fn >= $min then {ok: $fok, n: $fn, seen: $f, standing: (if $fok == 0 then 3 else 1 end)}
            else {ok: 0, n: 0, seen: {}, standing: 2} end) as $pick
         | {geo: $geo, i: $i, ok: $pick.ok, n: $pick.n, standing: $pick.standing,
            ms: (if ($pick.seen.ms_n // 0) > 0
                 then ($pick.seen.ms_sum / $pick.seen.ms_n) else 1e9 end),
            rate: (if $pick.n >= $min then ($pick.ok / $pick.n) else 1 end)} ]
-    | sort_by([- .rate, .standing, .ms, - .n, .i])
+    | sort_by([.standing, - .rate, .ms, - .n, .i])
     | .[] | "\(.geo) \(.ok) \(.n)"' <<<"{}"
 }
 
@@ -359,31 +359,32 @@ classify() {
 # The model is the one the account is being refused, so a region is judged by
 # the work it actually has to carry.
 probe_node() {
-  local proxy="$1" auth="$2" model="${3:-$PROBE_MODEL}" passes="${4:-1}" attempt limit result start green
-  green=0
-  start="$(now_ms)"
-  if [ "$passes" -gt 1 ]; then limit="$passes"; else limit="$PROBE_ATTEMPTS"; fi
+  local proxy="$1" auth="$2" model="${3:-$PROBE_MODEL}" passes="${4:-1}" cool="${5:-0}"
+  local attempt limit result start took ms
+  start=0
+  ms=0
+  if [ "$cool" = 1 ]; then limit="$passes"; else limit="$PROBE_ATTEMPTS"; fi
   for attempt in $(seq 1 "$limit"); do
+    start="$(now_ms)"
     result="$(probe_once "$proxy" "$auth" "$model")"
+    took="$(($(now_ms) - start))"
     if [ "$result" = "healthy" ]; then
-      green=$((green + 1))
-      if [ "$green" -ge "$passes" ]; then
-        printf 'healthy %s' "$(($(now_ms) - start))"
+      ms="$took"
+      if [ "$cool" != 1 ] || [ "$attempt" -ge "$passes" ]; then
+        printf 'healthy %s' "$ms"
         return 0
       fi
-    elif [ "$passes" -gt 1 ]; then
+    elif [ "$cool" = 1 ]; then
       # Already cooling, so this refusal is the second opinion: stop here rather
       # than spend the retries that exist to forgive a one-off error.
-      printf '%s %s' "$result" "$(($(now_ms) - start))"
+      printf '%s %s' "$result" "$took"
       return 0
-    else
-      green=0
     fi
     if [ "$attempt" -lt "$limit" ]; then
       sleep "$PROBE_RETRY_SECONDS"
     fi
   done
-  printf '%s %s' "$result" "$(($(now_ms) - start))"
+  printf '%s %s' "$result" "$took"
 }
 
 probe_once() {
@@ -497,6 +498,7 @@ bind_auth() {
 
 rotate() {
   local nodes files targets probe_auth state now counts node host port credential auth result ms name current target port_of_target probed_geo candidates home cooling cooling_hosts model passes
+  local cool cleared verdict own host_cooling extra xname xmodel xauth xresult
   nodes="$(codex_nodes)" || die "invalid JSON in $MAPPING_FILE"
   if [ "$("$JQ" -r 'length' <<<"$nodes")" -eq 0 ]; then
     echo "no codex egress node in $MAPPING_FILE; nothing to rotate" >&2
@@ -527,39 +529,63 @@ rotate() {
   now="$(date +%s)"
 
   # A model the router is holding an account out of right now is the model to
-  # judge regions by. The cooldown names the account, so its live proxy_url names
-  # the tunnel that was refused. Without this the daemon probes the configured
-  # default model and calls a host healthy while the model in use is down.
+  # judge that account's tunnel by. Cooldowns are per account and model, and a
+  # tunnel can hold several cooling accounts once one was displaced onto it, so
+  # they are kept per credential: each is probed with its own token and model,
+  # and a cooldown is cleared only when that account's own probe passes.
   cooling="$(cooling_models "$files")"
   cooling_hosts='{}'
   while read -r name model; do
     [ -n "${model:-}" ] || continue
     current="$(bound_host "$name" "$state" "$nodes")"
     is_node "$current" "$nodes" || continue
-    cooling_hosts="$("$JQ" -c --arg host "$current" --arg model "$model" \
-      '.[$host] = $model' <<<"$cooling_hosts")"
+    cooling_hosts="$("$JQ" -c --arg host "$current" --arg name "$name" --arg model "$model" \
+      '.[$host] = ((.[$host] // []) + [{name: $name, model: $model}])' <<<"$cooling_hosts")"
   done <<<"$cooling"
 
+  cleared=""
   while IFS= read -r node; do
     host="$("$JQ" -r '.host' <<<"$node")"
     port="$("$JQ" -r '.port' <<<"$node")"
     credential="$("$JQ" -r '.credential // ""' <<<"$node")"
+    host_cooling="$("$JQ" -c --arg host "$host" '.[$host] // []' <<<"$cooling_hosts")"
     # Each node is probed with the account whose mapping row owns it: that is the
     # account that would carry the traffic, and its token is the one in use.
+    own="$("$JQ" -c --arg name "$credential" '[.[] | select(.name == $name)][0] // empty' <<<"$host_cooling")"
+    model="$PROBE_MODEL"
+    passes=1
+    cool=0
+    if [ -n "$own" ]; then
+      model="$("$JQ" -r '.model' <<<"$own")"
+      passes="$COOL_PROBE_PASSES"
+      cool=1
+    fi
     auth="$("$JQ" -c --arg name "$credential" 'map(select(.name == $name))[0] // empty' <<<"$files")"
     [ -n "$auth" ] || auth="$probe_auth"
-    model="$("$JQ" -r --arg host "$host" '.[$host] // ""' <<<"$cooling_hosts")"
-    passes=1
-    if [ -n "$model" ]; then
-      passes="$COOL_PROBE_PASSES"
-    else
-      model="$PROBE_MODEL"
-    fi
+    read -r result ms <<<"$(probe_node "socks5://127.0.0.1:${port}" "$auth" "$model" "$passes" "$cool")"
+    [ "$result" = "healthy" ] && [ -n "$own" ] && cleared="$cleared $credential"
+    verdict="$result"
+    # A displaced account cooling on this tunnel has to answer on its own model
+    # before the host, or that account's cooldown, is called well: one model
+    # passing says nothing about another one failing here.
+    while IFS= read -r extra; do
+      [ -n "$extra" ] || continue
+      xname="$("$JQ" -r '.name' <<<"$extra")"
+      xmodel="$("$JQ" -r '.model' <<<"$extra")"
+      xauth="$("$JQ" -c --arg name "$xname" 'map(select(.name == $name))[0] // empty' <<<"$files")"
+      [ -n "$xauth" ] || xauth="$probe_auth"
+      read -r xresult _ <<<"$(probe_node "socks5://127.0.0.1:${port}" "$xauth" "$xmodel" "$COOL_PROBE_PASSES" 1)"
+      printf '%s %s (%s)\n' "$host" "$xresult" "$xmodel" >&2
+      if [ "$xresult" = "healthy" ]; then
+        cleared="$cleared $xname"
+      elif [ "$verdict" = "healthy" ]; then
+        verdict="$xresult"
+      fi
+    done < <("$JQ" -c --arg name "$credential" '.[] | select(.name != $name)' <<<"$host_cooling")
     probed_geo="$(node_geo "$host" "$state" "$nodes")"
-    read -r result ms <<<"$(probe_node "socks5://127.0.0.1:${port}" "$auth" "$model" "$passes")"
-    state="$(tally_geo "$host" "$probed_geo" "$result" "$state" "$ms")"
-    state="$(record_probe "$host" "$result" "$now" "$state")"
-    printf '%s %s\n' "$host" "$result" >&2
+    state="$(tally_geo "$host" "$probed_geo" "$verdict" "$state" "$ms")"
+    state="$(record_probe "$host" "$verdict" "$now" "$state")"
+    printf '%s %s\n' "$host" "$verdict" >&2
   done < <("$JQ" -c '.[]' <<<"$nodes")
 
   # A region's capacity depends on the hour, so a red host is first given a new
@@ -578,10 +604,13 @@ rotate() {
     candidates="$(geo_candidates "$host" "$state" "$nodes" | awk -v c="$current" '$1 != c' | head -n "$GEO_TRIES")"
     auth="$("$JQ" -c --arg name "$credential" 'map(select(.name == $name))[0] // empty' <<<"$files")"
     [ -n "$auth" ] || auth="$probe_auth"
-    model="$("$JQ" -r --arg host "$host" '.[$host] // ""' <<<"$cooling_hosts")"
+    host_cooling="$("$JQ" -c --arg host "$host" '.[$host] // []' <<<"$cooling_hosts")"
+    model="$("$JQ" -r --arg name "$credential" '([.[] | select(.name == $name)][0].model) // ""' <<<"$host_cooling")"
     passes=1
+    cool=0
     if [ -n "$model" ]; then
       passes="$COOL_PROBE_PASSES"
+      cool=1
     else
       model="$PROBE_MODEL"
     fi
@@ -593,19 +622,22 @@ rotate() {
       fi
       set_geo "$host" "$geo" || continue
       sleep "$GEO_SETTLE_SECONDS"
-      read -r result ms <<<"$(probe_node "socks5://127.0.0.1:${port}" "$auth" "$model" "$passes")"
+      read -r result ms <<<"$(probe_node "socks5://127.0.0.1:${port}" "$auth" "$model" "$passes" "$cool")"
       if [ "$result" = "unreachable" ]; then
         # A fresh exit node needs longer than the first probe to carry traffic:
         # until then tailscaled is still tearing the old netmap down, and calling
         # that red would move the host off a region that is already fine.
         sleep "$GEO_SETTLE_SECONDS"
-        read -r result ms <<<"$(probe_node "socks5://127.0.0.1:${port}" "$auth" "$model" "$passes")"
+        read -r result ms <<<"$(probe_node "socks5://127.0.0.1:${port}" "$auth" "$model" "$passes" "$cool")"
       fi
       state="$(tally_geo "$host" "$geo" "$result" "$state" "$ms")"
       state="$(record_probe "$host" "$result" "$now" "$state" "$geo")"
       printf '%s %s on %s\n' "$host" "$result" "$geo" >&2
       if [ "$result" = "healthy" ]; then
         switched=1
+        # The move answered on this account's own cooling model, so the cooldown
+        # it carries is stale now and clearing it lets routing retry at once.
+        [ "$cool" = 1 ] && cleared="$cleared $credential"
         break
       fi
     done <<<"$candidates"
@@ -620,17 +652,13 @@ rotate() {
     fi
   done < <("$JQ" -c '.[]' <<<"$nodes")
 
-  # A cooldown that a passing probe has outlived is stale router state: clear it
-  # so routing retries the account now instead of at the cooldown deadline. This
-  # runs before any rebind, so it only clears accounts that stayed on a node that
-  # just answered.
+  # A cooldown that the account's own probe has outlived is stale router state:
+  # clear it so routing retries that account now instead of at the deadline. Only
+  # the accounts whose own model answered are cleared, because a healthy host is
+  # evidence about the models that were actually asked.
   while read -r name model; do
     [ -n "${model:-}" ] || continue
-    current="$(bound_host "$name" "$state" "$nodes")"
-    is_node "$current" "$nodes" || continue
-    "$JQ" -e --arg host "$current" --argjson now "$now" '
-      (.["nodes"][$host].result // "") == "healthy"
-      and ((.["nodes"][$host].red_until // 0) <= $now)' <<<"$state" >/dev/null || continue
+    case " $cleared " in *" $name "*) ;; *) continue ;; esac
     clear_cooldown "$name" "$files"
   done <<<"$cooling"
 

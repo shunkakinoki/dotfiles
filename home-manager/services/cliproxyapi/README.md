@@ -274,7 +274,10 @@ A Codex region can answer `server_is_overloaded` while every other region
 accepts work. `stream-bootstrap-buffering` hides that from the client, but the
 retry has nowhere to go when every Codex credential sits on its own fixed
 region, so the region has to change. `cliproxy-egress` (timer
-`cliproxyapi-egress`, every 10 minutes on the custody hosts) does the moving:
+`cliproxyapi-egress`, every two minutes on the custody hosts) does the moving.
+Each probe is a 16-output-token request against the account's own quota, so the
+cadence is a deliberate trade: a region that saturates is caught inside one
+cooldown, for roughly 2k small requests per account per day.
 
 1. It probes each tunnel that `kamino-tunnels.json` maps to a `codex-`
    credential with a 16-token streaming request through that tunnel's SOCKS
@@ -292,7 +295,10 @@ region, so the region has to change. `cliproxy-egress` (timer
    and its first refusal is taken as final without the retries that forgive a
    one-off error. A region can serve one short probe and then refuse the turns
    it carries, which is how a host stayed green while clients kept
-   reconnecting.
+   reconnecting. A tunnel can hold more than one cooling account after a
+   displacement, so every cooling account on it is probed with its own token and
+   model, and only the accounts whose own probe passed have their cooldown
+   cleared.
 2. A 5xx, an unreachable tunnel, or an overload message inside an otherwise
    successful body marks that node red for 15 minutes. A 4xx stays green: a
    spent account or an expired token says nothing about the region. Saturation
