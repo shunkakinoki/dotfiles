@@ -63,8 +63,9 @@ case "$url" in
 ]}
 JSON
 )"
-  jq --arg ports "${FAKE_COOLDOWN_PORTS:-}" '
+  jq --arg ports "${FAKE_COOLDOWN_PORTS:-}" --arg names "${FAKE_COOLDOWN_NAMES:-}" '
     ($ports | split(" ") | map(select(. != ""))) as $cool
+    | ($names | split(" ") | map(select(. != "")) | map(split("=")) | map({key: .[0], value: .[1]}) | from_entries) as $named
     | {"codex-dosages.json": "1081", "codex-inkiest.json": "1082",
        "codex-shun.json": "1083", "codex-scrappy.json": "1084"} as $port_of
     | .files |= map(
@@ -72,6 +73,12 @@ JSON
         | if $port != "" and ($cool | index($port)) != null
           then . + {cooldowns: [{scope: "model", model_key: "gpt-6.3-astra",
                                  http_status: 503, remaining_seconds: 120}]}
+          else . end
+        | if ($named[($f.name)] // "") != ""
+          then ($named[($f.name)]) as $m
+          | . + {cooldowns: (((.cooldowns // []) | map(select(.model_key != $m)))
+                             + [{scope: "model", model_key: $m,
+                                 http_status: 503, remaining_seconds: 120}])}
           else . end)' <<<"$base"
   ;;
 */reset-quota)
@@ -209,6 +216,16 @@ seed_geo_record() {
            hosts: (($f.hosts // {})
              + {($host): {ok: $ok, bad: $bad, ms_sum: $ms_sum, ms_n: $ms_n}})})' \
     <<<"$state" >"$(state_file)"
+}
+
+# Bindings decide where an account lives, so a test can place a displaced account
+# on another tunnel without running a rotation first.
+seed_binding() {
+  local name="$1" host="$2" state='{}'
+  mkdir -p "$(dirname "$(state_file)")"
+  [ -f "$(state_file)" ] && state="$(cat "$(state_file)")"
+  jq -c --arg name "$name" --arg host "$host" \
+    '.bindings[$name] = $host' <<<"$state" >"$(state_file)"
 }
 
 # The same, but measured by another custody host: the fleet knows the region and
@@ -349,6 +366,23 @@ It 'asks a cooling region to answer more than once before calling it healthy'
 export FAKE_COOLDOWN_PORTS=1082
 When call probe_call_count 1082
 The output should equal '3'
+End
+
+It 'probes every cooling account on a tunnel with its own model'
+seed_binding codex-dosages.json kamino2
+export FAKE_COOLDOWN_NAMES='codex-dosages.json=gpt-6.3-astra codex-inkiest.json=gpt-6-luna'
+When call probe_models
+The output should include '1082 gpt-6.3-astra'
+The output should include '1082 gpt-6-luna'
+The output should not include '1081 gpt-6.3-astra'
+End
+
+It 'clears each cooldown only after that account own probe passes'
+seed_binding codex-dosages.json kamino2
+export FAKE_COOLDOWN_NAMES='codex-dosages.json=gpt-6.3-astra codex-inkiest.json=gpt-6-luna'
+When call cleared_cooldowns
+The output should equal 'a1
+a2'
 End
 
 It 'moves a cooling host that fails after one green probe'
