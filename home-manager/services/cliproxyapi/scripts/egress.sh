@@ -588,7 +588,10 @@ rotate() {
     auth="$("$JQ" -c --arg name "$credential" 'map(select(.name == $name))[0] // empty' <<<"$files")"
     [ -n "$auth" ] || auth="$probe_auth"
     read -r result ms <<<"$(probe_node "socks5://127.0.0.1:${port}" "$auth" "$model" "$passes" "$cool")"
-    [ "$result" = "healthy" ] && [ -n "$own" ] && { cleared="$cleared $credential"; served="$served $model"; }
+    [ "$result" = "healthy" ] && [ -n "$own" ] && {
+      cleared="$cleared $credential"
+      served="$served $model"
+    }
     verdict="$result"
     if [ "$cool" = 1 ] && [ "$result" != "healthy" ]; then
       # The account is cooling, so blame the region only if another account
@@ -689,7 +692,10 @@ rotate() {
         switched=1
         # The move answered on this account's own cooling model, so the cooldown
         # it carries is stale now and clearing it lets routing retry at once.
-        [ "$cool" = 1 ] && { cleared="$cleared $credential"; served="$served $model"; }
+        [ "$cool" = 1 ] && {
+          cleared="$cleared $credential"
+          served="$served $model"
+        }
         break
       fi
     done <<<"$candidates"
