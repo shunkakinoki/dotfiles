@@ -437,6 +437,7 @@ The status should be success
 The stderr should include 'kamino1 overloaded on geo2.mullvad.ts.net'
 The stderr should include 'every egress node is red'
 The contents of file "$GEO_DIR/kamino1" should equal 'geo1.mullvad.ts.net'
+The contents of file "$(state_file)" should include '"geo": "geo1.mullvad.ts.net"'
 The contents of file "$(auth_file codex-dosages.json)" should include '"proxy_url": "socks5://127.0.0.1:1081"'
 End
 

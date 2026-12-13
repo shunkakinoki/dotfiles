@@ -582,9 +582,13 @@ rotate() {
       fi
     done <<<"$candidates"
     # No region accepted work; go back to the road the host was on, so a later
-    # pass starts from the same place instead of drifting through the pool.
+    # pass starts from the same place instead of drifting through the pool. The
+    # record has to follow the revert too, or every later pass measures the host
+    # as if it were somewhere it is not.
     if [ -z "$switched" ] && [ -n "$current" ]; then
       set_geo "$host" "$current" || true
+      state="$("$JQ" -c --arg host "$host" --arg geo "$current" \
+        '.["nodes"][$host].geo = $geo' <<<"$state")"
     fi
   done < <("$JQ" -c '.[]' <<<"$nodes")
 
