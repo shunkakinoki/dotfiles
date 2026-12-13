@@ -105,6 +105,13 @@ qwen-3-8-27b -> qwen3.6-27b -> minimax-m2.5 -> gemini-3-flash-preview
   -> openai-gpt-oss-120b -> qwen3-235b-a22b-2507
 ```
 
+A fallback can have a shorter context window or output limit than the requested
+model. On the ranked bulk routes, HTTP 400 responses matching
+`context_length_exceeded`, `maximum context length` or `max_tokens is too large`
+advance to the next route without cooling down the seller. This lets long
+GLM 5.4 requests reach the exact `/min98/v1` route after shorter-context
+`/min99/v1` alternatives refuse them.
+
 The following chat and coding models use only those two Surplus floors.
 Limits, tool support (`supported_features`), and USD list prices per million
 tokens come from the [Surplus catalog](https://api.surplusintelligence.ai/v1/models).

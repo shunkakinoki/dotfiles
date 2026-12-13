@@ -845,6 +845,9 @@ openai-compatibility:
           - "Model is unavailable"
           - "is deprecated and no longer available"
           - "Tool call id"
+          - "context_length_exceeded"
+          - "maximum context length"
+          - "max_tokens is too large"
         action: "continue"
       - status: 400
         match:
@@ -976,6 +979,9 @@ openai-compatibility:
           - "Model is unavailable"
           - "is deprecated and no longer available"
           - "Tool call id"
+          - "context_length_exceeded"
+          - "maximum context length"
+          - "max_tokens is too large"
         action: "continue"
       - status: 400
         match:
@@ -1107,6 +1113,9 @@ openai-compatibility:
           - "Model is unavailable"
           - "is deprecated and no longer available"
           - "Tool call id"
+          - "context_length_exceeded"
+          - "maximum context length"
+          - "max_tokens is too large"
         action: "continue"
       - status: 400
         match:
@@ -1238,6 +1247,9 @@ openai-compatibility:
           - "Model is unavailable"
           - "is deprecated and no longer available"
           - "Tool call id"
+          - "context_length_exceeded"
+          - "maximum context length"
+          - "max_tokens is too large"
         action: "continue"
       - status: 400
         match:
@@ -1369,6 +1381,9 @@ openai-compatibility:
           - "Model is unavailable"
           - "is deprecated and no longer available"
           - "Tool call id"
+          - "context_length_exceeded"
+          - "maximum context length"
+          - "max_tokens is too large"
         action: "continue"
       - status: 400
         match:
@@ -1500,6 +1515,9 @@ openai-compatibility:
           - "Model is unavailable"
           - "is deprecated and no longer available"
           - "Tool call id"
+          - "context_length_exceeded"
+          - "maximum context length"
+          - "max_tokens is too large"
         action: "continue"
       - status: 400
         match:
@@ -1841,6 +1859,9 @@ openai-compatibility:
           - "Model is unavailable"
           - "is deprecated and no longer available"
           - "Tool call id"
+          - "context_length_exceeded"
+          - "maximum context length"
+          - "max_tokens is too large"
         action: "continue"
       - status: 400
         match:
@@ -1972,6 +1993,9 @@ openai-compatibility:
           - "Model is unavailable"
           - "is deprecated and no longer available"
           - "Tool call id"
+          - "context_length_exceeded"
+          - "maximum context length"
+          - "max_tokens is too large"
         action: "continue"
       - status: 400
         match:
@@ -2103,6 +2127,9 @@ openai-compatibility:
           - "Model is unavailable"
           - "is deprecated and no longer available"
           - "Tool call id"
+          - "context_length_exceeded"
+          - "maximum context length"
+          - "max_tokens is too large"
         action: "continue"
       - status: 400
         match:
@@ -2234,6 +2261,9 @@ openai-compatibility:
           - "Model is unavailable"
           - "is deprecated and no longer available"
           - "Tool call id"
+          - "context_length_exceeded"
+          - "maximum context length"
+          - "max_tokens is too large"
         action: "continue"
       - status: 400
         match:
@@ -2365,6 +2395,9 @@ openai-compatibility:
           - "Model is unavailable"
           - "is deprecated and no longer available"
           - "Tool call id"
+          - "context_length_exceeded"
+          - "maximum context length"
+          - "max_tokens is too large"
         action: "continue"
       - status: 400
         match:
@@ -2496,6 +2529,9 @@ openai-compatibility:
           - "Model is unavailable"
           - "is deprecated and no longer available"
           - "Tool call id"
+          - "context_length_exceeded"
+          - "maximum context length"
+          - "max_tokens is too large"
         action: "continue"
       - status: 400
         match:
