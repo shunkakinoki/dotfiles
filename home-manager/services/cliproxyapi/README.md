@@ -294,20 +294,28 @@ region, so the region has to change. `cliproxy-egress` (timer
    pool before its account is touched, because a region's capacity depends on
    the hour and switching the host keeps the account on its own tunnel. The
    pool is ordered by what each region did at this UTC hour: a region measured
-   green now is tried first, an unmeasured one next, and one measured red last.
-   The tally lives under `geo_stats` in the state file and needs
-   `CLIPROXY_EGRESS_MIN_GEO_SAMPLES` probes before it can reorder anything, so a
-   single bad request does not demote a region. `status` prints that order's
-   head as the HOUR column. The daemon changes the exit node with
-   `tailscale set --exit-node` over SSH, waits for the new netmap, and probes the
-   new region. Only the custody host that holds the row's credential makes that
-   choice, so two custody hosts cannot overwrite each other. If the whole pool
-   refuses work, the host returns to the node it was on.
+   green now is tried first, then one the fleet measured green, then an
+   unmeasured one, then one measured red. Equal standings are ordered by the
+   latency the region answered with, so a fast city wins over a slow one.
+   Records live under `geo_records` in the state file, keyed by region and hour
+   with each custody host's samples inside, so a host that has not tried a city
+   can still rank it by what its peers measured. Reordering needs
+   `CLIPROXY_EGRESS_MIN_GEO_SAMPLES` probes, so a single bad request does not
+   demote a region. A silent tunnel is not a regional verdict and is left out of
+   the record entirely. `status` prints that order's head as the HOUR column.
+   The daemon changes the exit node with `tailscale set --exit-node` over SSH,
+   waits for the new netmap, and probes the new region. Only the custody host
+   that holds the row's credential makes that choice, so two custody hosts
+   cannot overwrite each other. If the whole pool refuses work, the host returns
+   to the node it was on.
 4. A credential bound to a host with no working region left is rebound to the
    least-loaded green node by rewriting `proxy_url` in its auth file under the
    same `proxy-url.lock` that `start.sh` and `kamino-tunnel.sh` take. CLIProxyAPI
    hot-reloads auth files and a request already in flight keeps the proxy it
-   dialled, so no turn is cut.
+   dialled, so no turn is cut. An outage can crowd one tunnel with two
+   credentials, so a displaced credential is moved back to its own tunnel once
+   that host answers again; four tunnels carrying one account each is what keeps
+   Codex parallel.
 
 Only `codex-` auth files are ever rewritten, and only hosts whose mapping entry
 is a Codex credential are candidates, so Claude and Ollama egress never moves.
