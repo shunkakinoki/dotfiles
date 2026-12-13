@@ -25,10 +25,11 @@ cleanup() {
 Before 'setup'
 After 'cleanup'
 
-It 'exits cleanly when FREELLMAPI_ENCRYPTION_KEY is unset in auto mode'
+It 'exits cleanly without invoking docker when FREELLMAPI_ENCRYPTION_KEY is unset in auto mode'
 When run env HOME="$TEMP_HOME" PATH="$TEMP_HOME/bin:$PATH" bash "$SCRIPT"
 The status should be success
 The output should include 'skipping'
+The path "$TEMP_HOME/docker.log" should not be exist
 End
 
 It 'fails fast when FREELLMAPI_ENABLED=true without FREELLMAPI_ENCRYPTION_KEY'
@@ -37,13 +38,22 @@ The status should be failure
 The stderr should include 'FREELLMAPI_ENCRYPTION_KEY'
 End
 
-It 'binds strictly to 127.0.0.1 and mounts optional declarative config.json'
+It 'rejects out-of-range FREELLMAPI_PORT values'
+When run env HOME="$TEMP_HOME" PATH="$TEMP_HOME/bin:$PATH" FREELLMAPI_ENCRYPTION_KEY="test-encryption-key" FREELLMAPI_PORT=65536 bash "$SCRIPT"
+The status should be failure
+The stderr should include 'between 1 and 65535'
+End
+
+It 'binds strictly to 127.0.0.1, mounts /app/server/data, grants entrypoint caps, and mounts optional config.json read-only'
 cat >"$TEMP_HOME/.freellmapi/config.json" <<'JSON'
 {"routing":{"strategy":"balanced"}}
 JSON
 When run env HOME="$TEMP_HOME" PATH="$TEMP_HOME/bin:$PATH" FREELLMAPI_ENCRYPTION_KEY="test-encryption-key" FREELLMAPI_PORT=3009 bash "$SCRIPT"
 The status should be success
 The contents of file "$TEMP_HOME/docker.log" should include '-p 127.0.0.1:3009:3001'
+The contents of file "$TEMP_HOME/docker.log" should include "-v $TEMP_HOME/.freellmapi/data:/app/server/data"
+The contents of file "$TEMP_HOME/docker.log" should include '--cap-add=SETUID --cap-add=SETGID'
+The contents of file "$TEMP_HOME/docker.log" should include "-v $TEMP_HOME/.freellmapi/config.json:/app/freellmapi.config.json:ro"
 The contents of file "$TEMP_HOME/docker.log" should include 'FREEAPI_CONFIG_PATH=/app/freellmapi.config.json'
 The contents of file "$TEMP_HOME/docker.log" should include 'ghcr.io/tashfeenahmed/freellmapi:latest'
 End

@@ -1316,7 +1316,7 @@ End
 It 'renders FreeLLMAPI credentials with default loopback base URL when configured'
 cp -f "$PWD/config/cliproxyapi/config.template.yaml" "$TEMP_HOME/.cli-proxy-api/config.template.yaml"
 printf '%s\n' 'FREELLMAPI_API_KEY=freellmapi-test-key' 'FREELLMAPI_BASE_URL=' >"$TEMP_HOME/dotfiles/.env"
-When run bash -c 'HOME="$1" bash "$1/start.sh" render && sed -n '\''/name: "freellmapi"/,/name: "openrouter-free-fallback"/p'\'' "$1/.cli-proxy-api/config.yaml"' _ "$TEMP_HOME"
+When run bash -c 'grep -Fq "__FREELLMAPI_API_KEY_ENTRIES__" "$2/config/cliproxyapi/config.tpl.yaml" && grep -Fq "__FREELLMAPI_BASE_URL__" "$2/config/cliproxyapi/config.tpl.yaml" && HOME="$1" bash "$1/start.sh" render && sed -n '\''/name: "freellmapi"/,/name: "openrouter-free-fallback"/p'\'' "$1/.cli-proxy-api/config.yaml"' _ "$TEMP_HOME" "$PWD"
 The output should include 'base-url: "http://127.0.0.1:3001/v1"'
 The output should include '      - api-key: "freellmapi-test-key"'
 The output should not include '__FREELLMAPI_API_KEY_ENTRIES__'

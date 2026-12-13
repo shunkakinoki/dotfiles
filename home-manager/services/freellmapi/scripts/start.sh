@@ -11,6 +11,7 @@ SERVICE_ENV="$SERVICE_DIR/.env"
 DATA_DIR="$SERVICE_DIR/data"
 CONFIG_FILE="${FREELLMAPI_CONFIG_FILE:-$SERVICE_DIR/config.json}"
 CONTAINER_NAME="${FREELLMAPI_CONTAINER_NAME:-freellmapi}"
+MODE="${1:-run}"
 
 load_env_file() {
   local file="$1"
@@ -26,6 +27,11 @@ load_env_file "$DOTFILES_ENV"
 load_env_file "$SERVICE_ENV"
 
 if [ "${FREELLMAPI_ENABLED:-auto}" = "false" ] || [ "${FREELLMAPI_ENABLED:-auto}" = "0" ]; then
+  if [ "$MODE" = "--is-enabled" ]; then
+    echo "no"
+    exit 0
+  fi
+  [ "$MODE" = "--check-enabled" ] && exit 0
   echo "FreeLLMAPI disabled via FREELLMAPI_ENABLED=${FREELLMAPI_ENABLED}; skipping."
   exit 0
 fi
@@ -36,7 +42,20 @@ if [ -z "$ENCRYPTION_KEY" ]; then
     echo "ERROR: FREELLMAPI_ENCRYPTION_KEY is required when FREELLMAPI_ENABLED=true." >&2
     exit 1
   fi
+  if [ "$MODE" = "--is-enabled" ]; then
+    echo "no"
+    exit 0
+  fi
+  [ "$MODE" = "--check-enabled" ] && exit 0
   echo "FreeLLMAPI not configured (FREELLMAPI_ENCRYPTION_KEY unset); skipping."
+  exit 0
+fi
+
+if [ "$MODE" = "--check-enabled" ]; then
+  exit 0
+fi
+if [ "$MODE" = "--is-enabled" ]; then
+  echo "yes"
   exit 0
 fi
 
@@ -50,10 +69,14 @@ IMAGE="${FREELLMAPI_IMAGE:-ghcr.io/tashfeenahmed/freellmapi:latest}"
 
 case "$PORT" in
 '' | *[!0-9]*)
-  echo "ERROR: FREELLMAPI_PORT must be numeric, got: $PORT" >&2
+  echo "ERROR: FREELLMAPI_PORT must be numeric (1-65535), got: $PORT" >&2
   exit 1
   ;;
 esac
+if [ "$PORT" -lt 1 ] || [ "$PORT" -gt 65535 ]; then
+  echo "ERROR: FREELLMAPI_PORT must be between 1 and 65535, got: $PORT" >&2
+  exit 1
+fi
 
 install -d -m 700 "$SERVICE_DIR" "$DATA_DIR"
 
@@ -85,13 +108,20 @@ docker_args=(
   run --rm
   --name "$CONTAINER_NAME"
   -p "127.0.0.1:${PORT}:3001"
+  --add-host=host.docker.internal:host-gateway
   --security-opt=no-new-privileges:true
   --cap-drop=ALL
+  --cap-add=CHOWN
+  --cap-add=DAC_OVERRIDE
+  --cap-add=SETUID
+  --cap-add=SETGID
   --pids-limit 256
   --ulimit core=0:0
-  -v "${DATA_DIR}:/app/data"
+  -v "${DATA_DIR}:/app/server/data"
   -e "ENCRYPTION_KEY"
+  -e "NODE_ENV=production"
   -e "PORT=3001"
+  -e "FREELLMAPI_HOST_BIND=127.0.0.1"
 )
 
 if [ -f "$CONFIG_FILE" ]; then

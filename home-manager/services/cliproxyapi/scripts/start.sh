@@ -560,8 +560,8 @@ render_secret_placeholders() {
 
         keys[++n] = "__OPENROUTER_API_KEY__";           vals[n] = clean(ENVIRON["OPENROUTER_API_KEY"])
         keys[++n] = "__OPENROUTER_BYOK_API_KEY__";      vals[n] = clean(ENVIRON["OPENROUTER_BYOK_API_KEY"])
-        keys[++n] = "__OPENROUTER_BASE_URL__";          vals[n] = openrouter_base_url
-        keys[++n] = "__FREELLMAPI_BASE_URL__";          vals[n] = freellmapi_base_url
+        keys[++n] = "__OPENROUTER_BASE_URL__";          vals[n] = yaml_escape(openrouter_base_url)
+        keys[++n] = "__FREELLMAPI_BASE_URL__";          vals[n] = yaml_escape(freellmapi_base_url)
         keys[++n] = "__OPENAI_API_KEY__";               vals[n] = clean(ENVIRON["OPENAI_API_KEY"])
         keys[++n] = "__CLIPROXY_MANAGEMENT_PASSWORD__"; vals[n] = clean(ENVIRON["CLIPROXY_MANAGEMENT_PASSWORD"])
         keys[++n] = "__ZAI_API_KEY__";                  vals[n] = clean(ENVIRON["ZAI_API_KEY"])

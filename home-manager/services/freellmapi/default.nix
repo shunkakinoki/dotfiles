@@ -55,22 +55,20 @@ in
       Type = "simple";
       Restart = "on-failure";
       RestartSec = 15;
-      Environment = "PATH=${
-        lib.makeBinPath [
-          pkgs.bash
-          pkgs.coreutils
-          pkgs.docker
-        ]
-      }";
+      TimeoutStopSec = 30;
+      Environment = [
+        "PATH=${
+          lib.makeBinPath [
+            pkgs.bash
+            pkgs.coreutils
+            pkgs.docker
+            pkgs.shadow
+          ]
+        }:/usr/bin:/usr/sbin"
+      ];
       ExecStart = "${dockerStartScript}";
-      NoNewPrivileges = true;
       UMask = "0077";
       LimitCORE = 0;
-      LockPersonality = true;
-      RestrictRealtime = true;
-      RestrictSUIDSGID = true;
-      MemoryDenyWriteExecute = true;
-      RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6 AF_NETLINK";
     };
     Install = {
       WantedBy = [ "default.target" ];
