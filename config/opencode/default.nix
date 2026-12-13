@@ -29,6 +29,7 @@ in
   # (preserving its client password) and restart the service only on changes.
   home.activation.opencodeServiceEnv = config.lib.dag.entryAfter [ "writeBoundary" ] ''
     export PATH=${pkgs.jq}/bin:${pkgs.coreutils}/bin:$PATH
+    export HM_PRINT_ENV_FILE=${../../home-manager/modules/dotenv/print-env-file.sh}
     $DRY_RUN_CMD ${pkgs.bash}/bin/bash ${./service-env.sh}
   '';
 

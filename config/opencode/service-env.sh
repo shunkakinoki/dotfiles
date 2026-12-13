@@ -5,77 +5,49 @@ svc="$HOME/.config/opencode/service.json"
 mkdir -p "$(dirname "$svc")"
 umask 077
 
-env_file=""
-for candidate in "${DOTFILES_ENV_FILE:-}" "$HOME/dotfiles/.env" "$HOME/.env"; do
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+printer=""
+for candidate in \
+  "${HM_PRINT_ENV_FILE:-}" \
+  "$script_dir/../../home-manager/modules/dotenv/print-env-file.sh" \
+  "$HOME/.config/shell/print-env-file.sh"; do
   [ -n "$candidate" ] || continue
   if [ -f "$candidate" ]; then
-    env_file="$candidate"
+    printer="$candidate"
     break
   fi
 done
 
-read_dotenv_key() {
-  local target_key="$1"
-  local file="$2"
-  local line key value result=""
+dotenv_cliproxy_api_key=""
+dotenv_opencode_api_key=""
+dotenv_opencode_api_keys=""
+dotenv_ollama_api_key=""
+dotenv_xai_api_key=""
 
-  [ -n "$file" ] && [ -f "$file" ] || return 0
-
-  while IFS= read -r line || [ -n "$line" ]; do
-    line="${line#"${line%%[![:space:]]*}"}"
-    line="${line%"${line##*[![:space:]]}"}"
-
-    case "$line" in
-    '' | '#'*) continue ;;
-    export[[:space:]]*)
-      line="${line#export}"
-      line="${line#"${line%%[![:space:]]*}"}"
-      ;;
-    esac
-
-    case "$line" in
+if [ -n "$printer" ]; then
+  while IFS= read -r assignment; do
+    case "$assignment" in
     *=*) ;;
     *) continue ;;
     esac
-
-    key="${line%%=*}"
-    value="${line#*=}"
-    key="${key%"${key##*[![:space:]]}"}"
-    [ "$key" = "$target_key" ] || continue
-
-    value="${value#"${value%%[![:space:]]*}"}"
-    value="${value%"${value##*[![:space:]]}"}"
-
-    case "$value" in
-    \"*\")
-      value="${value#\"}"
-      value="${value%\"}"
-      ;;
-    \'*\')
-      value="${value#\'}"
-      value="${value%\'}"
-      ;;
+    key="${assignment%%=*}"
+    value="${assignment#*=}"
+    case "$key" in
+    CLIPROXY_API_KEY) dotenv_cliproxy_api_key="$value" ;;
+    OPENCODE_API_KEY) dotenv_opencode_api_key="$value" ;;
+    OPENCODE_API_KEYS) dotenv_opencode_api_keys="$value" ;;
+    OLLAMA_API_KEY) dotenv_ollama_api_key="$value" ;;
+    XAI_API_KEY) dotenv_xai_api_key="$value" ;;
     esac
+  done < <(bash "$printer")
+fi
 
-    result="$value"
-  done <"$file"
-
-  printf '%s' "$result"
-}
-
-resolve_key() {
-  local key="$1"
-  local val="${!key:-}"
-  if [ -z "$val" ]; then
-    val="$(read_dotenv_key "$key" "$env_file")"
-  fi
-  printf '%s' "$val"
-}
-
-cliproxy_api_key="$(resolve_key CLIPROXY_API_KEY)"
-opencode_api_key="$(resolve_key OPENCODE_API_KEY)"
+# Prefer the dotenv file over inherited shell variables so key rotation via
+# `make doppler-sync && make switch` in an already-open shell takes effect.
+cliproxy_api_key="${dotenv_cliproxy_api_key:-${CLIPROXY_API_KEY:-}}"
+opencode_api_key="${dotenv_opencode_api_key:-${OPENCODE_API_KEY:-}}"
 if [ -z "$opencode_api_key" ]; then
-  opencode_api_keys="$(resolve_key OPENCODE_API_KEYS)"
+  opencode_api_keys="${dotenv_opencode_api_keys:-${OPENCODE_API_KEYS:-}}"
   if [ -n "$opencode_api_keys" ]; then
     first_key="${opencode_api_keys%%,*}"
     first_key="${first_key#"${first_key%%[![:space:]]*}"}"
@@ -83,8 +55,8 @@ if [ -z "$opencode_api_key" ]; then
     opencode_api_key="$first_key"
   fi
 fi
-ollama_api_key="$(resolve_key OLLAMA_API_KEY)"
-xai_api_key="$(resolve_key XAI_API_KEY)"
+ollama_api_key="${dotenv_ollama_api_key:-${OLLAMA_API_KEY:-}}"
+xai_api_key="${dotenv_xai_api_key:-${XAI_API_KEY:-}}"
 
 if [ -f "$svc" ] && ! jq empty "$svc" >/dev/null 2>&1; then
   echo "Warning: OpenCode service.json is malformed, leaving it unchanged: $svc" >&2

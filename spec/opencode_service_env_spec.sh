@@ -52,6 +52,19 @@ The status should be success
 The output should equal 'ok'
 End
 
+It 'prefers rotated keys in dotfiles/.env over stale inherited shell env'
+cat >"$TEMP_DIR/dotfiles/.env" <<'EOF'
+CLIPROXY_API_KEY=rotated-cliproxy-key
+EOF
+When run env -i HOME="$TEMP_DIR" PATH="$PATH" CLIPROXY_API_KEY=stale-shell-key OPENCODE_SERVICE_NO_RESTART=1 bash -euo pipefail -c "
+  bash '$SCRIPT'
+  jq -e '.env.CLIPROXY_API_KEY == \"rotated-cliproxy-key\"' '$TEMP_DIR/.config/opencode/service.json' >/dev/null
+  echo ok
+"
+The status should be success
+The output should equal 'ok'
+End
+
 It 'preserves existing password and keys when .env is missing'
 mkdir -p "$TEMP_DIR/.config/opencode"
 cat >"$TEMP_DIR/.config/opencode/service.json" <<'EOF'
