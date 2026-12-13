@@ -12,11 +12,7 @@ let
   hostAliases = import ./host-aliases.nix config.programs.ssh.settings;
 in
 {
-  home.shellAliases = (lib.mapAttrs (_: command: lib.mkDefault command) hostAliases) // {
-    # These nodes run Tailscale SSH, which verifies their current host key via
-    # the coordination server even after a host has been rebuilt.
-    matic = "tailscale ssh ${config.programs.ssh.settings.matic.data.User}@matic";
-  };
+  home.shellAliases = lib.mapAttrs (_: command: lib.mkDefault command) hostAliases;
 
   # Home Manager's Fish shellAliases are interactive-only. Load these host
   # commands in conf.d as well so `fish -c 'beskar ...'` works consistently.

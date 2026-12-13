@@ -1,3 +1,3 @@
-function _matic_function --description "SSH to Matic server via Tailscale"
-  tailscale ssh shunkakinoki@matic $argv
+function _matic_function --description "SSH to Matic via OpenSSH over Tailscale"
+  ssh matic $argv
 end
