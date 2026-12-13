@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Shared agent guardrail against rewriting the git commit identity.
-# A repo-local user.name/user.email overrides the Home Manager identity for
-# every worktree sharing that repository, so one agent's write misattributes
-# all later commits on the host. Per-command GIT_AUTHOR_*/GIT_COMMITTER_*
-# stay available for throwaway repositories; Home Manager exports them, so a
-# `git -c user.name=...` override no longer changes the identity.
+# Home Manager exports GIT_AUTHOR_*/GIT_COMMITTER_*, which outrank every
+# user.* setting, but a process started without them falls back to config,
+# where one agent's write misattributes all later commits on the host.
+# Per-command GIT_AUTHOR_*/GIT_COMMITTER_* stay available for throwaway
+# repositories; `git -c user.name=...` no longer changes the identity.
 
 # GUI-launched agents can inherit a minimal PATH on macOS.
 export PATH="$HOME/.cargo/bin:/etc/profiles/per-user/shunkakinoki/bin:/run/current-system/sw/bin:/nix/var/nix/profiles/default/bin:/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/usr/bin:/bin:${PATH:-}"

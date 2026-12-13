@@ -19,7 +19,7 @@ The push hook blocks explicit and implicit updates or deletions of `main`, `mast
 
 The settings hook blocks repository control-plane mutations through settings-oriented `gh` commands, REST or GraphQL API calls, and common direct HTTP clients. It splits the command line into individual invocations and judges each one by its own arguments, so quoted text that merely names a command is not matched. GraphQL is judged by the root mutation fields the document invokes, and a document the hook cannot read is treated as a settings mutation. Read-only API calls and ordinary pull request, issue, review, and comment operations remain available.
 
-The identity hook blocks `git config` writes, unsets, and edits of `user.name` or `user.email` at every scope. A repository-local identity overrides the Home Manager identity for every worktree sharing that repository. Reads and per-command `GIT_AUTHOR_*`/`GIT_COMMITTER_*` overrides remain available; Home Manager exports those variables, so `git -c user.name=...` no longer changes the identity.
+The identity hook blocks `git config` writes, unsets, and edits of `user.name` or `user.email` at every scope. Home Manager exports `GIT_AUTHOR_*`/`GIT_COMMITTER_*`, which outrank every `user.*` setting, so a shell that carries them keeps the operator identity; the hook still stops writes that would misattribute commits from processes without them. Reads and per-command `GIT_AUTHOR_*`/`GIT_COMMITTER_*` overrides remain available; `git -c user.name=...` no longer changes the identity.
 
 ## Herdr worker starts
 
