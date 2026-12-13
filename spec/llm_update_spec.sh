@@ -289,6 +289,39 @@ When run bash -c "jq -e '.[\"gpt-oss-120b\"] == \"openai-gpt-oss-120b\" and .[\"
 The status should be success
 End
 
+check_surplus_catalogs() {
+  python3 - <<'PY'
+import json, re
+from pathlib import Path
+
+bulk = set(json.loads(Path("models.bulks.json").read_text()).values())
+pi = {m["id"]: m for m in json.loads(Path("config/pi/models.json").read_text())["providers"]["cliproxyapi"]["models"]}
+prices = json.loads(Path("config/tokscale/custom-pricing.json").read_text())["models"]
+config = Path("config/opencode/opencode.jsonc").read_text()
+providers = json.loads(re.sub(r"(?m)^\s*//.*$", "", config))["provider"]
+tools = {"glm-5.4", "glm-4.5-air", "qwen3-coder"}
+for model in tools | {"qwen3-coder-next", "deepseek-v3.1", "qwen3-coder-30b-a3b-instruct"}:
+    assert model in bulk, model
+    entry, rate = pi[model], prices[model]
+    for provider in ("cliproxyapi", "shunkakinoki"):
+        client = providers[provider]["models"][model]
+        assert client["tool_call"] == (model in tools), model
+        inputs = ["text", "image", "video"] if model == "glm-5.4" else ["text"]
+        assert client["modalities"]["input"] == inputs, model
+        assert entry["input"] == [kind for kind in inputs if kind != "video"], model
+        assert client["limit"] == {"context": entry["contextWindow"], "output": entry["maxTokens"]}, model
+        assert client["cost"]["input"] == entry["cost"]["input"] == rate["input_cost_per_million_tokens"], model
+        assert client["cost"]["output"] == entry["cost"]["output"] == rate["output_cost_per_million_tokens"], model
+        assert client["cost"]["cache_read"] == entry["cost"]["cacheRead"] == rate["cache_read_input_token_cost_per_million_tokens"], model
+        assert client["cost"]["cache_write"] == entry["cost"]["cacheWrite"] == rate["cache_creation_input_token_cost_per_million_tokens"], model
+PY
+}
+
+It 'aligns Surplus chat and coding models across Pi, both OpenCode providers and Tokscale'
+When call check_surplus_catalogs
+The status should be success
+End
+
 It 'generates the CLIProxyAPI DeepSeek Flash model'
 When run bash -c "sed -n '/\"cliproxyapi\"/,/\"lmstudio\"/p' config/opencode/opencode.jsonc | grep -q 'deepseek-v4.1-flash'"
 The status should be success

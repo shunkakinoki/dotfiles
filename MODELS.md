@@ -85,10 +85,54 @@ marketplace models routed through CLIProxy
 every bulk key produces `__<KEY>__`, `__<KEY>_PRETTY__`, and `__<KEY>_NONDOT__`
 substitutions.
 
-When a bulk model is added, rotated, or retired, edit
-[models.bulks.json](models.bulks.json) and its entries in
-[config.tpl.yaml](config/cliproxyapi/config.tpl.yaml), then run
-`make llm-update`.
+### Bulk routing rules
+
+1. Try the exact model on `/min99/v1`, then the ranked alternatives below.
+   Repeat on `/min98/v1`, skipping the requested model in each fallback list.
+2. Keep native GPT, Claude, and Grok flagships out of the bulk catalog.
+   The open-weight GPT-OSS models are eligible.
+3. Restrict `/min95/v1` to explicitly listed lower-cost routes. Exclude
+   `glm-5.4`, `glm-5.3`, `gemini-3.8-flash`, `gemini-3-6-flash`,
+   `gemini-3-flash-preview`, `gemini-3-5-flash-lite`, `qwen3.6-27b`,
+   `minimax-m2.5`, and `kimi-k2-thinking` as both aliases and upstreams.
+   This includes the shared pool and DeepSeek spillover.
+
+Bulk and DeepSeek spillover use this Artificial Analysis ranking at both
+upper discount floors.
+
+```
+qwen-3-8-27b -> qwen3.6-27b -> minimax-m2.5 -> gemini-3-flash-preview
+  -> openai-gpt-oss-120b -> qwen3-235b-a22b-2507
+```
+
+A fallback can have a shorter context window or output limit than the requested
+model. On bulk and DeepSeek spillover routes, HTTP 400 responses matching
+`context_length_exceeded`, `maximum context length` or `max_tokens is too large`
+advance to the next route without cooling down the seller. This lets long
+GLM 5.4 requests reach the exact `/min98/v1` route after shorter-context
+`/min99/v1` alternatives refuse them.
+
+The following chat and coding models use only those two Surplus floors.
+Limits, tool support (`supported_features`), and USD list prices per million
+tokens come from the [Surplus catalog](https://api.surplusintelligence.ai/v1/models).
+OpenCode accepts all three GLM 5.4 input types (text, image and video).
+The [Pi model schema](https://pi.dev/schemas/models.schema.json) permits
+only text and image inputs.
+Tokscale reports list prices for the requested alias. The seller discount
+and the actual fallback model can change the billed cost.
+
+| Model | Context | Max output | Tools advertised | Input | Output |
+| --- | ---: | ---: | --- | ---: | ---: |
+| `glm-5.4` | 1,000,000 | 131,072 | Yes | 1.40 | 4.40 |
+| `qwen3-coder-next` | 256,000 | 16,000 | No | 0.12 | 0.80 |
+| `glm-4.5-air` | 128,000 | 32,768 | Yes | 0.17 | 0.98 |
+| `deepseek-v3.1` | 128,000 | 8,000 | No | 0.26 | 0.975 |
+| `qwen3-coder` | 256,000 | 65,536 | Yes | 0.30 | 1.00 |
+| `qwen3-coder-30b-a3b-instruct` | 256,000 | 16,000 | No | 0.11 | 0.44 |
+
+When changing a bulk model, update the registry, CLIProxy routes and payload
+filter, [Pi](config/pi/models.tpl.json), both [OpenCode](config/opencode/opencode.tpl.jsonc)
+providers, and [Tokscale](config/tokscale/custom-pricing.json). Run `make llm-update`.
 
 ## Free campaign models
 
@@ -109,7 +153,7 @@ When a campaign ends, delete the key and its `models:` entry in
 CLIProxy serves the Codex OAuth models (`__GPT_LUNA__`, `__GPT_SOL__`,
 `__GPT_ASTRA__`, `gpt-5.6-terra`, `gpt-5.5`), the DeepSeek compatibility
 aliases (`deepseek-v4.1-flash-1017` and `deepseek-v4.1-flash-uncensored`), `free`, and
-the `models.free.json` models. Models that Codex OAuth
+the bulk and `models.free.json` models. Models that Codex OAuth
 cannot serve are removed with `oauth-excluded-models`, which matches upstream
 IDs and has no negation, so a new upstream Codex model is served until it is
 added there.
@@ -234,16 +278,21 @@ above it is cooling down or unavailable.
 | Provider | Priority | DeepSeek / Surplus models served |
 | --- | --- | --- |
 | `morph-deepseek` | 304 | `morph-dsv41flash-abliterated` -> `deepseek-v4.1-flash-uncensored` only |
-| `surplus-bulk` | 302 | `/min99/v1` 8-model pool (`qwen-3-8-27b`, `openai-gpt-oss-120b`, `gemini-3.1-flash-lite`, `gemma-4-26b-a4b-it`, `gemini-3-flash-preview`, `gemini-3.8-flash`, `glm-5.3`, `glm-5.3-flash`) exposed under each exact model ID (for per-model tokscale attribution) and `surplus-bulk` |
+| `surplus-bulk` | 302 | `/min99/v1` exact bulk IDs and the shared `surplus-bulk` alias for chat models |
+| `surplus-bulk-fallback*` | 301-296 | Ranked `/min99/v1` alternatives for each exact alias |
 | `surplus-deepseek-min95` | 302 | `/min95/v1` `deepseek-v4.1-flash` and `deepseek-v4.1-flash-1017` aliased to `deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash`, `deepseek-v4-flash` |
 | `surplus-deepseek` | 301 | `/min90/v1` `deepseek-v4.1-flash` and `deepseek-v4.1-flash-1017` aliased to `deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash`, `deepseek-v4-flash` |
-| `surplus-bulk-min98` | 295 | `/min98/v1` bulk tier serving the same exact model IDs and `surplus-bulk` once every `/min99/v1` tier refuses |
+| `surplus-bulk-min98` | 295 | `/min98/v1` exact IDs and shared pool |
+| `surplus-bulk-min98-fallback*` | 294-289 | Ranked `/min98/v1` alternatives |
+| `surplus-bulk-min95*` | 285-282 | Eligible `/min95/v1` models, then Qwen 3.8 27B, GPT-OSS 120B and Qwen3 235B |
+| `surplus-deepseek-bulk-*` | 140-126 | DeepSeek spillover through the same ranked alternatives and three lower-cost `/min95/v1` targets |
 | `ollama-cloud` | 300 | `deepseek-v4.1-flash` aliased to `deepseek-v4.1-flash-1017` |
 | `aliyun` | 200 | `deepseek-v4-flash-0731` aliased to `deepseek-v4.1-flash-1017` |
 | `verboo`, `commandcode` | 150 | `deepseek-v4-flash-0731` aliased to `deepseek-v4.1-flash-1017` |
 | `openrouter` | 100 | `deepseek/deepseek-v4.1-flash` aliased to `deepseek-v4.1-flash-1017` |
 | `opencode` | 90 | `deepseek-v4-flash` aliased to `deepseek-v4.1-flash-1017` |
 | `surplus` | 150 | `openai-gpt-oss-120b`, `gpt-6-luna`, `deepseek-v4.1-flash-uncensored` (explicit uncensored alias only), and standard `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1017`, `deepseek-v4-flash` spillover |
+
 Standard `deepseek-v4.1-flash-1017` requests now start at Surplus `/min95/v1`
 (`surplus-deepseek-min95`, priority 302) and `/min90/v1` (`surplus-deepseek`,
 priority 301), before lower tiers (`ollama-cloud`, `aliyun`, etc.) take over.

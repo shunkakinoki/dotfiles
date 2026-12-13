@@ -368,7 +368,7 @@ When run bash -c '
 The status should be success
 End
 
-It 'declares the Surplus /min99 8-model bulk pool without unfloored spillover'
+It 'declares the Surplus /min99 bulk pool without unfloored spillover'
 When run bash -c '
   bulk99=$(sed -n '\''/name: "surplus-bulk"/,/name: "surplus-deepseek-min95"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
   surplus=$(sed -n '\''/name: "surplus"/,/name: "openrouter-campaign"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
@@ -389,66 +389,77 @@ When run bash -c '
 The status should be success
 End
 
-It 'instant-fails over Surplus /min99 bulk aliases across 5 deterministic /min99 workhorse tiers and OpenRouter free'
-When run bash -c '
-  fallback=$(sed -n '\''/name: "surplus-bulk-fallback"/,/name: "surplus-deepseek"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
-  openrouter=$(sed -n '\''/name: "openrouter"/,/name: "z-ai"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
-  grep -Fq "priority: 301" <<<"$fallback" &&
-  grep -Fq "priority: 299" <<<"$fallback" &&
-  grep -Fq "priority: 298" <<<"$fallback" &&
-  grep -Fq "priority: 297" <<<"$fallback" &&
-  grep -Fq "priority: 296" <<<"$fallback" &&
-  grep -Fq "base-url: \"https://api.surplusintelligence.ai/min99/v1\"" <<<"$fallback" &&
-  grep -Fq "support-prompt-cache-key: false" <<<"$fallback" &&
-  grep -Fq "disable-cooling: false" <<<"$fallback" &&
-  grep -Fq "request-retry: 0" <<<"$fallback" &&
-  grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" <<<"$fallback" &&
-  for model in qwen-3-8-27b openai-gpt-oss-120b qwen3-235b-a22b-2507 kimi-k2-thinking qwen3.5-flash nvidia-nemotron-3-nano-30b-a3b gemini-3.1-flash-lite gemma-4-26b-a4b-it gemini-3-flash-preview gemini-3.8-flash glm-5.3 glm-5.3-flash; do
-    for workhorse in qwen-3-8-27b openai-gpt-oss-120b qwen3-235b-a22b-2507 glm-5.3 gemini-3-flash-preview; do
-      [ "$model" = "$workhorse" ] && continue
-      printf "%s\n" "$fallback" | grep -B 1 "alias: \"$model\"" | grep -Fq "name: \"$workhorse\"" || exit 1
-    done
-    grep -Fq "alias: \"$model\"" <<<"$openrouter" || exit 1
-  done &&
-  grep -Fq "alias: \"surplus-bulk\"" <<<"$openrouter"
-'
+check_bulk_routes() {
+  ruby -ryaml -rjson - <<'RUBY'
+bulk = JSON.parse(File.read("models.bulks.json")).values
+abort "invalid bulk catalog" if bulk.empty? || bulk.any? { |id| !id.is_a?(String) || id.strip.empty? }
+core = JSON.parse(File.read("models.json"))
+bulk << core.fetch("gemini-flash")
+deepseek = [core.fetch("deepseek-flash"), "deepseek-v4.1-flash", "deepseek-v4-flash"]
+upper = %w[qwen-3-8-27b qwen3.6-27b minimax-m2.5 gemini-3-flash-preview openai-gpt-oss-120b qwen3-235b-a22b-2507]
+lower = %w[qwen-3-8-27b openai-gpt-oss-120b qwen3-235b-a22b-2507]
+protected_ids = %w[glm-5.4 gemini-3.8-flash gemini-3-6-flash gemini-3-flash-preview gemini-3-5-flash-lite
+                   qwen3.6-27b minimax-m2.5 kimi-k2-thinking glm-5.3]
+free_ids = %w[surplus-bulk qwen-3-8-27b openai-gpt-oss-120b qwen3-235b-a22b-2507 nvidia-nemotron-3-nano-30b-a3b
+              gemini-3.1-flash-lite gemma-4-26b-a4b-it glm-5.3-flash qwen3-coder-next glm-4.5-air deepseek-v3.1
+              qwen3-coder qwen3-coder-30b-a3b-instruct]
+routes = Hash.new { |h, key| h[key] = [] }
+pools = Hash.new { |h, key| h[key] = [] }
+last = {}
+free = []
+providers = YAML.safe_load(File.read("config/cliproxyapi/config.template.yaml"), aliases: true)
+providers.fetch("openai-compatibility").each do |provider|
+  name = provider.fetch("name")
+  floor = provider.fetch("base-url")[%r{/(min\d+)/v1/?$}, 1]
+  provider.fetch("models").each do |model|
+    upstream = model.fetch("name")
+    id = model["alias"] || upstream
+    free << id if name == "openrouter" && upstream == "openrouter/free"
+    if floor == "min95" && !(protected_ids & [id, upstream]).empty?
+      abort "protected /min95 route: #{name} #{id} -> #{upstream}"
+    end
+    next unless name.start_with?("surplus-bulk", "surplus-deepseek-bulk")
+    if id == "surplus-bulk"
+      pools[floor] << upstream
+      next
+    end
+    priority = provider.fetch("priority")
+    abort "priority: #{name} #{id}" if last[id] && priority >= last[id]
+    last[id] = priority
+    routes[[floor, id]] << upstream
+  end
+end
+missing = (free_ids + protected_ids + deepseek) - free
+abort "missing free routes: #{missing}" unless missing.empty?
+%w[min99 min98].each do |floor|
+  chat = bulk - %w[voxtral-small-24b-2507 palmyra-vision-7b]
+  abort "#{floor} shared pool" unless pools[floor].sort == chat.sort
+end
+(bulk + deepseek).each do |id|
+  exact = deepseek.include?(id) ? [] : [id]
+  {"min99" => upper, "min98" => upper, "min95" => lower}.each do |floor, ranked|
+    actual = routes[[floor, id]]
+    next if floor == "min95" && actual.empty? && !exact.empty?
+    abort "#{floor} #{id}: #{actual}" unless actual == exact + (ranked - [id])
+  end
+end
+RUBY
+}
+
+It 'orders every bulk and DeepSeek fallback and excludes costly names and aliases from /min95'
+When call check_bulk_routes
 The status should be success
+The output should be blank
 End
 
-It 'serves bulk aliases from a Surplus /min98 tier below every /min99 tier'
+It 'keeps /min98 below /min99 with unprefixed bulk aliases'
 When run bash -c '
   min98=$(sed -n '\''/name: "surplus-bulk-min98"/,/^  - name:/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
   grep -Fq "priority: 295" <<<"$min98" &&
   grep -Fq "base-url: \"https://api.surplusintelligence.ai/min98/v1\"" <<<"$min98" &&
   grep -Fq "support-prompt-cache-key: false" <<<"$min98" &&
   grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" <<<"$min98" &&
-  ! grep -Fq "prefix:" <<<"$min98" &&
-  for model in qwen-3-8-27b openai-gpt-oss-120b qwen3-235b-a22b-2507 kimi-k2-thinking qwen3.5-flash nvidia-nemotron-3-nano-30b-a3b gemini-3.1-flash-lite gemma-4-26b-a4b-it gemini-3-flash-preview gemini-3.8-flash glm-5.3 glm-5.3-flash; do
-    printf "%s\n" "$min98" | grep -A 1 "name: \"$model\"" | grep -Fq "alias: \"$model\"" || exit 1
-    printf "%s\n" "$min98" | grep -A 1 "name: \"$model\"" | grep -Fq "alias: \"surplus-bulk\"" || exit 1
-  done
-'
-The status should be success
-End
-
-It 'spills exhausted Surplus DeepSeek aliases across 5 deterministic /min99 workhorse tiers and OpenRouter free'
-When run bash -c '
-  ds_bulk=$(sed -n '\''/name: "surplus-deepseek-bulk-fallback"/,/name: "openrouter-campaign"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
-  openrouter=$(sed -n '\''/name: "openrouter"/,/name: "z-ai"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
-  grep -Fq "priority: 140" <<<"$ds_bulk" &&
-  grep -Fq "priority: 139" <<<"$ds_bulk" &&
-  grep -Fq "priority: 138" <<<"$ds_bulk" &&
-  grep -Fq "priority: 137" <<<"$ds_bulk" &&
-  grep -Fq "priority: 136" <<<"$ds_bulk" &&
-  grep -Fq "base-url: \"https://api.surplusintelligence.ai/min99/v1\"" <<<"$ds_bulk" &&
-  grep -Fq "support-prompt-cache-key: false" <<<"$ds_bulk" &&
-  grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" <<<"$ds_bulk" &&
-  for alias in deepseek-v4.1-flash-1017 deepseek-v4.1-flash deepseek-v4-flash; do
-    for workhorse in qwen-3-8-27b openai-gpt-oss-120b qwen3-235b-a22b-2507 glm-5.3 gemini-3-flash-preview; do
-      printf "%s\n" "$ds_bulk" | grep -B 1 "alias: \"$alias\"" | grep -Fq "name: \"$workhorse\"" || exit 1
-    done
-    grep -Fq "alias: \"$alias\"" <<<"$openrouter" || exit 1
-  done
+  ! grep -Fq "prefix:" <<<"$min98"
 '
 The status should be success
 End
@@ -789,6 +800,7 @@ surplus-bulk-fallback-2
 surplus-bulk-fallback-3
 surplus-bulk-fallback-4
 surplus-bulk-fallback-5
+surplus-bulk-fallback-6
 surplus-bulk-min98
 surplus-bulk-min98-fallback
 surplus-bulk-min98-fallback-2
@@ -796,14 +808,10 @@ surplus-bulk-min98-fallback-3
 surplus-bulk-min98-fallback-4
 surplus-bulk-min98-fallback-5
 surplus-bulk-min98-fallback-6
-surplus-bulk-min98-fallback-7
 surplus-bulk-min95
 surplus-bulk-min95-fallback
 surplus-bulk-min95-fallback-2
 surplus-bulk-min95-fallback-3
-surplus-bulk-min95-fallback-4
-surplus-bulk-min95-fallback-5
-surplus-bulk-min95-fallback-6
 surplus-deepseek
 nvidia
 opencode
@@ -819,18 +827,16 @@ surplus-deepseek-bulk-fallback-2
 surplus-deepseek-bulk-fallback-3
 surplus-deepseek-bulk-fallback-4
 surplus-deepseek-bulk-fallback-5
+surplus-deepseek-bulk-fallback-6
 surplus-deepseek-bulk-min98-fallback
 surplus-deepseek-bulk-min98-fallback-2
 surplus-deepseek-bulk-min98-fallback-3
 surplus-deepseek-bulk-min98-fallback-4
 surplus-deepseek-bulk-min98-fallback-5
 surplus-deepseek-bulk-min98-fallback-6
-surplus-deepseek-bulk-min98-fallback-7
 surplus-deepseek-bulk-min95-fallback
 surplus-deepseek-bulk-min95-fallback-2
 surplus-deepseek-bulk-min95-fallback-3
-surplus-deepseek-bulk-min95-fallback-4
-surplus-deepseek-bulk-min95-fallback-5
 openrouter-campaign
 openrouter
 z-ai
@@ -1167,21 +1173,35 @@ The output should not include '__NVIDIA_API_KEY_ENTRIES__'
 The status should be success
 End
 
-It 'cools down dry upper /min99 and /min98 cross-model Surplus fallback 404 tiers while keeping /min98 primary, all /min95 pools, and general surplus floors uncooled'
-When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
-  for provider in surplus-bulk surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-fallback-3 surplus-bulk-fallback-4 surplus-bulk-fallback-5 surplus-bulk-min98-fallback surplus-bulk-min98-fallback-2 surplus-bulk-min98-fallback-3 surplus-bulk-min98-fallback-4 surplus-bulk-min98-fallback-5 surplus-bulk-min98-fallback-6 surplus-bulk-min98-fallback-7 surplus-deepseek-min95 surplus-deepseek surplus-deepseek-bulk-fallback surplus-deepseek-bulk-fallback-2 surplus-deepseek-bulk-fallback-3 surplus-deepseek-bulk-fallback-4 surplus-deepseek-bulk-fallback-5 surplus-deepseek-bulk-min98-fallback surplus-deepseek-bulk-min98-fallback-2 surplus-deepseek-bulk-min98-fallback-3 surplus-deepseek-bulk-min98-fallback-4 surplus-deepseek-bulk-min98-fallback-5 surplus-deepseek-bulk-min98-fallback-6 surplus-deepseek-bulk-min98-fallback-7; do
-    section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
-    printf "%s\n" "$section" | grep -A8 "status: 404" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 404 cooldown in $file $provider"; exit 1; }
-    printf "%s\n" "$section" | grep -A8 "status: 404" | grep -Fq "model_not_found" || { echo "missing invalid-model 404 cooldown in $file $provider"; exit 1; }
-    printf "%s\n" "$section" | grep -A1 "status: 402" | grep -Fq "action: \"continue-and-cooldown\"" || exit 1
-  done
-  for provider in surplus-bulk-min98 surplus-bulk-min95 surplus-bulk-min95-fallback surplus-bulk-min95-fallback-2 surplus-bulk-min95-fallback-3 surplus-bulk-min95-fallback-4 surplus-bulk-min95-fallback-5 surplus-bulk-min95-fallback-6 surplus-deepseek-bulk-min95-fallback surplus-deepseek-bulk-min95-fallback-2 surplus-deepseek-bulk-min95-fallback-3 surplus-deepseek-bulk-min95-fallback-4 surplus-deepseek-bulk-min95-fallback-5 surplus; do
-    section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
-    printf "%s\n" "$section" | grep -A4 "status: 404" | grep -Fq "action: \"continue\"" || { echo "missing 404 continue in $file $provider"; exit 1; }
-    printf "%s\n" "$section" | grep -A6 "model_not_found" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing invalid-model cooldown in $file $provider"; exit 1; }
-    printf "%s\n" "$section" | grep -A1 "status: 402" | grep -Fq "action: \"continue-and-cooldown\"" || exit 1
-  done
-done'
+check_surplus_errors() {
+  ruby -ryaml - <<'RUBY'
+%w[config.tpl.yaml config.template.yaml].each do |file|
+  config = YAML.safe_load(File.read("config/cliproxyapi/#{file}"), aliases: true)
+  config.fetch("openai-compatibility").each do |provider|
+    name = provider.fetch("name")
+    next unless name.start_with?("surplus")
+    rules = provider.fetch("request-scoped-errors")
+    cool = "continue-and-cooldown"
+    shared = %w[surplus surplus-bulk-min98].include?(name) || name.include?("bulk-min95")
+    dry = shared ? "continue" : cool
+    expected = [[402, nil, cool], [404, "model_not_found", cool],
+                [404, "minimum_discount_not_met", dry], [404, "no_healthy_sellers", dry]]
+    if name.include?("bulk") && name.include?("fallback")
+      ["context_length_exceeded", "maximum context length", "max_tokens is too large"].each do |message|
+        expected << [400, message, "continue"]
+      end
+    end
+    expected.each do |status, message, action|
+      rule = rules.find { |r| r["status"] == status && (!message || r.fetch("match", []).include?(message)) }
+      abort "#{file} #{name} #{status} #{message}: expected #{action}" unless rule && rule["action"] == action
+    end
+  end
+end
+RUBY
+}
+
+It 'matches Surplus error codes and actions within the same retry rule'
+When call check_surplus_errors
 The status should be success
 End
 
@@ -1198,7 +1218,7 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     printf "%s\n" "$section" | grep -A1 "status: 502" | grep -Fq "action: \"continue\"" || { echo "missing 502 continue in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 503" | grep -Fq "action: \"continue\"" || { echo "missing 503 continue in $file $provider"; exit 1; }
   done
-  for provider in surplus-bulk surplus-bulk-min98 surplus-bulk-min95 surplus-bulk-min95-fallback surplus-bulk-min95-fallback-2 surplus-bulk-min95-fallback-3 surplus-bulk-min95-fallback-4 surplus-bulk-min95-fallback-5 surplus-bulk-min95-fallback-6 surplus-deepseek-bulk-min95-fallback surplus-deepseek-bulk-min95-fallback-2 surplus-deepseek-bulk-min95-fallback-3 surplus-deepseek-bulk-min95-fallback-4 surplus-deepseek-bulk-min95-fallback-5; do
+  for provider in surplus-bulk surplus-bulk-min98 surplus-bulk-min95 surplus-bulk-min95-fallback surplus-bulk-min95-fallback-2 surplus-bulk-min95-fallback-3 surplus-deepseek-bulk-min95-fallback surplus-deepseek-bulk-min95-fallback-2 surplus-deepseek-bulk-min95-fallback-3; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     grep -Fq "disable-cooling: false" <<<"$section" || { echo "missing disable-cooling: false in $file $provider"; exit 1; }
     grep -Fq "request-retry: 0" <<<"$section" || { echo "missing request-retry: 0 in $file $provider"; exit 1; }
@@ -1209,7 +1229,7 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     printf "%s\n" "$section" | grep -A1 "status: 502" | grep -Fq "action: \"continue\"" || { echo "missing 502 continue in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 503" | grep -Fq "action: \"continue\"" || { echo "missing 503 continue in $file $provider"; exit 1; }
   done
-  for provider in surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-fallback-3 surplus-bulk-fallback-4 surplus-bulk-fallback-5 surplus-bulk-min98-fallback surplus-bulk-min98-fallback-2 surplus-bulk-min98-fallback-3 surplus-bulk-min98-fallback-4 surplus-bulk-min98-fallback-5 surplus-bulk-min98-fallback-6 surplus-bulk-min98-fallback-7 surplus-deepseek-bulk-fallback surplus-deepseek-bulk-fallback-2 surplus-deepseek-bulk-fallback-3 surplus-deepseek-bulk-fallback-4 surplus-deepseek-bulk-fallback-5 surplus-deepseek-bulk-min98-fallback surplus-deepseek-bulk-min98-fallback-2 surplus-deepseek-bulk-min98-fallback-3 surplus-deepseek-bulk-min98-fallback-4 surplus-deepseek-bulk-min98-fallback-5 surplus-deepseek-bulk-min98-fallback-6 surplus-deepseek-bulk-min98-fallback-7; do
+  for provider in surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-fallback-3 surplus-bulk-fallback-4 surplus-bulk-fallback-5 surplus-bulk-fallback-6 surplus-bulk-min98-fallback surplus-bulk-min98-fallback-2 surplus-bulk-min98-fallback-3 surplus-bulk-min98-fallback-4 surplus-bulk-min98-fallback-5 surplus-bulk-min98-fallback-6 surplus-deepseek-bulk-fallback surplus-deepseek-bulk-fallback-2 surplus-deepseek-bulk-fallback-3 surplus-deepseek-bulk-fallback-4 surplus-deepseek-bulk-fallback-5 surplus-deepseek-bulk-fallback-6 surplus-deepseek-bulk-min98-fallback surplus-deepseek-bulk-min98-fallback-2 surplus-deepseek-bulk-min98-fallback-3 surplus-deepseek-bulk-min98-fallback-4 surplus-deepseek-bulk-min98-fallback-5 surplus-deepseek-bulk-min98-fallback-6; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     grep -Fq "disable-cooling: false" <<<"$section" || { echo "missing disable-cooling: false in $file $provider"; exit 1; }
     grep -Fq "request-retry: 0" <<<"$section" || { echo "missing request-retry: 0 in $file $provider"; exit 1; }
@@ -1229,90 +1249,6 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     printf "%s\n" "$section" | grep -A1 "status: 502" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 502 cooldown in $file $provider"; exit 1; }
   done
 done'
-The status should be success
-End
-
-It 'provides /min98 cross-model workhorse fallbacks for both bulk and DeepSeek tiers'
-When run bash -c '
-  fb98=$(sed -n '\''/name: "surplus-bulk-min98-fallback"/,/^  - name:/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
-  fb98_2=$(sed -n '\''/name: "surplus-bulk-min98-fallback-2"/,/^  - name:/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
-  fb98_3=$(sed -n '\''/name: "surplus-bulk-min98-fallback-3"/,/^  - name:/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
-  fb98_4=$(sed -n '\''/name: "surplus-bulk-min98-fallback-4"/,/^  - name:/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
-  fb98_5=$(sed -n '\''/name: "surplus-bulk-min98-fallback-5"/,/^  - name:/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
-  ds98=$(sed -n '\''/name: "surplus-deepseek-bulk-min98-fallback"/,/^  - name:/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
-  ds98_2=$(sed -n '\''/name: "surplus-deepseek-bulk-min98-fallback-2"/,/^  - name:/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
-  ds98_3=$(sed -n '\''/name: "surplus-deepseek-bulk-min98-fallback-3"/,/^  - name:/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
-  ds98_4=$(sed -n '\''/name: "surplus-deepseek-bulk-min98-fallback-4"/,/^  - name:/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
-  ds98_5=$(sed -n '\''/name: "surplus-deepseek-bulk-min98-fallback-5"/,/^  - name:/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
-  grep -Fq "priority: 294" <<<"$fb98" &&
-  grep -Fq "base-url: \"https://api.surplusintelligence.ai/min98/v1\"" <<<"$fb98" &&
-  grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" <<<"$fb98" &&
-  printf "%s\n" "$fb98" | grep -A1 "name: \"gemini-3-6-flash\"" | grep -Fq "alias: \"glm-5.3\"" &&
-  printf "%s\n" "$fb98" | grep -A1 "name: \"gemini-3-6-flash\"" | grep -Fq "alias: \"qwen-3-8-27b\"" &&
-  grep -Fq "priority: 293" <<<"$fb98_2" &&
-  grep -Fq "base-url: \"https://api.surplusintelligence.ai/min98/v1\"" <<<"$fb98_2" &&
-  printf "%s\n" "$fb98_2" | grep -A1 "name: \"gemini-3-5-flash-lite\"" | grep -Fq "alias: \"glm-5.3\"" &&
-  grep -Fq "priority: 292" <<<"$fb98_3" &&
-  printf "%s\n" "$fb98_3" | grep -A1 "name: \"gemini-3-flash-preview\"" | grep -Fq "alias: \"glm-5.3\"" &&
-  grep -Fq "priority: 291" <<<"$fb98_4" &&
-  printf "%s\n" "$fb98_4" | grep -A1 "name: \"openai-gpt-oss-120b\"" | grep -Fq "alias: \"glm-5.3\"" &&
-  grep -Fq "priority: 290" <<<"$fb98_5" &&
-  printf "%s\n" "$fb98_5" | grep -A1 "name: \"qwen-3-8-27b\"" | grep -Fq "alias: \"glm-5.3\"" &&
-  grep -Fq "priority: 135" <<<"$ds98" &&
-  grep -Fq "base-url: \"https://api.surplusintelligence.ai/min98/v1\"" <<<"$ds98" &&
-  printf "%s\n" "$ds98" | grep -A1 "name: \"gemini-3-6-flash\"" | grep -Fq "alias: \"deepseek-v4.1-flash\"" &&
-  grep -Fq "priority: 134" <<<"$ds98_2" &&
-  grep -Fq "base-url: \"https://api.surplusintelligence.ai/min98/v1\"" <<<"$ds98_2" &&
-  printf "%s\n" "$ds98_2" | grep -A1 "name: \"gemini-3-5-flash-lite\"" | grep -Fq "alias: \"deepseek-v4.1-flash\"" &&
-  grep -Fq "priority: 133" <<<"$ds98_3" &&
-  grep -Fq "priority: 132" <<<"$ds98_4" &&
-  grep -Fq "priority: 131" <<<"$ds98_5"
-'
-The status should be success
-End
-
-It 'maps surplus-deepseek-bulk-min95-fallback tiers 1-5 to 5 distinct models in both templates'
-When run bash -c '
-  check_file() {
-    local file="$1"
-    shift
-    local seen=""
-    local count=0
-    local entry provider expected section models primary_alias
-    if [ "$file" = "config/cliproxyapi/config.tpl.yaml" ]; then
-      primary_alias="__DEEPSEEK_FLASH__"
-    else
-      primary_alias="deepseek-v4.1-flash-1017"
-    fi
-    for entry in "$@"; do
-      provider="${entry%%=*}"
-      expected="${entry#*=}"
-      section=$(sed -n "/^  - name: \"$provider\"$/,/^  - name:/p" "$PWD/$file")
-      models=$(printf "%s\n" "$section" | sed -n "s/^      - name: \"\(.*\)\"$/\1/p" | sort -u)
-      [ "$models" = "$expected" ] || { echo "expected $file $provider -> $expected, got: $models"; exit 1; }
-      for alias in "$primary_alias" "deepseek-v4.1-flash" "deepseek-v4-flash"; do
-        printf "%s\n" "$section" | grep -A1 "name: \"$expected\"" | grep -Fq "alias: \"$alias\"" || { echo "missing alias $alias -> $expected in $file $provider"; exit 1; }
-      done
-      seen="${seen}${models}"$'\''\n'\''
-    done
-    count=$(printf "%s" "$seen" | sort -u | wc -l | tr -d " ")
-    [ "$count" -eq 5 ] || { echo "expected 5 distinct models in $file, got $count"; exit 1; }
-  }
-
-  check_file "config/cliproxyapi/config.tpl.yaml" \
-    "surplus-deepseek-bulk-min95-fallback=__GEMINI_3_5_FLASH_LITE__" \
-    "surplus-deepseek-bulk-min95-fallback-2=__QWEN_27B__" \
-    "surplus-deepseek-bulk-min95-fallback-3=__GPT_OSS_120B__" \
-    "surplus-deepseek-bulk-min95-fallback-4=__GEMINI_FLASH_PREVIEW__" \
-    "surplus-deepseek-bulk-min95-fallback-5=__QWEN_3_5_FLASH__"
-
-  check_file "config/cliproxyapi/config.template.yaml" \
-    "surplus-deepseek-bulk-min95-fallback=gemini-3-5-flash-lite" \
-    "surplus-deepseek-bulk-min95-fallback-2=qwen-3-8-27b" \
-    "surplus-deepseek-bulk-min95-fallback-3=openai-gpt-oss-120b" \
-    "surplus-deepseek-bulk-min95-fallback-4=gemini-3-flash-preview" \
-    "surplus-deepseek-bulk-min95-fallback-5=qwen3.5-flash"
-'
 The status should be success
 End
 

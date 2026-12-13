@@ -124,8 +124,53 @@
         "kimi-k2-thinking": {
           "name": "Kimi K2 Thinking (via shunkakinoki's CLIProxy)"
         },
-        "qwen3.5-flash": {
-          "name": "Qwen3.5 Flash (via shunkakinoki's CLIProxy)"
+        "glm-5.4": {
+          "name": "Glm 5.4 (via shunkakinoki's CLIProxy)",
+          "reasoning": true,
+          "tool_call": true,
+          "modalities": { "input": ["text", "image", "video"], "output": ["text"] },
+          "limit": { "context": 1000000, "output": 131072 },
+          "cost": { "input": 1.4, "output": 4.4, "cache_read": 0.26, "cache_write": 1.8375 }
+        },
+        "qwen3-coder-next": {
+          "name": "Qwen3 Coder Next (via shunkakinoki's CLIProxy)",
+          "reasoning": false,
+          "tool_call": false,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 256000, "output": 16000 },
+          "cost": { "input": 0.12, "output": 0.8, "cache_read": 0.07, "cache_write": 0.12 }
+        },
+        "glm-4.5-air": {
+          "name": "Glm 4.5 Air (via shunkakinoki's CLIProxy)",
+          "reasoning": true,
+          "tool_call": true,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 128000, "output": 32768 },
+          "cost": { "input": 0.17, "output": 0.98, "cache_read": 0.03, "cache_write": 0.17 }
+        },
+        "deepseek-v3.1": {
+          "name": "Deepseek V3.1 (via shunkakinoki's CLIProxy)",
+          "reasoning": false,
+          "tool_call": false,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 128000, "output": 8000 },
+          "cost": { "input": 0.26, "output": 0.975, "cache_read": 0.13, "cache_write": 0.26 }
+        },
+        "qwen3-coder": {
+          "name": "Qwen3 Coder (via shunkakinoki's CLIProxy)",
+          "reasoning": false,
+          "tool_call": true,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 256000, "output": 65536 },
+          "cost": { "input": 0.3, "output": 1.0, "cache_read": 0.1, "cache_write": 0.3 }
+        },
+        "qwen3-coder-30b-a3b-instruct": {
+          "name": "Qwen3 Coder 30b A3b Instruct (via shunkakinoki's CLIProxy)",
+          "reasoning": false,
+          "tool_call": false,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 256000, "output": 16000 },
+          "cost": { "input": 0.11, "output": 0.44, "cache_read": 0.0165, "cache_write": 0.11 }
         },
         "nvidia-nemotron-3-nano-30b-a3b": {
           "name": "Nvidia Nemotron 3 Nano 30b A3b (via shunkakinoki's CLIProxy)"
@@ -282,8 +327,53 @@
         "kimi-k2-thinking": {
           "name": "Kimi K2 Thinking (via local CLIProxyAPI)"
         },
-        "qwen3.5-flash": {
-          "name": "Qwen3.5 Flash (via local CLIProxyAPI)"
+        "glm-5.4": {
+          "name": "Glm 5.4 (via local CLIProxyAPI)",
+          "reasoning": true,
+          "tool_call": true,
+          "modalities": { "input": ["text", "image", "video"], "output": ["text"] },
+          "limit": { "context": 1000000, "output": 131072 },
+          "cost": { "input": 1.4, "output": 4.4, "cache_read": 0.26, "cache_write": 1.8375 }
+        },
+        "qwen3-coder-next": {
+          "name": "Qwen3 Coder Next (via local CLIProxyAPI)",
+          "reasoning": false,
+          "tool_call": false,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 256000, "output": 16000 },
+          "cost": { "input": 0.12, "output": 0.8, "cache_read": 0.07, "cache_write": 0.12 }
+        },
+        "glm-4.5-air": {
+          "name": "Glm 4.5 Air (via local CLIProxyAPI)",
+          "reasoning": true,
+          "tool_call": true,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 128000, "output": 32768 },
+          "cost": { "input": 0.17, "output": 0.98, "cache_read": 0.03, "cache_write": 0.17 }
+        },
+        "deepseek-v3.1": {
+          "name": "Deepseek V3.1 (via local CLIProxyAPI)",
+          "reasoning": false,
+          "tool_call": false,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 128000, "output": 8000 },
+          "cost": { "input": 0.26, "output": 0.975, "cache_read": 0.13, "cache_write": 0.26 }
+        },
+        "qwen3-coder": {
+          "name": "Qwen3 Coder (via local CLIProxyAPI)",
+          "reasoning": false,
+          "tool_call": true,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 256000, "output": 65536 },
+          "cost": { "input": 0.3, "output": 1.0, "cache_read": 0.1, "cache_write": 0.3 }
+        },
+        "qwen3-coder-30b-a3b-instruct": {
+          "name": "Qwen3 Coder 30b A3b Instruct (via local CLIProxyAPI)",
+          "reasoning": false,
+          "tool_call": false,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 256000, "output": 16000 },
+          "cost": { "input": 0.11, "output": 0.44, "cache_read": 0.0165, "cache_write": 0.11 }
         },
         "nvidia-nemotron-3-nano-30b-a3b": {
           "name": "Nvidia Nemotron 3 Nano 30b A3b (via local CLIProxyAPI)"

@@ -124,8 +124,53 @@
         "__KIMI_K2_THINKING__": {
           "name": "__KIMI_K2_THINKING_PRETTY__ (via shunkakinoki's CLIProxy)"
         },
-        "__QWEN_3_5_FLASH__": {
-          "name": "__QWEN_3_5_FLASH_PRETTY__ (via shunkakinoki's CLIProxy)"
+        "__GLM_5_4__": {
+          "name": "__GLM_5_4_PRETTY__ (via shunkakinoki's CLIProxy)",
+          "reasoning": true,
+          "tool_call": true,
+          "modalities": { "input": ["text", "image", "video"], "output": ["text"] },
+          "limit": { "context": 1000000, "output": 131072 },
+          "cost": { "input": 1.4, "output": 4.4, "cache_read": 0.26, "cache_write": 1.8375 }
+        },
+        "__QWEN3_CODER_NEXT__": {
+          "name": "__QWEN3_CODER_NEXT_PRETTY__ (via shunkakinoki's CLIProxy)",
+          "reasoning": false,
+          "tool_call": false,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 256000, "output": 16000 },
+          "cost": { "input": 0.12, "output": 0.8, "cache_read": 0.07, "cache_write": 0.12 }
+        },
+        "__GLM_4_5_AIR__": {
+          "name": "__GLM_4_5_AIR_PRETTY__ (via shunkakinoki's CLIProxy)",
+          "reasoning": true,
+          "tool_call": true,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 128000, "output": 32768 },
+          "cost": { "input": 0.17, "output": 0.98, "cache_read": 0.03, "cache_write": 0.17 }
+        },
+        "__DEEPSEEK_V3_1__": {
+          "name": "__DEEPSEEK_V3_1_PRETTY__ (via shunkakinoki's CLIProxy)",
+          "reasoning": false,
+          "tool_call": false,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 128000, "output": 8000 },
+          "cost": { "input": 0.26, "output": 0.975, "cache_read": 0.13, "cache_write": 0.26 }
+        },
+        "__QWEN3_CODER__": {
+          "name": "__QWEN3_CODER_PRETTY__ (via shunkakinoki's CLIProxy)",
+          "reasoning": false,
+          "tool_call": true,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 256000, "output": 65536 },
+          "cost": { "input": 0.3, "output": 1.0, "cache_read": 0.1, "cache_write": 0.3 }
+        },
+        "__QWEN3_CODER_30B_A3B_INSTRUCT__": {
+          "name": "__QWEN3_CODER_30B_A3B_INSTRUCT_PRETTY__ (via shunkakinoki's CLIProxy)",
+          "reasoning": false,
+          "tool_call": false,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 256000, "output": 16000 },
+          "cost": { "input": 0.11, "output": 0.44, "cache_read": 0.0165, "cache_write": 0.11 }
         },
         "__NEMOTRON_30B__": {
           "name": "__NEMOTRON_30B_PRETTY__ (via shunkakinoki's CLIProxy)"
@@ -282,8 +327,53 @@
         "__KIMI_K2_THINKING__": {
           "name": "__KIMI_K2_THINKING_PRETTY__ (via local CLIProxyAPI)"
         },
-        "__QWEN_3_5_FLASH__": {
-          "name": "__QWEN_3_5_FLASH_PRETTY__ (via local CLIProxyAPI)"
+        "__GLM_5_4__": {
+          "name": "__GLM_5_4_PRETTY__ (via local CLIProxyAPI)",
+          "reasoning": true,
+          "tool_call": true,
+          "modalities": { "input": ["text", "image", "video"], "output": ["text"] },
+          "limit": { "context": 1000000, "output": 131072 },
+          "cost": { "input": 1.4, "output": 4.4, "cache_read": 0.26, "cache_write": 1.8375 }
+        },
+        "__QWEN3_CODER_NEXT__": {
+          "name": "__QWEN3_CODER_NEXT_PRETTY__ (via local CLIProxyAPI)",
+          "reasoning": false,
+          "tool_call": false,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 256000, "output": 16000 },
+          "cost": { "input": 0.12, "output": 0.8, "cache_read": 0.07, "cache_write": 0.12 }
+        },
+        "__GLM_4_5_AIR__": {
+          "name": "__GLM_4_5_AIR_PRETTY__ (via local CLIProxyAPI)",
+          "reasoning": true,
+          "tool_call": true,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 128000, "output": 32768 },
+          "cost": { "input": 0.17, "output": 0.98, "cache_read": 0.03, "cache_write": 0.17 }
+        },
+        "__DEEPSEEK_V3_1__": {
+          "name": "__DEEPSEEK_V3_1_PRETTY__ (via local CLIProxyAPI)",
+          "reasoning": false,
+          "tool_call": false,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 128000, "output": 8000 },
+          "cost": { "input": 0.26, "output": 0.975, "cache_read": 0.13, "cache_write": 0.26 }
+        },
+        "__QWEN3_CODER__": {
+          "name": "__QWEN3_CODER_PRETTY__ (via local CLIProxyAPI)",
+          "reasoning": false,
+          "tool_call": true,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 256000, "output": 65536 },
+          "cost": { "input": 0.3, "output": 1.0, "cache_read": 0.1, "cache_write": 0.3 }
+        },
+        "__QWEN3_CODER_30B_A3B_INSTRUCT__": {
+          "name": "__QWEN3_CODER_30B_A3B_INSTRUCT_PRETTY__ (via local CLIProxyAPI)",
+          "reasoning": false,
+          "tool_call": false,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 256000, "output": 16000 },
+          "cost": { "input": 0.11, "output": 0.44, "cache_read": 0.0165, "cache_write": 0.11 }
         },
         "__NEMOTRON_30B__": {
           "name": "__NEMOTRON_30B_PRETTY__ (via local CLIProxyAPI)"

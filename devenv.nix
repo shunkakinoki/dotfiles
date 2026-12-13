@@ -8,6 +8,7 @@
     pkgs.tree-sitter
     pkgs.shellcheck
     pkgs.shellspec
+    pkgs.ruby
     pkgs.gnumake
     pkgs.gcc
     pkgs.fish
