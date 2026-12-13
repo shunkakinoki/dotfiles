@@ -441,7 +441,9 @@ in
       Unit.Description = "Rotate Codex egress away from saturated regions";
       Timer = {
         OnBootSec = "3min";
-        OnUnitActiveSec = "10min";
+        # The client's own cooldown lasts minutes, so the timer has to be shorter
+        # than that or a refusal comes and goes between two probes.
+        OnUnitActiveSec = "2min";
         Unit = "cliproxyapi-egress.service";
       };
       Install.WantedBy = [ "timers.target" ];

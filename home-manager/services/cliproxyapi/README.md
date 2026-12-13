@@ -282,7 +282,12 @@ region, so the region has to change. `cliproxy-egress` (timer
    `api-call` endpoint, so the access token never leaves the host and the probe
    fails rather than leaking out of the host's IP. The backend rejects
    `stream: false`, and a saturated region reports itself inside the streamed
-   body, which is why the probe is streaming and the body is inspected.
+   body, which is why the probe is streaming and the body is inspected. The
+   probe asks for the model the router is currently holding that account out of
+   (its live cooldown), falling back to `gpt-6.2-sol`, because a region can serve
+   one model and refuse another in the same minute. A cooldown that a passing
+   probe has outlived is cleared through the management API, so routing retries
+   the account at once instead of waiting out the deadline.
 2. A 5xx, an unreachable tunnel, or an overload message inside an otherwise
    successful body marks that node red for 15 minutes. A 4xx stays green: a
    spent account or an expired token says nothing about the region. Saturation
@@ -290,6 +295,8 @@ region, so the region has to change. `cliproxy-egress` (timer
    (`CLIPROXY_EGRESS_PROBE_ATTEMPTS`) before the node is called red. A tunnel
    that answers nothing is usually rebuilding its netmap, so the account is left
    on it until `CLIPROXY_EGRESS_REBIND_DOWN_SECONDS` of silence have passed.
+   The timer runs every two minutes, because a model cooldown only lasts
+   minutes.
 3. A host that stays red is moved to another exit node from its `exit_node`
    pool before its account is touched, because a region's capacity depends on
    the hour and switching the host keeps the account on its own tunnel. The
@@ -337,7 +344,8 @@ cliproxy-egress reset                  # drop every move, re-derive from the map
 CLIPROXY_EGRESS_DRY_RUN=1 cliproxy-egress rotate   # probe and report, rewrite nothing
 ```
 
-The probe model is `gpt-6.2-sol`; override it with `CLIPROXY_EGRESS_MODEL`.
+The fallback probe model is `gpt-6.2-sol`; override it with
+`CLIPROXY_EGRESS_MODEL`. A live cooldown's model takes precedence over it.
 
 A credential row may also set `model_family` to `haiku`, `sonnet`, `opus`, or
 `fable`. The Kyber renderer writes the corresponding `excluded_models` rules to

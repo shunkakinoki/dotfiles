@@ -48,7 +48,7 @@ printf 'ARGV %s\n' "$*" >>"$CURL_LOG"
 listed() { case " ${1:-} " in *" ${2} "*) return 0 ;; esac; return 1; }
 case "$url" in
 */auth-files)
-  cat <<'JSON'
+  base="$(cat <<'JSON'
 {"files":[
   {"name":"codex-dosages.json","auth_index":"a1","provider":"codex","disabled":false,
    "id_token":{"chatgpt_account_id":"acct-1"}},
@@ -62,6 +62,20 @@ case "$url" in
   {"name":"codex-off.json","auth_index":"d9","provider":"codex","disabled":true}
 ]}
 JSON
+)"
+  jq --arg ports "${FAKE_COOLDOWN_PORTS:-}" '
+    ($ports | split(" ") | map(select(. != ""))) as $cool
+    | {"codex-dosages.json": "1081", "codex-inkiest.json": "1082",
+       "codex-shun.json": "1083", "codex-scrappy.json": "1084"} as $port_of
+    | .files |= map(
+        . as $f | ($port_of[$f.name] // "") as $port
+        | if $port != "" and ($cool | index($port)) != null
+          then . + {cooldowns: [{scope: "model", model_key: "gpt-6.3-astra",
+                                 http_status: 503, remaining_seconds: 120}]}
+          else . end)' <<<"$base"
+  ;;
+*/reset-quota)
+  echo '{}'
   ;;
 */api-call)
   port="$(grep -o '127\.0\.0\.1:[0-9]*' <<<"$body" | head -1 | cut -d: -f2)"
@@ -217,6 +231,13 @@ probe_calls() {
 probe_accounts() {
   probe_calls | jq -r '"\(.proxy_url | sub(".*:"; "")) \(.header["Chatgpt-Account-Id"])"' | sort
 }
+probe_models() {
+  probe_calls | jq -r '"\(.proxy_url | sub(".*:"; "")) \(.data | fromjson | .model)"' | sort
+}
+cleared_cooldowns() {
+  quiet_egress
+  grep -A1 'reset-quota' "$CURL_LOG" | sed -n 's/^BODY //p' | jq -r '.auth_index'
+}
 
 Describe 'rotate'
 It 'moves a credential off a saturated region onto a green node'
@@ -280,6 +301,30 @@ The output should equal '1081 acct-1
 1083 acct-3
 1084 acct-4'
 The output should not include '1085'
+End
+
+It 'probes with the model the router is cooling that account on'
+export FAKE_COOLDOWN_PORTS=1083
+When call probe_models
+The output should equal '1081 gpt-6.2-sol
+1082 gpt-6.2-sol
+1083 gpt-6.3-astra
+1084 gpt-6.2-sol'
+End
+
+It 'clears a cooldown the node has outlived'
+export FAKE_COOLDOWN_PORTS=1083
+When call cleared_cooldowns
+The output should equal 'a3'
+End
+
+It 'moves a cooling host and clears its cooldown once a region answers'
+set_pool
+export FAKE_OVERLOAD_GEOS='geo1.mullvad.ts.net' FAKE_COOLDOWN_PORTS=1081
+When call egress
+The status should be success
+The stderr should include 'kamino1 healthy on geo2.mullvad.ts.net'
+The contents of file "$CURL_LOG" should include 'reset-quota'
 End
 
 It 'probes through the management api-call endpoint without the access token'

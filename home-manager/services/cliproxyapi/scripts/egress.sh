@@ -146,7 +146,31 @@ codex_auths() {
       | select((.disabled // false) | not)
       | select((.name // "") | startswith("codex-"))
       | {name: .name, auth_index: .auth_index,
-         account_id: (.id_token.chatgpt_account_id // "")} ]'
+         account_id: (.id_token.chatgpt_account_id // ""),
+         cooldowns: ([.cooldowns[]? | select((.http_status // 0) >= 500
+                                             and (.remaining_seconds // 0) > 0)]
+                     | max_by(.remaining_seconds) // {})} ]'
+}
+
+# "<credential> <model>" for each account the router is holding out of a 5xx
+# model. That cooldown is the client's own evidence that a region refused the
+# model in use, which is faster and more honest than probing a model nobody is
+# calling: a region can serve one model and refuse another in the same minute.
+cooling_models() {
+  local files="$1"
+  "$JQ" -r '
+    .[] | select(.cooldowns != {})
+    | "\(.name) \(.cooldowns.model_key)"' <<<"$files"
+}
+
+# A cooldown outlived by a passing probe is stale router state: clearing it lets
+# the account retry now instead of waiting out the deadline, which is the whole
+# difference between a two-minute recovery and a five-minute one.
+clear_cooldown() {
+  local name="$1" files="$2" index
+  index="$("$JQ" -r --arg name "$name" 'map(select(.name == $name))[0].auth_index // ""' <<<"$files")"
+  [ -n "$index" ] || return 0
+  management POST /reset-quota "$("$JQ" -nc --arg index "$index" '{auth_index: $index}')" >/dev/null || true
 }
 
 port_host_map() {
@@ -325,11 +349,13 @@ classify() {
 
 # Prints "<result> <ms>": the verdict and how long the attempt took. Latency is
 # only meaningful for a green region, so callers record it with healthy probes.
+# The model is the one the account is being refused, so a region is judged by
+# the work it actually has to carry.
 probe_node() {
-  local proxy="$1" auth="$2" attempt result start
+  local proxy="$1" auth="$2" model="${3:-$PROBE_MODEL}" attempt result start
   for attempt in $(seq 1 "$PROBE_ATTEMPTS"); do
     start="$(now_ms)"
-    result="$(probe_once "$proxy" "$auth")"
+    result="$(probe_once "$proxy" "$auth" "$model")"
     if [ "$result" = "healthy" ]; then
       printf '%s %s' "$result" "$(($(now_ms) - start))"
       return 0
@@ -342,7 +368,7 @@ probe_node() {
 }
 
 probe_once() {
-  local proxy="$1" auth="$2" index account payload response code body
+  local proxy="$1" auth="$2" model="${3:-$PROBE_MODEL}" index account payload response code body
   index="$("$JQ" -r '.auth_index // ""' <<<"$auth")"
   account="$("$JQ" -r '.account_id // ""' <<<"$auth")"
   [ -n "$index" ] || {
@@ -356,7 +382,7 @@ probe_once() {
     --arg index "$index" \
     --arg url "$CODEX_RESPONSES_URL" \
     --arg proxy "$proxy" \
-    --arg model "$PROBE_MODEL" \
+    --arg model "$model" \
     --arg ua "$CODEX_USER_AGENT" \
     --arg account "$account" '
       {auth_index: $index, method: "POST", url: $url, proxy_url: $proxy,
@@ -449,7 +475,7 @@ bind_auth() {
 }
 
 rotate() {
-  local nodes files targets probe_auth state now counts node host port credential auth result ms name current target port_of_target probed_geo candidates home
+  local nodes files targets probe_auth state now counts node host port credential auth result ms name current target port_of_target probed_geo candidates home cooling cooling_hosts model
   nodes="$(codex_nodes)" || die "invalid JSON in $MAPPING_FILE"
   if [ "$("$JQ" -r 'length' <<<"$nodes")" -eq 0 ]; then
     echo "no codex egress node in $MAPPING_FILE; nothing to rotate" >&2
@@ -479,6 +505,20 @@ rotate() {
   state="$(load_state)"
   now="$(date +%s)"
 
+  # A model the router is holding an account out of right now is the model to
+  # judge regions by. The cooldown names the account, so its live proxy_url names
+  # the tunnel that was refused. Without this the daemon probes the configured
+  # default model and calls a host healthy while the model in use is down.
+  cooling="$(cooling_models "$files")"
+  cooling_hosts='{}'
+  while read -r name model; do
+    [ -n "${model:-}" ] || continue
+    current="$(bound_host "$name" "$state" "$nodes")"
+    is_node "$current" "$nodes" || continue
+    cooling_hosts="$("$JQ" -c --arg host "$current" --arg model "$model" \
+      '.[$host] = $model' <<<"$cooling_hosts")"
+  done <<<"$cooling"
+
   while IFS= read -r node; do
     host="$("$JQ" -r '.host' <<<"$node")"
     port="$("$JQ" -r '.port' <<<"$node")"
@@ -487,8 +527,10 @@ rotate() {
     # account that would carry the traffic, and its token is the one in use.
     auth="$("$JQ" -c --arg name "$credential" 'map(select(.name == $name))[0] // empty' <<<"$files")"
     [ -n "$auth" ] || auth="$probe_auth"
+    model="$("$JQ" -r --arg host "$host" '.[$host] // ""' <<<"$cooling_hosts")"
+    [ -n "$model" ] || model="$PROBE_MODEL"
     probed_geo="$(node_geo "$host" "$state" "$nodes")"
-    read -r result ms <<<"$(probe_node "socks5://127.0.0.1:${port}" "$auth")"
+    read -r result ms <<<"$(probe_node "socks5://127.0.0.1:${port}" "$auth" "$model")"
     state="$(tally_geo "$host" "$probed_geo" "$result" "$state" "$ms")"
     state="$(record_probe "$host" "$result" "$now" "$state")"
     printf '%s %s\n' "$host" "$result" >&2
@@ -510,6 +552,8 @@ rotate() {
     candidates="$(geo_candidates "$host" "$state" "$nodes" | awk -v c="$current" '$1 != c' | head -n "$GEO_TRIES")"
     auth="$("$JQ" -c --arg name "$credential" 'map(select(.name == $name))[0] // empty' <<<"$files")"
     [ -n "$auth" ] || auth="$probe_auth"
+    model="$("$JQ" -r --arg host "$host" '.[$host] // ""' <<<"$cooling_hosts")"
+    [ -n "$model" ] || model="$PROBE_MODEL"
     port="$("$JQ" -r '.port' <<<"$node")"
     switched=""
     while read -r geo _ _; do
@@ -518,13 +562,13 @@ rotate() {
       fi
       set_geo "$host" "$geo" || continue
       sleep "$GEO_SETTLE_SECONDS"
-      read -r result ms <<<"$(probe_node "socks5://127.0.0.1:${port}" "$auth")"
+      read -r result ms <<<"$(probe_node "socks5://127.0.0.1:${port}" "$auth" "$model")"
       if [ "$result" = "unreachable" ]; then
         # A fresh exit node needs longer than the first probe to carry traffic:
         # until then tailscaled is still tearing the old netmap down, and calling
         # that red would move the host off a region that is already fine.
         sleep "$GEO_SETTLE_SECONDS"
-        read -r result ms <<<"$(probe_node "socks5://127.0.0.1:${port}" "$auth")"
+        read -r result ms <<<"$(probe_node "socks5://127.0.0.1:${port}" "$auth" "$model")"
       fi
       state="$(tally_geo "$host" "$geo" "$result" "$state" "$ms")"
       state="$(record_probe "$host" "$result" "$now" "$state" "$geo")"
@@ -540,6 +584,20 @@ rotate() {
       set_geo "$host" "$current" || true
     fi
   done < <("$JQ" -c '.[]' <<<"$nodes")
+
+  # A cooldown that a passing probe has outlived is stale router state: clear it
+  # so routing retries the account now instead of at the cooldown deadline. This
+  # runs before any rebind, so it only clears accounts that stayed on a node that
+  # just answered.
+  while read -r name model; do
+    [ -n "${model:-}" ] || continue
+    current="$(bound_host "$name" "$state" "$nodes")"
+    is_node "$current" "$nodes" || continue
+    "$JQ" -e --arg host "$current" --argjson now "$now" '
+      (.["nodes"][$host].result // "") == "healthy"
+      and ((.["nodes"][$host].red_until // 0) <= $now)' <<<"$state" >/dev/null || continue
+    clear_cooldown "$name" "$files"
+  done <<<"$cooling"
 
   # Current bindings come from the live auth files, so a manual proxy_url edit is
   # respected instead of being overwritten from a stale record.
