@@ -406,8 +406,9 @@ When run bash -c '
       for f in config/opencode/opencode.tpl.jsonc config/opencode/opencode.jsonc; do
         grep -Fq "\"**/.cli-proxy-api/**\": \"deny\"" "'"$PWD"'/$f" || exit 1
         grep -Fq "\"**/.config/agenix/**\": \"deny\"" "'"$PWD"'/$f" || exit 2
-        grep -Fq "\"**/.t3/userdata/secrets/**\": \"deny\"" "'"$PWD"'/$f" || exit 3
-        grep -Fq "\"doppler secrets*\": \"deny\"" "'"$PWD"'/$f" || exit 4
+        grep -Fq "\"**/.config/opencode/service.json\": \"deny\"" "'"$PWD"'/$f" || exit 3
+        grep -Fq "\"**/.t3/userdata/secrets/**\": \"deny\"" "'"$PWD"'/$f" || exit 4
+        grep -Fq "\"doppler secrets*\": \"deny\"" "'"$PWD"'/$f" || exit 5
       done
       echo ok
     '

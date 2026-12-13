@@ -23,9 +23,10 @@ in
   # Keeps v2 off the 1.x opencode.db so 1.x history is never read or rewritten.
   home.sessionVariables.OPENCODE_DB = "opencode-v2.db";
 
-  # The v2 service takes its env from service.json, not the spawning shell.
-  # The service also writes its client password there, so merge instead of
-  # linking a read-only file; `opencode service set env` would restart it.
+  # The v2 service takes its env from service.json plus whichever process
+  # spawns it first, so a non-login caller would start it without provider API
+  # keys. Merge OPENCODE_DB and provider keys from dotenv into service.json
+  # (preserving its client password) and restart the service only on changes.
   home.activation.opencodeServiceEnv = config.lib.dag.entryAfter [ "writeBoundary" ] ''
     export PATH=${pkgs.jq}/bin:${pkgs.coreutils}/bin:$PATH
     $DRY_RUN_CMD ${pkgs.bash}/bin/bash ${./service-env.sh}
