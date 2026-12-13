@@ -62,6 +62,34 @@ fi
 # or the instance runs on whatever the store already holds.
 b64url() { printf '%s' "$1" | base64 | tr -d '\n=' | tr '+/' '-_'; }
 
+# T3 owns this file and re-renders it in its own shape: it moves sensitive values
+# into its secret store and blanks the settings copy, prunes values it derives (a
+# resolved binary path, a masked key), and drops schema defaults. Comparing raw
+# bytes therefore sees a change on every activation, and each write reloads
+# provider state and retires every live session on the instance. Compare what
+# activation can actually decide instead.
+settings_fingerprint() {
+  "$JQ_BIN" -S '
+    .providerInstances[]?.environment[]? |= (
+      if .sensitive == true then .value = "__managed_secret__" else . end
+    )
+    | walk(if type == "object" then del(.sensitive, .valueRedacted) else . end)
+    | if has("providerInstances") then
+        .providerInstances[] |= (
+          if (.config | type) == "object" then
+            (if .config | has("apiKey") then .config.apiKey = "__managed_secret__" else . end)
+            | (if (.config.binaryPath | type) == "string"
+               then .config.binaryPath =
+                 (.config.binaryPath | split("/") | last | sub("^[0-9a-z]{32}-"; ""))
+               else . end)
+          else . end
+        )
+      else . end
+    | .providers = ((.providers // {}) | with_entries(select(.value != {enabled: true})))
+    | if .providers == {} then del(.providers) else . end
+  ' "$1"
+}
+
 managed_secrets=()
 while IFS="$(printf '\t')" read -r instance variable; do
   [ -n "$instance" ] || continue
@@ -209,7 +237,7 @@ fi
 # activation that renders the same content must leave it alone. A switch that
 # changes nothing then writes nothing and restarts nothing.
 settings_changed=false
-if [ ! -f "$SETTINGS" ] || [ "$(<"$TEMP_SETTINGS")" != "$(<"$SETTINGS")" ]; then
+if [ ! -f "$SETTINGS" ] || [ "$(settings_fingerprint "$TEMP_SETTINGS")" != "$(settings_fingerprint "$SETTINGS")" ]; then
   settings_changed=true
   mv -f "$TEMP_SETTINGS" "$SETTINGS"
   chmod 600 "$SETTINGS"

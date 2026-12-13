@@ -175,6 +175,42 @@ When run env HOME="$TEMP_DIR" bash -c "bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER'
 The status should be success
 End
 
+# T3 re-renders this file in its own shape: sensitive values move into its secret
+# store and blank out, derived fields resolve, and schema defaults drop. A byte
+# comparison then rewrites on every activation, and each write reloads provider
+# state and retires every live session on the instance.
+It 'leaves the render T3 keeps untouched'
+cat >"$TEMP_DIR/.env" <<'ENV'
+CLIPROXY_API_KEY=test_cliproxy_key
+ENV
+cat >"$TEMP_DIR/systemctl" <<SYSTEMCTL
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$TEMP_DIR/systemctl.log"
+SYSTEMCTL
+chmod +x "$TEMP_DIR/systemctl"
+GROK_PATH='/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-grok.sh'
+RENDER="bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' '$TEMP_DIR/systemctl' '$GROK_PATH' 'https://cliproxy.example'"
+SHAPE="jq 'del(.providers) | (.providerInstances[].environment[]? | select(.sensitive != true)) |= (. + {sensitive: false}) | (.providerInstances[].environment[]? | select(.sensitive == true)) |= (. + {value: \"\", valueRedacted: true}) | (.providerInstances[].config? | select(type == \"object\" and has(\"apiKey\"))) |= (.apiKey = \"#\") | (.providerInstances.grok.config.binaryPath?) |= \"/nix/store/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-grok.sh\"'"
+When run env HOME="$TEMP_DIR" bash -c "$RENDER && $SHAPE '$STATE_DIR/settings.json' >'$STATE_DIR/shaped.json' && mv '$STATE_DIR/shaped.json' '$STATE_DIR/settings.json' && before=\$(stat -c %y '$STATE_DIR/settings.json') && $RENDER && [ \"\$before\" = \"\$(stat -c %y '$STATE_DIR/settings.json')\" ] && [ \"\$(wc -l <'$TEMP_DIR/systemctl.log')\" -eq 1 ]"
+The status should be success
+End
+
+It 'still rewrites and restarts when a managed value really changes'
+cat >"$TEMP_DIR/.env" <<'ENV'
+CLIPROXY_API_KEY=test_cliproxy_key
+ENV
+cat >"$TEMP_DIR/systemctl" <<SYSTEMCTL
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$TEMP_DIR/systemctl.log"
+SYSTEMCTL
+chmod +x "$TEMP_DIR/systemctl"
+GROK_PATH='/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-grok.sh'
+RENDER_FIRST="bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' '$TEMP_DIR/systemctl' '$GROK_PATH' 'https://old.example'"
+RENDER_SECOND="bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' '$TEMP_DIR/systemctl' '$GROK_PATH' 'https://new.example'"
+When run env HOME="$TEMP_DIR" bash -c "$RENDER_FIRST && $RENDER_SECOND && jq -e '[.providerInstances[\"claude-cliproxy\"].environment[] | select(.name == \"ANTHROPIC_BASE_URL\") | .value] | first == \"https://new.example\"' '$STATE_DIR/settings.json' >/dev/null && [ \"\$(wc -l <'$TEMP_DIR/systemctl.log')\" -eq 2 ]"
+The status should be success
+End
+
 It 'preserves unmanaged app-owned settings and unrelated instances'
 cat >"$TEMP_DIR/.env" <<'ENV'
 CLIPROXY_API_KEY=test_cliproxy_key
