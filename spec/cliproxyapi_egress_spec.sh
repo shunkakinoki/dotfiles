@@ -261,9 +261,20 @@ quiet_egress() {
 
 auth_file() { printf '%s/.cli-proxy-api/objectstore/auths/%s' "$TEMP_EGRESS" "$1"; }
 state_file() { printf '%s/.local/state/cliproxyapi/egress.json' "$TEMP_EGRESS"; }
+probe_calls_raw() {
+  sed -n 's/^BODY //p' "$CURL_LOG" | jq -c 'select(.url == "https://chatgpt.com/backend-api/codex/responses")'
+}
 probe_calls() {
   quiet_egress
-  sed -n 's/^BODY //p' "$CURL_LOG" | jq -c 'select(.url == "https://chatgpt.com/backend-api/codex/responses")'
+  probe_calls_raw
+}
+sweep_probe_count() {
+  probe_calls_raw | jq -s --arg port "$1" \
+    'map(select((.proxy_url // "") | endswith(":" + $port))) | length'
+}
+sweep_probe_index_count() {
+  probe_calls_raw | jq -s --arg index "$1" \
+    'map(select(.auth_index == $index)) | length'
 }
 probe_accounts() {
   probe_calls | jq -r '"\(.proxy_url | sub(".*:"; "")) \(.header["Chatgpt-Account-Id"])"' | sort
@@ -279,9 +290,12 @@ probe_index_count() {
   probe_calls | jq -s --arg index "$1" \
     'map(select(.auth_index == $index)) | length'
 }
+reset_calls() {
+  grep -A1 'reset-quota' "$CURL_LOG" | sed -n 's/^BODY //p' | jq -r '.auth_index'
+}
 cleared_cooldowns() {
   quiet_egress
-  grep -A1 'reset-quota' "$CURL_LOG" | sed -n 's/^BODY //p' | jq -r '.auth_index'
+  reset_calls
 }
 
 Describe 'rotate'
@@ -726,6 +740,58 @@ When run bash -c 'HOME="$1" bash "$1/egress.sh" >/dev/null 2>&1; HOME="$1" bash 
 The status should be success
 The contents of file "$(auth_file codex-inkiest.json)" should include '"proxy_url": "socks5://127.0.0.1:1082"'
 The contents of file "$(state_file)" should include '"bindings": {}'
+End
+
+sweep_summary() {
+  egress sweep >/dev/null 2>&1 || true
+  printf 'resets=%s probes=%s\n' \
+    "$(reset_calls | paste -sd, -)" \
+    "$(probe_calls_raw | jq -s 'length')"
+}
+sweep_port_counts() {
+  egress sweep >/dev/null 2>&1 || true
+  probe_calls_raw | jq -sr \
+    'group_by(.proxy_url) | map("\(.[0].proxy_url | sub(".*:"; "")):\(length)") | sort | join(" ")'
+}
+
+Describe 'sweep'
+It 'clears a cooldown the model no longer refuses'
+export FAKE_COOLDOWN_PORTS=1083
+When call sweep_summary
+The output should equal 'resets=a3 probes=1'
+End
+
+It 'leaves the cooldown in place while the region still refuses'
+export FAKE_COOLDOWN_PORTS=1083
+export FAKE_OVERLOAD_PORTS=1083
+When call sweep_summary
+The output should equal 'resets= probes=1'
+End
+
+It 'probes every cooling account once, each on its own tunnel'
+export FAKE_COOLDOWN_PORTS='1081 1082 1083 1084'
+When call sweep_port_counts
+The output should equal '1081:1 1082:1 1083:1 1084:1'
+End
+
+It 'clears only the accounts that answered'
+export FAKE_COOLDOWN_PORTS='1081 1082'
+export FAKE_OVERLOAD_PORTS=1082
+When call sweep_summary
+The output should equal 'resets=a1 probes=2'
+End
+
+It 'reports without clearing on a dry run'
+export FAKE_COOLDOWN_PORTS=1083
+export CLIPROXY_EGRESS_DRY_RUN=1
+When call sweep_summary
+The output should equal 'resets= probes=1'
+End
+
+It 'does nothing when no account is cooling'
+When call sweep_summary
+The output should equal 'resets= probes=0'
+End
 End
 
 It 'fails on an unknown command'

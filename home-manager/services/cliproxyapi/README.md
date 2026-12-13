@@ -315,6 +315,12 @@ cooldown, for roughly 2k small requests per account per day.
    on it until `CLIPROXY_EGRESS_REBIND_DOWN_SECONDS` of silence have passed.
    The timer runs every two minutes, because a model cooldown only lasts
    minutes.
+3. `cliproxy-egress sweep` (timer `cliproxyapi-egress-sweep`, every 20 seconds)
+   probes each cooling account once and clears its cooldown if the model
+   answers. The upstream's own `Retry-After` benches an account for about five
+   minutes, which is longer than a full rotation pass, so without the sweep an
+   account can stay benched after the model started serving again and every turn
+   fails with `auth_unavailable` until the deadline.
 3. A host that stays red is moved to another exit node from its `exit_node`
    pool before its account is touched, because a region's capacity depends on
    the hour and switching the host keeps the account on its own tunnel. The
