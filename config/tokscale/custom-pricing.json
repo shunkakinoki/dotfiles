@@ -210,6 +210,48 @@
       "cache_read_input_token_cost_per_million_tokens": 0.0225,
       "source": "https://api.surplusintelligence.ai/v1/models"
     },
+    "glm-5.4": {
+      "input_cost_per_million_tokens": 1.4,
+      "output_cost_per_million_tokens": 4.4,
+      "cache_read_input_token_cost_per_million_tokens": 0.26,
+      "cache_creation_input_token_cost_per_million_tokens": 1.8375,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "qwen3-coder-next": {
+      "input_cost_per_million_tokens": 0.12,
+      "output_cost_per_million_tokens": 0.8,
+      "cache_read_input_token_cost_per_million_tokens": 0.07,
+      "cache_creation_input_token_cost_per_million_tokens": 0.12,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "glm-4.5-air": {
+      "input_cost_per_million_tokens": 0.17,
+      "output_cost_per_million_tokens": 0.98,
+      "cache_read_input_token_cost_per_million_tokens": 0.03,
+      "cache_creation_input_token_cost_per_million_tokens": 0.17,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "deepseek-v3.1": {
+      "input_cost_per_million_tokens": 0.26,
+      "output_cost_per_million_tokens": 0.975,
+      "cache_read_input_token_cost_per_million_tokens": 0.13,
+      "cache_creation_input_token_cost_per_million_tokens": 0.26,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "qwen3-coder": {
+      "input_cost_per_million_tokens": 0.3,
+      "output_cost_per_million_tokens": 1.0,
+      "cache_read_input_token_cost_per_million_tokens": 0.1,
+      "cache_creation_input_token_cost_per_million_tokens": 0.3,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "qwen3-coder-30b-a3b-instruct": {
+      "input_cost_per_million_tokens": 0.11,
+      "output_cost_per_million_tokens": 0.44,
+      "cache_read_input_token_cost_per_million_tokens": 0.0165,
+      "cache_creation_input_token_cost_per_million_tokens": 0.11,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
     "free": {
       "input_cost_per_million_tokens": 0,
       "output_cost_per_million_tokens": 0,
