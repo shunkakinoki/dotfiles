@@ -47,6 +47,12 @@ RED_SECONDS="${CLIPROXY_EGRESS_RED_SECONDS:-900}"
 # makes a region red, not one.
 PROBE_RETRY_SECONDS="${CLIPROXY_EGRESS_RETRY_SECONDS:-3}"
 PROBE_ATTEMPTS="${CLIPROXY_EGRESS_PROBE_ATTEMPTS:-3}"
+# A live cooldown means real traffic is already being refused, so one more
+# refusal is proof and one green ping is not: a flaky region serves a 16-token
+# probe and then fails the turns it carries, which is how a host stays green
+# while the client keeps reconnecting. A cooling account therefore has to pass
+# this many probes in a row.
+COOL_PROBE_PASSES="${CLIPROXY_EGRESS_COOL_PROBE_PASSES:-3}"
 # A tunnel that answers nothing is usually being re-established rather than gone,
 # so its account is left where it is until it has been silent this long.
 REBIND_DOWN_SECONDS="${CLIPROXY_EGRESS_REBIND_DOWN_SECONDS:-900}"
@@ -353,15 +359,27 @@ classify() {
 # The model is the one the account is being refused, so a region is judged by
 # the work it actually has to carry.
 probe_node() {
-  local proxy="$1" auth="$2" model="${3:-$PROBE_MODEL}" attempt result start
-  for attempt in $(seq 1 "$PROBE_ATTEMPTS"); do
-    start="$(now_ms)"
+  local proxy="$1" auth="$2" model="${3:-$PROBE_MODEL}" passes="${4:-1}" attempt limit result start green
+  green=0
+  start="$(now_ms)"
+  if [ "$passes" -gt 1 ]; then limit="$passes"; else limit="$PROBE_ATTEMPTS"; fi
+  for attempt in $(seq 1 "$limit"); do
     result="$(probe_once "$proxy" "$auth" "$model")"
     if [ "$result" = "healthy" ]; then
+      green=$((green + 1))
+      if [ "$green" -ge "$passes" ]; then
+        printf 'healthy %s' "$(($(now_ms) - start))"
+        return 0
+      fi
+    elif [ "$passes" -gt 1 ]; then
+      # Already cooling, so this refusal is the second opinion: stop here rather
+      # than spend the retries that exist to forgive a one-off error.
       printf '%s %s' "$result" "$(($(now_ms) - start))"
       return 0
+    else
+      green=0
     fi
-    if [ "$attempt" -lt "$PROBE_ATTEMPTS" ]; then
+    if [ "$attempt" -lt "$limit" ]; then
       sleep "$PROBE_RETRY_SECONDS"
     fi
   done
@@ -478,7 +496,7 @@ bind_auth() {
 }
 
 rotate() {
-  local nodes files targets probe_auth state now counts node host port credential auth result ms name current target port_of_target probed_geo candidates home cooling cooling_hosts model
+  local nodes files targets probe_auth state now counts node host port credential auth result ms name current target port_of_target probed_geo candidates home cooling cooling_hosts model passes
   nodes="$(codex_nodes)" || die "invalid JSON in $MAPPING_FILE"
   if [ "$("$JQ" -r 'length' <<<"$nodes")" -eq 0 ]; then
     echo "no codex egress node in $MAPPING_FILE; nothing to rotate" >&2
@@ -531,9 +549,14 @@ rotate() {
     auth="$("$JQ" -c --arg name "$credential" 'map(select(.name == $name))[0] // empty' <<<"$files")"
     [ -n "$auth" ] || auth="$probe_auth"
     model="$("$JQ" -r --arg host "$host" '.[$host] // ""' <<<"$cooling_hosts")"
-    [ -n "$model" ] || model="$PROBE_MODEL"
+    passes=1
+    if [ -n "$model" ]; then
+      passes="$COOL_PROBE_PASSES"
+    else
+      model="$PROBE_MODEL"
+    fi
     probed_geo="$(node_geo "$host" "$state" "$nodes")"
-    read -r result ms <<<"$(probe_node "socks5://127.0.0.1:${port}" "$auth" "$model")"
+    read -r result ms <<<"$(probe_node "socks5://127.0.0.1:${port}" "$auth" "$model" "$passes")"
     state="$(tally_geo "$host" "$probed_geo" "$result" "$state" "$ms")"
     state="$(record_probe "$host" "$result" "$now" "$state")"
     printf '%s %s\n' "$host" "$result" >&2
@@ -556,7 +579,12 @@ rotate() {
     auth="$("$JQ" -c --arg name "$credential" 'map(select(.name == $name))[0] // empty' <<<"$files")"
     [ -n "$auth" ] || auth="$probe_auth"
     model="$("$JQ" -r --arg host "$host" '.[$host] // ""' <<<"$cooling_hosts")"
-    [ -n "$model" ] || model="$PROBE_MODEL"
+    passes=1
+    if [ -n "$model" ]; then
+      passes="$COOL_PROBE_PASSES"
+    else
+      model="$PROBE_MODEL"
+    fi
     port="$("$JQ" -r '.port' <<<"$node")"
     switched=""
     while read -r geo _ _; do
@@ -565,13 +593,13 @@ rotate() {
       fi
       set_geo "$host" "$geo" || continue
       sleep "$GEO_SETTLE_SECONDS"
-      read -r result ms <<<"$(probe_node "socks5://127.0.0.1:${port}" "$auth" "$model")"
+      read -r result ms <<<"$(probe_node "socks5://127.0.0.1:${port}" "$auth" "$model" "$passes")"
       if [ "$result" = "unreachable" ]; then
         # A fresh exit node needs longer than the first probe to carry traffic:
         # until then tailscaled is still tearing the old netmap down, and calling
         # that red would move the host off a region that is already fine.
         sleep "$GEO_SETTLE_SECONDS"
-        read -r result ms <<<"$(probe_node "socks5://127.0.0.1:${port}" "$auth" "$model")"
+        read -r result ms <<<"$(probe_node "socks5://127.0.0.1:${port}" "$auth" "$model" "$passes")"
       fi
       state="$(tally_geo "$host" "$geo" "$result" "$state" "$ms")"
       state="$(record_probe "$host" "$result" "$now" "$state" "$geo")"
