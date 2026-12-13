@@ -449,6 +449,39 @@ in
       Install.WantedBy = [ "timers.target" ];
     };
 
+    # The upstream benches an account for its own Retry-After, about five
+    # minutes, and a full rotation pass takes longer than that. Clearing on the
+    # first probe that answers needs its own short timer or a turn that the model
+    # would have served still fails for the whole deadline.
+    systemd.user.services.cliproxyapi-egress-sweep = lib.mkIf objectstoreEnabled {
+      Unit.Description = "Clear Codex cooldowns that a serving model has outlived";
+      Unit.X-SwitchMethod = "keep-old";
+      Unit.StartLimitIntervalSec = 0;
+      Service = {
+        Type = "oneshot";
+        ExecStart = "${pkgs.bash}/bin/bash ${egressScript} sweep";
+        Environment = "PATH=${
+          lib.makeBinPath [
+            pkgs.bash
+            pkgs.coreutils
+            pkgs.gnugrep
+            pkgs.gnused
+          ]
+        }:/usr/bin";
+        UMask = "0077";
+      };
+    };
+
+    systemd.user.timers.cliproxyapi-egress-sweep = lib.mkIf objectstoreEnabled {
+      Unit.Description = "Clear stale Codex cooldowns while the model is served";
+      Timer = {
+        OnBootSec = "90s";
+        OnUnitActiveSec = "20s";
+        Unit = "cliproxyapi-egress-sweep.service";
+      };
+      Install.WantedBy = [ "timers.target" ];
+    };
+
     # The path unit can miss events, so push the auth cache on a clock as well.
     systemd.user.timers.cliproxyapi-backup-auth = lib.mkIf objectstoreEnabled {
       Unit.Description = "Periodically back up CLIProxyAPI auth files";

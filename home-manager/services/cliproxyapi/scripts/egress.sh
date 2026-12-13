@@ -73,11 +73,14 @@ CODEX_USER_AGENT="codex-tui/0.149.1 (Mac OS 26.5.2; arm64) iTerm.app/3.6.11 (cod
 
 usage() {
   cat <<'EOF'
-Usage: cliproxy-egress [rotate|status|reset]
+Usage: cliproxy-egress [rotate|sweep|status|reset]
 
   rotate  Probe every Codex egress node, move a red host to another exit node
           from its pool, then rebind any credential that still has no green node
           (default; runs from cliproxyapi-egress.timer).
+  sweep   Probe each account the router is holding out of a 5xx model once and
+          clear the cooldown if it answers (runs from
+          cliproxyapi-egress-sweep.timer).
   status  Print each node's last probe, its exit node, the region with the best
           record at this hour and the credentials on it.
   reset   Drop every move and re-derive bindings and exit nodes from
@@ -783,6 +786,45 @@ disk_codex_names() {
   done
 }
 
+# The tunnel a credential egresses now. A displaced credential's auth file was
+# rewritten to its new tunnel, so the file wins over the mapping baseline.
+auth_port() {
+  local name="$1" proxy
+  proxy="$("$JQ" -r '.proxy_url // ""' "${AUTH_DIR}/${name}" 2>/dev/null || true)"
+  sed -n 's|.*127\.0\.0\.1:\([0-9][0-9]*\)$|\1|p' <<<"$proxy"
+}
+
+# The upstream hints a saturated model with a Retry-After of about five minutes,
+# and the router benches every account for it. The full rotate spends longer than
+# that walking hosts and regions, so a benched account can outlive the window in
+# which the model was actually fine, and the client sees a hard 503 the whole
+# time. One probe per cooling account closes that gap: a pass clears the cooldown
+# and routing retries at once, and a refusal costs one 16-token request.
+sweep() {
+  local files cooling name model port auth result
+  files="$(codex_auths)" || die "could not list auth files"
+  cooling="$(cooling_models "$files")"
+  [ -n "$cooling" ] || return 0
+  while read -r name model; do
+    [ -n "${name:-}" ] || continue
+    port="$(auth_port "$name")"
+    [ -n "$port" ] || continue
+    auth="$("$JQ" -c --arg name "$name" 'map(select(.name == $name))[0] // empty' <<<"$files")"
+    [ -n "$auth" ] || continue
+    read -r result _ <<<"$(probe_node "socks5://127.0.0.1:${port}" "$auth" "$model" 1 1)"
+    if [ "$result" = "healthy" ]; then
+      if [ "$DRY_RUN" = "1" ]; then
+        printf '%s %s healthy; dry run\n' "$name" "$model" >&2
+      else
+        clear_cooldown "$name" "$files"
+        printf '%s %s healthy; cooldown cleared\n' "$name" "$model" >&2
+      fi
+    else
+      printf '%s %s %s\n' "$name" "$model" "$result" >&2
+    fi
+  done <<<"$cooling"
+}
+
 status() {
   local nodes state host result probed red name place geo baseline record
   local -A placed=()
@@ -848,6 +890,7 @@ reset() {
 main() {
   case "${1:-rotate}" in
   rotate) rotate ;;
+  sweep) sweep ;;
   status) status ;;
   reset) reset ;;
   -h | --help | help) usage ;;
