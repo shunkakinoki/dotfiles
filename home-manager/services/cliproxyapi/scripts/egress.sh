@@ -145,6 +145,22 @@ codex_nodes() {
     | unique_by(.host)' "$MAPPING_FILE"
 }
 
+# "healthy" when another loaded account gets the same model through this tunnel.
+# A cooling account's refusal can be about that account, not the region: a plan
+# that is throttled keeps returning 503 wherever it is moved, and taking that as
+# regional chases a ghost and displaces accounts that were fine where they were.
+region_serves() {
+  local port="$1" model="$2" skip="$3" other
+  other="$("$JQ" -c --arg skip "$skip" '
+    (map(select(.name != $skip and ((.cooldowns // {}) | length) == 0))[0])
+    // (map(select(.name != $skip))[0]) // empty' <<<"$files")"
+  if [ -z "$other" ]; then
+    echo unreachable
+    return 0
+  fi
+  probe_node "socks5://127.0.0.1:${port}" "$other" "$model" 1 0 | cut -d' ' -f1
+}
+
 # Enabled Codex auth files the server has loaded, with what a probe needs.
 codex_auths() {
   management GET /auth-files | "$JQ" -c '
@@ -565,6 +581,14 @@ rotate() {
     read -r result ms <<<"$(probe_node "socks5://127.0.0.1:${port}" "$auth" "$model" "$passes" "$cool")"
     [ "$result" = "healthy" ] && [ -n "$own" ] && cleared="$cleared $credential"
     verdict="$result"
+    if [ "$cool" = 1 ] && [ "$result" != "healthy" ]; then
+      # The account is cooling, so blame the region only if another account
+      # cannot get this model through the same tunnel either.
+      if [ "$(region_serves "$port" "$model" "$credential")" = "healthy" ]; then
+        verdict="healthy"
+        printf '%s serves %s to another account\n' "$host" "$model" >&2
+      fi
+    fi
     # A displaced account cooling on this tunnel has to answer on its own model
     # before the host, or that account's cooldown, is called well: one model
     # passing says nothing about another one failing here.
@@ -578,6 +602,8 @@ rotate() {
       printf '%s %s (%s)\n' "$host" "$xresult" "$xmodel" >&2
       if [ "$xresult" = "healthy" ]; then
         cleared="$cleared $xname"
+      elif [ "$(region_serves "$port" "$xmodel" "$xname")" = "healthy" ]; then
+        printf '%s serves %s to another account\n' "$host" "$xmodel" >&2
       elif [ "$verdict" = "healthy" ]; then
         verdict="$xresult"
       fi

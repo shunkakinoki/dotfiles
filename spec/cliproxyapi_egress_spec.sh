@@ -99,6 +99,11 @@ JSON
     *) echo "" ;;
     esac
   }
+  index="$(jq -r '.auth_index // ""' <<<"$body")"
+  if listed "${FAKE_FAIL_INDEXES:-}" "$index"; then
+    jq -nc '{status_code: 503, body: ({error: {type: "server_is_overloaded"}} | tojson)}'
+    exit 0
+  fi
   geo="$(cat "$GEO_DIR/$(host_for_port "$port")" 2>/dev/null || true)"
   if [ -n "${FAKE_SETTLE_GEO:-}" ] && [ "$geo" = "$FAKE_SETTLE_GEO" ] \
     && [ ! -f "$CURL_LOG.settled.$port" ]; then
@@ -270,6 +275,10 @@ probe_call_count() {
   probe_calls | jq -s --arg port "$1" \
     'map(select((.proxy_url // "") | endswith(":" + $port))) | length'
 }
+probe_index_count() {
+  probe_calls | jq -s --arg index "$1" \
+    'map(select(.auth_index == $index)) | length'
+}
 cleared_cooldowns() {
   quiet_egress
   grep -A1 'reset-quota' "$CURL_LOG" | sed -n 's/^BODY //p' | jq -r '.auth_index'
@@ -394,13 +403,29 @@ The stderr should include 'kamino1 overloaded'
 The stderr should include 'kamino1 healthy on geo2.mullvad.ts.net'
 End
 
-It 'moves a cooling host on the first refusal without spending the retries'
+It 'does not retry a cooling account that was refused'
 set_pool
-export FAKE_COOLDOWN_PORTS=1082 FAKE_FLAKY_PORTS=1082
+export FAKE_COOLDOWN_PORTS=1082 FAKE_FAIL_INDEXES=a2
+When call probe_index_count a2
+The output should equal '1'
+End
+
+It 'blames the account, not the region, when another account gets the model here'
+set_pool
+export FAKE_COOLDOWN_PORTS=1081 FAKE_FAIL_INDEXES=a1
 When call egress
 The status should be success
-The stderr should include 'kamino2 overloaded'
-The stderr should include 'kamino2 healthy on geo2.mullvad.ts.net'
+The stderr should include 'kamino1 serves gpt-6.3-astra to another account'
+The stderr should not include 'set kamino1 exit node'
+The contents of file "$CURL_LOG" should not include 'reset-quota'
+End
+
+It 'moves the host when no account can get the model through it'
+set_pool
+export FAKE_COOLDOWN_PORTS=1081 FAKE_FAIL_INDEXES='a1 a2 a3 a4'
+When call egress
+The status should be success
+The stderr should include 'set kamino1 exit node'
 End
 
 It 'probes through the management api-call endpoint without the access token'
