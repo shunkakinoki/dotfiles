@@ -1,5 +1,22 @@
 { lib, pkgs, ... }:
+let
+  name = "Shun Kakinoki";
+  email = "39187513+shunkakinoki@users.noreply.github.com";
+  # Agents running as root rewrite `git config --global user.*`, and on a
+  # single-user Nix install that write goes through the Home Manager symlink
+  # into the store file. The environment outranks every config file, so
+  # commits keep this identity whatever an agent writes.
+  identity = {
+    GIT_AUTHOR_NAME = name;
+    GIT_AUTHOR_EMAIL = email;
+    GIT_COMMITTER_NAME = name;
+    GIT_COMMITTER_EMAIL = email;
+  };
+in
 {
+  home.sessionVariables = identity;
+  systemd.user.sessionVariables = lib.mkIf pkgs.stdenv.hostPlatform.isLinux identity;
+
   programs = {
     git = {
       enable = true;
@@ -12,8 +29,7 @@
       ];
       settings = {
         user = {
-          name = "Shun Kakinoki";
-          email = "39187513+shunkakinoki@users.noreply.github.com";
+          inherit name email;
         };
         core = {
           editor = "nvim -c \"stopinsert\"";
