@@ -106,7 +106,7 @@ qwen-3-8-27b -> qwen3.6-27b -> minimax-m2.5 -> gemini-3-flash-preview
 ```
 
 A fallback can have a shorter context window or output limit than the requested
-model. On the ranked bulk routes, HTTP 400 responses matching
+model. On bulk and DeepSeek spillover routes, HTTP 400 responses matching
 `context_length_exceeded`, `maximum context length` or `max_tokens is too large`
 advance to the next route without cooling down the seller. This lets long
 GLM 5.4 requests reach the exact `/min98/v1` route after shorter-context

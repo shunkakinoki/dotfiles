@@ -1186,8 +1186,10 @@ check_surplus_errors() {
     dry = shared ? "continue" : cool
     expected = [[402, nil, cool], [404, "model_not_found", cool],
                 [404, "minimum_discount_not_met", dry], [404, "no_healthy_sellers", dry]]
-    if name.start_with?("surplus-bulk-fallback", "surplus-bulk-min98-fallback")
-      expected << [400, "context_length_exceeded", "continue"]
+    if name.include?("bulk") && name.include?("fallback")
+      ["context_length_exceeded", "maximum context length", "max_tokens is too large"].each do |message|
+        expected << [400, message, "continue"]
+      end
     end
     expected.each do |status, message, action|
       rule = rules.find { |r| r["status"] == status && (!message || r.fetch("match", []).include?(message)) }
