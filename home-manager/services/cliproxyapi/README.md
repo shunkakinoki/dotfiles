@@ -327,8 +327,11 @@ region, so the region has to change. `cliproxy-egress` (timer
 Only `codex-` auth files are ever rewritten, and only hosts whose mapping entry
 is a Codex credential are candidates, so Claude and Ollama egress never moves.
 
-Moves are sticky: nothing returns to the mapping on its own, because a cold
-binding and a fresh upstream session cost more than sitting on a green node.
+Moves are otherwise sticky: a credential stays where it was moved, because a
+cold binding and a fresh upstream session cost more than sitting on a green
+node. The one exception is a displaced credential whose own tunnel is healthy
+again: it returns home once the host it was moved to holds more than one
+account, so an outage cannot leave one tunnel crowded while another idles.
 `start.sh` therefore honours a recorded move when it stamps `proxy_url` on a
 service start or config reload; the mapping is the baseline it falls back to.
 Placements and chosen exit nodes live in

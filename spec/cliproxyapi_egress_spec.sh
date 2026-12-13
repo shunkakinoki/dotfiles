@@ -199,15 +199,17 @@ seed_geo_record() {
 }
 
 # The same, but measured by another custody host: the fleet knows the region and
-# this host has not sampled it yet.
+# this host has not sampled it yet. Latency goes with the fleet samples for the
+# same reason it goes with local ones.
 seed_fleet_record() {
-  local geo="$1" ok="$2" bad="$3" state='{}'
+  local geo="$1" ok="$2" bad="$3" ms_sum="${4:-0}" ms_n="${5:-0}" state='{}'
   mkdir -p "$(dirname "$(state_file)")"
   [ -f "$(state_file)" ] && state="$(cat "$(state_file)")"
   jq -c --arg geo "$geo" --arg hour "$(date -u +%H)" \
-    --argjson ok "$ok" --argjson bad "$bad" '
+    --argjson ok "$ok" --argjson bad "$bad" --argjson ms_sum "$ms_sum" --argjson ms_n "$ms_n" '
     . as $s | ($s.geo_records[$geo][$hour] // {}) as $f
-    | $s | .geo_records[$geo][$hour] = ($f + {ok: $ok, bad: $bad})' \
+    | $s | .geo_records[$geo][$hour] = ($f
+        + {ok: $ok, bad: $bad, ms_sum: $ms_sum, ms_n: $ms_n})' \
     <<<"$state" >"$(state_file)"
 }
 
@@ -519,6 +521,16 @@ The stderr should include 'kamino1 healthy on geo3.mullvad.ts.net'
 The stderr should not include 'on geo2.mullvad.ts.net'
 End
 
+It 'keeps the host own green region ahead of a faster fleet-measured one'
+set_pool geo1.mullvad.ts.net geo2.mullvad.ts.net geo3.mullvad.ts.net
+seed_geo_record kamino1 geo2.mullvad.ts.net 3 0 9000 3
+seed_fleet_record geo3.mullvad.ts.net 3 0 500 3
+export FAKE_OVERLOAD_GEOS='geo1.mullvad.ts.net'
+When call egress
+The status should be success
+The stderr should include 'kamino1 healthy on geo2.mullvad.ts.net'
+End
+
 It 'prefers the faster region when two are equally green at this hour'
 set_pool geo1.mullvad.ts.net geo2.mullvad.ts.net geo3.mullvad.ts.net
 seed_geo_record kamino1 geo2.mullvad.ts.net 3 0 9000 3
@@ -546,14 +558,17 @@ mkdir -p "$(dirname "$(state_file)")"
 jq -n --arg hour "$(date -u +%H)" '{
   geo_stats: {kamino2: {
     "geo2.mullvad.ts.net": {($hour): {ok: 0, bad: 3}},
-    "geo3.mullvad.ts.net": {($hour): {ok: 3, bad: 0}}}}}' >"$(state_file)"
+    "geo3.mullvad.ts.net": {($hour): {ok: 3, bad: 0}}}},
+  nodes: {kamino2: {geo: "geo3.mullvad.ts.net", result: "healthy", red_until: 0}},
+  bindings: {"codex-inkiest.json": "kamino2"}}' >"$(state_file)"
 export FAKE_OVERLOAD_GEOS='geo1.mullvad.ts.net'
 When call egress
 The status should be success
 The stderr should include 'kamino1 healthy on geo3.mullvad.ts.net'
-The stderr should not include 'on geo2.mullvad.ts.net'
 The contents of file "$(state_file)" should include '"geo_records"'
 The contents of file "$(state_file)" should not include '"geo_stats"'
+The contents of file "$(state_file)" should include '"geo": "geo3.mullvad.ts.net"'
+The contents of file "$(state_file)" should include '"codex-inkiest.json": "kamino2"'
 End
 
 It 'keeps a silent tunnel out of the region record'

@@ -256,10 +256,11 @@ tally_geo() {
 }
 
 # The pool in the order worth trying at this hour, as "<geo> <ok> <n>": a region
-# measured green now first, then a region the fleet measured green, then one with
-# no record, then one measured red. Regions of equal standing are ordered by the
-# latency they answered with, so a fast city is preferred over a slow one. The
-# minimum sample count is what keeps a single bad probe from demoting a region.
+# this host measured green now first, then a region the fleet measured green, then
+# one with no record, then one measured red. Standing comes before latency, so a
+# faster peer-measured city cannot outrank the host's own green one; latency only
+# breaks ties inside the same standing. The minimum sample count is what keeps a
+# single bad probe from demoting a region.
 geo_candidates() {
   local host="$1" state="$2" nodes="$3" hour
   hour="$(geo_hour)"
@@ -275,14 +276,14 @@ geo_candidates() {
         | ($f.ok // 0) as $fok | ($f.bad // 0) as $fbad
         | ([$hok, $hbad] | add) as $hn
         | ([$fok, $fbad] | add) as $fn
-        | (if $hn >= $min then {ok: $hok, n: $hn, seen: $h}
-           elif $fn >= $min then {ok: $fok, n: $fn, seen: $f}
-           else {ok: 0, n: 0, seen: {}} end) as $pick
-        | {geo: $geo, i: $i, ok: $pick.ok, n: $pick.n,
+        | (if $hn >= $min then {ok: $hok, n: $hn, seen: $h, standing: 0}
+           elif $fn >= $min then {ok: $fok, n: $fn, seen: $f, standing: 1}
+           else {ok: 0, n: 0, seen: {}, standing: 2} end) as $pick
+        | {geo: $geo, i: $i, ok: $pick.ok, n: $pick.n, standing: $pick.standing,
            ms: (if ($pick.seen.ms_n // 0) > 0
                 then ($pick.seen.ms_sum / $pick.seen.ms_n) else 1e9 end),
            rate: (if $pick.n >= $min then ($pick.ok / $pick.n) else 1 end)} ]
-    | sort_by([- .rate, .ms, - .n, .i])
+    | sort_by([- .rate, .standing, .ms, - .n, .i])
     | .[] | "\(.geo) \(.ok) \(.n)"' <<<"{}"
 }
 
@@ -435,9 +436,11 @@ load_state() {
   fi
   # The record used to be keyed by custody host. Fold those samples into the
   # shared shape once, so an upgrade does not throw away the hour it learned.
+  # The fold starts from the loaded object: bindings and node state have their
+  # own meaning and must survive the migration.
   "$JQ" -c '
     if (.geo_records // null) == null and (.geo_stats // null) != null then
-      reduce (.geo_stats | to_entries[]) as $h ({};
+      reduce (.geo_stats | to_entries[]) as $h (.;
         reduce ($h.value | to_entries[]) as $g (.;
           reduce ($g.value | to_entries[]) as $o (.;
             (.["geo_records"][$g.key][$o.key] // {}) as $f
