@@ -268,6 +268,18 @@ credential uses kamino8.
 `claude-7e57bdb7-shunkakinoki@shunkakinoki.com.json` has no row, so it leaves
 from kyber. Filenames in `kamino-tunnels.json` are the match keys.
 
+#### Capacity errors never bench an account
+
+`transient-error-cooldown-seconds: -1` leaves 408, 500, 502, 503, 504, and
+520-526 without a cooldown. The setting is otherwise ignored: a Codex 502
+`server_is_overloaded` carries `Retry-After: ~310`, and the hinted delay wins
+over any configured number. One overloaded burst then benched all four accounts
+for five minutes, and every turn in that window got `auth_unavailable` from the
+router while the model still answered about one attempt in four. Without the
+cooldown the router spends its retry rounds instead, and a burst costs latency
+rather than availability. Quota cool-downs are a separate mechanism and are
+unaffected, so a spent plan is still parked.
+
 #### Codex egress rotation
 
 A Codex region can answer `server_is_overloaded` while every other region
@@ -318,10 +330,11 @@ cooldown, for roughly 2k small requests per account per day.
 3. `cliproxy-egress sweep` (timer `cliproxyapi-egress-sweep`, every 20 seconds)
    probes each cooling account once and clears its cooldown if the model
    answers. The upstream's own `Retry-After` benches an account for about five
-   minutes, which is longer than a full rotation pass, so without the sweep an
-   account can stay benched after the model started serving again and every turn
-   fails with `auth_unavailable` until the deadline.
-3. A host that stays red is moved to another exit node from its `exit_node`
+   minutes, longer than a full rotation pass, so without the sweep an account can
+   stay benched after the model started serving again. Capacity refusals no
+   longer reach this path (`transient-error-cooldown-seconds: -1`), so the sweep
+   only recovers quota cool-downs, which a spent plan re-arms by itself.
+4. A host that stays red is moved to another exit node from its `exit_node`
    pool before its account is touched, because a region's capacity depends on
    the hour and switching the host keeps the account on its own tunnel. The
    pool is ordered by what each region did at this UTC hour: a region measured

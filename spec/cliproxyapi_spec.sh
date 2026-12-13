@@ -971,7 +971,7 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
   grep -Fxq "request-retry: 3" "$file" || exit 1
   grep -Fxq "max-retry-interval: 10" "$file" || exit 1
   grep -Fxq "save-cooldown-status: false" "$file" || exit 1
-  grep -Fxq "transient-error-cooldown-seconds: 30" "$file" || exit 1
+  grep -Fxq "transient-error-cooldown-seconds: -1" "$file" || exit 1
 done'
 The status should be success
 End
