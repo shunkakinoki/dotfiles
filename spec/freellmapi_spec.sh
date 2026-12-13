@@ -55,6 +55,6 @@ The contents of file "$TEMP_HOME/docker.log" should include "-v $TEMP_HOME/.free
 The contents of file "$TEMP_HOME/docker.log" should include '--cap-add=SETUID --cap-add=SETGID'
 The contents of file "$TEMP_HOME/docker.log" should include "-v $TEMP_HOME/.freellmapi/config.json:/app/freellmapi.config.json:ro"
 The contents of file "$TEMP_HOME/docker.log" should include 'FREEAPI_CONFIG_PATH=/app/freellmapi.config.json'
-The contents of file "$TEMP_HOME/docker.log" should include 'ghcr.io/tashfeenahmed/freellmapi:latest'
+The contents of file "$TEMP_HOME/docker.log" should include 'ghcr.io/tashfeenahmed/freellmapi:latest@sha256:'
 End
 End

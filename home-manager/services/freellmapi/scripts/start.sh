@@ -65,7 +65,7 @@ if ! command -v docker >/dev/null 2>&1; then
 fi
 
 PORT="${FREELLMAPI_PORT:-3001}"
-IMAGE="${FREELLMAPI_IMAGE:-ghcr.io/tashfeenahmed/freellmapi:latest}"
+IMAGE="${FREELLMAPI_IMAGE:-ghcr.io/tashfeenahmed/freellmapi:latest@sha256:98bfe870c08b266a4494206738f872ea2662b3efd5331a42c8ebf56835e27c1c}"
 
 case "$PORT" in
 '' | *[!0-9]*)
