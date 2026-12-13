@@ -2,8 +2,9 @@
 # Shared agent guardrail against rewriting the git commit identity.
 # A repo-local user.name/user.email overrides the Home Manager identity for
 # every worktree sharing that repository, so one agent's write misattributes
-# all later commits on the host. Per-command `git -c user.name=...` and
-# GIT_AUTHOR_*/GIT_COMMITTER_* stay available for throwaway repositories.
+# all later commits on the host. Per-command GIT_AUTHOR_*/GIT_COMMITTER_*
+# stay available for throwaway repositories; Home Manager exports them, so a
+# `git -c user.name=...` override no longer changes the identity.
 
 # GUI-launched agents can inherit a minimal PATH on macOS.
 export PATH="$HOME/.cargo/bin:/etc/profiles/per-user/shunkakinoki/bin:/run/current-system/sw/bin:/nix/var/nix/profiles/default/bin:/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/usr/bin:/bin:${PATH:-}"
@@ -87,7 +88,7 @@ inspect_segment() {
 
   is_identity_key "$key" || [[ $key == user && $write == true ]] || return 0
   if [[ $write == true || $values -gt 0 ]]; then
-    printf "BLOCKED by block-git-identity.sh: '%s' rewrites the git commit identity. Commit with the configured identity; use 'git -c user.name=... -c user.email=...' only inside a throwaway repository.\n" \
+    printf "BLOCKED by block-git-identity.sh: '%s' rewrites the git commit identity. Commit with the configured identity; set GIT_AUTHOR_*/GIT_COMMITTER_* per command only inside a throwaway repository.\n" \
       "$segment" >&2
     exit 2
   fi
