@@ -48,7 +48,7 @@ printf 'ARGV %s\n' "$*" >>"$CURL_LOG"
 listed() { case " ${1:-} " in *" ${2} "*) return 0 ;; esac; return 1; }
 case "$url" in
 */auth-files)
-  cat <<'JSON'
+  base="$(cat <<'JSON'
 {"files":[
   {"name":"codex-dosages.json","auth_index":"a1","provider":"codex","disabled":false,
    "id_token":{"chatgpt_account_id":"acct-1"}},
@@ -62,6 +62,20 @@ case "$url" in
   {"name":"codex-off.json","auth_index":"d9","provider":"codex","disabled":true}
 ]}
 JSON
+)"
+  jq --arg ports "${FAKE_COOLDOWN_PORTS:-}" '
+    ($ports | split(" ") | map(select(. != ""))) as $cool
+    | {"codex-dosages.json": "1081", "codex-inkiest.json": "1082",
+       "codex-shun.json": "1083", "codex-scrappy.json": "1084"} as $port_of
+    | .files |= map(
+        . as $f | ($port_of[$f.name] // "") as $port
+        | if $port != "" and ($cool | index($port)) != null
+          then . + {cooldowns: [{scope: "model", model_key: "gpt-6.3-astra",
+                                 http_status: 503, remaining_seconds: 120}]}
+          else . end)' <<<"$base"
+  ;;
+*/reset-quota)
+  echo '{}'
   ;;
 */api-call)
   port="$(grep -o '127\.0\.0\.1:[0-9]*' <<<"$body" | head -1 | cut -d: -f2)"
@@ -168,14 +182,35 @@ set_pool() {
 }
 
 # A region's record is what the pool order is read from, so seed one directly
-# instead of depending on what a real probe would have measured.
+# instead of depending on what a real probe would have measured. The optional
+# latency makes two equally green regions distinguishable.
 seed_geo_record() {
-  local host="$1" geo="$2" ok="$3" bad="$4" state='{}'
+  local host="$1" geo="$2" ok="$3" bad="$4" ms_sum="${5:-0}" ms_n="${6:-0}" state='{}'
   mkdir -p "$(dirname "$(state_file)")"
   [ -f "$(state_file)" ] && state="$(cat "$(state_file)")"
   jq -c --arg host "$host" --arg geo "$geo" --arg hour "$(date -u +%H)" \
-    --argjson ok "$ok" --argjson bad "$bad" \
-    '.geo_stats[$host][$geo][$hour] = {ok: $ok, bad: $bad}' <<<"$state" >"$(state_file)"
+    --argjson ok "$ok" --argjson bad "$bad" --argjson ms_sum "$ms_sum" --argjson ms_n "$ms_n" '
+    . as $s | ($s.geo_records[$geo][$hour] // {}) as $f
+    | $s | .geo_records[$geo][$hour] = ($f
+        + {ok: $ok, bad: $bad, ms_sum: $ms_sum, ms_n: $ms_n,
+           hosts: (($f.hosts // {})
+             + {($host): {ok: $ok, bad: $bad, ms_sum: $ms_sum, ms_n: $ms_n}})})' \
+    <<<"$state" >"$(state_file)"
+}
+
+# The same, but measured by another custody host: the fleet knows the region and
+# this host has not sampled it yet. Latency goes with the fleet samples for the
+# same reason it goes with local ones.
+seed_fleet_record() {
+  local geo="$1" ok="$2" bad="$3" ms_sum="${4:-0}" ms_n="${5:-0}" state='{}'
+  mkdir -p "$(dirname "$(state_file)")"
+  [ -f "$(state_file)" ] && state="$(cat "$(state_file)")"
+  jq -c --arg geo "$geo" --arg hour "$(date -u +%H)" \
+    --argjson ok "$ok" --argjson bad "$bad" --argjson ms_sum "$ms_sum" --argjson ms_n "$ms_n" '
+    . as $s | ($s.geo_records[$geo][$hour] // {}) as $f
+    | $s | .geo_records[$geo][$hour] = ($f
+        + {ok: $ok, bad: $bad, ms_sum: $ms_sum, ms_n: $ms_n})' \
+    <<<"$state" >"$(state_file)"
 }
 
 Before 'setup_egress'
@@ -197,6 +232,13 @@ probe_calls() {
 }
 probe_accounts() {
   probe_calls | jq -r '"\(.proxy_url | sub(".*:"; "")) \(.header["Chatgpt-Account-Id"])"' | sort
+}
+probe_models() {
+  probe_calls | jq -r '"\(.proxy_url | sub(".*:"; "")) \(.data | fromjson | .model)"' | sort
+}
+cleared_cooldowns() {
+  quiet_egress
+  grep -A1 'reset-quota' "$CURL_LOG" | sed -n 's/^BODY //p' | jq -r '.auth_index'
 }
 
 Describe 'rotate'
@@ -263,6 +305,30 @@ The output should equal '1081 acct-1
 The output should not include '1085'
 End
 
+It 'probes with the model the router is cooling that account on'
+export FAKE_COOLDOWN_PORTS=1083
+When call probe_models
+The output should equal '1081 gpt-6.2-sol
+1082 gpt-6.2-sol
+1083 gpt-6.3-astra
+1084 gpt-6.2-sol'
+End
+
+It 'clears a cooldown the node has outlived'
+export FAKE_COOLDOWN_PORTS=1083
+When call cleared_cooldowns
+The output should equal 'a3'
+End
+
+It 'moves a cooling host and clears its cooldown once a region answers'
+set_pool
+export FAKE_OVERLOAD_GEOS='geo1.mullvad.ts.net' FAKE_COOLDOWN_PORTS=1081
+When call egress
+The status should be success
+The stderr should include 'kamino1 healthy on geo2.mullvad.ts.net'
+The contents of file "$CURL_LOG" should include 'reset-quota'
+End
+
 It 'probes through the management api-call endpoint without the access token'
 When call probe_calls
 The output should include '"proxy_url":"socks5://127.0.0.1:1082"'
@@ -287,6 +353,42 @@ export FAKE_OVERLOAD_PORTS='1081 1082'
 When call quiet_egress
 The contents of file "$(auth_file codex-dosages.json)" should include '"proxy_url": "socks5://127.0.0.1:1083"'
 The contents of file "$(auth_file codex-inkiest.json)" should include '"proxy_url": "socks5://127.0.0.1:1084"'
+End
+
+It 'puts a displaced credential back on its own tunnel once the host answers'
+jq --arg proxy 'socks5://127.0.0.1:1081' '.proxy_url = $proxy' \
+  "$(auth_file codex-shun.json)" >"$TEMP_EGRESS/shun.tmp" &&
+  mv -f "$TEMP_EGRESS/shun.tmp" "$(auth_file codex-shun.json)"
+When call egress
+The status should be success
+The stderr should include 'bound codex-shun.json -> kamino3 (socks5://127.0.0.1:1083)'
+The stderr should not include 'bound codex-dosages.json'
+The contents of file "$(auth_file codex-shun.json)" should include '"proxy_url": "socks5://127.0.0.1:1083"'
+The contents of file "$(state_file)" should include '"codex-shun.json": "kamino3"'
+End
+
+It 'reclaims its own credential from a crowded tunnel even while carrying a foreign one'
+jq --arg proxy 'socks5://127.0.0.1:1082' '.proxy_url = $proxy' \
+  "$(auth_file codex-dosages.json)" >"$TEMP_EGRESS/dosage.tmp" &&
+  mv -f "$TEMP_EGRESS/dosage.tmp" "$(auth_file codex-dosages.json)"
+jq --arg proxy 'socks5://127.0.0.1:1081' '.proxy_url = $proxy' \
+  "$(auth_file codex-shun.json)" >"$TEMP_EGRESS/shun.tmp" &&
+  mv -f "$TEMP_EGRESS/shun.tmp" "$(auth_file codex-shun.json)"
+When call egress
+The status should be success
+The stderr should include 'bound codex-dosages.json -> kamino1 (socks5://127.0.0.1:1081)'
+The contents of file "$(auth_file codex-dosages.json)" should include '"proxy_url": "socks5://127.0.0.1:1081"'
+End
+
+It 'leaves a displaced credential alone while its own tunnel is silent'
+jq --arg proxy 'socks5://127.0.0.1:1081' '.proxy_url = $proxy' \
+  "$(auth_file codex-shun.json)" >"$TEMP_EGRESS/shun.tmp" &&
+  mv -f "$TEMP_EGRESS/shun.tmp" "$(auth_file codex-shun.json)"
+export FAKE_DOWN_PORTS=1083
+When call egress
+The status should be success
+The stderr should not include 'bound '
+The contents of file "$(auth_file codex-shun.json)" should include '"proxy_url": "socks5://127.0.0.1:1081"'
 End
 
 It 'keeps a moved credential where it is on the next run'
@@ -335,6 +437,7 @@ The status should be success
 The stderr should include 'kamino1 overloaded on geo2.mullvad.ts.net'
 The stderr should include 'every egress node is red'
 The contents of file "$GEO_DIR/kamino1" should equal 'geo1.mullvad.ts.net'
+The contents of file "$(state_file)" should include '"geo": "geo1.mullvad.ts.net"'
 The contents of file "$(auth_file codex-dosages.json)" should include '"proxy_url": "socks5://127.0.0.1:1081"'
 End
 
@@ -408,6 +511,37 @@ The stderr should include 'kamino1 healthy on geo2.mullvad.ts.net'
 The stderr should not include 'on geo3.mullvad.ts.net'
 End
 
+It 'borrows the fleet record for a host that has no samples at this hour'
+set_pool geo1.mullvad.ts.net geo2.mullvad.ts.net geo3.mullvad.ts.net
+seed_fleet_record geo2.mullvad.ts.net 0 3
+seed_fleet_record geo3.mullvad.ts.net 3 0
+export FAKE_OVERLOAD_GEOS='geo1.mullvad.ts.net'
+When call egress
+The status should be success
+The stderr should include 'kamino1 healthy on geo3.mullvad.ts.net'
+The stderr should not include 'on geo2.mullvad.ts.net'
+End
+
+It 'keeps the host own green region ahead of a faster fleet-measured one'
+set_pool geo1.mullvad.ts.net geo2.mullvad.ts.net geo3.mullvad.ts.net
+seed_geo_record kamino1 geo2.mullvad.ts.net 3 0 9000 3
+seed_fleet_record geo3.mullvad.ts.net 3 0 500 3
+export FAKE_OVERLOAD_GEOS='geo1.mullvad.ts.net'
+When call egress
+The status should be success
+The stderr should include 'kamino1 healthy on geo2.mullvad.ts.net'
+End
+
+It 'prefers the faster region when two are equally green at this hour'
+set_pool geo1.mullvad.ts.net geo2.mullvad.ts.net geo3.mullvad.ts.net
+seed_geo_record kamino1 geo2.mullvad.ts.net 3 0 9000 3
+seed_geo_record kamino1 geo3.mullvad.ts.net 3 0 1500 3
+export FAKE_OVERLOAD_GEOS='geo1.mullvad.ts.net'
+When call egress
+The status should be success
+The stderr should include 'kamino1 healthy on geo3.mullvad.ts.net'
+End
+
 It 'records each region outcome under the hour it happened'
 set_pool
 export FAKE_OVERLOAD_GEOS='geo1.mullvad.ts.net'
@@ -416,6 +550,35 @@ The status should be success
 The stderr should include 'kamino1 healthy on geo2.mullvad.ts.net'
 The contents of file "$(state_file)" should include '"bad": 1'
 The contents of file "$(state_file)" should include '"ok": 1'
+The contents of file "$(state_file)" should include '"ms_n": 1'
+End
+
+It 'carries an older host-keyed record into the shared shape'
+set_pool geo1.mullvad.ts.net geo2.mullvad.ts.net geo3.mullvad.ts.net
+mkdir -p "$(dirname "$(state_file)")"
+jq -n --arg hour "$(date -u +%H)" '{
+  geo_stats: {kamino2: {
+    "geo2.mullvad.ts.net": {($hour): {ok: 0, bad: 3}},
+    "geo3.mullvad.ts.net": {($hour): {ok: 3, bad: 0}}}},
+  nodes: {kamino2: {geo: "geo3.mullvad.ts.net", result: "healthy", red_until: 0}},
+  bindings: {"codex-inkiest.json": "kamino2"}}' >"$(state_file)"
+export FAKE_OVERLOAD_GEOS='geo1.mullvad.ts.net'
+When call egress
+The status should be success
+The stderr should include 'kamino1 healthy on geo3.mullvad.ts.net'
+The contents of file "$(state_file)" should include '"geo_records"'
+The contents of file "$(state_file)" should not include '"geo_stats"'
+The contents of file "$(state_file)" should include '"geo": "geo3.mullvad.ts.net"'
+The contents of file "$(state_file)" should include '"codex-inkiest.json": "kamino2"'
+End
+
+It 'keeps a silent tunnel out of the region record'
+set_pool
+export FAKE_DOWN_PORTS=1081
+When call quiet_egress
+The status should be success
+The contents of file "$(state_file)" should include '"geo_records"'
+The contents of file "$(state_file)" should not include '"bad"'
 End
 
 It 'shows the region with the best record at this hour'

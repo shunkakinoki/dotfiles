@@ -146,7 +146,31 @@ codex_auths() {
       | select((.disabled // false) | not)
       | select((.name // "") | startswith("codex-"))
       | {name: .name, auth_index: .auth_index,
-         account_id: (.id_token.chatgpt_account_id // "")} ]'
+         account_id: (.id_token.chatgpt_account_id // ""),
+         cooldowns: ([.cooldowns[]? | select((.http_status // 0) >= 500
+                                             and (.remaining_seconds // 0) > 0)]
+                     | max_by(.remaining_seconds) // {})} ]'
+}
+
+# "<credential> <model>" for each account the router is holding out of a 5xx
+# model. That cooldown is the client's own evidence that a region refused the
+# model in use, which is faster and more honest than probing a model nobody is
+# calling: a region can serve one model and refuse another in the same minute.
+cooling_models() {
+  local files="$1"
+  "$JQ" -r '
+    .[] | select(.cooldowns != {})
+    | "\(.name) \(.cooldowns.model_key)"' <<<"$files"
+}
+
+# A cooldown outlived by a passing probe is stale router state: clearing it lets
+# the account retry now instead of waiting out the deadline, which is the whole
+# difference between a two-minute recovery and a five-minute one.
+clear_cooldown() {
+  local name="$1" files="$2" index
+  index="$("$JQ" -r --arg name "$name" 'map(select(.name == $name))[0].auth_index // ""' <<<"$files")"
+  [ -n "$index" ] || return 0
+  management POST /reset-quota "$("$JQ" -nc --arg index "$index" '{auth_index: $index}')" >/dev/null || true
 }
 
 port_host_map() {
@@ -188,47 +212,87 @@ node_is_red() {
 # hour: an average across the day would describe no hour in particular.
 geo_hour() { date -u +%H; }
 
+now_ms() {
+  local stamp="${EPOCHREALTIME//[!0-9]/}"
+  printf '%s' "$((10#$stamp / 1000))"
+}
+
+# One record per region and hour, shared by every custody host, with each host's
+# own samples kept inside it. A city's capacity is an upstream property, so a host
+# that has not tried it yet can still rank it by what the other hosts measured;
+# the host's own samples win once they are thick enough to speak for themselves.
 tally_geo() {
-  local host="$1" geo="$2" result="$3" state="$4" hour key
+  local host="$1" geo="$2" result="$3" state="$4" ms="${5:-0}" hour key
   [ -n "$geo" ] || {
     printf '%s' "$state"
     return 0
   }
+  # A tunnel that answered nothing says nothing about the region; counting it
+  # would sink a city that never refused work.
+  [ "$result" != "unreachable" ] || {
+    printf '%s' "$state"
+    return 0
+  }
   hour="$(geo_hour)"
-  if [ "$result" = "healthy" ]; then key=ok; else key=bad; fi
+  if [ "$result" = "healthy" ]; then key=ok; else
+    key=bad
+    ms=0
+  fi
   "$JQ" -c --arg host "$host" --arg geo "$geo" --arg hour "$hour" --arg key "$key" \
-    '.["geo_stats"][$host][$geo][$hour][$key] += 1' <<<"$state"
+    --argjson ms "$ms" '
+    . as $s
+    | ($s["geo_records"][$geo][$hour] // {}) as $f
+    | ($f.hosts[$host] // {}) as $h
+    | ($h + {($key): (($h[$key] // 0) + 1)}) as $h2
+    | ($h2 + (if $ms > 0 then
+                {ms_sum: (($h.ms_sum // 0) + $ms), ms_n: (($h.ms_n // 0) + 1)}
+              else {} end)) as $h3
+    | ($f + {($key): (($f[$key] // 0) + 1)}) as $f2
+    | ($f2 + {hosts: (($f.hosts // {}) + {($host): $h3})}) as $f3
+    | ($f3 + (if $ms > 0 then
+                {ms_sum: (($f.ms_sum // 0) + $ms), ms_n: (($f.ms_n // 0) + 1)}
+              else {} end)) as $f4
+    | $s | .["geo_records"][$geo][$hour] = $f4' <<<"$state"
 }
 
-# The pool in the order worth trying at this hour: a region measured green now
-# first, then one with no record yet, then one measured red. The minimum sample
-# count is what keeps a single bad probe from demoting a region for good.
+# The pool in the order worth trying at this hour, as "<geo> <ok> <n>": a region
+# this host measured green now first, then a region the fleet measured green, then
+# one with no record, then one measured red. Standing comes before latency, so a
+# faster peer-measured city cannot outrank the host's own green one; latency only
+# breaks ties inside the same standing. The minimum sample count is what keeps a
+# single bad probe from demoting a region.
 geo_candidates() {
   local host="$1" state="$2" nodes="$3" hour
   hour="$(geo_hour)"
   "$JQ" -r --arg host "$host" --arg hour "$hour" --argjson min "$MIN_GEO_SAMPLES" \
     --argjson nodes "$nodes" --argjson state "$state" '
-    ($state["geo_stats"] // {}) as $stats
+    ($state["geo_records"] // {}) as $records
     | [ $nodes[] | select(.host == $host) | .geos[] | select(. != "") ] as $pool
     | [ range(0; $pool | length) as $i
         | $pool[$i] as $geo
-        | ($stats[$host][$geo][$hour] // {}) as $h
-        | ($h.ok // 0) as $ok | ($h.bad // 0) as $bad
-        | ($ok + $bad) as $n
-        | {geo: $geo, i: $i, n: $n,
-           rate: (if $n >= $min then ($ok / $n) else 1 end)} ]
-    | sort_by([- (.rate), -(.n), .i]) | .[].geo' <<<"{}"
+        | ($records[$geo][$hour] // {}) as $f
+        | ($f.hosts[$host] // {}) as $h
+        | ($h.ok // 0) as $hok | ($h.bad // 0) as $hbad
+        | ($f.ok // 0) as $fok | ($f.bad // 0) as $fbad
+        | ([$hok, $hbad] | add) as $hn
+        | ([$fok, $fbad] | add) as $fn
+        | (if $hn >= $min then {ok: $hok, n: $hn, seen: $h, standing: 0}
+           elif $fn >= $min then {ok: $fok, n: $fn, seen: $f, standing: 1}
+           else {ok: 0, n: 0, seen: {}, standing: 2} end) as $pick
+        | {geo: $geo, i: $i, ok: $pick.ok, n: $pick.n, standing: $pick.standing,
+           ms: (if ($pick.seen.ms_n // 0) > 0
+                then ($pick.seen.ms_sum / $pick.seen.ms_n) else 1e9 end),
+           rate: (if $pick.n >= $min then ($pick.ok / $pick.n) else 1 end)} ]
+    | sort_by([- .rate, .standing, .ms, - .n, .i])
+    | .[] | "\(.geo) \(.ok) \(.n)"' <<<"{}"
 }
 
-# "<region> <ok>/<n>" for the hour, from the same record geo_candidates reads.
+# "<region> <ok>/<n>" for the hour, from the record geo_candidates ordered by.
 geo_hour_record() {
-  local host="$1" state="$2" nodes="$3" geo hour
-  geo="$(geo_candidates "$host" "$state" "$nodes" | head -n 1)"
-  [ -n "$geo" ] || return 0
-  hour="$(geo_hour)"
-  "$JQ" -r --arg host "$host" --arg geo "$geo" --arg hour "$hour" \
-    '. as $s | ($s["geo_stats"][$host][$geo][$hour] // {}) as $h
-     | "\($geo) \((($h.ok // 0)))/\((($h.ok // 0) + ($h.bad // 0)))"' <<<"$state"
+  local host="$1" state="$2" nodes="$3" geo ok n
+  read -r geo ok n <<<"$(geo_candidates "$host" "$state" "$nodes" | head -n 1)" || true
+  [ -n "${geo:-}" ] || return 0
+  printf '%s %s/%s' "$geo" "$ok" "$n"
 }
 
 # The exit node is a host-level setting, so only the custody host that holds the
@@ -284,23 +348,28 @@ classify() {
   esac
 }
 
+# Prints "<result> <ms>": the verdict and how long the attempt took. Latency is
+# only meaningful for a green region, so callers record it with healthy probes.
+# The model is the one the account is being refused, so a region is judged by
+# the work it actually has to carry.
 probe_node() {
-  local proxy="$1" auth="$2" attempt result
+  local proxy="$1" auth="$2" model="${3:-$PROBE_MODEL}" attempt result start
   for attempt in $(seq 1 "$PROBE_ATTEMPTS"); do
-    result="$(probe_once "$proxy" "$auth")"
+    start="$(now_ms)"
+    result="$(probe_once "$proxy" "$auth" "$model")"
     if [ "$result" = "healthy" ]; then
-      printf '%s' "$result"
+      printf '%s %s' "$result" "$(($(now_ms) - start))"
       return 0
     fi
     if [ "$attempt" -lt "$PROBE_ATTEMPTS" ]; then
       sleep "$PROBE_RETRY_SECONDS"
     fi
   done
-  printf '%s' "$result"
+  printf '%s %s' "$result" "$(($(now_ms) - start))"
 }
 
 probe_once() {
-  local proxy="$1" auth="$2" index account payload response code body
+  local proxy="$1" auth="$2" model="${3:-$PROBE_MODEL}" index account payload response code body
   index="$("$JQ" -r '.auth_index // ""' <<<"$auth")"
   account="$("$JQ" -r '.account_id // ""' <<<"$auth")"
   [ -n "$index" ] || {
@@ -314,7 +383,7 @@ probe_once() {
     --arg index "$index" \
     --arg url "$CODEX_RESPONSES_URL" \
     --arg proxy "$proxy" \
-    --arg model "$PROBE_MODEL" \
+    --arg model "$model" \
     --arg ua "$CODEX_USER_AGENT" \
     --arg account "$account" '
       {auth_index: $index, method: "POST", url: $url, proxy_url: $proxy,
@@ -361,11 +430,27 @@ record_probe() {
 }
 
 load_state() {
+  local state='{}'
   if [ -f "$STATE_FILE" ]; then
-    "$JQ" -c 'if type == "object" then . else {} end' "$STATE_FILE" 2>/dev/null || echo '{}'
-  else
-    echo '{}'
+    state="$("$JQ" -c 'if type == "object" then . else {} end' "$STATE_FILE" 2>/dev/null || echo '{}')"
   fi
+  # The record used to be keyed by custody host. Fold those samples into the
+  # shared shape once, so an upgrade does not throw away the hour it learned.
+  # The fold starts from the loaded object: bindings and node state have their
+  # own meaning and must survive the migration.
+  "$JQ" -c '
+    if (.geo_records // null) == null and (.geo_stats // null) != null then
+      reduce (.geo_stats | to_entries[]) as $h (.;
+        reduce ($h.value | to_entries[]) as $g (.;
+          reduce ($g.value | to_entries[]) as $o (.;
+            (.["geo_records"][$g.key][$o.key] // {}) as $f
+            | .["geo_records"][$g.key][$o.key] = {
+                ok: (($f.ok // 0) + ($o.value.ok // 0)),
+                bad: (($f.bad // 0) + ($o.value.bad // 0)),
+                hosts: (($f.hosts // {}) + {($h.key): {
+                  ok: ($o.value.ok // 0), bad: ($o.value.bad // 0)}})})))
+      | del(.geo_stats)
+    else . end' <<<"$state"
 }
 
 save_state() {
@@ -393,7 +478,7 @@ bind_auth() {
 }
 
 rotate() {
-  local nodes files targets probe_auth state now counts node host port credential auth result name current target port_of_target probed_geo candidates
+  local nodes files targets probe_auth state now counts node host port credential auth result ms name current target port_of_target probed_geo candidates home cooling cooling_hosts model
   nodes="$(codex_nodes)" || die "invalid JSON in $MAPPING_FILE"
   if [ "$("$JQ" -r 'length' <<<"$nodes")" -eq 0 ]; then
     echo "no codex egress node in $MAPPING_FILE; nothing to rotate" >&2
@@ -423,6 +508,20 @@ rotate() {
   state="$(load_state)"
   now="$(date +%s)"
 
+  # A model the router is holding an account out of right now is the model to
+  # judge regions by. The cooldown names the account, so its live proxy_url names
+  # the tunnel that was refused. Without this the daemon probes the configured
+  # default model and calls a host healthy while the model in use is down.
+  cooling="$(cooling_models "$files")"
+  cooling_hosts='{}'
+  while read -r name model; do
+    [ -n "${model:-}" ] || continue
+    current="$(bound_host "$name" "$state" "$nodes")"
+    is_node "$current" "$nodes" || continue
+    cooling_hosts="$("$JQ" -c --arg host "$current" --arg model "$model" \
+      '.[$host] = $model' <<<"$cooling_hosts")"
+  done <<<"$cooling"
+
   while IFS= read -r node; do
     host="$("$JQ" -r '.host' <<<"$node")"
     port="$("$JQ" -r '.port' <<<"$node")"
@@ -431,9 +530,11 @@ rotate() {
     # account that would carry the traffic, and its token is the one in use.
     auth="$("$JQ" -c --arg name "$credential" 'map(select(.name == $name))[0] // empty' <<<"$files")"
     [ -n "$auth" ] || auth="$probe_auth"
+    model="$("$JQ" -r --arg host "$host" '.[$host] // ""' <<<"$cooling_hosts")"
+    [ -n "$model" ] || model="$PROBE_MODEL"
     probed_geo="$(node_geo "$host" "$state" "$nodes")"
-    result="$(probe_node "socks5://127.0.0.1:${port}" "$auth")"
-    state="$(tally_geo "$host" "$probed_geo" "$result" "$state")"
+    read -r result ms <<<"$(probe_node "socks5://127.0.0.1:${port}" "$auth" "$model")"
+    state="$(tally_geo "$host" "$probed_geo" "$result" "$state" "$ms")"
     state="$(record_probe "$host" "$result" "$now" "$state")"
     printf '%s %s\n' "$host" "$result" >&2
   done < <("$JQ" -c '.[]' <<<"$nodes")
@@ -451,26 +552,28 @@ rotate() {
     pool="$(node_geos "$host" "$nodes")"
     [ "$(printf '%s\n' "$pool" | grep -c .)" -gt 1 ] || continue
     current="$(node_geo "$host" "$state" "$nodes")"
-    candidates="$(geo_candidates "$host" "$state" "$nodes" | grep -vx "$current" | head -n "$GEO_TRIES")"
+    candidates="$(geo_candidates "$host" "$state" "$nodes" | awk -v c="$current" '$1 != c' | head -n "$GEO_TRIES")"
     auth="$("$JQ" -c --arg name "$credential" 'map(select(.name == $name))[0] // empty' <<<"$files")"
     [ -n "$auth" ] || auth="$probe_auth"
+    model="$("$JQ" -r --arg host "$host" '.[$host] // ""' <<<"$cooling_hosts")"
+    [ -n "$model" ] || model="$PROBE_MODEL"
     port="$("$JQ" -r '.port' <<<"$node")"
     switched=""
-    while IFS= read -r geo; do
+    while read -r geo _ _; do
       if [ -z "$geo" ] || [ "$geo" = "$current" ]; then
         continue
       fi
       set_geo "$host" "$geo" || continue
       sleep "$GEO_SETTLE_SECONDS"
-      result="$(probe_node "socks5://127.0.0.1:${port}" "$auth")"
+      read -r result ms <<<"$(probe_node "socks5://127.0.0.1:${port}" "$auth" "$model")"
       if [ "$result" = "unreachable" ]; then
         # A fresh exit node needs longer than the first probe to carry traffic:
         # until then tailscaled is still tearing the old netmap down, and calling
         # that red would move the host off a region that is already fine.
         sleep "$GEO_SETTLE_SECONDS"
-        result="$(probe_node "socks5://127.0.0.1:${port}" "$auth")"
+        read -r result ms <<<"$(probe_node "socks5://127.0.0.1:${port}" "$auth" "$model")"
       fi
-      state="$(tally_geo "$host" "$geo" "$result" "$state")"
+      state="$(tally_geo "$host" "$geo" "$result" "$state" "$ms")"
       state="$(record_probe "$host" "$result" "$now" "$state" "$geo")"
       printf '%s %s on %s\n' "$host" "$result" "$geo" >&2
       if [ "$result" = "healthy" ]; then
@@ -479,11 +582,29 @@ rotate() {
       fi
     done <<<"$candidates"
     # No region accepted work; go back to the road the host was on, so a later
-    # pass starts from the same place instead of drifting through the pool.
+    # pass starts from the same place instead of drifting through the pool. The
+    # record has to follow the revert too, or every later pass measures the host
+    # as if it were somewhere it is not.
     if [ -z "$switched" ] && [ -n "$current" ]; then
       set_geo "$host" "$current" || true
+      state="$("$JQ" -c --arg host "$host" --arg geo "$current" \
+        '.["nodes"][$host].geo = $geo' <<<"$state")"
     fi
   done < <("$JQ" -c '.[]' <<<"$nodes")
+
+  # A cooldown that a passing probe has outlived is stale router state: clear it
+  # so routing retries the account now instead of at the cooldown deadline. This
+  # runs before any rebind, so it only clears accounts that stayed on a node that
+  # just answered.
+  while read -r name model; do
+    [ -n "${model:-}" ] || continue
+    current="$(bound_host "$name" "$state" "$nodes")"
+    is_node "$current" "$nodes" || continue
+    "$JQ" -e --arg host "$current" --argjson now "$now" '
+      (.["nodes"][$host].result // "") == "healthy"
+      and ((.["nodes"][$host].red_until // 0) <= $now)' <<<"$state" >/dev/null || continue
+    clear_cooldown "$name" "$files"
+  done <<<"$cooling"
 
   # Current bindings come from the live auth files, so a manual proxy_url edit is
   # respected instead of being overwritten from a stale record.
@@ -522,6 +643,37 @@ rotate() {
     state="$("$JQ" -c --arg name "$name" --arg host "$target" \
       '.["bindings"][$name] = $host' <<<"$state")"
   done < <(printf '%s' "$targets")
+
+  # A rebind during an outage can leave one host holding two credentials and its
+  # own tunnel empty, and a move is sticky, so that imbalance would outlive the
+  # outage. Put a displaced credential back on its own host as soon as that host
+  # answers again: four tunnels carrying one account each is the point of the
+  # spread, and a crowded host serialises what should run in parallel. A host is
+  # judged by whether its own credential is missing, not by its total, because a
+  # mapping row can own more than one account.
+  while IFS= read -r host; do
+    is_node "$host" "$nodes" || continue
+    "$JQ" -e --arg host "$host" --argjson now "$now" '
+      (.["nodes"][$host].result // "") == "healthy"
+      and ((.["nodes"][$host].red_until // 0) <= $now)' <<<"$state" >/dev/null || continue
+    while IFS= read -r name; do
+      home="$("$JQ" -r --arg name "$name" \
+        'first(.[] | select(.credential == $name and .port)) | .host // ""' "$MAPPING_FILE")"
+      [ "$home" = "$host" ] || continue
+      current="$(bound_host "$name" "$state" "$nodes")"
+      is_node "$current" "$nodes" || continue
+      [ "$current" != "$host" ] || continue
+      [ "$("$JQ" -r --arg host "$current" '.[$host] // 0' <<<"$counts")" -ge 2 ] || continue
+      port="$("$JQ" -r --arg name "$name" \
+        'first(.[] | select(.credential == $name and .port)) | .port // ""' "$MAPPING_FILE")"
+      bind_auth "$name" "$host" "$port"
+      counts="$("$JQ" -c --arg from "$current" --arg to "$host" \
+        '.[$from] = ((.[$from] // 1) - 1) | .[$to] = ((.[$to] // 0) + 1)' <<<"$counts")"
+      state="$("$JQ" -c --arg name "$name" --arg host "$host" \
+        '.["bindings"][$name] = $host' <<<"$state")"
+      break
+    done < <(printf '%s' "$targets")
+  done < <("$JQ" -r '.[].host' <<<"$nodes")
 
   state="$("$JQ" -c --argjson now "$now" '.updated_at = $now' <<<"$state")"
   [ "$DRY_RUN" = "1" ] || save_state "$state"

@@ -282,7 +282,12 @@ region, so the region has to change. `cliproxy-egress` (timer
    `api-call` endpoint, so the access token never leaves the host and the probe
    fails rather than leaking out of the host's IP. The backend rejects
    `stream: false`, and a saturated region reports itself inside the streamed
-   body, which is why the probe is streaming and the body is inspected.
+   body, which is why the probe is streaming and the body is inspected. The
+   probe asks for the model the router is currently holding that account out of
+   (its live cooldown), falling back to `gpt-6.2-sol`, because a region can serve
+   one model and refuse another in the same minute. A cooldown that a passing
+   probe has outlived is cleared through the management API, so routing retries
+   the account at once instead of waiting out the deadline.
 2. A 5xx, an unreachable tunnel, or an overload message inside an otherwise
    successful body marks that node red for 15 minutes. A 4xx stays green: a
    spent account or an expired token says nothing about the region. Saturation
@@ -290,30 +295,43 @@ region, so the region has to change. `cliproxy-egress` (timer
    (`CLIPROXY_EGRESS_PROBE_ATTEMPTS`) before the node is called red. A tunnel
    that answers nothing is usually rebuilding its netmap, so the account is left
    on it until `CLIPROXY_EGRESS_REBIND_DOWN_SECONDS` of silence have passed.
+   The timer runs every two minutes, because a model cooldown only lasts
+   minutes.
 3. A host that stays red is moved to another exit node from its `exit_node`
    pool before its account is touched, because a region's capacity depends on
    the hour and switching the host keeps the account on its own tunnel. The
    pool is ordered by what each region did at this UTC hour: a region measured
-   green now is tried first, an unmeasured one next, and one measured red last.
-   The tally lives under `geo_stats` in the state file and needs
-   `CLIPROXY_EGRESS_MIN_GEO_SAMPLES` probes before it can reorder anything, so a
-   single bad request does not demote a region. `status` prints that order's
-   head as the HOUR column. The daemon changes the exit node with
-   `tailscale set --exit-node` over SSH, waits for the new netmap, and probes the
-   new region. Only the custody host that holds the row's credential makes that
-   choice, so two custody hosts cannot overwrite each other. If the whole pool
-   refuses work, the host returns to the node it was on.
+   green now is tried first, then one the fleet measured green, then an
+   unmeasured one, then one measured red. Equal standings are ordered by the
+   latency the region answered with, so a fast city wins over a slow one.
+   Records live under `geo_records` in the state file, keyed by region and hour
+   with each custody host's samples inside, so a host that has not tried a city
+   can still rank it by what its peers measured. Reordering needs
+   `CLIPROXY_EGRESS_MIN_GEO_SAMPLES` probes, so a single bad request does not
+   demote a region. A silent tunnel is not a regional verdict and is left out of
+   the record entirely. `status` prints that order's head as the HOUR column.
+   The daemon changes the exit node with `tailscale set --exit-node` over SSH,
+   waits for the new netmap, and probes the new region. Only the custody host
+   that holds the row's credential makes that choice, so two custody hosts
+   cannot overwrite each other. If the whole pool refuses work, the host returns
+   to the node it was on.
 4. A credential bound to a host with no working region left is rebound to the
    least-loaded green node by rewriting `proxy_url` in its auth file under the
    same `proxy-url.lock` that `start.sh` and `kamino-tunnel.sh` take. CLIProxyAPI
    hot-reloads auth files and a request already in flight keeps the proxy it
-   dialled, so no turn is cut.
+   dialled, so no turn is cut. An outage can crowd one tunnel with two
+   credentials, so a displaced credential is moved back to its own tunnel once
+   that host answers again; four tunnels carrying one account each is what keeps
+   Codex parallel.
 
 Only `codex-` auth files are ever rewritten, and only hosts whose mapping entry
 is a Codex credential are candidates, so Claude and Ollama egress never moves.
 
-Moves are sticky: nothing returns to the mapping on its own, because a cold
-binding and a fresh upstream session cost more than sitting on a green node.
+Moves are otherwise sticky: a credential stays where it was moved, because a
+cold binding and a fresh upstream session cost more than sitting on a green
+node. The one exception is a displaced credential whose own tunnel is healthy
+again: it returns home once the host it was moved to holds more than one
+account, so an outage cannot leave one tunnel crowded while another idles.
 `start.sh` therefore honours a recorded move when it stamps `proxy_url` on a
 service start or config reload; the mapping is the baseline it falls back to.
 Placements and chosen exit nodes live in
@@ -329,7 +347,8 @@ cliproxy-egress reset                  # drop every move, re-derive from the map
 CLIPROXY_EGRESS_DRY_RUN=1 cliproxy-egress rotate   # probe and report, rewrite nothing
 ```
 
-The probe model is `gpt-6.2-sol`; override it with `CLIPROXY_EGRESS_MODEL`.
+The fallback probe model is `gpt-6.2-sol`; override it with
+`CLIPROXY_EGRESS_MODEL`. A live cooldown's model takes precedence over it.
 
 A credential row may also set `model_family` to `haiku`, `sonnet`, `opus`, or
 `fable`. The Kyber renderer writes the corresponding `excluded_models` rules to
