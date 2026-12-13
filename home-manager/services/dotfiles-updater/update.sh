@@ -60,8 +60,9 @@ fi
 if ! git diff --quiet || ! git diff --cached --quiet; then
   STASH_MSG="dotfiles-updater auto-stash $(date -u +%Y%m%dT%H%M%SZ)"
   echo "Stashing uncommitted deployment checkout changes ($STASH_MSG) before pulling origin/main."
-  git -c user.name="dotfiles-updater" -c user.email="dotfiles-updater@localhost" \
-    stash push -m "$STASH_MSG"
+  GIT_AUTHOR_NAME="dotfiles-updater" GIT_AUTHOR_EMAIL="dotfiles-updater@localhost" \
+    GIT_COMMITTER_NAME="dotfiles-updater" GIT_COMMITTER_EMAIL="dotfiles-updater@localhost" \
+    git stash push -m "$STASH_MSG"
 fi
 
 # Upstream images move independently of this repository, so check them before
