@@ -371,6 +371,13 @@ The stderr should include 'kamino1 healthy on geo2.mullvad.ts.net'
 The contents of file "$CURL_LOG" should include 'reset-quota'
 End
 
+It 'retries a benched account when another tunnel proves the model is served'
+export FAKE_COOLDOWN_PORTS='1081 1083' FAKE_OVERLOAD_PORTS=1083
+When call cleared_cooldowns
+The output should include 'a1'
+The output should include 'a3'
+End
+
 It 'asks a cooling region to answer more than once before calling it healthy'
 export FAKE_COOLDOWN_PORTS=1082
 When call probe_call_count 1082

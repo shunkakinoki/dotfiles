@@ -514,7 +514,7 @@ bind_auth() {
 
 rotate() {
   local nodes files targets probe_auth state now counts node host port credential auth result ms name current target port_of_target probed_geo candidates home cooling cooling_hosts model passes
-  local cool cleared verdict own host_cooling extra xname xmodel xauth xresult
+  local cool cleared served verdict own host_cooling extra xname xmodel xauth xresult retry
   nodes="$(codex_nodes)" || die "invalid JSON in $MAPPING_FILE"
   if [ "$("$JQ" -r 'length' <<<"$nodes")" -eq 0 ]; then
     echo "no codex egress node in $MAPPING_FILE; nothing to rotate" >&2
@@ -560,6 +560,7 @@ rotate() {
   done <<<"$cooling"
 
   cleared=""
+  served=""
   while IFS= read -r node; do
     host="$("$JQ" -r '.host' <<<"$node")"
     port="$("$JQ" -r '.port' <<<"$node")"
@@ -579,7 +580,7 @@ rotate() {
     auth="$("$JQ" -c --arg name "$credential" 'map(select(.name == $name))[0] // empty' <<<"$files")"
     [ -n "$auth" ] || auth="$probe_auth"
     read -r result ms <<<"$(probe_node "socks5://127.0.0.1:${port}" "$auth" "$model" "$passes" "$cool")"
-    [ "$result" = "healthy" ] && [ -n "$own" ] && cleared="$cleared $credential"
+    [ "$result" = "healthy" ] && [ -n "$own" ] && { cleared="$cleared $credential"; served="$served $model"; }
     verdict="$result"
     if [ "$cool" = 1 ] && [ "$result" != "healthy" ]; then
       # The account is cooling, so blame the region only if another account
@@ -592,6 +593,7 @@ rotate() {
         # re-arms the same cooldown. Without this, one overload burst benches
         # every account for the deadline and the client sees a hard 503.
         cleared="$cleared $credential"
+        served="$served $model"
         printf '%s serves %s to another account\n' "$host" "$model" >&2
       fi
     fi
@@ -608,8 +610,10 @@ rotate() {
       printf '%s %s (%s)\n' "$host" "$xresult" "$xmodel" >&2
       if [ "$xresult" = "healthy" ]; then
         cleared="$cleared $xname"
+        served="$served $xmodel"
       elif [ "$(region_serves "$port" "$xmodel" "$xname")" = "healthy" ]; then
         cleared="$cleared $xname"
+        served="$served $xmodel"
         printf '%s serves %s to another account\n' "$host" "$xmodel" >&2
       elif [ "$verdict" = "healthy" ]; then
         verdict="$xresult"
@@ -670,7 +674,7 @@ rotate() {
         switched=1
         # The move answered on this account's own cooling model, so the cooldown
         # it carries is stale now and clearing it lets routing retry at once.
-        [ "$cool" = 1 ] && cleared="$cleared $credential"
+        [ "$cool" = 1 ] && { cleared="$cleared $credential"; served="$served $model"; }
         break
       fi
     done <<<"$candidates"
@@ -686,13 +690,17 @@ rotate() {
   done < <("$JQ" -c '.[]' <<<"$nodes")
 
   # A cooldown that the account's own probe has outlived is stale router state:
-  # clear it so routing retries that account now instead of at the deadline. Only
-  # the accounts whose own model answered are cleared, because a healthy host is
-  # evidence about the models that were actually asked.
+  # clear it so routing retries that account now instead of at the deadline.
+  # An account benched on a model that another tunnel served is cleared too:
+  # the refusal was this pool's capacity noise, not that plan. A retry that is
+  # still refused re-arms the same cooldown, so the worst case is one extra
+  # request per pass, while the alternative is every account benched at once.
   while read -r name model; do
     [ -n "${model:-}" ] || continue
-    case " $cleared " in *" $name "*) ;; *) continue ;; esac
-    clear_cooldown "$name" "$files"
+    retry=0
+    case " $cleared " in *" $name "*) retry=1 ;; esac
+    case " $served " in *" $model "*) retry=1 ;; esac
+    [ "$retry" = 1 ] && clear_cooldown "$name" "$files"
   done <<<"$cooling"
 
   # Current bindings come from the live auth files, so a manual proxy_url edit is
