@@ -116,6 +116,19 @@ JSON
       exit 0
     fi
   fi
+  if listed "${FAKE_DRIFT_PORTS:-}" "$port"; then
+    # A region that serves one probe and then refuses the rest: the first call
+    # records where that happened, and only that region keeps refusing.
+    drift="$CURL_LOG.drift.$port"
+    if [ -f "$drift" ]; then
+      if [ "$geo" = "$(cat "$drift")" ]; then
+        jq -nc '{status_code: 503, body: ({error: {type: "server_is_overloaded"}} | tojson)}'
+        exit 0
+      fi
+    else
+      printf '%s' "$geo" >"$drift"
+    fi
+  fi
   if listed "${FAKE_QUOTA_PORTS:-}" "$port"; then
     jq -nc '{status_code: 429, body: ({error: {type: "usage_limit_reached"}} | tojson)}'
     exit 0
@@ -236,6 +249,10 @@ probe_accounts() {
 probe_models() {
   probe_calls | jq -r '"\(.proxy_url | sub(".*:"; "")) \(.data | fromjson | .model)"' | sort
 }
+probe_call_count() {
+  probe_calls | jq -s --arg port "$1" \
+    'map(select((.proxy_url // "") | endswith(":" + $port))) | length'
+}
 cleared_cooldowns() {
   quiet_egress
   grep -A1 'reset-quota' "$CURL_LOG" | sed -n 's/^BODY //p' | jq -r '.auth_index'
@@ -308,10 +325,9 @@ End
 It 'probes with the model the router is cooling that account on'
 export FAKE_COOLDOWN_PORTS=1083
 When call probe_models
-The output should equal '1081 gpt-6.2-sol
-1082 gpt-6.2-sol
-1083 gpt-6.3-astra
-1084 gpt-6.2-sol'
+The output should include '1083 gpt-6.3-astra'
+The output should not include '1083 gpt-6.2-sol'
+The output should not include '1081 gpt-6.3-astra'
 End
 
 It 'clears a cooldown the node has outlived'
@@ -327,6 +343,30 @@ When call egress
 The status should be success
 The stderr should include 'kamino1 healthy on geo2.mullvad.ts.net'
 The contents of file "$CURL_LOG" should include 'reset-quota'
+End
+
+It 'asks a cooling region to answer more than once before calling it healthy'
+export FAKE_COOLDOWN_PORTS=1082
+When call probe_call_count 1082
+The output should equal '3'
+End
+
+It 'moves a cooling host that fails after one green probe'
+set_pool
+export FAKE_COOLDOWN_PORTS=1081 FAKE_DRIFT_PORTS=1081
+When call egress
+The status should be success
+The stderr should include 'kamino1 overloaded'
+The stderr should include 'kamino1 healthy on geo2.mullvad.ts.net'
+End
+
+It 'moves a cooling host on the first refusal without spending the retries'
+set_pool
+export FAKE_COOLDOWN_PORTS=1082 FAKE_FLAKY_PORTS=1082
+When call egress
+The status should be success
+The stderr should include 'kamino2 overloaded'
+The stderr should include 'kamino2 healthy on geo2.mullvad.ts.net'
 End
 
 It 'probes through the management api-call endpoint without the access token'

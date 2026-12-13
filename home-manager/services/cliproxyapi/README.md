@@ -287,12 +287,18 @@ region, so the region has to change. `cliproxy-egress` (timer
    (its live cooldown), falling back to `gpt-6.2-sol`, because a region can serve
    one model and refuse another in the same minute. A cooldown that a passing
    probe has outlived is cleared through the management API, so routing retries
-   the account at once instead of waiting out the deadline.
+   the account at once instead of waiting out the deadline. A cooling account
+   has to pass `CLIPROXY_EGRESS_COOL_PROBE_PASSES` probes in a row (default 3),
+   and its first refusal is taken as final without the retries that forgive a
+   one-off error. A region can serve one short probe and then refuse the turns
+   it carries, which is how a host stayed green while clients kept
+   reconnecting.
 2. A 5xx, an unreachable tunnel, or an overload message inside an otherwise
    successful body marks that node red for 15 minutes. A 4xx stays green: a
    spent account or an expired token says nothing about the region. Saturation
-   is reported per request, so the probe has to fail every attempt
-   (`CLIPROXY_EGRESS_PROBE_ATTEMPTS`) before the node is called red. A tunnel
+   is reported per request, so for an account that is not cooling the probe has
+   to fail every attempt (`CLIPROXY_EGRESS_PROBE_ATTEMPTS`) before the node is
+   called red. A tunnel
    that answers nothing is usually rebuilding its netmap, so the account is left
    on it until `CLIPROXY_EGRESS_REBIND_DOWN_SECONDS` of silence have passed.
    The timer runs every two minutes, because a model cooldown only lasts
