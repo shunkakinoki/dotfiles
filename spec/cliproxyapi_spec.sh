@@ -396,7 +396,7 @@ abort "invalid bulk catalog" if bulk.empty? || bulk.any? { |id| !id.is_a?(String
 core = JSON.parse(File.read("models.json"))
 bulk << core.fetch("gemini-flash")
 deepseek = [core.fetch("deepseek-flash"), "deepseek-v4.1-flash", "deepseek-v4-flash"]
-upper = %w[qwen-3-8-27b qwen3.6-27b minimax-m2.5 gemini-3-flash-preview openai-gpt-oss-120b qwen3-235b-a22b-2507]
+upper = %w[qwen-3-8-27b qwen3.6-27b openai-gpt-oss-120b qwen3-235b-a22b-2507]
 lower = %w[qwen-3-8-27b openai-gpt-oss-120b qwen3-235b-a22b-2507]
 protected_ids = %w[glm-5.4 gemini-3.8-flash gemini-3-6-flash gemini-3-flash-preview gemini-3-5-flash-lite
                    qwen3.6-27b minimax-m2.5 kimi-k2-thinking glm-5.3]
@@ -411,6 +411,8 @@ free_tiers = {
   "openrouter-free-2" => "nvidia/nemotron-3.5-super-vl:free",
   "openrouter-free-3" => "nvidia/nemotron-3.5-lightning:free",
   "openrouter-free-4" => "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+  "freellmapi" => "auto:smart",
+  "freellmapi-fallback" => "auto:balanced",
   "openrouter-free-fallback" => "openrouter/free",
 }
 free_by_tier = Hash.new { |h, key| h[key] = [] }
@@ -808,15 +810,11 @@ surplus-bulk-fallback
 surplus-bulk-fallback-2
 surplus-bulk-fallback-3
 surplus-bulk-fallback-4
-surplus-bulk-fallback-5
-surplus-bulk-fallback-6
 surplus-bulk-min98
 surplus-bulk-min98-fallback
 surplus-bulk-min98-fallback-2
 surplus-bulk-min98-fallback-3
 surplus-bulk-min98-fallback-4
-surplus-bulk-min98-fallback-5
-surplus-bulk-min98-fallback-6
 surplus-bulk-min95
 surplus-bulk-min95-fallback
 surplus-bulk-min95-fallback-2
@@ -835,14 +833,10 @@ surplus-deepseek-bulk-fallback
 surplus-deepseek-bulk-fallback-2
 surplus-deepseek-bulk-fallback-3
 surplus-deepseek-bulk-fallback-4
-surplus-deepseek-bulk-fallback-5
-surplus-deepseek-bulk-fallback-6
 surplus-deepseek-bulk-min98-fallback
 surplus-deepseek-bulk-min98-fallback-2
 surplus-deepseek-bulk-min98-fallback-3
 surplus-deepseek-bulk-min98-fallback-4
-surplus-deepseek-bulk-min98-fallback-5
-surplus-deepseek-bulk-min98-fallback-6
 surplus-deepseek-bulk-min95-fallback
 surplus-deepseek-bulk-min95-fallback-2
 surplus-deepseek-bulk-min95-fallback-3
@@ -851,6 +845,8 @@ openrouter-free-2
 openrouter-free-3
 openrouter-free-4
 openrouter
+freellmapi
+freellmapi-fallback
 openrouter-free-fallback
 z-ai
 kimi
@@ -1257,7 +1253,7 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     printf "%s\n" "$section" | grep -A1 "status: 502" | grep -Fq "action: \"continue\"" || { echo "missing 502 continue in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 503" | grep -Fq "action: \"continue\"" || { echo "missing 503 continue in $file $provider"; exit 1; }
   done
-  for provider in surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-fallback-3 surplus-bulk-fallback-4 surplus-bulk-fallback-5 surplus-bulk-fallback-6 surplus-bulk-min98-fallback surplus-bulk-min98-fallback-2 surplus-bulk-min98-fallback-3 surplus-bulk-min98-fallback-4 surplus-bulk-min98-fallback-5 surplus-bulk-min98-fallback-6 surplus-deepseek-bulk-fallback surplus-deepseek-bulk-fallback-2 surplus-deepseek-bulk-fallback-3 surplus-deepseek-bulk-fallback-4 surplus-deepseek-bulk-fallback-5 surplus-deepseek-bulk-fallback-6 surplus-deepseek-bulk-min98-fallback surplus-deepseek-bulk-min98-fallback-2 surplus-deepseek-bulk-min98-fallback-3 surplus-deepseek-bulk-min98-fallback-4 surplus-deepseek-bulk-min98-fallback-5 surplus-deepseek-bulk-min98-fallback-6; do
+  for provider in surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-fallback-3 surplus-bulk-fallback-4 surplus-bulk-min98-fallback surplus-bulk-min98-fallback-2 surplus-bulk-min98-fallback-3 surplus-bulk-min98-fallback-4 surplus-deepseek-bulk-fallback surplus-deepseek-bulk-fallback-2 surplus-deepseek-bulk-fallback-3 surplus-deepseek-bulk-fallback-4 surplus-deepseek-bulk-min98-fallback surplus-deepseek-bulk-min98-fallback-2 surplus-deepseek-bulk-min98-fallback-3 surplus-deepseek-bulk-min98-fallback-4; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     grep -Fq "disable-cooling: false" <<<"$section" || { echo "missing disable-cooling: false in $file $provider"; exit 1; }
     grep -Fq "request-retry: 0" <<<"$section" || { echo "missing request-retry: 0 in $file $provider"; exit 1; }
@@ -1309,11 +1305,36 @@ The status should be success
 End
 
 It 'serves gemma-4-31b-it from NVIDIA and falls back to openrouter/free'
-When run bash -c "sed -n '/name: \"nvidia\"/,/name: \"opencode\"/p' '$PWD/config/cliproxyapi/config.template.yaml' | grep -A1 'name: \"google/gemma-4-31b-it\"'; sed -n '/name: \"openrouter\"\$/,/name: \"z-ai\"/p' '$PWD/config/cliproxyapi/config.template.yaml' | grep -B1 'alias: \"gemma-4-31b-it\"'"
+When run bash -c "sed -n '/name: \"nvidia\"/,/name: \"opencode\"/p' '$PWD/config/cliproxyapi/config.template.yaml' | grep -A1 'name: \"google/gemma-4-31b-it\"'; sed -n '/name: \"openrouter-free-fallback\"/,/name: \"z-ai\"/p' '$PWD/config/cliproxyapi/config.template.yaml' | grep -B1 'alias: \"gemma-4-31b-it\"'"
 The line 1 of output should equal '      - name: "google/gemma-4-31b-it"'
 The line 2 of output should equal '        alias: "gemma-4-31b-it"'
 The line 3 of output should equal '      - name: "openrouter/free"'
 The line 4 of output should equal '        alias: "gemma-4-31b-it"'
+The status should be success
+End
+
+It 'renders FreeLLMAPI credentials with default loopback base URL when configured'
+printf '%s\n' 'FREELLMAPI_API_KEY=freellmapi-test-key' 'FREELLMAPI_BASE_URL=' >"$TEMP_HOME/dotfiles/.env"
+When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
+  cp -f "$2/$file" "$1/.cli-proxy-api/config.template.yaml"
+  HOME="$1" bash "$1/start.sh" render || exit 1
+  section=$(sed -n '\''/name: "freellmapi"/,/name: "openrouter-free-fallback"/p'\'' "$1/.cli-proxy-api/config.yaml")
+  grep -Fq '\''base-url: "http://127.0.0.1:3001/v1"'\'' <<<"$section" || exit 1
+  grep -Fq '\''      - api-key: "freellmapi-test-key"'\'' <<<"$section" || exit 1
+  if grep -Fq "__FREELLMAPI_API_KEY_ENTRIES__" <<<"$section" || grep -Fq "__FREELLMAPI_BASE_URL__" <<<"$section"; then exit 1; fi
+done' _ "$TEMP_HOME" "$PWD"
+The status should be success
+End
+
+It 'renders empty FreeLLMAPI credentials when unset'
+printf '%s\n' 'FREELLMAPI_API_KEY=' 'FREELLMAPI_API_KEYS=' >"$TEMP_HOME/dotfiles/.env"
+When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
+  cp -f "$2/$file" "$1/.cli-proxy-api/config.template.yaml"
+  HOME="$1" bash "$1/start.sh" render || exit 1
+  section=$(sed -n '\''/name: "freellmapi"/,/name: "openrouter-free-fallback"/p'\'' "$1/.cli-proxy-api/config.yaml")
+  grep -Fq '\''api-key-entries: []'\'' <<<"$section" || exit 1
+  if grep -Fq "__FREELLMAPI_API_KEY_ENTRIES__" <<<"$section"; then exit 1; fi
+done' _ "$TEMP_HOME" "$PWD"
 The status should be success
 End
 

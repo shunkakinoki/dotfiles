@@ -847,6 +847,8 @@ home-manager/services/docker-postgres/start-postgres.sh
 home-manager/services/docker/docker-setup.sh
 home-manager/services/docker/setup-docker.sh
 home-manager/services/dotfiles-updater/update.sh
+home-manager/services/freellmapi/scripts/docker-start.sh
+home-manager/services/freellmapi/scripts/start.sh
 home-manager/services/k3s/activate.sh
 home-manager/services/make-updater/update.sh
 home-manager/services/mempalace-exporter/export.sh

@@ -97,12 +97,11 @@ substitutions.
    `minimax-m2.5`, and `kimi-k2-thinking` as both aliases and upstreams.
    This includes the shared pool and DeepSeek spillover.
 
-Bulk and DeepSeek spillover use this Artificial Analysis ranking at both
+Bulk and DeepSeek spillover use this sub-$1/1B Artificial Analysis ranking at both
 upper discount floors.
 
 ```
-qwen-3-8-27b -> qwen3.6-27b -> minimax-m2.5 -> gemini-3-flash-preview
-  -> openai-gpt-oss-120b -> qwen3-235b-a22b-2507
+qwen-3-8-27b -> qwen3.6-27b -> openai-gpt-oss-120b -> qwen3-235b-a22b-2507
 ```
 
 A fallback can have a shorter context window or output limit than the requested
@@ -279,13 +278,14 @@ above it is cooling down or unavailable.
 | --- | --- | --- |
 | `morph-deepseek` | 304 | `morph-dsv41flash-abliterated` -> `deepseek-v4.1-flash-uncensored` only |
 | `surplus-bulk` | 302 | `/min99/v1` exact bulk IDs and the shared `surplus-bulk` alias for chat models |
-| `surplus-bulk-fallback*` | 301-296 | Ranked `/min99/v1` alternatives for each exact alias |
+| `surplus-bulk-fallback*` | 301-298 | Ranked `/min99/v1` sub-$1/1B alternatives for each exact alias |
 | `surplus-deepseek-min95` | 302 | `/min95/v1` `deepseek-v4.1-flash` and `deepseek-v4.1-flash-1017` aliased to `deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash`, `deepseek-v4-flash` |
 | `surplus-deepseek` | 301 | `/min90/v1` `deepseek-v4.1-flash` and `deepseek-v4.1-flash-1017` aliased to `deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash`, `deepseek-v4-flash` |
 | `surplus-bulk-min98` | 295 | `/min98/v1` exact IDs and shared pool |
-| `surplus-bulk-min98-fallback*` | 294-289 | Ranked `/min98/v1` alternatives |
+| `surplus-bulk-min98-fallback*` | 294-291 | Ranked `/min98/v1` sub-$1/1B alternatives |
 | `surplus-bulk-min95*` | 285-282 | Eligible `/min95/v1` models, then Qwen 3.8 27B, GPT-OSS 120B and Qwen3 235B |
 | `surplus-deepseek-bulk-*` | 140-126 | DeepSeek spillover through the same ranked alternatives and three lower-cost `/min95/v1` targets |
+| `freellmapi`, `freellmapi-fallback` | 98-97 | Optional local FreeLLMAPI (`auto:smart` / `auto:balanced`) `$0` spillover between OpenRouter NVIDIA `:free` tiers and `openrouter/free` |
 | `ollama-cloud` | 300 | `deepseek-v4.1-flash` aliased to `deepseek-v4.1-flash-1017` |
 | `aliyun` | 200 | `deepseek-v4-flash-0731` aliased to `deepseek-v4.1-flash-1017` |
 | `verboo`, `commandcode` | 150 | `deepseek-v4-flash-0731` aliased to `deepseek-v4.1-flash-1017` |
