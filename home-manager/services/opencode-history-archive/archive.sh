@@ -208,6 +208,36 @@ snapshot_and_compress_sqlite() {
   [ -s "$dst_zst" ]
 }
 
+maintain_main_databases() {
+  [ -d "$OPENCODE_DATA_DIR" ] || return 0
+  local name db have_stats analyzed started elapsed
+  for name in opencode.db opencode-v2.db opencode-stable.db; do
+    db="${OPENCODE_DATA_DIR}/${name}"
+    [ -s "$db" ] || continue
+    have_stats="$(sqlite3 "$db" ".timeout 20000" \
+      "SELECT count(*) FROM sqlite_master WHERE name = 'sqlite_stat1';" 2>/dev/null || echo 0)"
+    analyzed="no"
+    # OpenCode opens these DBs with a fixed 5s busy timeout and never runs
+    # ANALYZE. Without planner statistics a session drain can scan the whole
+    # message log, hold the write lock past that 5s window (crashing a
+    # concurrent turn), and the WAL grows until the writer checkpoints it
+    # inside the same window.
+    if [ "$have_stats" = "0" ]; then
+      if sqlite3 "$db" ".timeout 20000" "ANALYZE;" >/dev/null 2>&1; then
+        analyzed="yes"
+      fi
+    fi
+    started="$(date -u '+%s')"
+    if sqlite3 "$db" ".timeout 20000" "PRAGMA optimize;" \
+      "PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null 2>&1; then
+      elapsed=$(($(date -u '+%s') - started))
+      echo "maintenance ${name}: analyzed=${analyzed} checkpointed=yes seconds=${elapsed}" >&2
+    else
+      echo "warn: database maintenance skipped for ${name}" >&2
+    fi
+  done
+}
+
 archive_main_databases() {
   [ -d "$OPENCODE_DATA_DIR" ] || return 0
   local today marker
@@ -513,6 +543,8 @@ main() {
     raw_host="$(hostname -s 2>/dev/null || hostname 2>/dev/null || uname -n)"
     HOST_NAME="${raw_host%%.*}"
   fi
+
+  maintain_main_databases
 
   if [ -z "$ACCESS_KEY" ] || [ -z "$SECRET_KEY" ] || [ -z "$ENDPOINT" ]; then
     echo "opencode-history-archive: missing TRACES_R2_ACCESS_KEY_ID/TRACES_R2_SECRET_ACCESS_KEY/endpoint; skipping" >&2
