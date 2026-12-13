@@ -233,6 +233,16 @@ seed_binding() {
     '.bindings[$name] = $host' <<<"$state" >"$(state_file)"
 }
 
+# A host that was just moved has to be given time before it is judged again, so a
+# test can date that move instead of waiting out the real window.
+seed_move() {
+  local host="$1" state='{}'
+  mkdir -p "$(dirname "$(state_file)")"
+  [ -f "$(state_file)" ] && state="$(cat "$(state_file)")"
+  jq -c --arg host "$host" --argjson now "$(date +%s)" \
+    '.nodes[$host] = ((.nodes[$host] // {}) + {moved_at: $now})' <<<"$state" >"$(state_file)"
+}
+
 # The same, but measured by another custody host: the fleet knows the region and
 # this host has not sampled it yet. Latency goes with the fleet samples for the
 # same reason it goes with local ones.
@@ -563,6 +573,17 @@ The stderr should include 'every egress node is red'
 The contents of file "$GEO_DIR/kamino1" should equal 'geo1.mullvad.ts.net'
 The contents of file "$(state_file)" should include '"geo": "geo1.mullvad.ts.net"'
 The contents of file "$(auth_file codex-dosages.json)" should include '"proxy_url": "socks5://127.0.0.1:1081"'
+End
+
+It 'holds a just-moved host on its new exit node instead of walking the pool again'
+set_pool
+seed_move kamino1
+export FAKE_OVERLOAD_GEOS='geo1.mullvad.ts.net'
+When call egress
+The status should be success
+The stderr should include 'kamino1 overloaded'
+The contents of file "$SSH_LOG" should not include 'kamino1'
+The contents of file "$GEO_DIR/kamino1" should equal 'geo1.mullvad.ts.net'
 End
 
 It 'leaves a host alone when another custody host holds its credential'

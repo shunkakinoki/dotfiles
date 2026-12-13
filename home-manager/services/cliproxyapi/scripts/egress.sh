@@ -67,6 +67,11 @@ MIN_GEO_SAMPLES="${CLIPROXY_EGRESS_MIN_GEO_SAMPLES:-3}"
 # When the whole service is saturated, no city is better than the last one, so the
 # walk is bounded: the record picks the order and these are the only tries.
 GEO_TRIES="${CLIPROXY_EGRESS_GEO_TRIES:-2}"
+# An exit-node switch changes the source address of every connection through the
+# tunnel, so it drops the streams that are open on it; a long turn cannot survive
+# a walk every pass. A walk therefore buys the host this much quiet after it,
+# whether it found a green region or fell back to where it was.
+MOVE_SETTLE_SECONDS="${CLIPROXY_EGRESS_MOVE_SETTLE_SECONDS:-1800}"
 DRY_RUN="${CLIPROXY_EGRESS_DRY_RUN:-0}"
 CODEX_RESPONSES_URL="https://chatgpt.com/backend-api/codex/responses"
 CODEX_USER_AGENT="codex-tui/0.149.1 (Mac OS 26.5.2; arm64) iTerm.app/3.6.11 (codex-tui; 0.149.1)"
@@ -638,6 +643,11 @@ rotate() {
     credential="$("$JQ" -r '.credential // ""' <<<"$node")"
     [ -n "$credential" ] && [ -f "${AUTH_DIR}/${credential}" ] || continue
     node_is_red "$nodes" "$state" "$host" "$now" || continue
+    # A host that was just moved is left alone until the move has had time to
+    # answer; walking again on the next pass measures the netmap the previous
+    # switch was still tearing down.
+    "$JQ" -e --arg host "$host" --argjson now "$now" --argjson settle "$MOVE_SETTLE_SECONDS" \
+      '($now - (.["nodes"][$host].moved_at // 0)) >= $settle' <<<"$state" >/dev/null || continue
     pool="$(node_geos "$host" "$nodes")"
     [ "$(printf '%s\n' "$pool" | grep -c .)" -gt 1 ] || continue
     current="$(node_geo "$host" "$state" "$nodes")"
@@ -661,6 +671,8 @@ rotate() {
         continue
       fi
       set_geo "$host" "$geo" || continue
+      state="$("$JQ" -c --arg host "$host" --argjson now "$now" \
+        '.["nodes"][$host] = ((.["nodes"][$host] // {}) + {moved_at: $now})' <<<"$state")"
       sleep "$GEO_SETTLE_SECONDS"
       read -r result ms <<<"$(probe_node "socks5://127.0.0.1:${port}" "$auth" "$model" "$passes" "$cool")"
       if [ "$result" = "unreachable" ]; then
