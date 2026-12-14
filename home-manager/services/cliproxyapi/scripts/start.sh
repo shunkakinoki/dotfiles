@@ -108,12 +108,15 @@ render_proxy_url() {
 # in the deduplicated pool. Pass colon- or '+'-separated env prefixes as the
 # fourth argument to pool plural <PREFIX>S (preferred over singular <PREFIX>)
 # plus any sorted suffixed <PREFIX>_* variables across all matching prefixes in
-# order.
+# order. Pass "omit-provider" as the fifth argument to strip any
+# openai-compatibility provider block referencing the placeholder when no keys
+# are configured instead of emitting an empty api-key-entries list.
 render_api_key_entries() {
   local placeholder="$1"
   local key_source="$2"
   local provider="${3:-}"
   local env_prefixes="${4:-}"
+  local empty_mode="${5:-}"
   local candidate existing_key trimmed escaped line index mapped_index mapped_proxy proxy
   local key_proxies=''
   local -a candidates=()
@@ -170,6 +173,86 @@ render_api_key_entries() {
     done
     [ -n "$trimmed" ] && api_keys+=("$trimmed")
   done
+
+  if [ "${#api_keys[@]}" -eq 0 ] && [ "$empty_mode" = "omit-provider" ]; then
+    # shellcheck disable=SC2016
+    @awk@ -v placeholder="$placeholder" '
+      function flush_entry(    i) {
+        if (!in_entry) return
+        if (!entry_drop) {
+          for (i = 1; i <= lc_n; i++) print leading_comments[i]
+          for (i = 1; i <= entry_n; i++) print entry_lines[i]
+        }
+        in_entry = 0
+        entry_drop = 0
+        entry_n = 0
+        lc_n = 0
+      }
+      function flush_tc_to_stdout(    i) {
+        for (i = 1; i <= tc_n; i++) print tc_lines[i]
+        tc_n = 0
+      }
+      function flush_tc_to_entry(    i) {
+        for (i = 1; i <= tc_n; i++) entry_lines[++entry_n] = tc_lines[i]
+        tc_n = 0
+      }
+      BEGIN {
+        target = "    api-key-entries: " placeholder
+        in_compat = 0
+        in_entry = 0
+        entry_drop = 0
+        entry_n = 0
+        lc_n = 0
+        tc_n = 0
+      }
+      {
+        line = $0
+        if (!in_compat) {
+          if (line ~ /^openai-compatibility:/) in_compat = 1
+          print line
+          next
+        }
+        if (line ~ /^[^ #]/) {
+          flush_entry()
+          flush_tc_to_stdout()
+          in_compat = 0
+          print line
+          next
+        }
+        if (line ~ /^  - name: "/) {
+          flush_entry()
+          for (i = 1; i <= tc_n; i++) leading_comments[++lc_n] = tc_lines[i]
+          tc_n = 0
+          in_entry = 1
+          entry_drop = 0
+          entry_n = 0
+          entry_lines[++entry_n] = line
+          next
+        }
+        if (in_entry) {
+          if (line ~ /^[ \t]*(#.*)?$/) {
+            tc_lines[++tc_n] = line
+            next
+          }
+          flush_tc_to_entry()
+          entry_lines[++entry_n] = line
+          if (line == target) entry_drop = 1
+          next
+        }
+        if (line ~ /^[ \t]*(#.*)?$/) {
+          tc_lines[++tc_n] = line
+          next
+        }
+        flush_tc_to_stdout()
+        print line
+      }
+      END {
+        flush_entry()
+        flush_tc_to_stdout()
+      }
+    '
+    return
+  fi
 
   while IFS= read -r line || [ -n "$line" ]; do
     if [ "$line" != "    api-key-entries: $placeholder" ]; then
@@ -467,6 +550,7 @@ render_secret_placeholders() {
   OPENROUTER_API_KEY="${OPENROUTER_API_KEY:-}" \
     OPENROUTER_BYOK_API_KEY="${OPENROUTER_BYOK_API_KEY:-}" \
     OPENROUTER_BASE_URL="${OPENROUTER_BASE_URL:-}" \
+    FREELLMAPI_BASE_URL="${FREELLMAPI_BASE_URL:-}" \
     CLOUDFLARE_AI_GATEWAY_TOKEN="${CLOUDFLARE_AI_GATEWAY_TOKEN:-}" \
     OPENAI_API_KEY="${OPENAI_API_KEY:-}" \
     CLIPROXY_MANAGEMENT_PASSWORD="${CLIPROXY_MANAGEMENT_PASSWORD:-}" \
@@ -489,10 +573,10 @@ render_secret_placeholders() {
         gsub(/"/, "\\\"", s)
         return s
       }
-      function clean_base_url(s) {
+      function clean_base_url(s, fallback) {
         s = clean(s)
         sub(/\/+$/, "", s)
-        return (s == "" ? "https://openrouter.ai/api/v1" : s)
+        return (s == "" ? fallback : s)
       }
       function replace_lit(str, needle, val,    pos, out, nlen) {
         nlen = length(needle)
@@ -504,7 +588,7 @@ render_secret_placeholders() {
         return out str
       }
       function is_openrouter_provider(name) {
-        return (name == "openrouter-priority-free" || name == "openrouter-presets" || name == "openrouter-campaign" || name == "openrouter")
+        return (name == "openrouter" || index(name, "openrouter-") == 1)
       }
       function flush_trailing_to_entry(    i) {
         for (i = 1; i <= tc_n; i++) {
@@ -545,7 +629,8 @@ render_secret_placeholders() {
       }
       BEGIN {
         n = 0
-        openrouter_base_url = clean_base_url(ENVIRON["OPENROUTER_BASE_URL"])
+        openrouter_base_url = clean_base_url(ENVIRON["OPENROUTER_BASE_URL"], "https://openrouter.ai/api/v1")
+        freellmapi_base_url = clean_base_url(ENVIRON["FREELLMAPI_BASE_URL"], "http://127.0.0.1:3001/v1")
         cf_aig_token = clean(ENVIRON["CLOUDFLARE_AI_GATEWAY_TOKEN"])
         inject_cf_aig = (cf_aig_token != "" && index(openrouter_base_url, "https://gateway.ai.cloudflare.com/") == 1)
         cf_aig_header_line = "      cf-aig-authorization: \"Bearer " yaml_escape(cf_aig_token) "\""
@@ -558,7 +643,8 @@ render_secret_placeholders() {
 
         keys[++n] = "__OPENROUTER_API_KEY__";           vals[n] = clean(ENVIRON["OPENROUTER_API_KEY"])
         keys[++n] = "__OPENROUTER_BYOK_API_KEY__";      vals[n] = clean(ENVIRON["OPENROUTER_BYOK_API_KEY"])
-        keys[++n] = "__OPENROUTER_BASE_URL__";          vals[n] = openrouter_base_url
+        keys[++n] = "__OPENROUTER_BASE_URL__";          vals[n] = yaml_escape(openrouter_base_url)
+        keys[++n] = "__FREELLMAPI_BASE_URL__";          vals[n] = yaml_escape(freellmapi_base_url)
         keys[++n] = "__OPENAI_API_KEY__";               vals[n] = clean(ENVIRON["OPENAI_API_KEY"])
         keys[++n] = "__CLIPROXY_MANAGEMENT_PASSWORD__"; vals[n] = clean(ENVIRON["CLIPROXY_MANAGEMENT_PASSWORD"])
         keys[++n] = "__ZAI_API_KEY__";                  vals[n] = clean(ENVIRON["ZAI_API_KEY"])
@@ -670,6 +756,7 @@ if [ -f "$TEMPLATE" ]; then
     render_api_key_entries __SURPLUS_API_KEY_ENTRIES__ "${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}" "" "SURPLUS_API_KEY:SURPLUS_BULK_API_KEY:SURPLUS_DEEPSEEK_API_KEY" |
     render_api_key_entries __SURPLUS_BULK_API_KEY_ENTRIES__ "${SURPLUS_BULK_API_KEYS:-${SURPLUS_BULK_API_KEY:-${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}}}" "" "SURPLUS_BULK_API_KEY" |
     render_api_key_entries __SURPLUS_DEEPSEEK_API_KEY_ENTRIES__ "${SURPLUS_DEEPSEEK_API_KEYS:-${SURPLUS_DEEPSEEK_API_KEY:-${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}}}" "" "SURPLUS_DEEPSEEK_API_KEY:SURPLUS_BULK_API_KEY:SURPLUS_API_KEY" |
+    render_api_key_entries __FREELLMAPI_API_KEY_ENTRIES__ "${FREELLMAPI_API_KEYS:-${FREELLMAPI_API_KEY:-}}" "" "FREELLMAPI_API_KEY" "omit-provider" |
     render_secret_placeholders |
     render_bind_settings |
     render_proxy_url >"$RENDERED_CONFIG"

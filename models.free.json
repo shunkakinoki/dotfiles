@@ -1,8 +1,10 @@
 {
   "minimax-flash": "minimax-m3.1-flash-free",
-  "minimax-flash-openrouter": "minimax/minimax-m3.1-flash:free",
   "minimax-flash-ollama": "minimax-m3.1-flash",
-  "union": "stealth/union-alpha",
+  "nemotron-ultra-openrouter": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "nemotron-super-vl-openrouter": "nvidia/nemotron-3.5-super-vl:free",
+  "nemotron-lightning-openrouter": "nvidia/nemotron-3.5-lightning:free",
+  "nemotron-nano-omni-openrouter": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
   "pickle": "big-pickle",
   "deepseek-flash": "deepseek-v4.1-flash-free",
   "mimo": "mimo-v2.5-free",
