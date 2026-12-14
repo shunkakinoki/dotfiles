@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2329
+# shellcheck disable=SC2329,SC2016
 
 Describe 'uv-globals/install-uv-globals.sh'
 SCRIPT="$PWD/home-manager/modules/uv-globals/install-uv-globals.sh"
