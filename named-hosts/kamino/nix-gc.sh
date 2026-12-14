@@ -32,12 +32,30 @@ for rollout_dir in "${rollout_dirs[@]}"; do
   done < <(find "$rollout_dir" -mindepth 1 -maxdepth 1 -mmin +"$rollout_minutes" -print0)
 done
 
+has_mount_under() {
+  local target="$1"
+  local mountinfo="${KAMINO_NIX_GC_MOUNTINFO:-/proc/self/mountinfo}"
+  [ -r "$mountinfo" ] || return 1
+  local _1 _2 _3 _4 mount_point _rest
+  while read -r _1 _2 _3 _4 mount_point _rest; do
+    if [ "$mount_point" = "$target" ] || [[ $mount_point == "$target/"* ]]; then
+      return 0
+    fi
+  done <"$mountinfo"
+  return 1
+}
+
 if [ -d "$nix_builds_dir" ] && [ -w "$nix_builds_dir" ]; then
+  rm_flags=(-rf)
+  if [ "$(uname -s)" = Linux ]; then
+    rm_flags+=(--one-file-system)
+  fi
   while IFS= read -r -d '' build_dir; do
-    recent=$(find "$build_dir" -mmin "-$nix_builds_age_minutes" -print -quit 2>/dev/null || true)
+    has_mount_under "$build_dir" && continue
+    recent=$(find "$build_dir" -xdev -mmin "-$nix_builds_age_minutes" -print -quit 2>/dev/null) || continue
     [ -n "$recent" ] && continue
     chmod -R u+rwX -- "$build_dir" 2>/dev/null || true
-    rm -rf -- "$build_dir"
+    rm "${rm_flags[@]}" -- "$build_dir"
   done < <(find "$nix_builds_dir" -mindepth 1 -maxdepth 1 -type d -name 'nix-*' -mmin +"$nix_builds_age_minutes" -print0)
 fi
 

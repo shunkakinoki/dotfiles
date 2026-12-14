@@ -547,7 +547,8 @@ touch -h -t 202501010000 "$TEST_ROOT/state/t3-rollout/stale-run/gcroot-1" "$TEST
 touch -t 202501010000 "$TEST_ROOT/state/t3-rollout/stale-run" "$TEST_ROOT/state/t3-rollout/fresh-run" "$TEST_ROOT/state/t3-browser-rollout/stale-browser-run"
 touch "$TEST_ROOT/builds/nix-stale-1/locked/file"
 touch -t 202501010000 "$TEST_ROOT/builds/nix-stale-1/locked/file" "$TEST_ROOT/builds/nix-stale-1/locked" "$TEST_ROOT/builds/nix-stale-1"
-chmod 000 "$TEST_ROOT/builds/nix-stale-1/locked/file" "$TEST_ROOT/builds/nix-stale-1/locked"
+chmod 555 "$TEST_ROOT/builds/nix-stale-1/locked"
+chmod 444 "$TEST_ROOT/builds/nix-stale-1/locked/file"
 touch "$TEST_ROOT/builds/nix-active-child/recent-file"
 touch -t 202501010000 "$TEST_ROOT/builds/nix-active-child" "$TEST_ROOT/builds/keep-other"
 cat >"$TEST_ROOT/bin/nix-collect-garbage" <<'EOF'
@@ -571,6 +572,17 @@ The path "$TEST_ROOT/builds/nix-fresh-1" should be exist
 The path "$TEST_ROOT/builds/nix-active-child" should be exist
 The path "$TEST_ROOT/builds/keep-other" should be exist
 The contents of file "$TEST_ROOT/commands" should equal "$(printf 'chmod -R u+rwX -- %s/builds/nix-stale-1\nnix-collect-garbage --delete-older-than 2d\nnix-store --optimise' "$TEST_ROOT")"
+End
+
+It 'skips nix build dirs with active mounts and honors positive KAMINO_NIX_GC_BUILDS_AGE_MINUTES overrides'
+mkdir -p "$TEST_ROOT/builds/nix-mounted/proc" "$TEST_ROOT/builds/nix-old-custom"
+touch -t 202501010000 "$TEST_ROOT/builds/nix-mounted/proc" "$TEST_ROOT/builds/nix-mounted" "$TEST_ROOT/builds/nix-old-custom"
+printf '10 1 0:1 / %s/builds/nix-mounted/proc rw - proc proc rw\n' "$TEST_ROOT" >"$TEST_ROOT/mountinfo"
+When run env XDG_STATE_HOME="$TEST_ROOT/empty-state" KAMINO_NIX_GC_BUILDS_DIR="$TEST_ROOT/builds" KAMINO_NIX_GC_BUILDS_AGE_MINUTES=60 KAMINO_NIX_GC_MOUNTINFO="$TEST_ROOT/mountinfo" PATH="/usr/bin:/bin" bash "$NIX_GC_SCRIPT"
+The status should be success
+The error should include 'nix-collect-garbage not found on PATH'
+The path "$TEST_ROOT/builds/nix-mounted" should be exist
+The path "$TEST_ROOT/builds/nix-old-custom" should not be exist
 End
 
 It 'skips cleanly when nix-collect-garbage is not on PATH'
