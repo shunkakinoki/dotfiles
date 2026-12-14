@@ -20,7 +20,7 @@ Describe 'host tool exclusion'
 It 'uninstalls retired tools and removes their shims'
 When run bash -c "grep 'retired' '$SCRIPT'; grep 'python3-' '$SCRIPT'; grep 'uv tool uninstall' '$SCRIPT'"
 The output should include 'retired'
-The output should include "python3-\${name}"
+The output should include 'python3-${name}'
 The output should include 'uv tool uninstall'
 End
 
