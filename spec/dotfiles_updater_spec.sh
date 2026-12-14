@@ -465,7 +465,7 @@ if [[ "$*" != "$expected" ]]; then
 fi
 exit 1
 NIX
-printf '#!/usr/bin/env bash\ntouch "$HOME/make-called"\n' >"$WORK/stub/make"
+printf '#!/usr/bin/env bash\nif [ "$1" = install ]; then touch "$HOME/install-called"; fi\n' >"$WORK/stub/make"
 chmod +x "$WORK/stub/df" "$WORK/stub/nix" "$WORK/stub/make"
 When run env PATH="$WORK/stub:$PATH" AUTOMATED_UPDATE=true HOST=kyber bash "$SCRIPT"
 The status should be success
