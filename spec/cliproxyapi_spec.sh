@@ -400,6 +400,8 @@ upper = %w[qwen-3-8-27b qwen3.6-27b openai-gpt-oss-120b qwen3-235b-a22b-2507]
 lower = %w[qwen-3-8-27b openai-gpt-oss-120b qwen3-235b-a22b-2507]
 protected_ids = %w[glm-5.4 gemini-3.8-flash gemini-3-6-flash gemini-3-flash-preview gemini-3-5-flash-lite
                    qwen3.6-27b minimax-m2.5 kimi-k2-thinking glm-5.3]
+min95_fallback_only = %w[qwen3.6-27b]
+protected_min95_aliases = protected_ids - min95_fallback_only
 free_ids = %w[surplus-bulk qwen-3-8-27b openai-gpt-oss-120b qwen3-235b-a22b-2507 nvidia-nemotron-3-nano-30b-a3b
               gemini-3.1-flash-lite gemma-4-26b-a4b-it glm-5.3-flash qwen3-coder-next glm-4.5-air deepseek-v3.1
               qwen3-coder qwen3-coder-30b-a3b-instruct]
@@ -425,7 +427,7 @@ providers.fetch("openai-compatibility").each do |provider|
     id = model["alias"] || upstream
     abort "openrouter paid tier must not route openrouter/free: #{id}" if name == "openrouter" && upstream == "openrouter/free"
     free_by_tier[name] << id if free_tiers[name] == upstream
-    if floor == "min95" && !(protected_ids & [id, upstream]).empty?
+    if floor == "min95" && (protected_ids.include?(upstream) || protected_min95_aliases.include?(id))
       abort "protected /min95 route: #{name} #{id} -> #{upstream}"
     end
     next unless name.start_with?("surplus-bulk", "surplus-deepseek-bulk")
@@ -448,8 +450,8 @@ end
   abort "#{floor} shared pool" unless pools[floor].sort == chat.sort
 end
 (bulk + deepseek).each do |id|
-  exact = deepseek.include?(id) ? [] : [id]
   {"min99" => upper, "min98" => upper, "min95" => lower}.each do |floor, ranked|
+    exact = (deepseek.include?(id) || (floor == "min95" && min95_fallback_only.include?(id))) ? [] : [id]
     actual = routes[[floor, id]]
     next if floor == "min95" && actual.empty? && !exact.empty?
     abort "#{floor} #{id}: #{actual}" unless actual == exact + (ranked - [id])
@@ -1313,27 +1315,68 @@ The line 4 of output should equal '        alias: "gemma-4-31b-it"'
 The status should be success
 End
 
-It 'renders FreeLLMAPI credentials with default loopback base URL when configured'
-printf '%s\n' 'FREELLMAPI_API_KEY=freellmapi-test-key' 'FREELLMAPI_BASE_URL=' >"$TEMP_HOME/dotfiles/.env"
+check_qwen36_min95_fallback() {
+  ruby -ryaml - <<'RUBY'
+{
+  "config/cliproxyapi/config.tpl.yaml" => ["__QWEN_3_6_27B__", %w[__QWEN_27B__ __GPT_OSS_120B__ __QWEN_235B__]],
+  "config/cliproxyapi/config.template.yaml" => ["qwen3.6-27b", %w[qwen-3-8-27b openai-gpt-oss-120b qwen3-235b-a22b-2507]],
+}.each do |file, (target, expected_upstreams)|
+  doc = YAML.safe_load(File.read(file), aliases: true)
+  by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
+  %w[surplus-bulk-min95-fallback surplus-bulk-min95-fallback-2 surplus-bulk-min95-fallback-3].zip(expected_upstreams).each do |tier, upstream|
+    models = by_name.fetch(tier).fetch("models")
+    abort "missing #{target} -> #{upstream} in #{file} #{tier}" unless models.any? { |m| m["name"] == upstream && m["alias"] == target }
+  end
+  doc.fetch("openai-compatibility").each do |provider|
+    next unless provider.fetch("base-url").include?("/min95/")
+    if provider.fetch("models").any? { |m| m["name"] == target }
+      abort "unexpected /min95 upstream #{target} in #{file} #{provider.fetch("name")}"
+    end
+  end
+end
+RUBY
+}
+
+It 'routes qwen3.6-27b through lower-cost /min95 fallback tiers without exposing it as a /min95 upstream'
+When call check_qwen36_min95_fallback
+The status should be success
+The output should be blank
+End
+
+It 'renders FreeLLMAPI credentials with default loopback base URL and direct proxy when configured'
+printf '%s\n' 'FREELLMAPI_API_KEY=freellmapi-test-key' 'FREELLMAPI_BASE_URL=' 'CLIPROXY_PROXY_URL=socks5://127.0.0.1:1080' >"$TEMP_HOME/dotfiles/.env"
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
   cp -f "$2/$file" "$1/.cli-proxy-api/config.template.yaml"
   HOME="$1" bash "$1/start.sh" render || exit 1
-  section=$(sed -n '\''/name: "freellmapi"/,/name: "openrouter-free-fallback"/p'\'' "$1/.cli-proxy-api/config.yaml")
-  grep -Fq '\''base-url: "http://127.0.0.1:3001/v1"'\'' <<<"$section" || exit 1
-  grep -Fq '\''      - api-key: "freellmapi-test-key"'\'' <<<"$section" || exit 1
-  if grep -Fq "__FREELLMAPI_API_KEY_ENTRIES__" <<<"$section" || grep -Fq "__FREELLMAPI_BASE_URL__" <<<"$section"; then exit 1; fi
+  ruby -ryaml -e '\''
+    doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
+    abort "expected global socks5 proxy-url" unless doc["proxy-url"] == "socks5://127.0.0.1:1080"
+    by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
+    %w[freellmapi freellmapi-fallback].each do |name|
+      provider = by_name.fetch(name)
+      abort "unexpected base-url for #{name}" unless provider["base-url"] == "http://127.0.0.1:3001/v1"
+      entries = provider.fetch("api-key-entries")
+      expected = [{"api-key" => "freellmapi-test-key", "proxy-url" => "direct"}]
+      abort "unexpected api-key-entries for #{name}: #{entries.inspect}" unless entries == expected
+    end
+  '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
+  if grep -Fq "__FREELLMAPI_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml" || grep -Fq "__FREELLMAPI_BASE_URL__" "$1/.cli-proxy-api/config.yaml"; then exit 1; fi
 done' _ "$TEMP_HOME" "$PWD"
 The status should be success
 End
 
-It 'renders empty FreeLLMAPI credentials when unset'
+It 'omits FreeLLMAPI provider blocks when credentials are unset'
 printf '%s\n' 'FREELLMAPI_API_KEY=' 'FREELLMAPI_API_KEYS=' >"$TEMP_HOME/dotfiles/.env"
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
   cp -f "$2/$file" "$1/.cli-proxy-api/config.template.yaml"
   HOME="$1" bash "$1/start.sh" render || exit 1
-  section=$(sed -n '\''/name: "freellmapi"/,/name: "openrouter-free-fallback"/p'\'' "$1/.cli-proxy-api/config.yaml")
-  grep -Fq '\''api-key-entries: []'\'' <<<"$section" || exit 1
-  if grep -Fq "__FREELLMAPI_API_KEY_ENTRIES__" <<<"$section"; then exit 1; fi
+  ruby -ryaml -e '\''
+    doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
+    names = doc.fetch("openai-compatibility").map { |p| p.fetch("name") }
+    abort "freellmapi should be omitted" if names.include?("freellmapi") || names.include?("freellmapi-fallback")
+    abort "neighboring providers should remain" unless names.include?("openrouter") && names.include?("openrouter-free-fallback")
+  '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
+  if grep -Fq "__FREELLMAPI_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml" || grep -Fq "__FREELLMAPI_BASE_URL__" "$1/.cli-proxy-api/config.yaml"; then exit 1; fi
 done' _ "$TEMP_HOME" "$PWD"
 The status should be success
 End

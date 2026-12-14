@@ -2307,6 +2307,8 @@ openai-compatibility:
       - name: "__QWEN_27B__"
         alias: "__QWEN_235B__"
       - name: "__QWEN_27B__"
+        alias: "__QWEN_3_6_27B__"
+      - name: "__QWEN_27B__"
         alias: "__NEMOTRON_30B__"
       - name: "__QWEN_27B__"
         alias: "__GEMINI_FLASH_LITE__"
@@ -2412,6 +2414,8 @@ openai-compatibility:
       - name: "__GPT_OSS_120B__"
         alias: "__QWEN_235B__"
       - name: "__GPT_OSS_120B__"
+        alias: "__QWEN_3_6_27B__"
+      - name: "__GPT_OSS_120B__"
         alias: "__NEMOTRON_30B__"
       - name: "__GPT_OSS_120B__"
         alias: "__GEMINI_FLASH_LITE__"
@@ -2516,6 +2520,8 @@ openai-compatibility:
         alias: "__QWEN_27B__"
       - name: "__QWEN_235B__"
         alias: "__GPT_OSS_120B__"
+      - name: "__QWEN_235B__"
+        alias: "__QWEN_3_6_27B__"
       - name: "__QWEN_235B__"
         alias: "__NEMOTRON_30B__"
       - name: "__QWEN_235B__"
@@ -3894,7 +3900,7 @@ openai-compatibility:
         alias: "claude-haiku"
       - name: "__CLAUDE_HAIKU_OPENROUTER__"
         alias: "claude-haiku-5-5"
-  # Optional local FreeLLMAPI ($0 free-tier aggregator) spillover between OpenRouter NVIDIA :free tiers and openrouter/free. Renders empty api-key-entries when FREELLMAPI_API_KEY is unset.
+  # Optional local FreeLLMAPI ($0 free-tier aggregator) spillover between OpenRouter NVIDIA :free tiers and openrouter/free. Omitted at render time when FREELLMAPI_API_KEY is unset.
   - name: "freellmapi"
     priority: 98
     base-url: "__FREELLMAPI_BASE_URL__"
