@@ -1352,17 +1352,20 @@ check_surplus_errors() {
     next unless name.start_with?("surplus")
     rules = provider.fetch("request-scoped-errors")
     cool = "continue-and-cooldown"
-    shared = %w[surplus surplus-deepseek surplus-bulk-min98 surplus-bulk-min95].include?(name)
-    dry = shared ? "continue" : cool
     expected = [[402, nil, cool], [404, "model_not_found", cool], [410, nil, cool],
-                [404, "minimum_discount_not_met", dry], [404, "no_healthy_sellers", dry]]
+                [404, "minimum_discount_not_met", cool], [404, "no_healthy_sellers", cool],
+                [502, nil, "continue"], [503, "no_healthy_sellers", cool],
+                [503, nil, "continue"], [504, nil, "continue"]]
     if name.include?("bulk") && name.include?("fallback")
       ["context_length_exceeded", "maximum context length", "max_tokens is too large"].each do |message|
         expected << [400, message, "continue"]
       end
     end
     expected.each do |status, message, action|
-      rule = rules.find { |r| r["status"] == status && (!message || r.fetch("match", []).include?(message)) }
+      rule = rules.find do |r|
+        r["status"] == status &&
+          (message ? r.fetch("match", []).include?(message) : r["match"].nil?)
+      end
       abort "#{file} #{name} #{status} #{message}: expected #{action}" unless rule && rule["action"] == action
     end
   end
@@ -1375,9 +1378,9 @@ When call check_surplus_errors
 The status should be success
 End
 
-It 'avoids generic 502/503 blackouts while cooling 402/403/410/429 and fallback 503 no_healthy_sellers across Surplus and OpenRouter pools'
+It 'avoids generic 502/503/504 blackouts while cooling 401/402/403/404/410/429 and 503 no_healthy_sellers across Surplus and OpenRouter pools'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
-  for provider in surplus-deepseek-min95 surplus-deepseek surplus; do
+  for provider in surplus; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     grep -Fq "disable-cooling: false" <<<"$section" || { echo "missing disable-cooling: false in $file $provider"; exit 1; }
     grep -Fq "request-retry: 1" <<<"$section" || { echo "missing request-retry: 1 in $file $provider"; exit 1; }
@@ -1387,21 +1390,12 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     printf "%s\n" "$section" | grep -A1 "status: 410" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 410 rule in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 429" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 429 rule in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 502" | grep -Fq "action: \"continue\"" || { echo "missing 502 continue in $file $provider"; exit 1; }
-    printf "%s\n" "$section" | grep -A1 "status: 503" | grep -Fq "action: \"continue\"" || { echo "missing 503 continue in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A3 "status: 503" | grep -Fq "no_healthy_sellers" || { echo "missing 503 no_healthy_sellers match in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A3 "no_healthy_sellers" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 503 no_healthy_sellers cooldown in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A1 "status: 503" | grep -Fq "action: \"continue\"" || { echo "missing generic 503 continue in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A1 "status: 504" | grep -Fq "action: \"continue\"" || { echo "missing 504 continue in $file $provider"; exit 1; }
   done
-  for provider in surplus-bulk surplus-bulk-min98 surplus-bulk-min95; do
-    section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
-    grep -Fq "disable-cooling: false" <<<"$section" || { echo "missing disable-cooling: false in $file $provider"; exit 1; }
-    grep -Fq "request-retry: 0" <<<"$section" || { echo "missing request-retry: 0 in $file $provider"; exit 1; }
-    printf "%s\n" "$section" | grep -A1 "status: 402" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 402 rule in $file $provider"; exit 1; }
-    printf "%s\n" "$section" | grep -A3 "status: 403" | grep -Fq "model_not_in_key_scope" || { echo "missing 403 scope match in $file $provider"; exit 1; }
-    printf "%s\n" "$section" | grep -A3 "status: 403" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 403 rule in $file $provider"; exit 1; }
-    printf "%s\n" "$section" | grep -A1 "status: 410" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 410 rule in $file $provider"; exit 1; }
-    printf "%s\n" "$section" | grep -A1 "status: 429" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 429 rule in $file $provider"; exit 1; }
-    printf "%s\n" "$section" | grep -A1 "status: 502" | grep -Fq "action: \"continue\"" || { echo "missing 502 continue in $file $provider"; exit 1; }
-    printf "%s\n" "$section" | grep -A1 "status: 503" | grep -Fq "action: \"continue\"" || { echo "missing 503 continue in $file $provider"; exit 1; }
-  done
-  for provider in surplus-bulk-fallback surplus-bulk-min98-fallback surplus-bulk-min98-fallback-2 surplus-bulk-min95-fallback surplus-deepseek-bulk-fallback surplus-deepseek-bulk-min98-fallback; do
+  for provider in surplus-bulk surplus-bulk-min98 surplus-bulk-min95 surplus-deepseek-min95 surplus-deepseek surplus-bulk-fallback surplus-bulk-min98-fallback surplus-bulk-min98-fallback-2 surplus-bulk-min95-fallback surplus-deepseek-bulk-fallback surplus-deepseek-bulk-min98-fallback; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     grep -Fq "disable-cooling: false" <<<"$section" || { echo "missing disable-cooling: false in $file $provider"; exit 1; }
     grep -Fq "request-retry: 0" <<<"$section" || { echo "missing request-retry: 0 in $file $provider"; exit 1; }
@@ -1414,13 +1408,19 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     printf "%s\n" "$section" | grep -A3 "status: 503" | grep -Fq "no_healthy_sellers" || { echo "missing 503 no_healthy_sellers match in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A3 "no_healthy_sellers" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 503 no_healthy_sellers cooldown in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 503" | grep -Fq "action: \"continue\"" || { echo "missing generic 503 continue in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A1 "status: 504" | grep -Fq "action: \"continue\"" || { echo "missing 504 continue in $file $provider"; exit 1; }
   done
-  for provider in openrouter-free openrouter-free-2 openrouter-free-3 openrouter-free-4 openrouter openrouter-free-fallback; do
+  presets=$(sed -n "/name: \"openrouter-presets\"/,/^  - name:/p" "$PWD/$file")
+  grep -Fq "request-retry: 0" <<<"$presets" || { echo "missing request-retry: 0 in $file openrouter-presets"; exit 1; }
+  printf "%s\n" "$presets" | grep -A1 "status: 401" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 401 cooldown in $file openrouter-presets"; exit 1; }
+  for provider in openrouter-presets openrouter-free openrouter-free-2 openrouter-free-3 openrouter-free-4 openrouter openrouter-free-fallback; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     printf "%s\n" "$section" | grep -A1 "status: 403" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 403 cooldown in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 410" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 410 cooldown in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 429" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 429 cooldown in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 502" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 502 cooldown in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A1 "status: 503" | grep -Fq "action: \"continue\"" || { echo "missing 503 continue in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A1 "status: 504" | grep -Fq "action: \"continue\"" || { echo "missing 504 continue in $file $provider"; exit 1; }
   done
 done'
 The status should be success

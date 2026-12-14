@@ -590,6 +590,12 @@ openai-compatibility:
       - status: 502
         action: "continue"
       - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
+      - status: 503
+        action: "continue"
+      - status: 504
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
@@ -708,9 +714,6 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue"
-      - status: 404
-        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -727,6 +730,12 @@ openai-compatibility:
       - status: 502
         action: "continue"
       - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
+      - status: 503
+        action: "continue"
+      - status: 504
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
@@ -793,9 +802,6 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue"
-      - status: 404
-        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -812,6 +818,12 @@ openai-compatibility:
       - status: 502
         action: "continue"
       - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
+      - status: 503
+        action: "continue"
+      - status: 504
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
@@ -828,7 +840,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min95/v1"
     support-prompt-cache-key: true
     disable-cooling: false
-    request-retry: 1
+    request-retry: 0
     request-scoped-errors:
       - status: 400
         match:
@@ -869,6 +881,12 @@ openai-compatibility:
       - status: 502
         action: "continue"
       - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
+      - status: 503
+        action: "continue"
+      - status: 504
         action: "continue"
     api-key-entries: __SURPLUS_DEEPSEEK_API_KEY_ENTRIES__
     models:
@@ -944,6 +962,8 @@ openai-compatibility:
           - "no_healthy_sellers"
         action: "continue-and-cooldown"
       - status: 503
+        action: "continue"
+      - status: 504
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
@@ -1041,6 +1061,8 @@ openai-compatibility:
         action: "continue-and-cooldown"
       - status: 503
         action: "continue"
+      - status: 504
+        action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
       - name: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
@@ -1135,6 +1157,8 @@ openai-compatibility:
         action: "continue-and-cooldown"
       - status: 503
         action: "continue"
+      - status: 504
+        action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
       - name: "__GPT_OSS_120B__"
@@ -1219,6 +1243,8 @@ openai-compatibility:
         action: "continue-and-cooldown"
       - status: 503
         action: "continue"
+      - status: 504
+        action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
       - name: "__GPT_OSS_20B__"
@@ -1257,11 +1283,11 @@ openai-compatibility:
     prefix: "surplus"
     base-url: "https://api.surplusintelligence.ai/min90/v1"
     support-prompt-cache-key: true
-    # Marketplace discount/seller dips (404 minimum_discount_not_met / no_healthy_sellers)
-    # are transient per-request conditions; never cool down this dedicated DeepSeek tier
-    # for 30m while morph-deepseek hits its 10M TPM 429 burst ceiling.
+    # Per-model cooldown on 404 minimum_discount_not_met / no_healthy_sellers stops
+    # dry /min90 floors from hammering every key on every request while keeping
+    # models that do have >=90% sellers warm.
     disable-cooling: false
-    request-retry: 1
+    request-retry: 0
     # A provider can report temporary model capacity as HTTP 400. Treat only
     # this known response as provider failure; malformed client requests stay
     # terminal 400s. Continue and cool down so the next DeepSeek provider is tried.
@@ -1289,9 +1315,6 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue"
-      - status: 404
-        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -1308,6 +1331,12 @@ openai-compatibility:
       - status: 502
         action: "continue"
       - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
+      - status: 503
+        action: "continue"
+      - status: 504
         action: "continue"
     api-key-entries: __SURPLUS_DEEPSEEK_API_KEY_ENTRIES__
     models:
@@ -1415,9 +1444,12 @@ openai-compatibility:
     priority: 200
     base-url: "__OPENROUTER_BASE_URL__"
     support-prompt-cache-key: true
+    request-retry: 0
     request-scoped-errors:
       - status: 400
         match: ["Model is unavailable"]
+        action: "continue-and-cooldown"
+      - status: 401
         action: "continue-and-cooldown"
       - status: 403
         action: "continue-and-cooldown"
@@ -1425,6 +1457,12 @@ openai-compatibility:
         action: "continue-and-cooldown"
       - status: 429
         action: "continue-and-cooldown"
+      - status: 502
+        action: "continue-and-cooldown"
+      - status: 503
+        action: "continue"
+      - status: 504
+        action: "continue"
     api-key-entries:
       - api-key: "__OPENROUTER_BYOK_API_KEY__"
         proxy-url: "direct"
@@ -1503,9 +1541,6 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue"
-      - status: 404
-        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -1522,6 +1557,12 @@ openai-compatibility:
       - status: 502
         action: "continue"
       - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
+      - status: 503
+        action: "continue"
+      - status: 504
         action: "continue"
     api-key-entries: __SURPLUS_API_KEY_ENTRIES__
     models:
@@ -1622,6 +1663,8 @@ openai-compatibility:
         action: "continue-and-cooldown"
       - status: 503
         action: "continue"
+      - status: 504
+        action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
       - name: "__GPT_LUNA__"
@@ -1684,6 +1727,8 @@ openai-compatibility:
         action: "continue-and-cooldown"
       - status: 503
         action: "continue"
+      - status: 504
+        action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
       - name: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
@@ -1715,6 +1760,10 @@ openai-compatibility:
         action: "continue-and-cooldown"
       - status: 502
         action: "continue-and-cooldown"
+      - status: 503
+        action: "continue"
+      - status: 504
+        action: "continue"
     api-key-entries:
       - api-key: "__OPENROUTER_API_KEY__"
         proxy-url: "direct"
@@ -1808,6 +1857,10 @@ openai-compatibility:
         action: "continue-and-cooldown"
       - status: 502
         action: "continue-and-cooldown"
+      - status: 503
+        action: "continue"
+      - status: 504
+        action: "continue"
     api-key-entries:
       - api-key: "__OPENROUTER_API_KEY__"
         proxy-url: "direct"
@@ -1897,6 +1950,10 @@ openai-compatibility:
         action: "continue-and-cooldown"
       - status: 502
         action: "continue-and-cooldown"
+      - status: 503
+        action: "continue"
+      - status: 504
+        action: "continue"
     api-key-entries:
       - api-key: "__OPENROUTER_API_KEY__"
         proxy-url: "direct"
@@ -1986,6 +2043,10 @@ openai-compatibility:
         action: "continue-and-cooldown"
       - status: 502
         action: "continue-and-cooldown"
+      - status: 503
+        action: "continue"
+      - status: 504
+        action: "continue"
     api-key-entries:
       - api-key: "__OPENROUTER_API_KEY__"
         proxy-url: "direct"
@@ -2073,6 +2134,10 @@ openai-compatibility:
         action: "continue-and-cooldown"
       - status: 502
         action: "continue-and-cooldown"
+      - status: 503
+        action: "continue"
+      - status: 504
+        action: "continue"
     api-key-entries:
       - api-key: "__OPENROUTER_API_KEY__"
         proxy-url: "direct"
@@ -2285,6 +2350,10 @@ openai-compatibility:
         action: "continue-and-cooldown"
       - status: 502
         action: "continue-and-cooldown"
+      - status: 503
+        action: "continue"
+      - status: 504
+        action: "continue"
     api-key-entries:
       - api-key: "__OPENROUTER_API_KEY__"
         proxy-url: "direct"
