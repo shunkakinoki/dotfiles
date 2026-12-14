@@ -173,6 +173,7 @@ home-manager.lib.homeManagerConfiguration {
               MemoryMax = "48G";
               MemorySwapMax = "0";
               OOMPolicy = "continue";
+              LimitNOFILE = 65536;
               Environment = [
                 "HOME=${homeDir}"
                 "HERDR_ENV=1"
