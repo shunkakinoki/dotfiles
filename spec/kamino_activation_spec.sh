@@ -529,14 +529,28 @@ End
 Describe 'named-hosts/kamino/nix-gc.sh'
 NIX_GC_SCRIPT="$PWD/named-hosts/kamino/nix-gc.sh"
 
-It 'prunes stale t3-rollout and t3-browser-rollout gcroots, preserves fresh ones, runs bounded nix-collect-garbage, and optimises the store'
-mkdir -p "$TEST_ROOT/state/t3-rollout/stale-run" "$TEST_ROOT/state/t3-rollout/fresh-run" "$TEST_ROOT/state/t3-browser-rollout/stale-browser-run" "$TEST_ROOT/store-target"
+It 'prunes stale t3-rollout gcroots and orphaned nix build dirs, preserves fresh ones, runs bounded nix-collect-garbage, and optimises the store'
+mkdir -p \
+  "$TEST_ROOT/state/t3-rollout/stale-run" \
+  "$TEST_ROOT/state/t3-rollout/fresh-run" \
+  "$TEST_ROOT/state/t3-browser-rollout/stale-browser-run" \
+  "$TEST_ROOT/store-target" \
+  "$TEST_ROOT/builds/nix-stale-1/locked" \
+  "$TEST_ROOT/builds/nix-fresh-1" \
+  "$TEST_ROOT/builds/nix-active-child" \
+  "$TEST_ROOT/builds/keep-other"
 ln -s "$TEST_ROOT/store-target" "$TEST_ROOT/state/t3-rollout/stale-run/gcroot-1"
 ln -s "$TEST_ROOT/store-target" "$TEST_ROOT/state/t3-rollout/fresh-run/gcroot-1"
 ln -s "$TEST_ROOT/store-target" "$TEST_ROOT/state/t3-rollout/stale-link"
 ln -s "$TEST_ROOT/store-target" "$TEST_ROOT/state/t3-browser-rollout/stale-browser-run/deployment"
 touch -h -t 202501010000 "$TEST_ROOT/state/t3-rollout/stale-run/gcroot-1" "$TEST_ROOT/state/t3-rollout/stale-link" "$TEST_ROOT/state/t3-browser-rollout/stale-browser-run/deployment"
 touch -t 202501010000 "$TEST_ROOT/state/t3-rollout/stale-run" "$TEST_ROOT/state/t3-rollout/fresh-run" "$TEST_ROOT/state/t3-browser-rollout/stale-browser-run"
+touch "$TEST_ROOT/builds/nix-stale-1/locked/file"
+touch -t 202501010000 "$TEST_ROOT/builds/nix-stale-1/locked/file" "$TEST_ROOT/builds/nix-stale-1/locked" "$TEST_ROOT/builds/nix-stale-1"
+chmod 555 "$TEST_ROOT/builds/nix-stale-1/locked"
+chmod 444 "$TEST_ROOT/builds/nix-stale-1/locked/file"
+touch "$TEST_ROOT/builds/nix-active-child/recent-file"
+touch -t 202501010000 "$TEST_ROOT/builds/nix-active-child" "$TEST_ROOT/builds/keep-other"
 cat >"$TEST_ROOT/bin/nix-collect-garbage" <<'EOF'
 #!/usr/bin/env bash
 printf 'nix-collect-garbage %s\n' "$*" >>"$COMMAND_LOG"
@@ -546,26 +560,47 @@ cat >"$TEST_ROOT/bin/nix-store" <<'EOF'
 printf 'nix-store %s\n' "$*" >>"$COMMAND_LOG"
 EOF
 chmod +x "$TEST_ROOT/bin/nix-collect-garbage" "$TEST_ROOT/bin/nix-store"
-When run env XDG_STATE_HOME="$TEST_ROOT/state" PATH="$TEST_ROOT/bin:/usr/bin:/bin" COMMAND_LOG="$TEST_ROOT/commands" bash "$NIX_GC_SCRIPT"
+When run env XDG_STATE_HOME="$TEST_ROOT/state" KAMINO_NIX_GC_BUILDS_DIR="$TEST_ROOT/builds" PATH="$TEST_ROOT/bin:/usr/bin:/bin" COMMAND_LOG="$TEST_ROOT/commands" bash "$NIX_GC_SCRIPT"
 The status should be success
 The path "$TEST_ROOT/state/t3-rollout/stale-run" should not be exist
 The path "$TEST_ROOT/state/t3-rollout/stale-link" should not be exist
 The path "$TEST_ROOT/state/t3-browser-rollout/stale-browser-run" should not be exist
 The path "$TEST_ROOT/state/t3-rollout/fresh-run" should be exist
 The path "$TEST_ROOT/store-target" should be exist
-The contents of file "$TEST_ROOT/commands" should equal $'nix-collect-garbage --delete-older-than 3d\nnix-store --optimise'
+The path "$TEST_ROOT/builds/nix-stale-1" should not be exist
+The path "$TEST_ROOT/builds/nix-fresh-1" should be exist
+The path "$TEST_ROOT/builds/nix-active-child" should be exist
+The path "$TEST_ROOT/builds/keep-other" should be exist
+The contents of file "$TEST_ROOT/commands" should equal "$(printf 'chmod -R u+rwX -- %s/builds/nix-stale-1\nnix-collect-garbage --delete-older-than 2d\nnix-store --optimise' "$TEST_ROOT")"
+End
+
+It 'skips nix build dirs with active mounts and honors positive KAMINO_NIX_GC_BUILDS_AGE_MINUTES overrides'
+mkdir -p "$TEST_ROOT/builds/nix-mounted/proc" "$TEST_ROOT/builds/nix-old-custom"
+touch -t 202501010000 "$TEST_ROOT/builds/nix-mounted/proc" "$TEST_ROOT/builds/nix-mounted" "$TEST_ROOT/builds/nix-old-custom"
+printf '10 1 0:1 / %s/builds/nix-mounted/proc rw - proc proc rw\n' "$TEST_ROOT" >"$TEST_ROOT/mountinfo"
+When run env XDG_STATE_HOME="$TEST_ROOT/empty-state" KAMINO_NIX_GC_BUILDS_DIR="$TEST_ROOT/builds" KAMINO_NIX_GC_BUILDS_AGE_MINUTES=60 KAMINO_NIX_GC_MOUNTINFO="$TEST_ROOT/mountinfo" PATH="/usr/bin:/bin" bash "$NIX_GC_SCRIPT"
+The status should be success
+The error should include 'nix-collect-garbage not found on PATH'
+The path "$TEST_ROOT/builds/nix-mounted" should be exist
+The path "$TEST_ROOT/builds/nix-old-custom" should not be exist
 End
 
 It 'skips cleanly when nix-collect-garbage is not on PATH'
-When run env XDG_STATE_HOME="$TEST_ROOT/empty-state" PATH="/usr/bin:/bin" bash "$NIX_GC_SCRIPT"
+When run env XDG_STATE_HOME="$TEST_ROOT/empty-state" KAMINO_NIX_GC_BUILDS_DIR="$TEST_ROOT/empty-builds" PATH="/usr/bin:/bin" bash "$NIX_GC_SCRIPT"
 The status should be success
 The error should include 'nix-collect-garbage not found on PATH'
 End
 
 It 'rejects non-positive rollout age overrides'
-When run env KAMINO_NIX_GC_ROLLOUT_AGE_DAYS=0 XDG_STATE_HOME="$TEST_ROOT/empty-state" PATH="/usr/bin:/bin" bash "$NIX_GC_SCRIPT"
+When run env KAMINO_NIX_GC_ROLLOUT_AGE_DAYS=0 XDG_STATE_HOME="$TEST_ROOT/empty-state" KAMINO_NIX_GC_BUILDS_DIR="$TEST_ROOT/empty-builds" PATH="/usr/bin:/bin" bash "$NIX_GC_SCRIPT"
 The status should be failure
 The error should include 'Invalid KAMINO_NIX_GC_ROLLOUT_AGE_DAYS: 0'
+End
+
+It 'rejects non-positive builds age overrides'
+When run env KAMINO_NIX_GC_BUILDS_AGE_MINUTES=0 XDG_STATE_HOME="$TEST_ROOT/empty-state" KAMINO_NIX_GC_BUILDS_DIR="$TEST_ROOT/empty-builds" PATH="/usr/bin:/bin" bash "$NIX_GC_SCRIPT"
+The status should be failure
+The error should include 'Invalid KAMINO_NIX_GC_BUILDS_AGE_MINUTES: 0'
 End
 End
 End
