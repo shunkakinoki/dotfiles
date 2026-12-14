@@ -245,12 +245,11 @@ cleanup_client() {
 Before 'setup_client'
 After 'cleanup_client'
 
-It 'writes the Tailscale Serve URL without the gateway port'
+It 'writes the Beskar Tailscale Serve URL with the gateway port'
 When run bash -c 'HOME="'"$TEMP_HOME"'" OPENCLAW_CONFIG_PATH="'"$TEMP_HOME"'/generated-openclaw.json" bash "'"$PREPROCESSED_SCRIPT"'" >/dev/null 2>&1; cat "'"$TEMP_HOME"'/generated-openclaw.json"'
 The status should be success
 The output should include '"transport": "direct"'
-The output should include '"url": "wss://kyber.tail950b36.ts.net"'
-The output should not include '18789'
+The output should include '"url": "wss://beskar.tail950b36.ts.net:18789"'
 End
 It 'writes openclaw.json with 0600 permissions and 0700 state dir'
 # shellcheck disable=SC2016

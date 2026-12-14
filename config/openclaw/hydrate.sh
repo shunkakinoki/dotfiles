@@ -159,7 +159,7 @@ if [ "$MODE" = "gateway" ]; then
   echo "Generated openclaw gateway config at $CONFIG" >&2
 
 else
-  # Client mode (macOS): connect through kyber's Tailscale Serve endpoint
+  # Client mode (macOS): connect through beskar's Tailscale Serve endpoint
   CONFIG_DIR="$(dirname "$CONFIG")"
   mkdir -p "$CONFIG_DIR"
   TMP_CONFIG="$(mktemp "${CONFIG_DIR}/.openclaw.json.XXXXXX")"
@@ -170,7 +170,7 @@ else
     "mode": "remote",
     "remote": {
       "transport": "direct",
-      "url": "wss://kyber.tail950b36.ts.net",
+      "url": "wss://beskar.tail950b36.ts.net:18789",
       "token": "${GATEWAY_TOKEN}"
     }
   }
