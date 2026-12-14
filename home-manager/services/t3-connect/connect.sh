@@ -79,7 +79,8 @@ fi
 # Never stop a conflicting owner or remove the ownership database here.
 if "${T3_SYSTEMCTL:-systemctl}" --user cat t3code.service >/dev/null 2>&1; then
   "${T3_SYSTEMCTL:-systemctl}" --user start t3code.service
-  node "${T3_CHECK_SERVICE:?}"
+  T3_SERVICE_READY_TIMEOUT_MS="${T3_SERVICE_READY_TIMEOUT_MS:-300000}" \
+    node "${T3_CHECK_SERVICE:?}"
 fi
 
 # T3 owns its Serve route, but during an update handoff the outgoing server

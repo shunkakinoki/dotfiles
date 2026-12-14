@@ -346,6 +346,10 @@ let
         assert !(cfg.home.activation ? tailscaleServeRoutes);
         assert lib.hasInfix "Environment=T3CODE_HOST=127.0.0.1"
           cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
+        assert lib.hasInfix "TimeoutStartSec=330"
+          cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
+        assert lib.hasInfix "Environment=T3_SERVICE_READY_TIMEOUT_MS=300000"
+          cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
         assert lib.hasInfix "Environment=TMPDIR=%h/.t3/tmp"
           cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
         assert

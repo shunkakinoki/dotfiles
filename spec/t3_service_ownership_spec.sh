@@ -3,6 +3,7 @@
 
 Describe 'T3 serving process ownership'
 SCRIPT="$PWD/home-manager/services/t3-connect/check-service.cjs"
+NIX_MODULE="$PWD/home-manager/services/t3-connect/default.nix"
 setup() {
   T3_TEST_ROOT="$(mktemp -d)"
   export T3CODE_HOME="$T3_TEST_ROOT/t3" T3_PROC_ROOT="$T3_TEST_ROOT/proc"
@@ -18,6 +19,21 @@ cleanup() {
 }
 Before 'setup'
 After 'cleanup'
+
+It 'uses a five-minute default readiness timeout'
+When run grep -qF '|| 300000' "$SCRIPT"
+The status should be success
+End
+
+It 'gives the systemd readiness probe enough startup time'
+When run grep -qF 'TimeoutStartSec=330' "$NIX_MODULE"
+The status should be success
+End
+
+It 'passes the five-minute readiness timeout to the systemd service'
+When run grep -qF 'Environment=T3_SERVICE_READY_TIMEOUT_MS=300000' "$NIX_MODULE"
+The status should be success
+End
 
 It 'accepts a live server with launcher context inside the service'
 When run node "$SCRIPT"
