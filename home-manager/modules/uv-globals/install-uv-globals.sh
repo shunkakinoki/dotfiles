@@ -55,6 +55,7 @@ fi
 if [ "$(uname -s)" != "Darwin" ]; then
   EXCLUDED=$(printf '%s\n%s' "$EXCLUDED" "$(tomlq -r '.tool["uv-globals"].darwin[]?' "$PYPROJECT" 2>/dev/null || true)")
 fi
+EXCLUDED=$(printf '%s\n%s' "$EXCLUDED" "$(tomlq -r '.tool["uv-globals"].retired[]?' "$PYPROJECT" 2>/dev/null || true)")
 
 INSTALLED=$(uv tool list 2>/dev/null || true)
 
@@ -67,6 +68,7 @@ echo "$EXCLUDED" | while read -r name; do
   if echo "$INSTALLED" | grep -qE "^${name} "; then
     echo "Uninstalling $name (excluded on this host)..."
     uv tool uninstall "$name" || echo "Failed to uninstall $name"
+    rm -f "${HOME}/.local/bin/${name}"
   fi
   rm -f "${HOME}/.local/bin/python3-${name}"
 done

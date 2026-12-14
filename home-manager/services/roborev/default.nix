@@ -114,12 +114,11 @@ lib.mkIf enabled {
       MemoryMax = "32G";
     }
     // lib.optionalAttrs isMatic {
-      # The token-cost reconciler spawns `agentsview serve` in this cgroup; it
-      # keeps several threads runnable re-syncing watched session dirs. Load
+      # Keep review-worker housekeeping from inflating executor load. Load
       # average counts runnable threads regardless of weight, so only a quota
       # (throttled tasks leave the run queue) keeps it below the executor
       # floor's load5 <= nproc gate. Review workers mostly wait on model APIs
-      # and fit in the headroom above agentsview's ~2 cores.
+      # and fit in the available executor headroom.
       Nice = 10;
       CPUWeight = 20;
       IOWeight = 20;

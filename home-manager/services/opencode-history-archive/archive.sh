@@ -508,6 +508,75 @@ archive_jsonl_harnesses() {
   echo "harness-history-archive: host=${HOST_NAME} bucket=${BUCKET} archived=${archived} pruned=${pruned} cached=${skipped_cached} skipped_recent=${skipped_recent} skipped_held=${skipped_held} failed=${failed}" >&2
 }
 
+archive_and_prune_codex_thread_history() {
+  local now_epoch cutoff_ms today open_snap db label spec expired_count
+  now_epoch="$(date -u '+%s')"
+  cutoff_ms=$(((now_epoch - CODEX_THREAD_HISTORY_RETENTION_DAYS * 86400) * 1000))
+  today="$(date -u '+%Y-%m-%d')"
+  IFS=';' read -r -a specs <<<"$CODEX_THREAD_HISTORY_SPECS"
+  for spec in "${specs[@]}"; do
+    label="${spec%%:*}"
+    db="${spec#*:}"
+    [ -s "$db" ] && [ ! -L "$db" ] || continue
+    sqlite3 "$db" "SELECT 1 FROM sqlite_master WHERE type='table' AND name='thread_items';" 2>/dev/null | grep -qx 1 || continue
+    open_snap="${STAGE_DIR}/${label}-thread-open.txt"
+    build_open_paths_snapshot "$(dirname "$db")" "$open_snap"
+    expired_count="$(sqlite3 "$db" ".timeout 20000" "SELECT count(*) FROM (SELECT thread_id FROM thread_items GROUP BY thread_id HAVING MAX(created_at_ms) < ${cutoff_ms});" 2>/dev/null || echo 0)"
+    if [ "$expired_count" -gt 0 ]; then
+      local export_db="${STAGE_DIR}/${label}-thread-history-export.sqlite"
+      local export_zst="${export_db}.zst"
+      local ids="${STAGE_DIR}/${label}-expired-ids.txt"
+      sqlite3 "$db" ".timeout 20000" ".backup '${export_db}'" >/dev/null
+      sqlite3 "$export_db" "SELECT thread_id FROM thread_items GROUP BY thread_id HAVING MAX(created_at_ms) < ${cutoff_ms};" >"$ids"
+      local has_realtime=0
+      if sqlite3 "$db" "SELECT 1 FROM sqlite_master WHERE type='table' AND name='thread_realtime_items';" 2>/dev/null | grep -qx 1; then has_realtime=1; fi
+      local export_realtime_delete=""
+      if [ "$has_realtime" -eq 1 ]; then export_realtime_delete="DELETE FROM thread_realtime_items WHERE thread_id NOT IN (SELECT thread_id FROM expired);"; fi
+      sqlite3 "$export_db" <<SQL
+CREATE TEMP TABLE expired(thread_id TEXT PRIMARY KEY);
+.mode list
+.import '$ids' expired
+DELETE FROM thread_items WHERE thread_id NOT IN (SELECT thread_id FROM expired);
+DELETE FROM thread_turns WHERE thread_id NOT IN (SELECT thread_id FROM expired);
+DELETE FROM thread_history_projection_state WHERE thread_id NOT IN (SELECT thread_id FROM expired);
+$export_realtime_delete
+SQL
+      zstd -q -3 --rm "$export_db"
+      local key="${HARNESS_PREFIX}/${HOST_NAME}/${label}/thread-history/${today}/${now_epoch}.sqlite.zst"
+      if s3_upload_and_verify "$export_zst" "$key"; then
+        if [ "$CODEX_THREAD_HISTORY_PRUNE_LOCAL" = "1" ] && ! is_db_held "$db" "${open_snap}.after"; then
+          build_open_paths_snapshot "$(dirname "$db")" "${open_snap}.after"
+          local realtime_delete=""
+          if [ "$has_realtime" -eq 1 ]; then realtime_delete="DELETE FROM thread_realtime_items WHERE thread_id IN (SELECT thread_id FROM expired) AND thread_id NOT IN (SELECT thread_id FROM thread_items);"; fi
+          sqlite3 "$db" ".timeout 20000" <<SQL
+BEGIN IMMEDIATE;
+CREATE TEMP TABLE expired(thread_id TEXT PRIMARY KEY);
+.mode list
+.import '$ids' expired
+DELETE FROM thread_items WHERE thread_id IN (SELECT thread_id FROM expired)
+  AND thread_id IN (SELECT thread_id FROM thread_items GROUP BY thread_id HAVING MAX(created_at_ms) < ${cutoff_ms});
+DELETE FROM thread_turns WHERE thread_id IN (SELECT thread_id FROM expired)
+  AND thread_id NOT IN (SELECT thread_id FROM thread_items);
+$realtime_delete
+COMMIT;
+PRAGMA wal_checkpoint(TRUNCATE);
+SQL
+        fi
+      else
+        echo "warn: failed to upload ${label} thread history; keeping local rows" >&2
+      fi
+    fi
+    local free page db_bytes avail
+    free="$(sqlite3 "$db" 'PRAGMA freelist_count;' 2>/dev/null || echo 0)"
+    page="$(sqlite3 "$db" 'PRAGMA page_size;' 2>/dev/null || echo 0)"
+    db_bytes="$(file_size_bytes "$db")"
+    avail="$(df -PB1 "$(dirname "$db")" | awk 'NR==2 {print $4}')"
+    if [ $((free * page)) -ge $((CODEX_THREAD_HISTORY_VACUUM_MIN_FREELIST_MB * 1048576)) ] && [ "$avail" -ge $((2 * db_bytes)) ] && ! is_db_held "$db" "$open_snap"; then
+      SQLITE_TMPDIR="$(dirname "$db")" sqlite3 "$db" ".timeout 20000" 'PRAGMA temp_store = FILE; VACUUM; PRAGMA wal_checkpoint(TRUNCATE);' >/dev/null 2>&1 || true
+    fi
+  done
+}
+
 main() {
   load_env_file
   load_agents_prd_secrets
@@ -536,6 +605,10 @@ main() {
   HARNESS_MAX_FILES="${HARNESS_ARCHIVE_MAX_FILES:-250}"
   HARNESS_PRUNE_LOCAL="${HARNESS_ARCHIVE_PRUNE_LOCAL:-1}"
   HARNESS_HISTORY_SPECS="${HARNESS_HISTORY_SPECS:-pi:${HOME}/.pi/agent/sessions;codex:${HOME}/.codex/sessions;codex-t3:${HOME}/.codex-t3/sessions;claude:${HOME}/.claude/projects;claude-t3:${HOME}/.claude-t3/projects;claude-cliproxy:${HOME}/.claude-cliproxy/projects}"
+  CODEX_THREAD_HISTORY_RETENTION_DAYS="${CODEX_THREAD_HISTORY_RETENTION_DAYS:-14}"
+  CODEX_THREAD_HISTORY_PRUNE_LOCAL="${CODEX_THREAD_HISTORY_PRUNE_LOCAL:-1}"
+  CODEX_THREAD_HISTORY_VACUUM_MIN_FREELIST_MB="${CODEX_THREAD_HISTORY_VACUUM_MIN_FREELIST_MB:-256}"
+  CODEX_THREAD_HISTORY_SPECS="${CODEX_THREAD_HISTORY_SPECS:-codex:${HOME}/.codex/thread_history_1.sqlite;codex-t3:${HOME}/.codex-t3/thread_history_1.sqlite;codex-t3-cliproxy:${HOME}/.codex-t3/cliproxy/thread_history_1.sqlite}"
 
   if [ -n "${OPENCODE_ARCHIVE_HOST:-}" ]; then
     HOST_NAME="$OPENCODE_ARCHIVE_HOST"
@@ -563,6 +636,7 @@ main() {
   archive_main_databases
   archive_pass_databases
   archive_jsonl_harnesses
+  archive_and_prune_codex_thread_history
 }
 
 main "$@"
