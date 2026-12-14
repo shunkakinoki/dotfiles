@@ -526,8 +526,8 @@ archive_and_prune_codex_thread_history() {
       local export_db="${STAGE_DIR}/${label}-thread-history-export.sqlite"
       local export_zst="${export_db}.zst"
       local ids="${STAGE_DIR}/${label}-expired-ids.txt"
-      sqlite3 "$db" "SELECT thread_id FROM thread_items GROUP BY thread_id HAVING MAX(created_at_ms) < ${cutoff_ms};" >"$ids"
       sqlite3 "$db" ".timeout 20000" ".backup '${export_db}'" >/dev/null
+      sqlite3 "$export_db" "SELECT thread_id FROM thread_items GROUP BY thread_id HAVING MAX(created_at_ms) < ${cutoff_ms};" >"$ids"
       local has_realtime=0
       if sqlite3 "$db" "SELECT 1 FROM sqlite_master WHERE type='table' AND name='thread_realtime_items';" 2>/dev/null | grep -qx 1; then has_realtime=1; fi
       local export_realtime_delete=""
@@ -544,16 +544,19 @@ SQL
       zstd -q -3 --rm "$export_db"
       local key="${HARNESS_PREFIX}/${HOST_NAME}/${label}/thread-history/${today}/${now_epoch}.sqlite.zst"
       if s3_upload_and_verify "$export_zst" "$key"; then
-        if [ "$CODEX_THREAD_HISTORY_PRUNE_LOCAL" = "1" ] && ! is_db_held "$db" "$open_snap"; then
+        if [ "$CODEX_THREAD_HISTORY_PRUNE_LOCAL" = "1" ] && ! is_db_held "$db" "${open_snap}.after"; then
+          build_open_paths_snapshot "$(dirname "$db")" "${open_snap}.after"
           local realtime_delete=""
-          if [ "$has_realtime" -eq 1 ]; then realtime_delete="DELETE FROM thread_realtime_items WHERE thread_id IN (SELECT thread_id FROM expired);"; fi
+          if [ "$has_realtime" -eq 1 ]; then realtime_delete="DELETE FROM thread_realtime_items WHERE thread_id IN (SELECT thread_id FROM expired) AND thread_id NOT IN (SELECT thread_id FROM thread_items);"; fi
           sqlite3 "$db" ".timeout 20000" <<SQL
 BEGIN IMMEDIATE;
 CREATE TEMP TABLE expired(thread_id TEXT PRIMARY KEY);
 .mode list
 .import '$ids' expired
-DELETE FROM thread_items WHERE thread_id IN (SELECT thread_id FROM expired);
-DELETE FROM thread_turns WHERE thread_id IN (SELECT thread_id FROM expired);
+DELETE FROM thread_items WHERE thread_id IN (SELECT thread_id FROM expired)
+  AND thread_id IN (SELECT thread_id FROM thread_items GROUP BY thread_id HAVING MAX(created_at_ms) < ${cutoff_ms});
+DELETE FROM thread_turns WHERE thread_id IN (SELECT thread_id FROM expired)
+  AND thread_id NOT IN (SELECT thread_id FROM thread_items);
 $realtime_delete
 COMMIT;
 PRAGMA wal_checkpoint(TRUNCATE);
