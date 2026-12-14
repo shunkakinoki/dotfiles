@@ -33,9 +33,11 @@
       "source": "https://models.dev/api.json"
     },
     "openai-gpt-oss-120b": {
-      "input_cost_per_million_tokens": 0.15,
-      "output_cost_per_million_tokens": 0.6,
-      "source": "https://models.dev/api.json"
+      "input_cost_per_million_tokens": 0.07,
+      "output_cost_per_million_tokens": 0.3,
+      "cache_read_input_token_cost_per_million_tokens": 0.0105,
+      "cache_creation_input_token_cost_per_million_tokens": 0.07,
+      "source": "https://api.surplusintelligence.ai/v1/models"
     },
     "gemini-3.1-flash-lite": {
       "input_cost_per_million_tokens": 0.25,
@@ -44,9 +46,11 @@
       "source": "https://models.dev/api.json"
     },
     "gemma-4-26b-a4b-it": {
-      "input_cost_per_million_tokens": 0.1,
+      "input_cost_per_million_tokens": 0.094,
       "output_cost_per_million_tokens": 0.3,
-      "source": "https://models.dev/api.json"
+      "cache_read_input_token_cost_per_million_tokens": 0.049,
+      "cache_creation_input_token_cost_per_million_tokens": 0.094,
+      "source": "https://api.surplusintelligence.ai/v1/models"
     },
     "gemini-3-flash-preview": {
       "input_cost_per_million_tokens": 0.5,
@@ -131,9 +135,10 @@
       "source": "https://api.surplusintelligence.ai/v1/models"
     },
     "gemma-4-31b": {
-      "input_cost_per_million_tokens": 0.144,
-      "output_cost_per_million_tokens": 0.408,
-      "cache_read_input_token_cost_per_million_tokens": 0.06,
+      "input_cost_per_million_tokens": 0.12,
+      "output_cost_per_million_tokens": 0.34,
+      "cache_read_input_token_cost_per_million_tokens": 0.05,
+      "cache_creation_input_token_cost_per_million_tokens": 0.12,
       "source": "https://api.surplusintelligence.ai/v1/models"
     },
     "gemma-3-12b-it": {
@@ -281,6 +286,20 @@
       "output_cost_per_million_tokens": 0.4,
       "cache_read_input_token_cost_per_million_tokens": 0.0112,
       "cache_creation_input_token_cost_per_million_tokens": 0.075,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "nvidia-nemotron-3-nano-30b-a3b": {
+      "input_cost_per_million_tokens": 0.06,
+      "output_cost_per_million_tokens": 0.24,
+      "cache_read_input_token_cost_per_million_tokens": 0.012,
+      "cache_creation_input_token_cost_per_million_tokens": 0.06,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "qwen3-235b-a22b-2507": {
+      "input_cost_per_million_tokens": 0.1125,
+      "output_cost_per_million_tokens": 0.675,
+      "cache_read_input_token_cost_per_million_tokens": 0.0225,
+      "cache_creation_input_token_cost_per_million_tokens": 0.1125,
       "source": "https://api.surplusintelligence.ai/v1/models"
     },
     "free": {
