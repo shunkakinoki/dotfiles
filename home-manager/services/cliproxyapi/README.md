@@ -152,6 +152,9 @@ SURPLUS_API_KEY="..."
 COMMANDCODE_API_KEY="..."
 OLLAMA_API_KEY="..."
 NVIDIA_API_KEY="..."
+# Optional local FreeLLMAPI ($0 aggregator) spillover behind CLIProxyAPI
+# FREELLMAPI_API_KEY="freellmapi-..."
+# FREELLMAPI_BASE_URL="http://127.0.0.1:3001/v1"
 ```
 
 Every Surplus pool (`surplus-bulk` `/min99/v1` and `/min98/v1`,

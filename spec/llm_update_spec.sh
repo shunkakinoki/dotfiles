@@ -285,7 +285,7 @@ The status should be success
 End
 
 It 'registers the Surplus /min99 bulk pool and GPT-OSS 120B routes'
-When run bash -c "jq -e '.[\"gpt-oss-120b\"] == \"openai-gpt-oss-120b\" and .[\"qwen-27b\"] == \"qwen-3-8-27b\" and .[\"gemini-flash-lite\"] == \"gemini-3.1-flash-lite\" and .[\"gemma-26b\"] == \"gemma-4-26b-a4b-it\"' models.bulks.json >/dev/null && bulk=\$(sed -n '/name: \"surplus-bulk\"/,/name: \"surplus-deepseek-min95\"/p' config/cliproxyapi/config.template.yaml) && printf '%s\n' \"\$bulk\" | grep -Fq 'base-url: \"https://api.surplusintelligence.ai/min99/v1\"' && for id in qwen-3-8-27b openai-gpt-oss-120b gemini-3.1-flash-lite gemma-4-26b-a4b-it; do printf '%s\n' \"\$bulk\" | grep -A 1 \"name: \\\"\$id\\\"\" | grep -Fq 'alias: \"surplus-bulk\"' || exit 1; printf '%s\n' \"\$bulk\" | grep -A 1 \"name: \\\"\$id\\\"\" | grep -Fq \"alias: \\\"\$id\\\"\" || exit 1; done && sed -n '/name: \"surplus\"/,/name: \"openrouter-campaign\"/p' config/cliproxyapi/config.template.yaml | grep -A 1 'name: \"openai-gpt-oss-120b\"' | grep -Fq 'alias: \"openai-gpt-oss-120b\"'"
+When run bash -c "jq -e '.[\"gpt-oss-120b\"] == \"openai-gpt-oss-120b\" and .[\"qwen-27b\"] == \"qwen-3-8-27b\" and .[\"gemini-flash-lite\"] == \"gemini-3.1-flash-lite\" and .[\"gemma-26b\"] == \"gemma-4-26b-a4b-it\"' models.bulks.json >/dev/null && bulk=\$(sed -n '/name: \"surplus-bulk\"/,/name: \"surplus-deepseek-min95\"/p' config/cliproxyapi/config.template.yaml) && printf '%s\n' \"\$bulk\" | grep -Fq 'base-url: \"https://api.surplusintelligence.ai/min99/v1\"' && for id in qwen-3-8-27b openai-gpt-oss-120b gemini-3.1-flash-lite gemma-4-26b-a4b-it; do printf '%s\n' \"\$bulk\" | grep -A 1 \"name: \\\"\$id\\\"\" | grep -Fq 'alias: \"surplus-bulk\"' || exit 1; printf '%s\n' \"\$bulk\" | grep -A 1 \"name: \\\"\$id\\\"\" | grep -Fq \"alias: \\\"\$id\\\"\" || exit 1; done && sed -n '/name: \"surplus\"/,/name: \"openrouter-free\"/p' config/cliproxyapi/config.template.yaml | grep -A 1 'name: \"openai-gpt-oss-120b\"' | grep -Fq 'alias: \"openai-gpt-oss-120b\"'"
 The status should be success
 End
 
@@ -442,8 +442,8 @@ done"
 The status should be success
 End
 
-It 'maps the OpenRouter free router to the canonical alias'
-When run bash -c "section=\$(sed -n '/name: \"openrouter\"/,/name: \"z-ai\"/p' config/cliproxyapi/config.template.yaml); printf '%s\n' \"\$section\" | grep -q 'name: \"openrouter/free\"' && printf '%s\n' \"\$section\" | grep -q 'alias: \"free\"'"
+It 'maps the OpenRouter free tiers and isolated router fallback to the canonical alias'
+When run bash -c "section=\$(sed -n '/name: \"openrouter-free\"/,/name: \"z-ai\"/p' config/cliproxyapi/config.template.yaml); printf '%s\n' \"\$section\" | grep -q 'name: \"nvidia/nemotron-3-ultra-550b-a55b:free\"' && printf '%s\n' \"\$section\" | grep -q 'name: \"openrouter/free\"' && printf '%s\n' \"\$section\" | grep -q 'alias: \"free\"'"
 The status should be success
 End
 

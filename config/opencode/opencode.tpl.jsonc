@@ -15,6 +15,7 @@
       "**/.env.example": "allow",
       "**/.cli-proxy-api/**": "deny",
       "**/.config/agenix/**": "deny",
+      "**/.config/opencode/service.json": "deny",
       "**/.ssh/**": "deny",
       "**/.aws/**": "deny",
       "**/.hermes/.env": "deny",
