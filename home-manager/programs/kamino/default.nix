@@ -96,6 +96,8 @@ in
         # Tailscale SSH performs identity and host-key verification through
         # the tailnet; ordinary key-based SSH is not the managed default.
         StrictHostKeyChecking = "yes";
+        IdentityFile = lib.mkForce [ "/etc/ssh/ssh_host_ed25519_key" ];
+        IdentitiesOnly = "yes";
       };
     }) fleet.machines
   );

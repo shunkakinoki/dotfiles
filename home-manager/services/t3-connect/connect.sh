@@ -86,7 +86,7 @@ fi
 # removes it and the incoming one leaves it off when `tailscale serve status`
 # times out under load. Nothing retries, so the host stays unreachable.
 if [ -n "${T3_ENSURE_SERVE:-}" ]; then
-  "${T3_ENSURE_SERVE}" "${T3_SERVE_HTTPS_PORT:?}" "${T3_SERVE_LOCAL_PORT:?}" || true
+  bash "${T3_ENSURE_SERVE}" "${T3_SERVE_HTTPS_PORT:?}" "${T3_SERVE_LOCAL_PORT:?}" || true
 fi
 
 # Register projects only after the managed server is ready; CLI discovery must

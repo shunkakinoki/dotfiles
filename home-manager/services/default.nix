@@ -19,6 +19,7 @@ let
   docker = ./docker;
   bwrapApparmor = ./bwrap-apparmor;
   firewall = ./firewall;
+  freellmapi = ./freellmapi;
   dockerPostgres = ./docker-postgres;
   dotfilesUpdater = ./dotfiles-updater;
   herdr = ./herdr;
@@ -60,6 +61,7 @@ in
   dockerPostgres
   bwrapApparmor
   firewall
+  freellmapi
   dotfilesUpdater
   herdr
   hermes
