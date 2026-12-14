@@ -14,10 +14,13 @@ SCAN_TIMEOUT_SECONDS="${SECURE_DOTENV_SCAN_TIMEOUT_SECONDS:-30}"
 # Directories this user cannot traverse (root services write 0700 log
 # directories under home) are pruned: descending into them makes find exit
 # non-zero, and pipefail turns that into an activation failure.
+# Agents create and delete temp trees (~/.t3/tmp) during the scan; without
+# -ignore_readdir_race a directory vanishing mid-walk fails activation the same way.
 set +e
 @timeout@ --signal=TERM --kill-after=1s "${SCAN_TIMEOUT_SECONDS}s" \
   @nice@ -n 19 \
   @find@ "${HOME_DIR}" \
+  -ignore_readdir_race \
   -maxdepth 4 \
   \( \
   -path "${HOME_DIR}/.Trash" -o \

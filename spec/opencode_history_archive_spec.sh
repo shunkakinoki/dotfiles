@@ -116,6 +116,40 @@ make_sqlite_db() {
   sqlite3 "$path" "PRAGMA journal_mode=WAL; CREATE TABLE session(id TEXT, body TEXT); INSERT INTO session VALUES ('s1', 'hello world');" >/dev/null
 }
 
+It 'analyzes and checkpoints shared main DBs so a concurrent session drain keeps its lock window'
+cat >"$ENV_FILE" <<'EOF'
+TRACES_R2_ACCESS_KEY_ID="test-key"
+TRACES_R2_SECRET_ACCESS_KEY="test-secret"
+EOF
+
+make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-v2.db"
+sqlite3 "${OPENCODE_DATA_DIR}/opencode-v2.db" \
+  "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 2000)
+   INSERT INTO session SELECT 's' || i, 'body' FROM n;" >/dev/null
+
+cat >"${TEST_ROOT}/maintain-check.sh" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+bash "$1"
+sqlite3 "$2" "SELECT count(*) FROM sqlite_master WHERE name = 'sqlite_stat1';"
+EOF
+
+When run bash "${TEST_ROOT}/maintain-check.sh" "$SCRIPT" "${OPENCODE_DATA_DIR}/opencode-v2.db"
+The status should be success
+The output should equal 1
+The stderr should include 'maintenance opencode-v2.db: analyzed=yes checkpointed=yes'
+End
+
+It 'still maintains the main DBs when TRACES_R2 credentials are absent'
+: >"$ENV_FILE"
+make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-v2.db"
+
+When run bash "$SCRIPT"
+The status should be success
+The stderr should include 'maintenance opencode-v2.db'
+The stderr should include 'missing TRACES_R2_ACCESS_KEY_ID'
+End
+
 It 'skips cleanly without deleting anything when TRACES_R2 credentials are absent'
 : >"$ENV_FILE"
 make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-1111.db"
@@ -200,6 +234,26 @@ The status should be success
 The stderr should include 'archived=1 pruned=1'
 The path "${OPENCODE_DATA_DIR}/opencode-pass-a.db" should not be exist
 The path "${OPENCODE_DATA_DIR}/opencode-pass-b.db" should be file
+Assert [ -z "$(ls -A "$TMP_STAGE_ROOT")" ]
+End
+
+It 'stages under OPENCODE_ARCHIVE_STAGE_DIR without touching TMPDIR'
+cat >"$ENV_FILE" <<'EOF'
+TRACES_R2_ACCESS_KEY_ID="test-key"
+TRACES_R2_SECRET_ACCESS_KEY="test-secret"
+R2_ACCOUNT_ID="acct123"
+EOF
+
+stage_override="${TEST_ROOT}/disk-stage"
+export OPENCODE_ARCHIVE_STAGE_DIR="$stage_override"
+make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-staged.db"
+touch -t 202402030405 "${OPENCODE_DATA_DIR}/opencode-pass-staged.db"
+
+When run bash "$SCRIPT"
+The status should be success
+The stderr should include 'archived=1 pruned=1'
+Assert [ -d "$stage_override" ]
+Assert [ -z "$(ls -A "$stage_override")" ]
 Assert [ -z "$(ls -A "$TMP_STAGE_ROOT")" ]
 End
 

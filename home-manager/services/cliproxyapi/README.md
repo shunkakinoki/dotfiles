@@ -11,6 +11,7 @@ This directory contains the Nix-based configuration for the cliproxyapi service 
 3. **cliproxyapi-backup** - Wall-clock hourly job that syncs auth files and CPA Manager Plus analytics to S3 (kyber, beskar)
 4. **cliproxyapi-env-reload** - Path unit that re-renders and hot-reloads the config when `~/.cli-proxy-api/config.template.yaml`, `~/dotfiles/.env`, or `~/.config/cliproxyapi/removed-models` changes (every Linux host)
 5. **cliproxyapi-ingress** - Opt-in legacy public HTTPS reverse proxy (Caddy) for `cliproxy.shunkakinoki.com` bound to the host's public IPv4 (disabled by default; beskar uses `cloudflared-cliproxy`)
+6. **cliproxyapi-egress** - Timer that probes every Codex egress tunnel, moves a saturated host to another exit node from its pool, and rebinds the credentials that still have no green node (custody hosts)
 
 ### OAuth custody (kyber, beskar)
 
@@ -36,6 +37,7 @@ To move a credential to beskar, delete it on kyber through the management API
 | `start.sh` | Load .env, hydrate auth cache if needed, generate config, start service |
 | `ingress.sh` | Render Caddyfile bound to beskar's public IPv4 and proxy `cliproxy.shunkakinoki.com` to `127.0.0.1:8317` |
 | `wrapper.sh` | Load .env, sync auth cache, exec binary (for CLI usage) |
+| `egress.sh` | Probe Codex egress tunnels, switch a saturated host's exit node, and rebind credentials off saturated regions (timer) |
 
 ### Directory Structure
 
@@ -141,8 +143,8 @@ ALIYUN_TOKEN_PLAN_API_KEY="sk-sp-..."
 MORPH_API_KEY="..."
 VERBOO_API_KEY="..."
 SURPLUS_API_KEY="..."
-# Optional dedicated Surplus keys (comma-separated plural pools take precedence;
-# single keys and pools fall back to SURPLUS_API_KEY when unset)
+# Optional additional Surplus keys (all SURPLUS_* key families are unioned and
+# deduplicated across every Surplus route so every pool uses full account RPM)
 # SURPLUS_BULK_API_KEYS="first-bulk-key,second-bulk-key"
 # SURPLUS_BULK_API_KEY="..."
 # SURPLUS_DEEPSEEK_API_KEYS="first-deepseek-key,second-deepseek-key"
@@ -150,23 +152,21 @@ SURPLUS_API_KEY="..."
 COMMANDCODE_API_KEY="..."
 OLLAMA_API_KEY="..."
 NVIDIA_API_KEY="..."
+# Optional local FreeLLMAPI ($0 aggregator) spillover behind CLIProxyAPI
+# FREELLMAPI_API_KEY="freellmapi-..."
+# FREELLMAPI_BASE_URL="http://127.0.0.1:3001/v1"
 ```
 
-`SURPLUS_BULK_API_KEYS` (or singular `SURPLUS_BULK_API_KEY`) plus any
-`SURPLUS_BULK_API_KEY_*` env vars are optional (falling back to the shared
-`SURPLUS_API_KEYS`/`SURPLUS_API_KEY` + `SURPLUS_API_KEY_*` pool when unset) and
-feed the priority-302 `surplus-bulk` `/min99/v1` 8-model pool (`qwen-3-8-27b`,
-`openai-gpt-oss-120b`, `gemini-3.1-flash-lite`, `gemma-4-26b-a4b-it`,
-`gemini-3-flash-preview`, `gemini-3.8-flash`, `glm-5.3`, `glm-5.3-flash`) so
-multiple accounts/keys shard past the 1,200 RPM per-key ceiling.
-`SURPLUS_DEEPSEEK_API_KEYS` (or singular `SURPLUS_DEEPSEEK_API_KEY`) plus any
-`SURPLUS_DEEPSEEK_API_KEY_*` env vars feed the priority-302
-`surplus-deepseek-min95` (`/min95/v1`) and priority-301 `surplus-deepseek`
-(`/min90/v1`) routes. When unset, either falls back to the shared
-`SURPLUS_API_KEYS` / `SURPLUS_API_KEY` + `SURPLUS_API_KEY_*` pool (which also
-feeds the general `surplus` provider). Suffixed env vars (`*_API_KEY_*`) are
-sorted deterministically and deduplicated into each pool, and the same pattern
-applies to `OPENCODE_API_KEY_*` and `NVIDIA_API_KEY_*`.
+Every Surplus pool (`surplus-bulk` `/min99/v1` and `/min98/v1`,
+`surplus-deepseek-min95` `/min95/v1`, `surplus-deepseek` `/min90/v1`, and the
+general `surplus` provider) receives the deduplicated union of all configured
+`SURPLUS_API_KEY*`, `SURPLUS_BULK_API_KEY*`, and `SURPLUS_DEEPSEEK_API_KEY*`
+keys (with each pool's own prefix listed first, plural `*_API_KEYS` preferred
+over singular `*_API_KEY` within each prefix, and suffixed `*_API_KEY_*` vars
+sorted deterministically). That shards every Surplus route across every
+available account/key past the 1,200 RPM per-key ceiling. The same suffixed
+`*_API_KEY_*` expansion pattern applies to `OPENCODE_API_KEY_*` and
+`NVIDIA_API_KEY_*`.
 
 NVIDIA serves `deepseek-v4.1-flash`, `deepseek-v4-flash`, and `gemma-4-31b-it`
 at priority 120, after every other DeepSeek provider except OpenRouter. The
@@ -257,7 +257,6 @@ Each mapped OAuth credential names a different kamino host. That host's public
 address is the account's egress. Credentials not mapped in `kamino-tunnels.json`
 leave from kyber. The four `ollama-cloud` keys share kamino7. The Haiku-only
 credential uses kamino8.
-
 | Account | Host |
 | --- | --- |
 | dosages Codex | kamino1 |
@@ -271,6 +270,130 @@ credential uses kamino8.
 
 `claude-7e57bdb7-shunkakinoki@shunkakinoki.com.json` has no row, so it leaves
 from kyber. Filenames in `kamino-tunnels.json` are the match keys.
+
+#### Capacity errors never bench an account
+
+`transient-error-cooldown-seconds: -1` leaves 408, 500, 502, 503, 504, and
+520-526 without a cooldown. The setting is otherwise ignored: a Codex 502
+`server_is_overloaded` carries `Retry-After: ~310`, and the hinted delay wins
+over any configured number. One overloaded burst then benched all four accounts
+for five minutes, and every turn in that window got `auth_unavailable` from the
+router while the model still answered about one attempt in four. Without the
+cooldown the router spends its retry rounds instead, and a burst costs latency
+rather than availability. Quota cool-downs are a separate mechanism and are
+unaffected, so a spent plan is still parked.
+
+#### Codex egress rotation
+
+A Codex region can answer `server_is_overloaded` while every other region
+accepts work. `stream-bootstrap-buffering` hides that from the client, but the
+retry has nowhere to go when every Codex credential sits on its own fixed
+region, so the region has to change. `cliproxy-egress` (timer
+`cliproxyapi-egress`, every two minutes on the custody hosts) does the moving.
+Each probe is a 16-output-token request against the account's own quota, so the
+cadence is a deliberate trade: a region that saturates is caught inside one
+cooldown, for roughly 2k small requests per account per day.
+
+1. It probes each tunnel that `kamino-tunnels.json` maps to a `codex-`
+   credential with a 16-token streaming request through that tunnel's SOCKS
+   port, using the credential the mapping row names and the management
+   `api-call` endpoint, so the access token never leaves the host and the probe
+   fails rather than leaking out of the host's IP. The backend rejects
+   `stream: false`, and a saturated region reports itself inside the streamed
+   body, which is why the probe is streaming and the body is inspected. The
+   probe asks for the model the router is currently holding that account out of
+   (its live cooldown), falling back to `gpt-6.2-sol`, because a region can serve
+   one model and refuse another in the same minute. A cooldown that a passing
+   probe has outlived is cleared through the management API, so routing retries
+   the account at once instead of waiting out the deadline. A cooling account
+   has to pass `CLIPROXY_EGRESS_COOL_PROBE_PASSES` probes in a row (default 3),
+   and its first refusal is taken as final without the retries that forgive a
+   one-off error. A region can serve one short probe and then refuse the turns
+   it carries, which is how a host stayed green while clients kept
+   reconnecting. A tunnel can hold more than one cooling account after a
+   displacement, so every cooling account on it is probed with its own token and
+   model, and a cooldown is cleared when that account answers, when another
+   loaded account gets the same model through the same tunnel, or when another
+   tunnel proves the model is served at all. A refusal from a cooling account is
+   confirmed with another loaded account before the host is blamed: a throttled
+   plan returns 503 wherever it is moved, so only a tunnel that refuses the model
+   for every account is rotated off. Clearing the cooldown is what keeps one
+   overload burst from benching every account at once until the deadline while
+   the client sees a hard 503.
+2. A 5xx, an unreachable tunnel, or an overload message inside an otherwise
+   successful body marks that node red for 15 minutes. A 4xx stays green: a
+   spent account or an expired token says nothing about the region. Saturation
+   is reported per request, so for an account that is not cooling the probe has
+   to fail every attempt (`CLIPROXY_EGRESS_PROBE_ATTEMPTS`) before the node is
+   called red. A tunnel
+   that answers nothing is usually rebuilding its netmap, so the account is left
+   on it until `CLIPROXY_EGRESS_REBIND_DOWN_SECONDS` of silence have passed.
+   The timer runs every two minutes, because a model cooldown only lasts
+   minutes.
+3. `cliproxy-egress sweep` (timer `cliproxyapi-egress-sweep`, every 20 seconds)
+   probes each cooling account once and clears its cooldown if the model
+   answers. The upstream's own `Retry-After` benches an account for about five
+   minutes, longer than a full rotation pass, so without the sweep an account can
+   stay benched after the model started serving again. Capacity refusals no
+   longer reach this path (`transient-error-cooldown-seconds: -1`), so the sweep
+   only recovers quota cool-downs, which a spent plan re-arms by itself.
+4. A host that stays red is moved to another exit node from its `exit_node`
+   pool before its account is touched, because a region's capacity depends on
+   the hour and switching the host keeps the account on its own tunnel. The
+   pool is ordered by what each region did at this UTC hour: a region measured
+   green now is tried first, then one the fleet measured green, then an
+   unmeasured one, then one measured red. Equal standings are ordered by the
+   latency the region answered with, so a fast city wins over a slow one.
+   Records live under `geo_records` in the state file, keyed by region and hour
+   with each custody host's samples inside, so a host that has not tried a city
+   can still rank it by what its peers measured. Reordering needs
+   `CLIPROXY_EGRESS_MIN_GEO_SAMPLES` probes, so a single bad request does not
+   demote a region. A silent tunnel is not a regional verdict and is left out of
+   the record entirely. `status` prints that order's head as the HOUR column.
+   The daemon changes the exit node with `tailscale set --exit-node` over SSH,
+   waits for the new netmap, and probes the new region. Only the custody host
+   that holds the row's credential makes that choice, so two custody hosts
+   cannot overwrite each other. If the whole pool refuses work, the host returns
+   to the node it was on. A switch rewrites the source address of every
+   connection through that tunnel, which drops the streams that are open on it,
+   so a moved host is then left alone for `CLIPROXY_EGRESS_MOVE_SETTLE_SECONDS`
+   (default 1800): walking it again on the next pass would measure the netmap the
+   previous switch was still tearing down, and would cut a long turn that was
+   already streaming.
+4. A credential bound to a host with no working region left is rebound to the
+   least-loaded green node by rewriting `proxy_url` in its auth file under the
+   same `proxy-url.lock` that `start.sh` and `kamino-tunnel.sh` take. CLIProxyAPI
+   hot-reloads auth files and a request already in flight keeps the proxy it
+   dialled, so no turn is cut. An outage can crowd one tunnel with two
+   credentials, so a displaced credential is moved back to its own tunnel once
+   that host answers again; four tunnels carrying one account each is what keeps
+   Codex parallel.
+
+Only `codex-` auth files are ever rewritten, and only hosts whose mapping entry
+is a Codex credential are candidates, so Claude and Ollama egress never moves.
+
+Moves are otherwise sticky: a credential stays where it was moved, because a
+cold binding and a fresh upstream session cost more than sitting on a green
+node. The one exception is a displaced credential whose own tunnel is healthy
+again: it returns home once the host it was moved to holds more than one
+account, so an outage cannot leave one tunnel crowded while another idles.
+`start.sh` therefore honours a recorded move when it stamps `proxy_url` on a
+service start or config reload; the mapping is the baseline it falls back to.
+Placements and chosen exit nodes live in
+`~/.local/state/cliproxyapi/egress.json`. `reset` returns every host to its
+baseline exit node as well as dropping the bindings. A Nix switch re-runs
+activation, which applies the baseline, so a deploy starts the pool from the
+mapping again.
+
+```bash
+cliproxy-egress status                 # each node's last probe and the credentials on it
+cliproxy-egress rotate                 # what the timer runs
+cliproxy-egress reset                  # drop every move, re-derive from the mapping
+CLIPROXY_EGRESS_DRY_RUN=1 cliproxy-egress rotate   # probe and report, rewrite nothing
+```
+
+The fallback probe model is `gpt-6.2-sol`; override it with
+`CLIPROXY_EGRESS_MODEL`. A live cooldown's model takes precedence over it.
 
 A credential row may also set `model_family` to `haiku`, `sonnet`, `opus`, or
 `fable`. The Kyber renderer writes the corresponding `excluded_models` rules to

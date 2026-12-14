@@ -125,6 +125,10 @@ It 'has spec file for home-manager/services/cliproxyapi/scripts/common.sh'
 The path "spec/cliproxyapi_backup_spec.sh" should be exist
 End
 
+It 'has spec file for home-manager/services/cliproxyapi/scripts/egress.sh'
+The path "spec/cliproxyapi_egress_spec.sh" should be exist
+End
+
 It 'has spec file for home-manager/services/cliproxyapi/scripts/swap.sh'
 The path "spec/cliproxyapi_swap_spec.sh" should be exist
 End
@@ -287,6 +291,10 @@ End
 
 It 'has spec file for config/roborev/hydrate.sh'
 The path "spec/roborev_hydrate_spec.sh" should be exist
+End
+
+It 'has spec file for config/opencode/service-env.sh'
+The path "spec/opencode_service_env_spec.sh" should be exist
 End
 
 It 'has spec file for home-manager/modules/npm-globals/install-npm-globals.sh'
@@ -820,6 +828,7 @@ home-manager/services/cliproxyapi/scripts/backup.sh
 home-manager/services/cliproxyapi/scripts/backup-check.sh
 home-manager/services/cliproxyapi/scripts/common.sh
 home-manager/services/cliproxyapi/scripts/docker-start.sh
+home-manager/services/cliproxyapi/scripts/egress.sh
 home-manager/services/cliproxyapi/scripts/hydrate.sh
 home-manager/services/cliproxyapi/scripts/ingress.sh
 home-manager/services/cliproxyapi/scripts/start.sh
@@ -838,6 +847,8 @@ home-manager/services/docker-postgres/start-postgres.sh
 home-manager/services/docker/docker-setup.sh
 home-manager/services/docker/setup-docker.sh
 home-manager/services/dotfiles-updater/update.sh
+home-manager/services/freellmapi/scripts/docker-start.sh
+home-manager/services/freellmapi/scripts/start.sh
 home-manager/services/k3s/activate.sh
 home-manager/services/make-updater/update.sh
 home-manager/services/mempalace-exporter/export.sh

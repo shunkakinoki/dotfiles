@@ -226,6 +226,11 @@ in
       # reach of shared /tmp cleanup.
       Environment=TMPDIR=%h/.t3/tmp
       ExecStartPre=${pkgs.coreutils}/bin/install -d -m 0700 %h/.t3/tmp
+      ${lib.optionalString (config.home.username == "root") ''
+        # Chromium refuses to start its sandbox as root, which blocks T3's
+        # shared preview browser on root-owned Linux hosts.
+        Environment=T3CODE_SERVER_BROWSER_SANDBOX=0
+      ''}
       ${lib.optionalString (t3ServeRoute != null) ''
         Environment=T3CODE_TAILSCALE_SERVE=true
         Environment=T3CODE_TAILSCALE_SERVE_PORT=${toString t3ServeRoute.httpsPort}

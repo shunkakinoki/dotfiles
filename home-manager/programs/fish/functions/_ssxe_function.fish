@@ -27,7 +27,7 @@ function _ssxe_function --description "Run a Fish command once on local, Kyber, 
   end
 
   echo "==> matic"
-  command tailscale ssh shunkakinoki@matic "$remote_command"
+  command ssh matic "$remote_command"
   or begin
     echo "==> matic failed" >&2
     set failed 1

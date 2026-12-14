@@ -39,6 +39,47 @@ has_live_cwd() {
   [ -n "$(find /proc -mindepth 2 -maxdepth 2 -name cwd \( -lname "$entry" -o -lname "$entry/*" \) -print -quit 2>/dev/null)" ]
 }
 
+# Heavy dependency, build-cache, and VCS object trees can hold hundreds of
+# thousands of files. Test each directory's own mtime first so fresh installs
+# or rebuilds still count as recent activity, then prune its subtree while
+# continuing to inspect source files and git metadata (.git/HEAD, index, logs).
+find_recent_entry() {
+  local entry="$1" minutes="$2" target="$1"
+  # Appending "/." for real directories gives depth 0 a basename of ".", so an
+  # entry named like a pruned directory (for example "target" or ".cache") is
+  # never pruned at the root while still checking its own mtime.
+  if [ -d "$entry" ] && [ ! -L "$entry" ]; then
+    target="$entry/."
+  fi
+  find "$target" \
+    \( -newermt "-$minutes minutes" -print -quit \) \
+    -o \( -type d \( \
+    -name node_modules \
+    -o -name .turbo \
+    -o -name .next \
+    -o -name .nuxt \
+    -o -name .svelte-kit \
+    -o -name .vite \
+    -o -name .parcel-cache \
+    -o -name .venv \
+    -o -name venv \
+    -o -name target \
+    -o -name .cache \
+    -o -name __pycache__ \
+    -o -name .mypy_cache \
+    -o -name .pytest_cache \
+    -o -name .ruff_cache \
+    -o -name .pnpm-store \
+    -o -name .gradle \
+    -o -name Pods \
+    -o -name DerivedData \
+    -o -path '*/.git/objects' \
+    -o -path '*/.git/lfs/objects' \
+    -o -path '*/.git/modules/*/objects' \
+    \) -prune \) \
+    2>/dev/null
+}
+
 prune_stale_entries() {
   local dir="$1" name="${2:-*}" minutes="${3:-$((age_days * 1440))}" mode="${4:-}" entry recent base common
   [ -d "$dir" ] || return 0
@@ -52,10 +93,14 @@ prune_stale_entries() {
     if has_live_cwd "$entry"; then
       continue
     fi
+    # Unpushed worktrees are never removed; skip walking their trees entirely.
+    if [ "$mode" = pushed ]; then
+      [ -n "$(git -C "$entry" branch -r --contains HEAD 2>/dev/null)" ] || continue
+    fi
     # A tool can keep writing inside a directory whose own mtime stays old.
     # A scan that fails partway cannot prove the tree is idle, so keep it.
-    if [ -d "$entry" ]; then
-      recent=$(find "$entry" -newermt "-$minutes minutes" -print -quit 2>/dev/null) || continue
+    if [ -d "$entry" ] && [ ! -L "$entry" ]; then
+      recent=$(find_recent_entry "$entry" "$minutes") || continue
       [ -n "$recent" ] && continue
     fi
     common=
@@ -68,6 +113,7 @@ prune_stale_entries() {
       [ -z "$(git -C "$entry" status --porcelain 2>/dev/null || echo dirty)" ] || continue
       # Ignored files are build output except local secrets, which exist nowhere else.
       [ -z "$(git -C "$entry" ls-files --others --ignored --exclude-standard -- ':(glob)**/.env*' 2>/dev/null || echo kept)" ] || continue
+      # Re-check pushed state right before deletion in case a commit landed during the scan.
       [ -n "$(git -C "$entry" branch -r --contains HEAD 2>/dev/null)" ] || continue
       common=$(git -C "$entry" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || continue
     fi

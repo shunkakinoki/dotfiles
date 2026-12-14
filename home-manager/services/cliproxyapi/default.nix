@@ -106,6 +106,23 @@ let
 
   quotaCli = pkgs.writeShellScriptBin "cliproxy-quota" (builtins.readFile quotaScript);
 
+  # Only hosts that hold OAuth auth files and run the kamino tunnels can move a
+  # credential's egress, so the rotation never runs anywhere else.
+  egressScript = pkgs.replaceVars ./scripts/egress.sh {
+    jq = "${pkgs.jq}/bin/jq";
+    curl = "${pkgs.curl}/bin/curl";
+    flock = "${pkgs.flock}/bin/flock";
+    ssh = "${pkgs.openssh}/bin/ssh";
+    mapping = "${kaminoMapping}";
+    management_url =
+      if objectstoreEnabled then
+        "http://127.0.0.1:8317/v0/management"
+      else
+        "https://beskar.tail950b36.ts.net:8317/v0/management";
+  };
+
+  egressCli = pkgs.writeShellScriptBin "cliproxy-egress" (builtins.readFile egressScript);
+
   kaminoTunnelScript = pkgs.replaceVars ./scripts/kamino-tunnel.sh {
     jq = "${pkgs.jq}/bin/jq";
     flock = "${pkgs.flock}/bin/flock";
@@ -161,7 +178,11 @@ in
       ''
     );
 
-    home.packages = [ quotaCli ] ++ lib.optional pkgs.stdenv.hostPlatform.isDarwin cliWrapper;
+    home.packages = [
+      quotaCli
+    ]
+    ++ lib.optional objectstoreEnabled egressCli
+    ++ lib.optional pkgs.stdenv.hostPlatform.isDarwin cliWrapper;
 
     # Main service
     launchd.agents.cliproxyapi = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
@@ -390,6 +411,73 @@ in
         OnCalendar = "*-*-* 04:00:00 UTC";
         Persistent = true;
         Unit = "cliproxyapi-backup.service";
+      };
+      Install.WantedBy = [ "timers.target" ];
+    };
+
+    # A saturated Codex region is regional, so the fix is moving the account's
+    # egress, not waiting: probe each tunnel and rebind the credentials whose
+    # region refuses work. Short interval, cheap probe, sticky moves.
+    systemd.user.services.cliproxyapi-egress = lib.mkIf objectstoreEnabled {
+      Unit.Description = "Keep Codex credentials on egress nodes with capacity";
+      Unit.X-SwitchMethod = "keep-old";
+      Unit.StartLimitIntervalSec = 0;
+      Service = {
+        Type = "oneshot";
+        ExecStart = "${pkgs.bash}/bin/bash ${egressScript} rotate";
+        Environment = "PATH=${
+          lib.makeBinPath [
+            pkgs.bash
+            pkgs.coreutils
+            pkgs.gnugrep
+            pkgs.gnused
+          ]
+        }:/usr/bin";
+        UMask = "0077";
+      };
+    };
+
+    systemd.user.timers.cliproxyapi-egress = lib.mkIf objectstoreEnabled {
+      Unit.Description = "Rotate Codex egress away from saturated regions";
+      Timer = {
+        OnBootSec = "3min";
+        # The client's own cooldown lasts minutes, so the timer has to be shorter
+        # than that or a refusal comes and goes between two probes.
+        OnUnitActiveSec = "2min";
+        Unit = "cliproxyapi-egress.service";
+      };
+      Install.WantedBy = [ "timers.target" ];
+    };
+
+    # The upstream benches an account for its own Retry-After, about five
+    # minutes, and a full rotation pass takes longer than that. Clearing on the
+    # first probe that answers needs its own short timer or a turn that the model
+    # would have served still fails for the whole deadline.
+    systemd.user.services.cliproxyapi-egress-sweep = lib.mkIf objectstoreEnabled {
+      Unit.Description = "Clear Codex cooldowns that a serving model has outlived";
+      Unit.X-SwitchMethod = "keep-old";
+      Unit.StartLimitIntervalSec = 0;
+      Service = {
+        Type = "oneshot";
+        ExecStart = "${pkgs.bash}/bin/bash ${egressScript} sweep";
+        Environment = "PATH=${
+          lib.makeBinPath [
+            pkgs.bash
+            pkgs.coreutils
+            pkgs.gnugrep
+            pkgs.gnused
+          ]
+        }:/usr/bin";
+        UMask = "0077";
+      };
+    };
+
+    systemd.user.timers.cliproxyapi-egress-sweep = lib.mkIf objectstoreEnabled {
+      Unit.Description = "Clear stale Codex cooldowns while the model is served";
+      Timer = {
+        OnBootSec = "90s";
+        OnUnitActiveSec = "20s";
+        Unit = "cliproxyapi-egress-sweep.service";
       };
       Install.WantedBy = [ "timers.target" ];
     };

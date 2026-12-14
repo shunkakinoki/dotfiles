@@ -406,8 +406,9 @@ When run bash -c '
       for f in config/opencode/opencode.tpl.jsonc config/opencode/opencode.jsonc; do
         grep -Fq "\"**/.cli-proxy-api/**\": \"deny\"" "'"$PWD"'/$f" || exit 1
         grep -Fq "\"**/.config/agenix/**\": \"deny\"" "'"$PWD"'/$f" || exit 2
-        grep -Fq "\"**/.t3/userdata/secrets/**\": \"deny\"" "'"$PWD"'/$f" || exit 3
-        grep -Fq "\"doppler secrets*\": \"deny\"" "'"$PWD"'/$f" || exit 4
+        grep -Fq "\"**/.config/opencode/service.json\": \"deny\"" "'"$PWD"'/$f" || exit 3
+        grep -Fq "\"**/.t3/userdata/secrets/**\": \"deny\"" "'"$PWD"'/$f" || exit 4
+        grep -Fq "\"doppler secrets*\": \"deny\"" "'"$PWD"'/$f" || exit 5
       done
       echo ok
     '
@@ -1028,6 +1029,7 @@ When run bash -c '
         grep -Fq -- "--ulimit core=0:0" "'"$PWD"'/$f" || { echo "missing core ulimit in $f"; exit 2; }
       done
       jq -e ".customManagers | map(.managerFilePatterns[]) | index(\"/^home-manager/services/docker-postgres/start-postgres\\\\.sh$/\") != null" "'"$PWD"'/renovate.json" >/dev/null || exit 3
+      jq -e "[.packageRules[] | select(.minimumReleaseAgeBehaviour == \"timestamp-optional\")] | length > 0 and all(.automerge == false and .platformAutomerge == false)" "'"$PWD"'/renovate.json" >/dev/null || exit 18
       ! grep -Fq -- "--remote-debugging-port=9222" "'"$PWD"'/home-manager/services/obsidian/obsidian-headless.sh" || exit 4
       grep -Fq "LimitCORE=0" "'"$PWD"'/config/k3s/k3s.service" || exit 5
       ! grep -Fq "LimitCORE=infinity" "'"$PWD"'/config/k3s/k3s.service" || exit 6

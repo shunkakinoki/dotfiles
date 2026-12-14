@@ -348,6 +348,10 @@ let
           cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
         assert lib.hasInfix "Environment=TMPDIR=%h/.t3/tmp"
           cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
+        assert
+          !(lib.hasInfix "T3CODE_SERVER_BROWSER_SANDBOX=0"
+            cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text
+          );
         assert lib.hasInfix "sweep-tmp.sh" (
           toString cfg.systemd.user.services.t3-tmp-sweep.Service.ExecStart
         );
@@ -453,6 +457,8 @@ let
           cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
         assert lib.hasInfix "Environment=T3CODE_HOST=127.0.0.1"
           cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
+        assert lib.hasInfix "Environment=T3CODE_SERVER_BROWSER_SANDBOX=0"
+          cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
         # Ubuntu ships the desktop libraries; a Nix-built copy would break every
         # agent the service spawns with GLIBC_ABI_GNU2_TLS, so the unit must not
         # pin LD_LIBRARY_PATH and the launcher selects at runtime.
@@ -465,6 +471,11 @@ let
         assert cfg.programs.ssh.settings.kamino1.data.HostName == "kamino1.tail950b36.ts.net";
         assert cfg.programs.ssh.settings.kamino2.data.User == "root";
         assert cfg.programs.ssh.settings.kamino10.data.HostName == "kamino10.tail950b36.ts.net";
+        assert
+          cfg.programs.ssh.settings.kamino6.data.IdentityFile == [
+            "/etc/ssh/ssh_host_ed25519_key"
+          ];
+        assert cfg.programs.ssh.settings.kamino6.data.IdentitiesOnly == "yes";
         assert
           cfg.programs.ssh.settings.kamino-ci-boxes.data.header
           == "Host kamino8 kamino8.tail950b36.ts.net kamino9 kamino9.tail950b36.ts.net kamino10 kamino10.tail950b36.ts.net kamino11 kamino11.tail950b36.ts.net kamino12 kamino12.tail950b36.ts.net kamino13 kamino13.tail950b36.ts.net kamino14 kamino14.tail950b36.ts.net kamino15 kamino15.tail950b36.ts.net";
@@ -895,6 +906,8 @@ let
           cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
         assert lib.hasInfix "Environment=T3CODE_TAILSCALE_SERVE_PORT=443"
           cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
+        assert lib.hasInfix "Environment=T3CODE_SERVER_BROWSER_SANDBOX=0"
+          cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
         assert cfg.home.sessionVariables.CLIPROXY_BASE_URL == "http://127.0.0.1:8317";
         assert cfg.systemd.user.sessionVariables.CLIPROXY_BASE_URL == "http://127.0.0.1:8317";
         assert lib.hasInfix "http://127.0.0.1:8317/v1" (
@@ -1000,10 +1013,10 @@ let
             "crabbox"
           ];
         assert lib.hasInfix " 10443 18080" cfg.home.activation.tailscaleServeRoutes.data;
-        assert !(lib.hasInfix " 8443 3773" cfg.home.activation.tailscaleServeRoutes.data);
+        assert !(lib.hasInfix " 443 3773" cfg.home.activation.tailscaleServeRoutes.data);
         assert lib.hasInfix "Environment=T3CODE_TAILSCALE_SERVE=true"
           cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
-        assert lib.hasInfix "Environment=T3CODE_TAILSCALE_SERVE_PORT=8443"
+        assert lib.hasInfix "Environment=T3CODE_TAILSCALE_SERVE_PORT=443"
           cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
         assert lib.hasInfix "CPUWeight=1000"
           cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;

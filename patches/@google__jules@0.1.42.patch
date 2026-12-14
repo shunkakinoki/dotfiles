@@ -1,0 +1,43 @@
+diff --git a/index.cjs b/index.cjs
+index 3e8740cea00d1dcea6251878f28e4067b9c1aca2..33ebb63af55b692b42bf103a4b2502d10e9b8fc7 100644
+--- a/index.cjs
++++ b/index.cjs
+@@ -206,34 +206,21 @@ function downloadFromUrl(url, destinationPath, logFn) {
+ function extractTarball(tarballPath, destinationPath, logFn) {
+     logFn(`\n🌀 Starting extraction from: ${tarballPath}`);
+ 
+-    return new Promise((resolve, reject) => {
+-        const stream = fs
+-            .createReadStream(tarballPath)
+-            .pipe(zlib.createGunzip()) // Decompress the gzip stream
+-            .pipe(
+-                // Extract only the specified binary file to the destination directory
+-                tar.extract({ cwd: destinationPath }, BINARY_NAMES),
+-            );
+-
+-        // Handle successful extraction
+-        stream.on("finish", () => {
++    // tar 8 dropped the extract stream; it reads and gunzips `file` itself.
++    return tar
++        .extract({ file: tarballPath, cwd: destinationPath }, BINARY_NAMES)
++        .then(() => {
+             logFn(
+                 `✅ Successfully extracted ${BINARY_NAMES} to ${destinationPath}`,
+             );
+             for (const name of BINARY_NAMES) {
+                 const finalBinPath = path.join(destinationPath, name);
+-                // Set executable permissions (e.g., rwxr-xr-x) on Unix-like systems
+                 if (process.platform !== "win32") {
+                     fs.chmodSync(finalBinPath, 0o755);
+                     logFn(`🔑 Set executable permissions for ${finalBinPath}`);
+                 }
+             }
+-            resolve();
+         });
+-
+-        // Handle errors during the stream process
+-        stream.on("error", reject);
+-    });
+ }
+ 
+ // --- Actions ---

@@ -285,7 +285,40 @@ The status should be success
 End
 
 It 'registers the Surplus /min99 bulk pool and GPT-OSS 120B routes'
-When run bash -c "jq -e '.[\"gpt-oss-120b\"] == \"openai-gpt-oss-120b\" and .[\"qwen-27b\"] == \"qwen-3-8-27b\" and .[\"gemini-flash-lite\"] == \"gemini-3.1-flash-lite\" and .[\"gemma-26b\"] == \"gemma-4-26b-a4b-it\"' models.json >/dev/null && bulk=\$(sed -n '/name: \"surplus-bulk\"/,/name: \"surplus-deepseek-min95\"/p' config/cliproxyapi/config.template.yaml) && printf '%s\n' \"\$bulk\" | grep -Fq 'base-url: \"https://api.surplusintelligence.ai/min99/v1\"' && for id in qwen-3-8-27b openai-gpt-oss-120b gemini-3.1-flash-lite gemma-4-26b-a4b-it; do printf '%s\n' \"\$bulk\" | grep -A 1 \"name: \\\"\$id\\\"\" | grep -Fq 'alias: \"surplus-bulk\"' || exit 1; printf '%s\n' \"\$bulk\" | grep -A 1 \"name: \\\"\$id\\\"\" | grep -Fq \"alias: \\\"\$id\\\"\" || exit 1; done && sed -n '/name: \"surplus\"/,/name: \"openrouter-campaign\"/p' config/cliproxyapi/config.template.yaml | grep -A 1 'name: \"openai-gpt-oss-120b\"' | grep -Fq 'alias: \"openai-gpt-oss-120b\"'"
+When run bash -c "jq -e '.[\"gpt-oss-120b\"] == \"openai-gpt-oss-120b\" and .[\"qwen-27b\"] == \"qwen-3-8-27b\" and .[\"gemini-flash-lite\"] == \"gemini-3.1-flash-lite\" and .[\"gemma-26b\"] == \"gemma-4-26b-a4b-it\"' models.bulks.json >/dev/null && bulk=\$(sed -n '/name: \"surplus-bulk\"/,/name: \"surplus-deepseek-min95\"/p' config/cliproxyapi/config.template.yaml) && printf '%s\n' \"\$bulk\" | grep -Fq 'base-url: \"https://api.surplusintelligence.ai/min99/v1\"' && for id in qwen-3-8-27b openai-gpt-oss-120b gemini-3.1-flash-lite gemma-4-26b-a4b-it; do printf '%s\n' \"\$bulk\" | grep -A 1 \"name: \\\"\$id\\\"\" | grep -Fq 'alias: \"surplus-bulk\"' || exit 1; printf '%s\n' \"\$bulk\" | grep -A 1 \"name: \\\"\$id\\\"\" | grep -Fq \"alias: \\\"\$id\\\"\" || exit 1; done && sed -n '/name: \"surplus\"/,/name: \"openrouter-free\"/p' config/cliproxyapi/config.template.yaml | grep -A 1 'name: \"openai-gpt-oss-120b\"' | grep -Fq 'alias: \"openai-gpt-oss-120b\"'"
+The status should be success
+End
+
+check_surplus_catalogs() {
+  python3 - <<'PY'
+import json, re
+from pathlib import Path
+
+bulk = set(json.loads(Path("models.bulks.json").read_text()).values())
+pi = {m["id"]: m for m in json.loads(Path("config/pi/models.json").read_text())["providers"]["cliproxyapi"]["models"]}
+prices = json.loads(Path("config/tokscale/custom-pricing.json").read_text())["models"]
+config = Path("config/opencode/opencode.jsonc").read_text()
+providers = json.loads(re.sub(r"(?m)^\s*//.*$", "", config))["provider"]
+tools = {"glm-5.4", "glm-4.5-air", "qwen3-coder"}
+for model in tools | {"qwen3-coder-next", "deepseek-v3.1", "qwen3-coder-30b-a3b-instruct"}:
+    assert model in bulk, model
+    entry, rate = pi[model], prices[model]
+    for provider in ("cliproxyapi", "shunkakinoki"):
+        client = providers[provider]["models"][model]
+        assert client["tool_call"] == (model in tools), model
+        inputs = ["text", "image", "video"] if model == "glm-5.4" else ["text"]
+        assert client["modalities"]["input"] == inputs, model
+        assert entry["input"] == [kind for kind in inputs if kind != "video"], model
+        assert client["limit"] == {"context": entry["contextWindow"], "output": entry["maxTokens"]}, model
+        assert client["cost"]["input"] == entry["cost"]["input"] == rate["input_cost_per_million_tokens"], model
+        assert client["cost"]["output"] == entry["cost"]["output"] == rate["output_cost_per_million_tokens"], model
+        assert client["cost"]["cache_read"] == entry["cost"]["cacheRead"] == rate["cache_read_input_token_cost_per_million_tokens"], model
+        assert client["cost"]["cache_write"] == entry["cost"]["cacheWrite"] == rate["cache_creation_input_token_cost_per_million_tokens"], model
+PY
+}
+
+It 'aligns Surplus chat and coding models across Pi, both OpenCode providers and Tokscale'
+When call check_surplus_catalogs
 The status should be success
 End
 
@@ -300,7 +333,7 @@ The status should be success
 End
 
 It 'renders T3 Code favorites and model selections from models.json'
-When run bash -c "jq -e '([.favorites[].model, .defaultModelSelection.model, .fallbackModelSelection.model, .textGenerationModelSelection.model, .reviewGuideModelSelection.model] | all(test(\"__[A-Z0-9_]+__\")))' config/t3code/server-settings.tpl.json >/dev/null && jq -e --slurpfile m models.json '(.favorites | any(.provider == \"opencode\" and .model == (\"shunkakinoki/\" + \$m[0][\"deepseek-flash-uncensored\"]))) and (.favorites | any(.provider == \"claude-cliproxy\" and .model == \$m[0][\"claude-opus\"])) and (.favorites | any(.provider == \"codex-cliproxy\" and .model == \$m[0][\"gpt-sol\"])) and (.favorites | any(.provider == \"antigravity\" and .model == \$m[0][\"gemini-neon\"])) and .defaultModelSelection.model == \$m[0][\"claude-opus\"] and .fallbackModelSelection.model == \$m[0][\"gpt-sol\"] and .textGenerationModelSelection.model == \$m[0][\"gpt-luna\"] and .reviewGuideModelSelection.model == \$m[0][\"gpt-sol\"]' config/t3code/server-settings.json >/dev/null"
+When run bash -c "jq -e '([.favorites[].model, .defaultModelSelection.model, .fallbackModelSelection.model, .textGenerationModelSelection.model, .reviewGuideModelSelection.model] | all(test(\"__[A-Z0-9_]+__\")))' config/t3code/server-settings.tpl.json >/dev/null && jq -e --slurpfile m models.json '(.favorites | any(.provider == \"opencode\" and .model == (\"shunkakinoki/\" + \$m[0][\"deepseek-flash-uncensored\"]))) and (.favorites | any(.provider == \"claude-cliproxy\" and .model == \$m[0][\"claude-opus\"])) and (.favorites | any(.provider == \"codex-cliproxy\" and .model == \$m[0][\"gpt-astra\"])) and (.favorites | any(.provider == \"claude-cliproxy\" and .model == \$m[0][\"claude-fable\"])) and (.favorites | any(.provider == \"antigravity\" and .model == \$m[0][\"gemini-neon\"])) and .defaultModelSelection == {instanceId: \"codex\", model: \$m[0][\"gpt-astra\"]} and .fallbackModelSelection.model == \$m[0][\"gpt-sol\"] and .textGenerationModelSelection.model == \$m[0][\"gpt-luna\"] and .reviewGuideModelSelection.model == \$m[0][\"gpt-sol\"]' config/t3code/server-settings.json >/dev/null"
 The status should be success
 End
 
@@ -409,8 +442,8 @@ done"
 The status should be success
 End
 
-It 'maps the OpenRouter free router to the canonical alias'
-When run bash -c "section=\$(sed -n '/name: \"openrouter\"/,/name: \"z-ai\"/p' config/cliproxyapi/config.template.yaml); printf '%s\n' \"\$section\" | grep -q 'name: \"openrouter/free\"' && printf '%s\n' \"\$section\" | grep -q 'alias: \"free\"'"
+It 'maps the OpenRouter free tiers and isolated router fallback to the canonical alias'
+When run bash -c "section=\$(sed -n '/name: \"openrouter-free\"/,/name: \"z-ai\"/p' config/cliproxyapi/config.template.yaml); printf '%s\n' \"\$section\" | grep -q 'name: \"nvidia/nemotron-3-ultra-550b-a55b:free\"' && printf '%s\n' \"\$section\" | grep -q 'name: \"openrouter/free\"' && printf '%s\n' \"\$section\" | grep -q 'alias: \"free\"'"
 The status should be success
 End
 
@@ -420,7 +453,7 @@ The status should be success
 End
 
 It 'hydrates the versioned Aliyun DeepSeek model behind the canonical alias'
-When run bash -c "section=\$(sed -n '/name: \"aliyun\"/,/name: \"opencode\"/p' config/cliproxyapi/config.template.yaml); printf '%s\n' \"\$section\" | grep -q 'name: \"deepseek-v4-flash-0731\"' && printf '%s\n' \"\$section\" | grep -q 'alias: \"deepseek-v4.1-flash\"'"
+When run bash -c "section=\$(sed -n '/name: \"aliyun\"/,/name: \"opencode\"/p' config/cliproxyapi/config.template.yaml); grep -q 'name: \"deepseek-v4-flash-0731\"' <<<\"\$section\" && grep -q 'alias: \"deepseek-v4.1-flash\"' <<<\"\$section\""
 The status should be success
 End
 
@@ -434,8 +467,13 @@ When run bash -c "! grep -E '^      - name: \"(stealth/|[^_\"]*-free\")' config/
 The status should be success
 End
 
+It 'hydrates every bulk model from models.bulks.json and keeps keys disjoint from models.json'
+When run bash -c "jq -en --slurpfile core models.json --slurpfile bulk models.bulks.json '[(\$core[0] | keys[]) as \$k | select(\$bulk[0] | has(\$k)) | \$k] | length == 0' >/dev/null && jq -r '.[]' models.bulks.json | while IFS= read -r id; do grep -Fq \"name: \\\"\$id\\\"\" config/cliproxyapi/config.template.yaml || grep -Fq \"alias: \\\"\$id\\\"\" config/cliproxyapi/config.template.yaml || { echo \"missing bulk model: \$id\"; exit 1; }; done"
+The status should be success
+End
+
 It 'only exposes the routed models through the compatibility aliases'
-When run bash -c "allowed=\$(jq -r '.[\"gpt-luna\"], .[\"gpt-oss-120b\"], .[\"qwen-27b\"], .[\"qwen-235b\"], .[\"kimi-k2-thinking\"], .[\"qwen-3-5-flash\"], .[\"nemotron-30b\"], .[\"gemini-flash\"], .[\"gemini-flash-lite\"], .[\"gemini-flash-preview\"], .[\"gemma-26b\"], .[\"glm-5-3\"], .[\"glm-5-3-flash\"], .[\"deepseek-flash\"], .[\"deepseek-flash-uncensored\"], .[\"gemini-neon\"], (.[\"gemini-neon\"] + (\"-low\", \"-medium\", \"-high\", \"-xhigh\"))' models.json; jq -r '.[]' models.free.json; printf '%s\n' surplus-bulk deepseek-v4-flash deepseek-v4.1-flash gemma-4-31b-it priority:free claude-haiku claude-haiku-5-5); while IFS= read -r alias; do [ \"\$alias\" = free ] || printf '%s\n' \"\$allowed\" | grep -Fxq \"\$alias\" || { echo \"unexpected alias: \$alias\"; exit 1; }; done < <(sed -n 's/^[[:space:]]*alias: \"\\(.*\\)\"/\\1/p' config/cliproxyapi/config.template.yaml)"
+When run bash -c "allowed=\$(jq -r '.[\"gpt-luna\"], .[\"gemini-flash\"], .[\"deepseek-flash\"], .[\"deepseek-flash-uncensored\"], .[\"gemini-neon\"], (.[\"gemini-neon\"] + (\"-low\", \"-medium\", \"-high\", \"-xhigh\"))' models.json; jq -r '.[]' models.bulks.json; jq -r '.[]' models.free.json; printf '%s\n' surplus-bulk deepseek-v4-flash deepseek-v4.1-flash priority:free claude-haiku claude-haiku-5-5); while IFS= read -r alias; do [ \"\$alias\" = free ] || printf '%s\n' \"\$allowed\" | grep -Fxq \"\$alias\" || { echo \"unexpected alias: \$alias\"; exit 1; }; done < <(sed -n 's/^[[:space:]]*alias: \"\\(.*\\)\"/\\1/p' config/cliproxyapi/config.template.yaml)"
 The status should be success
 End
 End
@@ -514,6 +552,7 @@ mkdir -p "$FIXTURE/scripts" "$FIXTURE/config/codex/profiles"
 cp -f "$SCRIPT" "$FIXTURE/scripts/llm-update.sh"
 cp -f config/codex/profiles/*.tpl.toml "$FIXTURE/config/codex/profiles/"
 jq '.["gpt-astra"] = "astra-fixture" | .["gpt-sol"] = "sol-fixture" | .["gpt-luna"] = "luna-fixture"' models.json >"$FIXTURE/models.json"
+cp -f models.bulks.json "$FIXTURE/models.bulks.json"
 cp -f models.free.json "$FIXTURE/models.free.json"
 When run bash -c 'bash "$1/scripts/llm-update.sh" >/dev/null && for profile in cliproxy-astra cliproxy-sol cliproxy-luna cliproxy; do grep "^model = " "$1/config/codex/profiles/$profile.config.toml"; done' _ "$FIXTURE"
 The status should be success
@@ -570,6 +609,7 @@ setup_provider_override_fixture() {
   mkdir -p "$TEMP_ROOT/scripts" "$TEMP_ROOT/config/cliproxyapi"
   cp -f "$SCRIPT" "$TEMP_ROOT/scripts/llm-update.sh"
   cp -f "$PWD/models.json" "$TEMP_ROOT/models.json"
+  cp -f "$PWD/models.bulks.json" "$TEMP_ROOT/models.bulks.json"
   cp -f "$PWD/models.free.json" "$TEMP_ROOT/models.free.json"
 
   cat >"$TEMP_ROOT/config/cliproxyapi/config.tpl.yaml" <<'EOF'
@@ -605,6 +645,7 @@ setup_failure_fixture() {
   mkdir -p "$TEMP_ROOT/scripts" "$(dirname "$TARGET")"
   cp -f "$SCRIPT" "$TEMP_ROOT/scripts/llm-update.sh"
   cp -f "$PWD/models.json" "$TEMP_ROOT/models.json"
+  cp -f "$PWD/models.bulks.json" "$TEMP_ROOT/models.bulks.json"
   cp -f "$PWD/models.free.json" "$TEMP_ROOT/models.free.json"
   cp -f "$PWD/home-manager/programs/fish/functions/_pixelh_function.tpl.fish" "$TEMP_ROOT/home-manager/programs/fish/functions/_pixelh_function.tpl.fish"
   printf 'sentinel\n' >"$TARGET"
@@ -638,6 +679,21 @@ End
 It 'preserves generated outputs when jq is unavailable'
 When run bash -c "PATH='$MOCK_BIN:$REAL_BIN_DIRS' bash '$TEMP_ROOT/scripts/llm-update.sh' >/dev/null 2>&1 || true; cat '$TARGET'"
 The output should equal 'sentinel'
+End
+
+It 'fails cleanly when models.bulks.json is missing'
+rm -f "$TEMP_ROOT/models.bulks.json"
+When run bash "$TEMP_ROOT/scripts/llm-update.sh"
+The status should be failure
+The stderr should include 'models.bulks.json not found'
+End
+
+It 'fails cleanly when models.bulks.json duplicates a key from models.json'
+jq '. + {"gpt-luna": "duplicate-model"}' "$PWD/models.bulks.json" >"$TEMP_ROOT/models.bulks.json"
+When run bash "$TEMP_ROOT/scripts/llm-update.sh"
+The status should be failure
+The stderr should include 'duplicate model keys'
+The stderr should include 'gpt-luna'
 End
 End
 

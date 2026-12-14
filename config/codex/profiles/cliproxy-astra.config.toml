@@ -1,4 +1,4 @@
-model = "gpt-6-astra"
+model = "gpt-6.3-astra"
 model_context_window = 400000
 model_auto_compact_token_limit = 360000
 model_provider = "cliproxyapi"

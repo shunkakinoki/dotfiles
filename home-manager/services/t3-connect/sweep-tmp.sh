@@ -8,6 +8,44 @@ minutes="${T3_TMP_SWEEP_MINUTES:-1440}"
 [ -d "$root" ] || exit 0
 status=0
 
+# Heavy dependency, build-cache, and VCS object trees can hold hundreds of
+# thousands of files. Test each directory's own mtime first so fresh installs
+# or rebuilds still count as recent activity, then prune its subtree while
+# continuing to inspect source files and git metadata (.git/HEAD, index, logs).
+find_recent_entry() {
+  local entry="$1" target="$1"
+  if [ -d "$entry" ] && [ ! -L "$entry" ]; then
+    target="$entry/."
+  fi
+  find "$target" \
+    \( -newermt "-$minutes minutes" -print -quit \) \
+    -o \( -type d \( \
+    -name node_modules \
+    -o -name .turbo \
+    -o -name .next \
+    -o -name .nuxt \
+    -o -name .svelte-kit \
+    -o -name .vite \
+    -o -name .parcel-cache \
+    -o -name .venv \
+    -o -name venv \
+    -o -name target \
+    -o -name .cache \
+    -o -name __pycache__ \
+    -o -name .mypy_cache \
+    -o -name .pytest_cache \
+    -o -name .ruff_cache \
+    -o -name .pnpm-store \
+    -o -name .gradle \
+    -o -name Pods \
+    -o -name DerivedData \
+    -o -path '*/.git/objects' \
+    -o -path '*/.git/lfs/objects' \
+    -o -path '*/.git/modules/*/objects' \
+    \) -prune \) \
+    2>/dev/null
+}
+
 # Open files, working directories, and command lines that name an entry keep
 # it. Processes exit during the scan, so find's status cannot gate the sweep.
 in_use=$(
@@ -25,7 +63,7 @@ while IFS= read -r -d '' entry; do
   fi
   # A tool can keep writing inside a directory whose own mtime stays old.
   # A scan that fails partway cannot prove the tree is idle, so keep it.
-  recent=$(find "$entry" -newermt "-$minutes minutes" -print -quit 2>/dev/null) || continue
+  recent=$(find_recent_entry "$entry") || continue
   [ -n "$recent" ] && continue
   rm -rf -- "$entry" || status=1
 done < <(find "$root" -mindepth 1 -maxdepth 1 -print0)

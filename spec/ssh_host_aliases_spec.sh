@@ -61,13 +61,12 @@ SSH_ARG=echo
 SSH_ARG=hello world'
 End
 
-It 'preserves the existing Matic Tailscale shortcut and its arguments'
+It 'forwards remote command arguments through the Matic shortcut'
 When run fish --no-config -c 'source home-manager/programs/fish/functions/_matic_function.fish; _matic_function echo "hello world"'
 The status should be success
-The output should eq 'TAILSCALE_ARG=ssh
-TAILSCALE_ARG=shunkakinoki@matic
-TAILSCALE_ARG=echo
-TAILSCALE_ARG=hello world'
+The output should eq 'SSH_ARG=matic
+SSH_ARG=echo
+SSH_ARG=hello world'
 End
 
 It 'works in Bash with the same generated aliases'

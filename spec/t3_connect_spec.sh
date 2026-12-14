@@ -33,7 +33,7 @@ MOCK
 cleanup() {
   mock_bin_cleanup
   rm -rf "$T3_TEST_ROOT"
-  unset T3_TEST_ROOT T3CODE_HOME npm_config_cache T3_PREPARE_RUNTIME T3_SETUP_BROWSER T3_REAL_NPM T3_PTY_PROBE T3_CONNECT_PROJECT GHQ_ROOT T3_CONNECT_WORKER_PROJECT T3_CHECK_SERVICE T3_SERVICE_CLI T3_ENSURE_SERVICE
+  unset T3_TEST_ROOT T3CODE_HOME npm_config_cache T3_PREPARE_RUNTIME T3_SETUP_BROWSER T3_REAL_NPM T3_PTY_PROBE T3_CONNECT_PROJECT GHQ_ROOT T3_CONNECT_WORKER_PROJECT T3_CHECK_SERVICE T3_SERVICE_CLI T3_ENSURE_SERVICE T3_ENSURE_SERVE T3_SERVE_HTTPS_PORT T3_SERVE_LOCAL_PORT
 }
 
 Before 'setup'
@@ -397,6 +397,23 @@ mock_npx_project
 When run bash "$SCRIPT"
 The status should be failure
 The stderr should include 'network unavailable'
+End
+End
+
+Describe 'Tailscale Serve route restore'
+Before 'mock_registry'
+
+It 'runs a non-executable pkgs.replaceVars T3_ENSURE_SERVE script through bash'
+ensure_serve="$T3_TEST_ROOT/ensure-tailscale-serve.sh"
+printf '#!/usr/bin/env bash\nprintf "ensure-serve %%s\\n" "$*" >>"$MOCK_LOG"\n' >"$ensure_serve"
+chmod 0444 "$ensure_serve"
+export T3_ENSURE_SERVE="$ensure_serve"
+export T3_SERVE_HTTPS_PORT=443
+export T3_SERVE_LOCAL_PORT=3773
+When run bash "$SCRIPT"
+The status should be success
+The contents of file "$MOCK_LOG" should include 'ensure-serve 443 3773'
+The stderr should not include 'Permission denied'
 End
 End
 End

@@ -6,15 +6,18 @@
   wayland.windowManager.hyprland = {
     enable = true;
     package = pkgs.hyprland;
-    configType = "hyprlang";
+    configType = "lua";
     systemd.enable = false;
     extraConfig = ''
-      exec-once = noctalia
-      exec-once = ${pkgs.hyprshell}/bin/hyprshell run &
-      exec-once = ${pkgs.hyprpolkitagent}/libexec/hyprpolkitagent
-      exec-once = sleep 3 && ${pkgs.eww}/bin/eww open clock-widget
+      hl.on("hyprland.start", function()
+        hl.exec_cmd("noctalia")
+        hl.exec_cmd("${pkgs.hyprshell}/bin/hyprshell run &")
+        hl.exec_cmd("${pkgs.hyprpolkitagent}/libexec/hyprpolkitagent")
+        hl.exec_cmd("sleep 3 && ${pkgs.eww}/bin/eww open clock-widget")
+      end)
     ''
-    + builtins.readFile ./hyprland.conf;
+    + "\n"
+    + builtins.readFile ./hyprland.lua;
   };
 
   # Shells expose native addon dependencies through LD_LIBRARY_PATH. UWSM
@@ -23,6 +26,10 @@
   # the matching C++ runtime for the compositor closure.
   xdg.configFile."uwsm/env".text = ''
     unset LD_LIBRARY_PATH
+    export XCURSOR_THEME=Adwaita
+    export XCURSOR_SIZE=24
+    export HYPRCURSOR_THEME=Adwaita
+    export HYPRCURSOR_SIZE=24
   '';
 
   xdg.configFile."hypr/scripts/toggle-terminal.sh" = {

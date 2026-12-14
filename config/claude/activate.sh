@@ -18,6 +18,10 @@ for dir in ~/.claude ~/.claude-cliproxy; do
   chmod 644 "$dir/settings.json"
 done
 
+# Ruler writes global Claude instructions to ~/.claude/CLAUDE.md, so symlink
+# T3 Code's isolated config dir to the same file.
+ln -sfn "$HOME/.claude/CLAUDE.md" "$HOME/.claude-cliproxy/CLAUDE.md"
+
 # Claude Code keeps UI acknowledgements in its own state file, not settings.json,
 # and rewrites that file at runtime, so the declared keys are merged in.
 for state in ~/.claude.json ~/.claude-cliproxy/.claude.json; do

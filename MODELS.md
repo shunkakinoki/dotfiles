@@ -22,26 +22,19 @@ Never hand-edit a generated config. Edit the `.tpl.*` file, regenerate, and comm
 | `__CLAUDE_OPUS__` | `claude-opus-5-5` |
 | `__CLAUDE_SONNET__` | `claude-sonnet-5-5` |
 | `__CLAUDE_HAIKU__` | `claude-haiku-5-5` |
-| `__GPT_ASTRA__` | `gpt-6-astra` |
+| `__GPT_ASTRA__` | `gpt-6.3-astra` |
 | `__GPT_SOL__` | `gpt-6.2-sol` |
 | `__GPT_LUNA__` | `gpt-6-luna` |
-| `__GPT_OSS_120B__` | `openai-gpt-oss-120b` |
 | `__GPT_IMAGE__` | `gpt-image-2` |
 | `__GEMINI_FLASH__` | `gemini-3.8-flash` |
-| `__GEMINI_FLASH_LITE__` | `gemini-3.1-flash-lite` |
-| `__GEMINI_FLASH_PREVIEW__` | `gemini-3-flash-preview` |
 | `__GEMINI_NEON__` | `gemini-4-neon` |
 | `__DEEPSEEK_FLASH__` | `deepseek-v4.1-flash-1017` |
 | `__DEEPSEEK_FLASH_UNCENSORED__` | `deepseek-v4.1-flash-uncensored` |
-| `__GLM_5_3__` | `glm-5.3` |
-| `__GLM_5_3_FLASH__` | `glm-5.3-flash` |
 | `__GEMMA_LOCAL__` | `gemma3:4b` |
-| `__GEMMA_26B__` | `gemma-4-26b-a4b-it` |
 | `__MINIMAX__` | `minimax-m3` |
 | `__KIMI__` | `kimi-k3` |
 | `__GROK__` | `grok-4.6` |
 | `__QWEN__` | `qwen3.6-plus` |
-| `__QWEN_27B__` | `qwen-3-8-27b` |
 | `__QWEN_LOCAL__` | `qwen3.5-0.8b-optiq` |
 
 This table is the complete set of keys in [models.json](models.json). Every key
@@ -67,6 +60,80 @@ because the upstream ID differs from the canonical one:
 | `__DEEPSEEK_FLASH_0731__` | `deepseek-v4-flash-0731` | Aliyun, aliased back to `deepseek-v4.1-flash-1017` |
 | `__DEEPSEEK_FLASH_ZEN__` | `deepseek-v4-flash` | OpenCode Zen, aliased back to `deepseek-v4.1-flash-1017` |
 
+## Media generation
+
+[models.image.json](models.image.json) and [models.video.json](models.video.json)
+list the exact provider IDs approved for image and video generation. The first
+ID in each list is the default. Use only IDs from the list for the requested
+medium. If the list is missing, invalid or empty, stop before generating.
+
+Model approval covers generation only. A person must review and approve each
+image or video separately before use or publication.
+
+These catalogs are independent of the CLI aliases and provider routing.
+`make llm-update` leaves them unchanged. When the approved IDs or their order
+change, update the corresponding catalog and [its tests](spec/media_models_spec.sh)
+together. Run `shellspec spec/media_models_spec.sh` to verify both lists.
+
+## Bulk models
+
+[models.bulks.json](models.bulks.json) is the source of truth for Surplus bulk
+marketplace models routed through CLIProxy
+([config.tpl.yaml](config/cliproxyapi/config.tpl.yaml)). Keys in
+`models.bulks.json` must be disjoint from [models.json](models.json);
+`make llm-update` feeds both files through the same placeholder generator, so
+every bulk key produces `__<KEY>__`, `__<KEY>_PRETTY__`, and `__<KEY>_NONDOT__`
+substitutions.
+
+### Bulk routing rules
+
+1. Try the exact model on `/min99/v1`, then the ranked alternatives below.
+   Repeat on `/min98/v1`, skipping the requested model in each fallback list.
+2. Keep native GPT, Claude, and Grok flagships out of the bulk catalog.
+   The open-weight GPT-OSS models are eligible.
+3. Restrict `/min95/v1` to explicitly listed lower-cost routes. Exclude
+   `glm-5.4`, `glm-5.3`, `gemini-3.8-flash`, `gemini-3-6-flash`,
+   `gemini-3-flash-preview`, `gemini-3-5-flash-lite`, `qwen3.6-27b`,
+   `minimax-m2.5`, and `kimi-k2-thinking` as upstreams (and as aliases,
+   except `qwen3.6-27b`, which falls back to the lower-cost `/min95/v1`
+   workhorses). This includes the shared pool and DeepSeek spillover.
+
+Bulk and DeepSeek spillover use this sub-$1/1B Artificial Analysis ranking at both
+upper discount floors.
+
+```
+qwen-3-8-27b -> qwen3.6-27b -> openai-gpt-oss-120b -> qwen3-235b-a22b-2507
+```
+
+A fallback can have a shorter context window or output limit than the requested
+model. On bulk and DeepSeek spillover routes, HTTP 400 responses matching
+`context_length_exceeded`, `maximum context length` or `max_tokens is too large`
+advance to the next route without cooling down the seller. This lets long
+GLM 5.4 requests reach the exact `/min98/v1` route after shorter-context
+`/min99/v1` alternatives refuse them.
+
+The following chat and coding models use only those two Surplus floors.
+Limits, tool support (`supported_features`), and USD list prices per million
+tokens come from the [Surplus catalog](https://api.surplusintelligence.ai/v1/models).
+OpenCode accepts all three GLM 5.4 input types (text, image and video).
+The [Pi model schema](https://pi.dev/schemas/models.schema.json) permits
+only text and image inputs.
+Tokscale reports list prices for the requested alias. The seller discount
+and the actual fallback model can change the billed cost.
+
+| Model | Context | Max output | Tools advertised | Input | Output |
+| --- | ---: | ---: | --- | ---: | ---: |
+| `glm-5.4` | 1,000,000 | 131,072 | Yes | 1.40 | 4.40 |
+| `qwen3-coder-next` | 256,000 | 16,000 | No | 0.12 | 0.80 |
+| `glm-4.5-air` | 128,000 | 32,768 | Yes | 0.17 | 0.98 |
+| `deepseek-v3.1` | 128,000 | 8,000 | No | 0.26 | 0.975 |
+| `qwen3-coder` | 256,000 | 65,536 | Yes | 0.30 | 1.00 |
+| `qwen3-coder-30b-a3b-instruct` | 256,000 | 16,000 | No | 0.11 | 0.44 |
+
+When changing a bulk model, update the registry, CLIProxy routes and payload
+filter, [Pi](config/pi/models.tpl.json), both [OpenCode](config/opencode/opencode.tpl.jsonc)
+providers, and [Tokscale](config/tokscale/custom-pricing.json). Run `make llm-update`.
+
 ## Free campaign models
 
 [models.free.json](models.free.json) holds time-limited free models served by
@@ -86,7 +153,7 @@ When a campaign ends, delete the key and its `models:` entry in
 CLIProxy serves the Codex OAuth models (`__GPT_LUNA__`, `__GPT_SOL__`,
 `__GPT_ASTRA__`, `gpt-5.6-terra`, `gpt-5.5`), the DeepSeek compatibility
 aliases (`deepseek-v4.1-flash-1017` and `deepseek-v4.1-flash-uncensored`), `free`, and
-the `models.free.json` models. Models that Codex OAuth
+the bulk and `models.free.json` models. Models that Codex OAuth
 cannot serve are removed with `oauth-excluded-models`, which matches upstream
 IDs and has no negation, so a new upstream Codex model is served until it is
 added there.
@@ -211,16 +278,22 @@ above it is cooling down or unavailable.
 | Provider | Priority | DeepSeek / Surplus models served |
 | --- | --- | --- |
 | `morph-deepseek` | 304 | `morph-dsv41flash-abliterated` -> `deepseek-v4.1-flash-uncensored` only |
-| `surplus-bulk` | 302 | `/min99/v1` 8-model pool (`qwen-3-8-27b`, `openai-gpt-oss-120b`, `gemini-3.1-flash-lite`, `gemma-4-26b-a4b-it`, `gemini-3-flash-preview`, `gemini-3.8-flash`, `glm-5.3`, `glm-5.3-flash`) exposed under each exact model ID (for per-model tokscale attribution) and `surplus-bulk` |
+| `surplus-bulk` | 302 | `/min99/v1` exact bulk IDs and the shared `surplus-bulk` alias for chat models |
+| `surplus-bulk-fallback*` | 301-298 | Ranked `/min99/v1` sub-$1/1B alternatives for each exact alias |
 | `surplus-deepseek-min95` | 302 | `/min95/v1` `deepseek-v4.1-flash` and `deepseek-v4.1-flash-1017` aliased to `deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash`, `deepseek-v4-flash` |
 | `surplus-deepseek` | 301 | `/min90/v1` `deepseek-v4.1-flash` and `deepseek-v4.1-flash-1017` aliased to `deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash`, `deepseek-v4-flash` |
-| `surplus-bulk-min98` | 295 | `/min98/v1` bulk tier serving the same exact model IDs and `surplus-bulk` once every `/min99/v1` tier refuses |
+| `surplus-bulk-min98` | 295 | `/min98/v1` exact IDs and shared pool |
+| `surplus-bulk-min98-fallback*` | 294-291 | Ranked `/min98/v1` sub-$1/1B alternatives |
+| `surplus-bulk-min95*` | 285-282 | Eligible `/min95/v1` models, then Qwen 3.8 27B, GPT-OSS 120B and Qwen3 235B |
+| `surplus-deepseek-bulk-*` | 140-126 | DeepSeek spillover through the same ranked alternatives and three lower-cost `/min95/v1` targets |
+| `freellmapi`, `freellmapi-fallback` | 98-97 | Optional local FreeLLMAPI (`auto:smart` / `auto:balanced`) `$0` spillover between OpenRouter NVIDIA `:free` tiers and `openrouter/free` |
 | `ollama-cloud` | 300 | `deepseek-v4.1-flash` aliased to `deepseek-v4.1-flash-1017` |
 | `aliyun` | 200 | `deepseek-v4-flash-0731` aliased to `deepseek-v4.1-flash-1017` |
 | `verboo`, `commandcode` | 150 | `deepseek-v4-flash-0731` aliased to `deepseek-v4.1-flash-1017` |
 | `openrouter` | 100 | `deepseek/deepseek-v4.1-flash` aliased to `deepseek-v4.1-flash-1017` |
 | `opencode` | 90 | `deepseek-v4-flash` aliased to `deepseek-v4.1-flash-1017` |
 | `surplus` | 150 | `openai-gpt-oss-120b`, `gpt-6-luna`, `deepseek-v4.1-flash-uncensored` (explicit uncensored alias only), and standard `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1017`, `deepseek-v4-flash` spillover |
+
 Standard `deepseek-v4.1-flash-1017` requests now start at Surplus `/min95/v1`
 (`surplus-deepseek-min95`, priority 302) and `/min90/v1` (`surplus-deepseek`,
 priority 301), before lower tiers (`ollama-cloud`, `aliyun`, etc.) take over.
@@ -257,7 +330,8 @@ provider responses; refresh them when a provider trace shows a different
 body. Do not add a blanket HTTP 400 retry rule.
 ## Changing a model
 
-1. To swap a model version everywhere: edit [models.json](models.json), run
+1. To swap a model version everywhere: edit [models.json](models.json) (or
+   [models.bulks.json](models.bulks.json) for Surplus bulk models), run
    `make llm-update`, commit the template and generated files together.
 2. To change a default or a fallback hop for one harness: edit that harness's
    `.tpl.*` file, run `make llm-update`.

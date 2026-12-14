@@ -45,24 +45,50 @@ toml_open_string() {
   if ((${#state} == 3)); then printf '%s' "$state"; fi
 }
 
+# Writes the config through a staged file so a concurrent reader (or a crash)
+# never observes a half-appended file.
 install_config() {
-  local source="$1" destination="$2" preserved="" keep=0 line delim=""
+  local source="$1" destination="$2" keep=0 line delim="" key staged count=0
+  local -a tables=()
+  local -A seen=()
   if [[ -f $destination ]]; then
     while IFS= read -r line || [[ -n $line ]]; do
       # A bracketed line inside a multiline string is string content, not a
       # table header.
       if [[ -z $delim && $line =~ ^[[:space:]]*\[ ]]; then
-        if [[ $line =~ $TRUST_TABLE_PATTERN ]]; then keep=1; else keep=0; fi
+        if [[ $line =~ $TRUST_TABLE_PATTERN ]]; then
+          keep=1
+          # Codex, a raced activation, or an interrupted write can leave the
+          # same table twice; a duplicate key makes TOML load fail outright, so
+          # only the first copy of each table survives.
+          key=${line#"${line%%[![:space:]]*}"}
+          key=${key%"${key##*[![:space:]]}"}
+          if [[ -n ${seen[$key]:-} ]]; then
+            keep=0
+          else
+            seen[$key]=1
+            tables+=("$line"$'\n')
+            ((count += 1))
+          fi
+        else
+          keep=0
+        fi
+      elif ((keep)); then
+        tables[count - 1]+="$line"$'\n'
       fi
-      if ((keep)); then preserved+="$line"$'\n'; fi
       delim=$(toml_open_string "$line" "$delim")
     done <"$destination"
   fi
-  cp -f "$source" "$destination"
-  chmod 600 "$destination"
-  if [[ -n $preserved ]]; then
-    printf '\n%s' "$preserved" >>"$destination"
+  staged=$(mktemp "$(dirname "$destination")/.$(basename "$destination").XXXXXX")
+  cp -f "$source" "$staged"
+  if ((count > 0)); then
+    {
+      printf '\n'
+      printf '%s' "${tables[@]}"
+    } >>"$staged"
   fi
+  chmod 600 "$staged"
+  mv -f "$staged" "$destination"
 }
 
 mkdir -p ~/.codex/hooks
@@ -87,5 +113,10 @@ install_config "$T3_CODEX_CONFIG" "$T3_CODEX_HOME/config.toml"
 rm -f "$T3_CODEX_CONFIG"
 cp -f "$HOOKS_JSON" "$T3_CODEX_HOME/hooks.json"
 chmod 644 "$T3_CODEX_HOME/hooks.json"
+
+# Ruler writes global instructions to ~/AGENTS.md, while Codex reads
+# $CODEX_HOME/AGENTS.md. Symlink both default and T3 CLIProxy Codex homes to it.
+ln -sfn "$HOME/AGENTS.md" "$HOME/.codex/AGENTS.md"
+ln -sfn "$HOME/AGENTS.md" "$T3_CODEX_HOME/AGENTS.md"
 
 "$SYNC_SCRIPT" "$DESKTOP_SETTINGS_JSON" "$JQ_BIN"
