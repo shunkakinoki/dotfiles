@@ -287,6 +287,7 @@ inputs.home-manager.lib.homeManagerConfiguration {
             ExecStart = "${pkgs.bash}/bin/bash ${../../home-manager/services/herdr/start.sh} ${pkgs.llm-agents.herdr}/bin/herdr";
             Restart = "on-failure";
             RestartSec = "5s";
+            LimitNOFILE = 65536;
             Environment = [
               "HERDR_ENV=1"
               "HOME=/root"

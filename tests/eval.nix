@@ -211,6 +211,7 @@ let
         builtins.readFile ../home-manager/services/herdr/start.sh
       );
       assert herdr.Service.Restart == "on-failure";
+      assert herdr.Service.LimitNOFILE == 65536;
       assert
         herdr.Service.EnvironmentFile == [
           "-/home/shunkakinoki/dotfiles/.env"
@@ -491,6 +492,7 @@ let
         assert cfg.systemd.user.services.herdr-server.Unit.X-SwitchMethod == "keep-old";
         assert !(lib.elem "agenix.service" (cfg.systemd.user.services.herdr-server.Unit.After or [ ]));
         assert !(lib.elem "agenix.service" (cfg.systemd.user.services.herdr-server.Unit.Wants or [ ]));
+        assert cfg.systemd.user.services.herdr-server.Service.LimitNOFILE == 65536;
         assert cfg.systemd.user.services.herdr-server.Service.EnvironmentFile == [ "-/root/dotfiles/.env" ];
         assert lib.any (
           e: lib.hasPrefix "SHELL=" e && lib.hasSuffix "/bin/bash" e
@@ -797,6 +799,7 @@ let
         assert sshAuthorizedKeys.beskar == allPeerKeysOf "beskar";
         assert cfg.systemd.user.services.herdr-server.Service.MemoryMax == "48G";
         assert cfg.systemd.user.services.herdr-server.Service.OOMPolicy == "continue";
+        assert cfg.systemd.user.services.herdr-server.Service.LimitNOFILE == 65536;
         assert lib.hasInfix "MemoryMax=32G"
           cfg.xdg.configFile."systemd/user/app-t3code-agents-.slice.d/10-memory.conf".text;
         assert lib.hasInfix "MemoryMax=64G"
@@ -981,6 +984,7 @@ let
         assert lib.hasInfix "authorize-ssh-keys.sh" cfg.home.activation.authorizeFleetSsh.data;
         assert sshAuthorizedKeys.kyber == allPeerKeysOf "kyber";
         assert cfg.systemd.user.services.herdr-server.Service.Slice == "herdr.slice";
+        assert cfg.systemd.user.services.herdr-server.Service.LimitNOFILE == 65536;
         assert lib.elem "agenix.service" cfg.systemd.user.services.herdr-server.Unit.After;
         assert lib.elem "agenix.service" cfg.systemd.user.services.herdr-server.Unit.Wants;
         assert cfg.age.secrets."agents-prd.env".path == "/home/ubuntu/.config/agenix/agents-prd.env";
