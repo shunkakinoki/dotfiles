@@ -157,24 +157,24 @@ NVIDIA_API_KEY="..."
 # FREELLMAPI_BASE_URL="http://127.0.0.1:3001/v1"
 ```
 
-Every Surplus pool (`surplus-bulk` `/min99/v1` and `/min98/v1`,
-`surplus-deepseek-min95` `/min95/v1`, `surplus-deepseek` `/min90/v1`, and the
-general `surplus` provider) receives the deduplicated union of all configured
-`SURPLUS_API_KEY*`, `SURPLUS_BULK_API_KEY*`, and `SURPLUS_DEEPSEEK_API_KEY*`
-keys (with each pool's own prefix listed first, plural `*_API_KEYS` preferred
-over singular `*_API_KEY` within each prefix, and suffixed `*_API_KEY_*` vars
-sorted deterministically). That shards every Surplus route across every
-available account/key past the 1,200 RPM per-key ceiling. The same suffixed
-`*_API_KEY_*` expansion pattern applies to `OPENCODE_API_KEY_*` and
-`NVIDIA_API_KEY_*`.
+Surplus pools isolate dedicated bulk/DeepSeek keys from the general key when
+dedicated pools are configured: `surplus-bulk*` uses `SURPLUS_BULK_API_KEY*`,
+`surplus-deepseek*` uses `SURPLUS_DEEPSEEK_API_KEY*` followed by
+`SURPLUS_BULK_API_KEY*` (falling back to `SURPLUS_API_KEY*` only when neither
+dedicated pool is set, so a daily-capped `SURPLUS_API_KEY` stays isolated to
+`surplus` `/v1`), and the general `surplus` provider receives the union of all
+configured Surplus key families (plural `*_API_KEYS` preferred over singular
+`*_API_KEY` within each prefix, and suffixed `*_API_KEY_*` vars sorted
+deterministically). That shards bulk and DeepSeek traffic past the 1,200 RPM
+per-key ceiling without poisoning `surplus-deepseek*` with exhausted personal
+keys. The same suffixed `*_API_KEY_*` expansion pattern applies to
+`OPENCODE_API_KEY_*` and `NVIDIA_API_KEY_*`.
 
-NVIDIA serves `deepseek-v4.1-flash`, `deepseek-v4-flash`, and `gemma-4-31b-it`
-at priority 120, after every other DeepSeek provider except OpenRouter. The
-`nvidia/` prefix selects only NVIDIA
-for an isolated probe. Set `NVIDIA_API_KEY` in the host's dotenv; for a pool,
-set comma-separated `NVIDIA_API_KEYS`, which takes precedence over the singular
-value. Empty and duplicate entries are ignored, and each key connects directly
-to `https://integrate.api.nvidia.com/v1`.
+NVIDIA is configured at priority 120 with the `nvidia/` prefix (currently
+`models: []` after retiring EOL `gemma-4-31b-it`). Set `NVIDIA_API_KEY` in the
+host's dotenv; for a pool, set comma-separated `NVIDIA_API_KEYS`, which takes
+precedence over the singular value. Empty and duplicate entries are ignored,
+and each key connects directly to `https://integrate.api.nvidia.com/v1`.
 
 For more than one OpenCode Go account behind the same upstream endpoint, set a
 comma-separated credential pool. The plural value takes precedence over the

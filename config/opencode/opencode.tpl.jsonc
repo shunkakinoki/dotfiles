@@ -84,7 +84,20 @@
           "name": "__DEEPSEEK_FLASH_UNCENSORED_PRETTY__ (via shunkakinoki's CLIProxy)"
         },
         "__GPT_LUNA__": {
-          "name": "__GPT_LUNA_PRETTY__ (via shunkakinoki's CLIProxy)"
+          "name": "__GPT_LUNA_PRETTY__ (via shunkakinoki's CLIProxy)",
+          "reasoning": true,
+          "tool_call": true,
+          "modalities": { "input": ["text", "image"], "output": ["text"] },
+          "limit": { "context": 1050000, "output": 128000 },
+          "cost": { "input": 0.1, "output": 0.5, "cache_read": 0.01, "cache_write": 0.125 }
+        },
+        "__GPT_5_6_LUNA__": {
+          "name": "__GPT_5_6_LUNA_PRETTY__ (via shunkakinoki's CLIProxy)",
+          "reasoning": true,
+          "tool_call": true,
+          "modalities": { "input": ["text", "image"], "output": ["text"] },
+          "limit": { "context": 1050000, "output": 128000 },
+          "cost": { "input": 0.2, "output": 1.2, "cache_read": 0.02, "cache_write": 0.25 }
         },
         "__MINIMAX__": {
           "name": "__MINIMAX_PRETTY__ (via shunkakinoki's CLIProxy)"
@@ -117,7 +130,12 @@
           "name": "__GLM_5_3_PRETTY__ (via shunkakinoki's CLIProxy)"
         },
         "__GLM_5_3_FLASH__": {
-          "name": "__GLM_5_3_FLASH_PRETTY__ (via shunkakinoki's CLIProxy)"
+          "name": "__GLM_5_3_FLASH_PRETTY__ (via shunkakinoki's CLIProxy)",
+          "reasoning": true,
+          "tool_call": true,
+          "modalities": { "input": ["text", "image"], "output": ["text"] },
+          "limit": { "context": 1048576, "output": 65536 },
+          "cost": { "input": 0.12, "output": 0.5, "cache_read": 0.03, "cache_write": 0.12 }
         },
         "__QWEN_235B__": {
           "name": "__QWEN_235B_PRETTY__ (via shunkakinoki's CLIProxy)"
@@ -192,14 +210,16 @@
         "__NEMOTRON_30B__": {
           "name": "__NEMOTRON_30B_PRETTY__ (via shunkakinoki's CLIProxy)"
         },
-        "__GEMMA_31B__": {
-          "name": "__GEMMA_31B_PRETTY__ (via shunkakinoki's CLIProxy)"
-        },
         "__GEMINI_3_6_FLASH__": {
           "name": "__GEMINI_3_6_FLASH_PRETTY__ (via shunkakinoki's CLIProxy)"
         },
         "__GEMINI_3_5_FLASH_LITE__": {
-          "name": "__GEMINI_3_5_FLASH_LITE_PRETTY__ (via shunkakinoki's CLIProxy)"
+          "name": "__GEMINI_3_5_FLASH_LITE_PRETTY__ (via shunkakinoki's CLIProxy)",
+          "reasoning": true,
+          "tool_call": true,
+          "modalities": { "input": ["text", "image"], "output": ["text"] },
+          "limit": { "context": 1000000, "output": 65536 },
+          "cost": { "input": 0.3, "output": 2.5, "cache_read": 0.03, "cache_write": 0.0833 }
         },
         "__KIMI_K2_5__": {
           "name": "__KIMI_K2_5_PRETTY__ (via shunkakinoki's CLIProxy)"
@@ -226,7 +246,12 @@
           "name": "__GEMMA_3_4B_PRETTY__ (via shunkakinoki's CLIProxy)"
         },
         "__DEVSTRAL_2_123B__": {
-          "name": "__DEVSTRAL_2_123B_PRETTY__ (via shunkakinoki's CLIProxy)"
+          "name": "__DEVSTRAL_2_123B_PRETTY__ (via shunkakinoki's CLIProxy)",
+          "reasoning": false,
+          "tool_call": true,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 256000, "output": 32000 },
+          "cost": { "input": 0.4, "output": 2.0, "cache_read": 0.06, "cache_write": 0.4 }
         },
         "__MAGISTRAL_SMALL__": {
           "name": "__MAGISTRAL_SMALL_PRETTY__ (via shunkakinoki's CLIProxy)"
@@ -303,7 +328,20 @@
           "name": "__DEEPSEEK_FLASH_UNCENSORED_PRETTY__ (via local CLIProxyAPI)"
         },
         "__GPT_LUNA__": {
-          "name": "__GPT_LUNA_PRETTY__ (via local CLIProxyAPI)"
+          "name": "__GPT_LUNA_PRETTY__ (via local CLIProxyAPI)",
+          "reasoning": true,
+          "tool_call": true,
+          "modalities": { "input": ["text", "image"], "output": ["text"] },
+          "limit": { "context": 1050000, "output": 128000 },
+          "cost": { "input": 0.1, "output": 0.5, "cache_read": 0.01, "cache_write": 0.125 }
+        },
+        "__GPT_5_6_LUNA__": {
+          "name": "__GPT_5_6_LUNA_PRETTY__ (via local CLIProxyAPI)",
+          "reasoning": true,
+          "tool_call": true,
+          "modalities": { "input": ["text", "image"], "output": ["text"] },
+          "limit": { "context": 1050000, "output": 128000 },
+          "cost": { "input": 0.2, "output": 1.2, "cache_read": 0.02, "cache_write": 0.25 }
         },
         "__MINIMAX__": {
           "name": "__MINIMAX_PRETTY__ (via local CLIProxyAPI)"
@@ -336,7 +374,12 @@
           "name": "__GLM_5_3_PRETTY__ (via local CLIProxyAPI)"
         },
         "__GLM_5_3_FLASH__": {
-          "name": "__GLM_5_3_FLASH_PRETTY__ (via local CLIProxyAPI)"
+          "name": "__GLM_5_3_FLASH_PRETTY__ (via local CLIProxyAPI)",
+          "reasoning": true,
+          "tool_call": true,
+          "modalities": { "input": ["text", "image"], "output": ["text"] },
+          "limit": { "context": 1048576, "output": 65536 },
+          "cost": { "input": 0.12, "output": 0.5, "cache_read": 0.03, "cache_write": 0.12 }
         },
         "__QWEN_235B__": {
           "name": "__QWEN_235B_PRETTY__ (via local CLIProxyAPI)"
@@ -411,14 +454,16 @@
         "__NEMOTRON_30B__": {
           "name": "__NEMOTRON_30B_PRETTY__ (via local CLIProxyAPI)"
         },
-        "__GEMMA_31B__": {
-          "name": "__GEMMA_31B_PRETTY__ (via local CLIProxyAPI)"
-        },
         "__GEMINI_3_6_FLASH__": {
           "name": "__GEMINI_3_6_FLASH_PRETTY__ (via local CLIProxyAPI)"
         },
         "__GEMINI_3_5_FLASH_LITE__": {
-          "name": "__GEMINI_3_5_FLASH_LITE_PRETTY__ (via local CLIProxyAPI)"
+          "name": "__GEMINI_3_5_FLASH_LITE_PRETTY__ (via local CLIProxyAPI)",
+          "reasoning": true,
+          "tool_call": true,
+          "modalities": { "input": ["text", "image"], "output": ["text"] },
+          "limit": { "context": 1000000, "output": 65536 },
+          "cost": { "input": 0.3, "output": 2.5, "cache_read": 0.03, "cache_write": 0.0833 }
         },
         "__KIMI_K2_5__": {
           "name": "__KIMI_K2_5_PRETTY__ (via local CLIProxyAPI)"
@@ -445,7 +490,12 @@
           "name": "__GEMMA_3_4B_PRETTY__ (via local CLIProxyAPI)"
         },
         "__DEVSTRAL_2_123B__": {
-          "name": "__DEVSTRAL_2_123B_PRETTY__ (via local CLIProxyAPI)"
+          "name": "__DEVSTRAL_2_123B_PRETTY__ (via local CLIProxyAPI)",
+          "reasoning": false,
+          "tool_call": true,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 256000, "output": 32000 },
+          "cost": { "input": 0.4, "output": 2.0, "cache_read": 0.06, "cache_write": 0.4 }
         },
         "__MAGISTRAL_SMALL__": {
           "name": "__MAGISTRAL_SMALL_PRETTY__ (via local CLIProxyAPI)"
