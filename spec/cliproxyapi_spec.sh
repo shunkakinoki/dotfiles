@@ -530,7 +530,7 @@ providers.fetch("openai-compatibility").each do |provider|
   if name == "openrouter-free-fallback"
     openrouter_free_fallback_models = provider.fetch("models")
   end
-  if %w[surplus-bulk surplus-bulk-min98].include?(name)
+  if %w[surplus-bulk surplus-bulk-cooled surplus-bulk-min98].include?(name)
     exact_priorities[name] = priority
   elsif name.start_with?("surplus-bulk") && name.include?("fallback")
     max_fallback_priority = [max_fallback_priority, priority].max
@@ -566,6 +566,7 @@ providers.fetch("openai-compatibility").each do |provider|
 end
 abort "exact step-down priorities wrong: #{exact_priorities}" unless exact_priorities == {
   "surplus-bulk" => 305,
+  "surplus-bulk-cooled" => 305,
   "surplus-bulk-min98" => 304,
 }
 abort "cross-model fallback priority #{max_fallback_priority} must be strictly below surplus-bulk-min98 (304)" unless max_fallback_priority <= 295
@@ -993,6 +994,7 @@ When run bash -c "awk '/^openai-compatibility:/{p=1; next} p && /^# Official/{ex
 The output should equal 'morph-deepseek
 opencode-campaign
 surplus-bulk
+surplus-bulk-cooled
 surplus-bulk-min98
 surplus-deepseek-min95
 surplus-bulk-fallback
@@ -1373,9 +1375,7 @@ check_surplus_errors() {
   ruby -ryaml - <<'RUBY'
 min99_liquid_floors = %w[
   surplus-bulk
-  surplus-bulk-fallback
   surplus-bulk-fallback-2
-  surplus-bulk-fallback-3
 ]
 liquid_floors = min99_liquid_floors + %w[
   surplus-bulk-min98
@@ -1443,7 +1443,7 @@ When call check_surplus_errors
 The status should be success
 End
 
-It 'avoids generic 502/503/504 blackouts while cooling dry DeepSeek tiers and OpenRouter spend limits without blacking out liquid /min99 and /min98 floors'
+It 'avoids generic 502/503/504 blackouts while cooling dry Surplus tiers and OpenRouter spend limits without blacking out liquid /min99 and /min98 floors'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
   for provider in surplus; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
@@ -1460,7 +1460,7 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     printf "%s\n" "$section" | grep -A1 "status: 503" | grep -Fq "action: \"continue\"" || { echo "missing generic 503 continue in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 504" | grep -Fq "action: \"continue\"" || { echo "missing 504 continue in $file $provider"; exit 1; }
   done
-  for provider in surplus-deepseek-min95 surplus-deepseek surplus-deepseek-bulk-fallback; do
+  for provider in surplus-bulk-cooled surplus-bulk-fallback surplus-bulk-fallback-3 surplus-deepseek-min95 surplus-deepseek surplus-deepseek-bulk-fallback; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     grep -Fq "disable-cooling: false" <<<"$section" || { echo "missing disable-cooling: false in $file $provider"; exit 1; }
     grep -Fq "request-retry: 0" <<<"$section" || { echo "missing request-retry: 0 in $file $provider"; exit 1; }
@@ -1475,7 +1475,7 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     printf "%s\n" "$section" | grep -A1 "status: 503" | grep -Fq "action: \"continue\"" || { echo "missing generic 503 continue in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 504" | grep -Fq "action: \"continue\"" || { echo "missing 504 continue in $file $provider"; exit 1; }
   done
-  for provider in surplus-bulk surplus-bulk-min98 surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-fallback-3 surplus-bulk-min98-fallback-2; do
+  for provider in surplus-bulk surplus-bulk-min98 surplus-bulk-fallback-2 surplus-bulk-min98-fallback-2; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     grep -Fq "disable-cooling: false" <<<"$section" || { echo "missing disable-cooling: false in $file $provider"; exit 1; }
     grep -Fq "request-retry: 0" <<<"$section" || { echo "missing request-retry: 0 in $file $provider"; exit 1; }
@@ -1557,9 +1557,19 @@ removed_over_cap = %w[
 ]
 doc = YAML.safe_load(File.read("config/cliproxyapi/config.template.yaml"), aliases: true)
 by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
-min99_models = by_name.fetch("surplus-bulk").fetch("models")
+min99_liquid_models = by_name.fetch("surplus-bulk").fetch("models")
+min99_cooled_models = by_name.fetch("surplus-bulk-cooled").fetch("models")
+min99_models = min99_liquid_models + min99_cooled_models
 min99_core.each do |id|
-  abort "missing exact #{id} in surplus-bulk" unless min99_models.any? { |m| m["name"] == id && m["alias"] == id }
+  abort "missing exact #{id} in surplus-bulk/surplus-bulk-cooled" unless min99_models.any? { |m| m["name"] == id && m["alias"] == id }
+end
+%w[gpt-6-luna glm-5.3-flash qwen3-235b-a22b-2507 qwen3-coder-next qwen3-coder-30b-a3b-instruct qwen3-next-80b-a3b-instruct].each do |id|
+  abort "dry /min99 model #{id} must live in surplus-bulk-cooled" unless min99_cooled_models.any? { |m| m["name"] == id && m["alias"] == id }
+  abort "dry /min99 model #{id} must not stay uncooled in surplus-bulk" if min99_liquid_models.any? { |m| m["name"] == id || m["alias"] == id }
+end
+%w[nvidia-nemotron-3-super-120b openai-gpt-oss-120b openai-gpt-oss-20b openai-gpt-oss-safeguard-20b gemma-4-26b-a4b-it].each do |id|
+  abort "liquid /min99 model #{id} must stay uncooled in surplus-bulk" unless min99_liquid_models.any? { |m| m["name"] == id && m["alias"] == id }
+  abort "liquid /min99 model #{id} must not be cooled in surplus-bulk-cooled" if min99_cooled_models.any? { |m| m["name"] == id || m["alias"] == id }
 end
 min98_models = by_name.fetch("surplus-bulk-min98").fetch("models")
 min98_core.each do |id|
@@ -1571,7 +1581,7 @@ end
 %w[surplus-bulk-min95 surplus-bulk-min98-fallback surplus-bulk-min95-fallback surplus-deepseek-bulk-min98-fallback surplus-deepseek-bulk-min95-fallback].each do |removed_tier|
   abort "#{removed_tier} must be removed" if by_name.key?(removed_tier)
 end
-%w[surplus-bulk surplus-bulk-min98 surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-fallback-3 surplus-bulk-min98-fallback-2 surplus-deepseek-bulk-fallback].each do |tier|
+%w[surplus-bulk surplus-bulk-cooled surplus-bulk-min98 surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-fallback-3 surplus-bulk-min98-fallback-2 surplus-deepseek-bulk-fallback].each do |tier|
   models = by_name.fetch(tier).fetch("models")
   removed_over_cap.each do |id|
     abort "over-cap model #{id} still in #{tier}" if models.any? { |m| m["name"] == id || m["alias"] == id }

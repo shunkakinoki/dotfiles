@@ -544,6 +544,10 @@ openai-compatibility:
   # Exact same-model discount step-down (/min99 -> /min98) runs strictly ahead of
   # any cross-model fallback, and each model is admitted only on floors where both
   # caps hold.
+  # Liquid /min99 bulk pool: models with active /min99 sellers keep transient
+  # 404/503 discount-floor dips uncooled so live fills recover immediately.
+  # Chronically dry /min99 models live in surplus-bulk-cooled (below) so dry
+  # markets cool down instead of fanning out 404s across all bulk keys.
   - name: "surplus-bulk"
     priority: 305
     prefix: "surplus-bulk"
@@ -603,23 +607,11 @@ openai-compatibility:
     models:
       - name: "openai-gpt-oss-120b"
         alias: "surplus-bulk"
-      - name: "qwen3-235b-a22b-2507"
-        alias: "surplus-bulk"
-      - name: "qwen3-coder-next"
-        alias: "surplus-bulk"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "surplus-bulk"
-      - name: "qwen3-next-80b-a3b-instruct"
-        alias: "surplus-bulk"
       - name: "nvidia-nemotron-3-super-120b"
         alias: "surplus-bulk"
       - name: "nvidia-nemotron-3-nano-30b-a3b"
         alias: "surplus-bulk"
       - name: "gemma-4-26b-a4b-it"
-        alias: "surplus-bulk"
-      - name: "glm-5.3-flash"
-        alias: "surplus-bulk"
-      - name: "gpt-6-luna"
         alias: "surplus-bulk"
       - name: "openai-gpt-oss-20b"
         alias: "surplus-bulk"
@@ -639,24 +631,12 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "openai-gpt-oss-120b"
         alias: "openai-gpt-oss-120b"
-      - name: "qwen3-235b-a22b-2507"
-        alias: "qwen3-235b-a22b-2507"
-      - name: "qwen3-coder-next"
-        alias: "qwen3-coder-next"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "qwen3-coder-30b-a3b-instruct"
-      - name: "qwen3-next-80b-a3b-instruct"
-        alias: "qwen3-next-80b-a3b-instruct"
       - name: "nvidia-nemotron-3-super-120b"
         alias: "nvidia-nemotron-3-super-120b"
       - name: "nvidia-nemotron-3-nano-30b-a3b"
         alias: "nvidia-nemotron-3-nano-30b-a3b"
       - name: "gemma-4-26b-a4b-it"
         alias: "gemma-4-26b-a4b-it"
-      - name: "glm-5.3-flash"
-        alias: "glm-5.3-flash"
-      - name: "gpt-6-luna"
-        alias: "gpt-6-luna"
       - name: "openai-gpt-oss-20b"
         alias: "openai-gpt-oss-20b"
       - name: "openai-gpt-oss-safeguard-20b"
@@ -675,6 +655,91 @@ openai-compatibility:
         alias: "nvidia-nemotron-nano-9b-v2"
       - name: "glm-4.7-flash"
         alias: "glm-4.7-flash"
+  # Dry/thin /min99 bulk pool: CLIProxyAPI RequestScopedErrorRule has no per-rule
+  # cooldown duration field, so chronically dry /min99 models use continue-and-cooldown
+  # on 404 minimum_discount_not_met / no_healthy_sellers and 503 no_healthy_sellers
+  # to eliminate multi-key sequential 404 retry storms while non-isolated coding
+  # aliases spill straight into the uncooled liquid /min99 fallback tier below.
+  - name: "surplus-bulk-cooled"
+    priority: 305
+    prefix: "surplus-bulk"
+    base-url: "https://api.surplusintelligence.ai/min99/v1"
+    support-prompt-cache-key: false
+    disable-cooling: false
+    request-retry: 0
+    request-scoped-errors:
+      - status: 400
+        match:
+          - "Model is unavailable"
+          - "is deprecated and no longer available"
+          - "Tool call id"
+        action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
+      - status: 402
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "model_not_in_key_scope"
+        action: "continue-and-cooldown"
+      - status: 404
+        match:
+          - "minimum_discount_not_met"
+          - "no_healthy_sellers"
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
+      - status: 410
+        action: "continue-and-cooldown"
+      - status: 429
+        action: "continue-and-cooldown"
+      - status: 500
+        match:
+          - "secret_masking_failed"
+        action: "stop"
+      - status: 502
+        action: "continue"
+      - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
+      - status: 503
+        action: "continue"
+      - status: 504
+        action: "continue"
+    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
+    models:
+      - name: "qwen3-235b-a22b-2507"
+        alias: "surplus-bulk"
+      - name: "qwen3-coder-next"
+        alias: "surplus-bulk"
+      - name: "qwen3-coder-30b-a3b-instruct"
+        alias: "surplus-bulk"
+      - name: "qwen3-next-80b-a3b-instruct"
+        alias: "surplus-bulk"
+      - name: "glm-5.3-flash"
+        alias: "surplus-bulk"
+      - name: "gpt-6-luna"
+        alias: "surplus-bulk"
+      - name: "qwen3-235b-a22b-2507"
+        alias: "qwen3-235b-a22b-2507"
+      - name: "qwen3-coder-next"
+        alias: "qwen3-coder-next"
+      - name: "qwen3-coder-30b-a3b-instruct"
+        alias: "qwen3-coder-30b-a3b-instruct"
+      - name: "qwen3-next-80b-a3b-instruct"
+        alias: "qwen3-next-80b-a3b-instruct"
+      - name: "glm-5.3-flash"
+        alias: "glm-5.3-flash"
+      - name: "gpt-6-luna"
+        alias: "gpt-6-luna"
   # Only models <= $1.00 / 1B blended agent AND <= $1.50 / 1B worst-case at /min98/v1.
   # Keep discount-floor 404/503 dips uncooled so the final /min98 workhorse tier
   # recovers immediately instead of entering a 30-minute blackout.
@@ -833,11 +898,12 @@ openai-compatibility:
         alias: "deepseek-v4-flash"
   # Cross-model fallbacks run strictly below same-model step-down (<= 295) and
   # strictly obey both <= $1.00 / 1B agent and <= $1.50 / 1B worst-case caps:
-  # - /min99 gpt-6-luna ($0.59 agent / $1.08 worst), nvidia-nemotron-3-super-120b
-  #   ($0.448 agent / $0.815 worst), and qwen3-next-80b-a3b-instruct ($0.686 agent /
-  #   $1.151 worst) for non-isolated eligible bulk models (gpt-6-luna and
-  #   glm-5.3-flash stay isolated on clean same-model /min99 routes without
-  #   cross-model fallback thrash; transient /min99 404/503 dips stay uncooled).
+  # - /min99 gpt-6-luna ($0.59 agent / $1.08 worst) and qwen3-next-80b-a3b-instruct
+  #   ($0.686 agent / $1.151 worst) cool down on dry 404/503 floors so thin /min99
+  #   markets do not burn sequential multi-key 404 storms; /min99
+  #   nvidia-nemotron-3-super-120b ($0.448 agent / $0.815 worst) stays uncooled as
+  #   the liquid cross-model workhorse (gpt-6-luna and glm-5.3-flash stay isolated
+  #   on same-model /min99 routes without cross-model fallback thrash).
   # - /min98 openai-gpt-oss-120b ($0.81 agent / $1.49 worst) strictly for low-tier
   #   non-coding aliases only (zero coding downgrades).
   - name: "surplus-bulk-fallback"
@@ -873,16 +939,11 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue"
-      - status: 404
-        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
           - "Invalid model"
         action: "continue-and-cooldown"
-      - status: 404
-        action: "continue"
       - status: 410
         action: "continue-and-cooldown"
       - status: 429
@@ -893,6 +954,10 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
+      - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
       - status: 504
@@ -1057,16 +1122,11 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue"
-      - status: 404
-        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
           - "Invalid model"
         action: "continue-and-cooldown"
-      - status: 404
-        action: "continue"
       - status: 410
         action: "continue-and-cooldown"
       - status: 429
@@ -1077,6 +1137,10 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
+      - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
       - status: 504
