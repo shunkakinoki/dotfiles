@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prune stale t3-rollout gcroots and run bounded Nix garbage collection on Kamino.
+# Prune stale t3-rollout gcroots, orphaned Nix build dirs, and run bounded Nix garbage collection on Kamino.
 set -euo pipefail
 
 state_home="${XDG_STATE_HOME:-$HOME/.local/state}"
@@ -12,8 +12,14 @@ if [[ ! $rollout_age_days =~ ^[1-9][0-9]*$ ]]; then
   echo "Invalid KAMINO_NIX_GC_ROLLOUT_AGE_DAYS: $rollout_age_days" >&2
   exit 1
 fi
-gc_age="${KAMINO_NIX_GC_DELETE_OLDER_THAN:-3d}"
+gc_age="${KAMINO_NIX_GC_DELETE_OLDER_THAN:-2d}"
 rollout_minutes=$((rollout_age_days * 1440))
+nix_builds_dir="${KAMINO_NIX_GC_BUILDS_DIR:-/nix/var/nix/builds}"
+nix_builds_age_minutes="${KAMINO_NIX_GC_BUILDS_AGE_MINUTES:-1440}"
+if [[ ! $nix_builds_age_minutes =~ ^[1-9][0-9]*$ ]]; then
+  echo "Invalid KAMINO_NIX_GC_BUILDS_AGE_MINUTES: $nix_builds_age_minutes" >&2
+  exit 1
+fi
 
 for rollout_dir in "${rollout_dirs[@]}"; do
   [ -d "$rollout_dir" ] || continue
@@ -25,6 +31,15 @@ for rollout_dir in "${rollout_dirs[@]}"; do
     rm -rf -- "$entry"
   done < <(find "$rollout_dir" -mindepth 1 -maxdepth 1 -mmin +"$rollout_minutes" -print0)
 done
+
+if [ -d "$nix_builds_dir" ] && [ -w "$nix_builds_dir" ]; then
+  while IFS= read -r -d '' build_dir; do
+    recent=$(find "$build_dir" -mmin "-$nix_builds_age_minutes" -print -quit 2>/dev/null || true)
+    [ -n "$recent" ] && continue
+    chmod -R u+rwX -- "$build_dir" 2>/dev/null || true
+    rm -rf -- "$build_dir"
+  done < <(find "$nix_builds_dir" -mindepth 1 -maxdepth 1 -type d -name 'nix-*' -mmin +"$nix_builds_age_minutes" -print0)
+fi
 
 if ! command -v nix-collect-garbage >/dev/null 2>&1; then
   echo "nix-collect-garbage not found on PATH; skipping Nix GC." >&2
