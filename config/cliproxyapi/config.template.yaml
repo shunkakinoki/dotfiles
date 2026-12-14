@@ -684,6 +684,8 @@ openai-compatibility:
       - name: "palmyra-vision-7b"
         alias: "palmyra-vision-7b"
   # Only models <= $1.00 / 1B blended agent cost at /min98/v1.
+  # Keep discount-floor 404/503 dips uncooled so the final /min98 workhorse tier
+  # recovers immediately instead of entering a 30-minute blackout.
   - name: "surplus-bulk-min98"
     priority: 304
     base-url: "https://api.surplusintelligence.ai/min98/v1"
@@ -714,6 +716,9 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+        action: "continue"
+      - status: 404
+        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -729,10 +734,6 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
-      - status: 503
-        match:
-          - "no_healthy_sellers"
-        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
       - status: 504
@@ -802,6 +803,9 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+        action: "continue"
+      - status: 404
+        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -817,10 +821,6 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
-      - status: 503
-        match:
-          - "no_healthy_sellers"
-        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
       - status: 504
@@ -1040,6 +1040,9 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+        action: "continue"
+      - status: 404
+        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -1055,10 +1058,6 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
-      - status: 503
-        match:
-          - "no_healthy_sellers"
-        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
       - status: 504
@@ -1136,6 +1135,9 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+        action: "continue"
+      - status: 404
+        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -1151,10 +1153,6 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
-      - status: 503
-        match:
-          - "no_healthy_sellers"
-        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
       - status: 504
@@ -1222,6 +1220,9 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+        action: "continue"
+      - status: 404
+        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -1237,10 +1238,6 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
-      - status: 503
-        match:
-          - "no_healthy_sellers"
-        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
       - status: 504
@@ -1451,11 +1448,19 @@ openai-compatibility:
         action: "continue-and-cooldown"
       - status: 401
         action: "continue-and-cooldown"
+      - status: 402
+        action: "continue-and-cooldown"
       - status: 403
         action: "continue-and-cooldown"
       - status: 410
         action: "continue-and-cooldown"
       - status: 429
+        action: "continue-and-cooldown"
+      - status: 502
+        match:
+          - "enforced spend limit"
+          - "spend limit"
+          - "\"code\":402"
         action: "continue-and-cooldown"
       - status: 502
         action: "continue-and-cooldown"
@@ -1706,6 +1711,9 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+        action: "continue"
+      - status: 404
+        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -1721,10 +1729,6 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
-      - status: 503
-        match:
-          - "no_healthy_sellers"
-        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
       - status: 504
@@ -2126,11 +2130,19 @@ openai-compatibility:
       - status: 400
         match: ["Model is unavailable"]
         action: "continue-and-cooldown"
+      - status: 402
+        action: "continue-and-cooldown"
       - status: 403
         action: "continue-and-cooldown"
       - status: 410
         action: "continue-and-cooldown"
       - status: 429
+        action: "continue-and-cooldown"
+      - status: 502
+        match:
+          - "enforced spend limit"
+          - "spend limit"
+          - "\"code\":402"
         action: "continue-and-cooldown"
       - status: 502
         action: "continue-and-cooldown"
