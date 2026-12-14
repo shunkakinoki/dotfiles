@@ -138,6 +138,29 @@ When run bash -c 'for run in 1 2; do HOME="$1" bash "$2" "$3" "$4" "$5" "$6" "$7
 The status should be success
 End
 
+It 'collapses duplicate trust tables left by a concurrent or interrupted write'
+TMP_HOME="$(mktemp -d)"
+TMP_SYNC="$TMP_HOME/sync.sh"
+printf '#!/usr/bin/env bash\n' >"$TMP_SYNC"
+chmod +x "$TMP_SYNC"
+mkdir -p "$TMP_HOME/.codex"
+cat >"$TMP_HOME/.codex/config.toml" <<'TOML'
+[projects."/repo"]
+trust_level = "trusted"
+
+[projects."/repo"]
+trust_level = "trusted"
+
+[hooks.state."/home/.codex/hooks.json:pre_tool_use:0:0"]
+trusted_hash = "sha256:dup"
+
+[hooks.state."/home/.codex/hooks.json:pre_tool_use:0:0"]
+trusted_hash = "sha256:dup"
+TOML
+When run bash -c 'HOME="$1" bash "$2" "$3" "$4" "$5" "$6" "$7" "$8" && config="$1/.codex/config.toml" && [[ $(grep -cxF "[projects.\"/repo\"]" "$config") == 1 ]] && [[ $(grep -cxF "trust_level = \"trusted\"" "$config") == 1 ]] && [[ $(grep -cxF "[hooks.state.\"/home/.codex/hooks.json:pre_tool_use:0:0\"]" "$config") == 1 ]] && [[ $(grep -cxF "trusted_hash = \"sha256:dup\"" "$config") == 1 ]] && ! ls -A "$1/.codex" | grep -q "^\\."' _ "$TMP_HOME" "$SCRIPT" "$CONFIG_TOML" "$HOOKS_JSON" "$DESKTOP_SETTINGS_JSON" "$(command -v jq)" "$TMP_SYNC" "$PROFILES_DIR"
+The status should be success
+End
+
 It 'ignores trust-like headers inside multiline strings'
 TMP_HOME="$(mktemp -d)"
 mkdir -p "$TMP_HOME/.codex"
