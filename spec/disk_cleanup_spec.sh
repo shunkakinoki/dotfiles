@@ -9,9 +9,9 @@ setup() {
   CLEANUP_ROOT="$(mktemp -d)"
   export HOME="$CLEANUP_ROOT/home"
   export TMPDIR="$CLEANUP_ROOT/tmp" DISK_CLEANUP_VAR_TMP="$CLEANUP_ROOT/var"
-  unset npm_config_cache BUN_INSTALL_CACHE_DIR XDG_CONFIG_HOME
-  mkdir -p "$HOME/.npm/_npx/stale" "$HOME/.npm/_npx/fresh" "$HOME/.bun/install/cache/stale@1.0.0"
-  touch -t 202001010000 "$HOME/.npm/_npx/stale" "$HOME/.bun/install/cache/stale@1.0.0"
+  unset npm_config_cache BUN_INSTALL_CACHE_DIR XDG_CONFIG_HOME DISK_CLEANUP_BUN_CACHE_CAP_MB DISK_CLEANUP_BUN_CACHE_MAX_AGE_DAYS
+  mkdir -p "$HOME/.npm/_npx/stale" "$HOME/.npm/_npx/fresh" "$HOME/.bun/install/cache/stale@1.0.0" "$TMPDIR/opencode/stale-tmp" "$DISK_CLEANUP_VAR_TMP/opencode/stale-var"
+  touch -t 202001010000 "$HOME/.npm/_npx/stale" "$HOME/.bun/install/cache/stale@1.0.0" "$TMPDIR/opencode/stale-tmp" "$DISK_CLEANUP_VAR_TMP/opencode/stale-var"
   cat >"$MOCK_BIN/pgrep" <<'EOF'
 #!/usr/bin/env bash
 exit 1
@@ -28,24 +28,50 @@ After 'cleanup'
 
 run_cleanup() {
   bash "$SCRIPT" >/dev/null
-  ls "$HOME/.npm/_npx" "$HOME/.bun/install/cache"
+  ls "$HOME/.npm/_npx" "$HOME/.bun/install/cache" "$TMPDIR/opencode" "$DISK_CLEANUP_VAR_TMP/opencode"
   cat "$MOCK_LOG"
 }
 
-It 'removes stale cache entries, keeps fresh ones, and prunes only unused Docker state'
+It 'removes stale cache entries, keeps bun cache hardlinks intact, and prunes only unused Docker state'
 When call run_cleanup
 The status should be success
 The output should include 'fresh'
-The output should not include 'stale'
+The output should include 'stale@1.0.0'
+The output should not include 'stale-tmp'
+The output should not include 'stale-var'
 The output should include 'docker builder prune --force --filter until=24h'
 The output should include 'docker image prune --all --force --filter until=168h'
 The output should include 'docker container prune --force --filter until=24h'
 The output should not include 'volume'
 End
 
+run_bun_cache_prune() {
+  cat >"$MOCK_BIN/bun" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "bun $*" >>"$MOCK_LOG"
+EOF
+  chmod +x "$MOCK_BIN/bun"
+  printf 'payload' >"$HOME/.bun/install/cache/stale@1.0.0/index.js"
+  DISK_CLEANUP_BUN_CACHE_CAP_MB="${1:-0}" bash "$SCRIPT" >/dev/null
+  [ -d "$HOME/.bun/install/cache/stale@1.0.0" ] || return 99
+  cat "$MOCK_LOG"
+}
+
+It 'prunes the bun install cache via bun pm cache prune when size exceeds cap'
+When call run_bun_cache_prune 0
+The status should be success
+The output should include 'bun pm cache prune --max-age 7'
+End
+
+It 'skips bun pm cache prune when the bun install cache is within cap'
+When call run_bun_cache_prune 4096
+The status should be success
+The output should not include 'bun pm cache prune'
+End
+
 seed_retention_windows() {
   mkdir -p "$TMPDIR/queue-head-idle"
-  python3 - "$HOME/.bun/install/cache/stale@1.0.0" "$TMPDIR/queue-head-idle" <<'PY'
+  python3 - "$HOME/.npm/_npx/stale" "$TMPDIR/queue-head-idle" <<'PY'
 import os
 import sys
 import time
@@ -55,7 +81,7 @@ for path, hours in zip(sys.argv[1:], [26, 2]):
     os.utime(path, (stamp, stamp))
 PY
   bash "$SCRIPT" >/dev/null
-  [ ! -e "$HOME/.bun/install/cache/stale@1.0.0" ] && [ ! -e "$TMPDIR/queue-head-idle" ]
+  [ ! -e "$HOME/.npm/_npx/stale" ] && [ ! -e "$TMPDIR/queue-head-idle" ]
 }
 
 It 'reclaims caches after one day and idle scratch trees after one hour'
@@ -212,14 +238,14 @@ printf 'p123\nn%s/.npm/_npx/stale/child\n' "$HOME"
 EOF
   chmod +x "$MOCK_BIN/uname" "$MOCK_BIN/lsof"
   bash "$SCRIPT" >/dev/null
-  ls "$HOME/.npm/_npx" "$HOME/.bun/install/cache"
+  ls "$HOME/.npm/_npx" "$TMPDIR/opencode"
 }
 
 It 'keeps a cache used as a process cwd on macOS while removing idle caches'
 When call macos_cwd
 The status should be success
 The output should include 'stale'
-The output should not include 'stale@1.0.0'
+The output should not include 'stale-tmp'
 End
 
 macos_later_cwd() {
@@ -227,7 +253,7 @@ macos_later_cwd() {
   cat >"$MOCK_BIN/lsof" <<'EOF'
 #!/usr/bin/env bash
 if [ -f "$MOCK_BIN/cwd-probed" ]; then
-  printf 'p123\nn%s/.bun/install/cache/stale@1.0.0/child\n' "$HOME"
+  printf 'p123\nn%s/opencode/stale-tmp/child\n' "$TMPDIR"
 else
   touch "$MOCK_BIN/cwd-probed"
   printf 'p123\nn/unrelated\n'
@@ -236,13 +262,13 @@ EOF
   chmod +x "$MOCK_BIN/uname" "$MOCK_BIN/lsof"
   bash "$SCRIPT" >/dev/null
   [ ! -e "$HOME/.npm/_npx/stale" ] || return 1
-  ls "$HOME/.bun/install/cache"
+  ls "$TMPDIR/opencode"
 }
 
 It 'refreshes macOS cwd evidence when a process enters a later cache'
 When call macos_later_cwd
 The status should be success
-The output should include 'stale@1.0.0'
+The output should include 'stale-tmp'
 End
 
 macos_unknown_cwd() {
@@ -251,14 +277,14 @@ macos_unknown_cwd() {
   chmod +x "$MOCK_BIN/uname" "$MOCK_BIN/lsof"
   bash "$SCRIPT" >/dev/null
   result=$?
-  ls "$HOME/.npm/_npx" "$HOME/.bun/install/cache"
+  ls "$HOME/.npm/_npx" "$TMPDIR/opencode"
   return "$result"
 }
 
 It 'keeps caches when the macOS process cwd inventory is unavailable'
 When call macos_unknown_cwd
 The status should equal 1
-The output should include 'stale@1.0.0'
+The output should include 'stale-tmp'
 End
 
 seed_pruned_recency() {

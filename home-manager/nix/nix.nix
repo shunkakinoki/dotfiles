@@ -34,7 +34,7 @@
       # Hosts activate several generations a day, and 30-day retention pinned
       # enough closures to fill fleet disks.
       dates = "daily";
-      options = "--delete-older-than 7d";
+      options = "--delete-older-than 2d";
     };
   };
 }

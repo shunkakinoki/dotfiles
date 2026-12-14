@@ -87,10 +87,10 @@ The output should include 'cpa_upstream_url = cpaUpstreamUrl;'
 The output should include 'CPA_UPSTREAM_URL=${cpaUpstreamUrl}'
 End
 
-It 'enables usage archive retention by default with a 14-day window'
+It 'enables usage archive retention by default with a 7-day window'
 When run grep -E 'USAGE_ARCHIVE_RETENTION_ENABLED|USAGE_ARCHIVE_RETENTION_DAYS' "$START_SCRIPT"
 The output should include 'USAGE_ARCHIVE_RETENTION_ENABLED=${CPA_MANAGER_USAGE_ARCHIVE_RETENTION_ENABLED:-true}'
-The output should include 'USAGE_ARCHIVE_RETENTION_DAYS=${CPA_MANAGER_USAGE_ARCHIVE_RETENTION_DAYS:-14}'
+The output should include 'USAGE_ARCHIVE_RETENTION_DAYS=${CPA_MANAGER_USAGE_ARCHIVE_RETENTION_DAYS:-7}'
 End
 
 It 'offloads completed usage archive segments to S3 before snapshotting SQLite'

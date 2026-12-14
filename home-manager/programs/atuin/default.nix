@@ -9,9 +9,10 @@ let
   # Fleet hosts only upload their own records; pulling every other host's
   # multi-GB thread store filled matic's disk past the lane admission floor.
   uploadOnly = inputs.host.isKyber || inputs.host.isMatic;
-  # Headless Kamino workers run automated agent and cron shells continuously;
-  # recording every command and thread there grows multi-GB local SQLite DBs.
-  enabled = uploadOnly || !inputs.host.isKamino;
+  # Headless Kamino workers and Beskar run automated agent and cron shells
+  # continuously; recording every command and thread there grows multi-GB local
+  # SQLite DBs.
+  enabled = uploadOnly || !(inputs.host.isKamino || inputs.host.isBeskar);
   # Threads (agent session capture/resume) shipped in 18.24; sync.mode =
   # "upload" shipped in 18.26 (atuinsh/atuin#4850). Older builds ignore or
   # reject the key and keep full two-way sync.

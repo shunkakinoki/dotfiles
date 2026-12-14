@@ -504,6 +504,10 @@ It 'has spec file for named-hosts/kyber/activate-backup-files.sh'
 The path "spec/activate_kyber_spec.sh" should be exist
 End
 
+It 'has behavior tests for named-hosts/beskar/activate-disk-hygiene.sh'
+The path "spec/activate_beskar_spec.sh" should be exist
+End
+
 It 'has behavior tests for named-hosts/beskar/activate-net-hardening.sh'
 The path "spec/security_hardening_spec.sh" should be exist
 End
@@ -872,6 +876,7 @@ hosts/linux/activate-backup-files.sh
 install.sh
 named-hosts/andor/activate-net-hardening.sh
 named-hosts/andor/activate-sshd.sh
+named-hosts/beskar/activate-disk-hygiene.sh
 named-hosts/beskar/activate-net-hardening.sh
 named-hosts/beskar/activate-sshd.sh
 named-hosts/beskar/activate-t3-runtime-libs.sh

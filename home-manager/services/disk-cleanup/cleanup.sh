@@ -16,6 +16,9 @@ age_days="${DISK_CLEANUP_AGE_DAYS:-1}"
 var_tmp="${DISK_CLEANUP_VAR_TMP:-/var/tmp}"
 # Orphaned scratch checkouts reach 8G each and pile up several per day.
 scratch_minutes=$((${DISK_CLEANUP_SCRATCH_HOURS:-1} * 60))
+bun_cache_dir="${BUN_INSTALL_CACHE_DIR:-$HOME/.bun/install/cache}"
+bun_cache_cap_kb=$((${DISK_CLEANUP_BUN_CACHE_CAP_MB:-4096} * 1024))
+bun_cache_max_age_days="${DISK_CLEANUP_BUN_CACHE_MAX_AGE_DAYS:-7}"
 status=0
 
 # macOS has no /proc; a process can use a tree without naming it in argv.
@@ -130,9 +133,32 @@ prune_stale_entries() {
   done < <(find "$dir" -mindepth 1 -maxdepth 1 -name "$name" -mmin +"$minutes" -print0)
 }
 
+# Bun hardlinks packages from its install cache into project node_modules trees,
+# so blindly rm -rf'ing aged entries breaks active installs. Delegate to Bun's
+# own cache pruner once the cache grows past the configured size cap.
+prune_bun_cache() {
+  local bun_bin="" cache_kb=""
+  [ -d "$bun_cache_dir" ] || return 0
+  if command -v bun >/dev/null 2>&1; then
+    bun_bin="bun"
+  elif [ -x "$HOME/.bun/bin/bun" ]; then
+    bun_bin="$HOME/.bun/bin/bun"
+  else
+    return 0
+  fi
+  read -r cache_kb _ < <(du -sk "$bun_cache_dir" 2>/dev/null) || return 0
+  case "$cache_kb" in
+  '' | *[!0-9]*) return 0 ;;
+  esac
+  if [ "$cache_kb" -gt "$bun_cache_cap_kb" ]; then
+    "$bun_bin" pm cache prune --max-age "$bun_cache_max_age_days" || status=1
+  fi
+}
+
 prune_stale_entries "${npm_config_cache:-$HOME/.npm}/_npx"
-prune_stale_entries "${BUN_INSTALL_CACHE_DIR:-$HOME/.bun/install/cache}"
+prune_bun_cache
 prune_stale_entries "${TMPDIR:-/tmp}/opencode"
+prune_stale_entries "$var_tmp/opencode"
 # Scratch trees from CI and stack-merge tooling are left behind when their
 # owner is killed, and each holds a full checkout.
 prune_stale_entries "${TMPDIR:-/tmp}/stack-merge-tooling" '*' "$scratch_minutes" markers

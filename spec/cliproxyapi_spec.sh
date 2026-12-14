@@ -1120,8 +1120,8 @@ End
 It 'bounds retries, keeps cooldowns in memory, and caps log retention'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
   grep -Fxq "debug: false" "$file" || exit 1
-  grep -Fxq "logs-max-total-size-mb: 512" "$file" || exit 1
-  grep -Fxq "error-logs-max-files: 50" "$file" || exit 1
+  grep -Fxq "logs-max-total-size-mb: 128" "$file" || exit 1
+  grep -Fxq "error-logs-max-files: 20" "$file" || exit 1
   grep -Fxq "request-retry: 3" "$file" || exit 1
   grep -Fxq "max-retry-interval: 10" "$file" || exit 1
   grep -Fxq "save-cooldown-status: false" "$file" || exit 1

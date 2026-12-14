@@ -135,26 +135,84 @@ cliproxy_manager_archive_s3_uri() {
   printf 's3://%s/%scpa-manager-plus/usage-archives/%s' "${OBJECTSTORE_BUCKET:?OBJECTSTORE_BUCKET is required}" "${OBJECTSTORE_PREFIX:-}" "$relative_path"
 }
 
+cliproxy_manager_archive_manifest_path() {
+  local database_path="$1"
+  local run_id="$2"
+  local run_dir="$3"
+  local escaped_id row status manifest_file manifest_name candidate
+
+  [ -f "$database_path" ] || return 1
+  case "$run_id" in
+  '' | *[!A-Za-z0-9._-]*) return 1 ;;
+  esac
+
+  escaped_id="${run_id//\'/\'\'}"
+  row="$(@sqlite3@ -readonly "file:${database_path}?mode=ro" \
+    ".timeout 5000" \
+    "SELECT status || '|' || COALESCE(manifest_file, '') FROM usage_archive_runs WHERE id = '${escaped_id}' LIMIT 1;" 2>/dev/null)" || return 1
+
+  status="${row%%|*}"
+  manifest_file="${row#*|}"
+  [ "$status" = "completed" ] || return 1
+
+  if [ -n "$manifest_file" ]; then
+    manifest_name="$(basename -- "$manifest_file")"
+    candidate="${run_dir}/${manifest_name}"
+  else
+    candidate="${run_dir}/manifest.json"
+  fi
+  [ -f "$candidate" ] || return 1
+  printf '%s\n' "$candidate"
+}
+
+cliproxy_upload_manager_archive_file() {
+  local archive_dir="$1"
+  local file="$2"
+  local relative_path="${file#"${archive_dir}/"}"
+
+  AWS_ACCESS_KEY_ID="$OBJECTSTORE_ACCESS_KEY" \
+    AWS_SECRET_ACCESS_KEY="$OBJECTSTORE_SECRET_KEY" \
+    @aws@ s3 cp \
+    --endpoint-url="$OBJECTSTORE_ENDPOINT" \
+    --only-show-errors \
+    "$file" \
+    "$(cliproxy_manager_archive_s3_uri "$relative_path")"
+}
+
 cliproxy_sync_manager_archives() {
   local data_dir="$1"
-  local archive_dir file relative_path
+  local database_path="${data_dir}/usage.sqlite"
+  local archive_dir run_dir run_id manifest_path file relative_path all_uploaded
+
+  [ -f "$database_path" ] || return 0
   for archive_dir in "${data_dir}/usage-archives" "${data_dir}/usage-archive"; do
     [ -d "$archive_dir" ] || continue
-    while IFS= read -r -d '' file; do
-      relative_path="${file#"${archive_dir}/"}"
-      case "$relative_path" in
-      *.tmp | *.part | *.lock | *~) continue ;;
-      esac
-      if AWS_ACCESS_KEY_ID="$OBJECTSTORE_ACCESS_KEY" \
-        AWS_SECRET_ACCESS_KEY="$OBJECTSTORE_SECRET_KEY" \
-        @aws@ s3 cp \
-        --endpoint-url="$OBJECTSTORE_ENDPOINT" \
-        --only-show-errors \
-        "$file" \
-        "$(cliproxy_manager_archive_s3_uri "$relative_path")"; then
-        rm -f -- "$file"
+    while IFS= read -r -d '' run_dir; do
+      run_id="$(basename -- "$run_dir")"
+      manifest_path="$(cliproxy_manager_archive_manifest_path "$database_path" "$run_id" "$run_dir")" || continue
+      all_uploaded=1
+      while IFS= read -r -d '' file; do
+        [ "$file" = "$manifest_path" ] && continue
+        relative_path="${file#"${archive_dir}/"}"
+        case "$relative_path" in
+        *.tmp | *.part | *.lock | *~) continue ;;
+        esac
+        if cliproxy_upload_manager_archive_file "$archive_dir" "$file"; then
+          rm -f -- "$file"
+        else
+          all_uploaded=0
+        fi
+      done < <(find "$run_dir" -type f -print0 2>/dev/null)
+
+      # Upload and remove the finalized manifest last so an interrupted pass
+      # still sees the manifest on disk and retries remaining segments.
+      if [ "$all_uploaded" -eq 1 ]; then
+        if cliproxy_upload_manager_archive_file "$archive_dir" "$manifest_path"; then
+          rm -f -- "$manifest_path"
+          rmdir -- "$run_dir" 2>/dev/null || true
+        fi
       fi
-    done < <(find "$archive_dir" -type f -mmin +5 -print0 2>/dev/null)
+    done < <(find "$archive_dir" -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null)
   done
 }
 
@@ -200,6 +258,10 @@ cliproxy_backup_manager_data() (
     manager_stopped=1
     systemctl --user stop "$manager_unit"
   fi
+
+  # Reclaim freelist pages when incremental auto_vacuum is enabled so retention
+  # deletes shrink usage.sqlite on disk before checkpointing and archiving.
+  @sqlite3@ "$database_path" ".timeout 30000" "PRAGMA incremental_vacuum;" >/dev/null
 
   # Result is busy|wal_frames|checkpointed_frames; a busy checkpoint leaves
   # committed pages in the WAL, which the archive would not contain.
