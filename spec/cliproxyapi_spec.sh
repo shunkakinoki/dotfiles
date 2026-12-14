@@ -653,6 +653,14 @@ The status should be success
 End
 End
 
+Describe 'Kamino tunnel inventory'
+It 'does not reserve kamino8 for Haiku-only routing'
+When run jq '[.[] | select(.host == "kamino8")] | length' kamino-tunnels.json
+The output should equal '0'
+The status should be success
+End
+End
+
 Describe 'Docker image handling'
 It 'prioritizes the proxy container among Docker workloads'
 When run bash -c "grep -q -- '--cpu-shares 262144' '$SCRIPT' && grep -q -- '--blkio-weight 1000' '$SCRIPT'"
