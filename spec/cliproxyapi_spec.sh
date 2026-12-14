@@ -1345,6 +1345,14 @@ End
 
 check_surplus_errors() {
   ruby -ryaml - <<'RUBY'
+liquid_floors = %w[
+  surplus-bulk-min98
+  surplus-bulk-min95
+  surplus-bulk-min98-fallback
+  surplus-bulk-min98-fallback-2
+  surplus-bulk-min95-fallback
+  surplus-deepseek-bulk-min98-fallback
+]
 %w[config.tpl.yaml config.template.yaml].each do |file|
   config = YAML.safe_load(File.read("config/cliproxyapi/#{file}"), aliases: true)
   config.fetch("openai-compatibility").each do |provider|
@@ -1352,10 +1360,16 @@ check_surplus_errors() {
     next unless name.start_with?("surplus")
     rules = provider.fetch("request-scoped-errors")
     cool = "continue-and-cooldown"
+    dry_action = liquid_floors.include?(name) ? "continue" : cool
     expected = [[402, nil, cool], [404, "model_not_found", cool], [410, nil, cool],
-                [404, "minimum_discount_not_met", cool], [404, "no_healthy_sellers", cool],
-                [502, nil, "continue"], [503, "no_healthy_sellers", cool],
-                [503, nil, "continue"], [504, nil, "continue"]]
+                [404, "minimum_discount_not_met", dry_action], [404, "no_healthy_sellers", dry_action],
+                [502, nil, "continue"], [503, nil, "continue"], [504, nil, "continue"]]
+    if liquid_floors.include?(name)
+      bad_503 = rules.find { |r| r["status"] == 503 && r.fetch("match", []).include?("no_healthy_sellers") }
+      abort "#{file} #{name}: liquid floor must not cool down 503 no_healthy_sellers" if bad_503
+    else
+      expected << [503, "no_healthy_sellers", cool]
+    end
     if name.include?("bulk") && name.include?("fallback")
       ["context_length_exceeded", "maximum context length", "max_tokens is too large"].each do |message|
         expected << [400, message, "continue"]
@@ -1369,6 +1383,20 @@ check_surplus_errors() {
       abort "#{file} #{name} #{status} #{message}: expected #{action}" unless rule && rule["action"] == action
     end
   end
+  %w[openrouter openrouter-presets].each do |name|
+    provider = config.fetch("openai-compatibility").find { |p| p.fetch("name") == name }
+    abort "#{file}: missing provider #{name}" unless provider
+    rules = provider.fetch("request-scoped-errors")
+    r402 = rules.find { |r| r["status"] == 402 && r["match"].nil? }
+    abort "#{file} #{name}: expected 402 continue-and-cooldown" unless r402 && r402["action"] == "continue-and-cooldown"
+    spend_idx = rules.index do |r|
+      r["status"] == 502 &&
+        %w[enforced\ spend\ limit spend\ limit "code":402].all? { |m| r.fetch("match", []).include?(m) } &&
+        r["action"] == "continue-and-cooldown"
+    end
+    gen_502_idx = rules.index { |r| r["status"] == 502 && r["match"].nil? && r["action"] == "continue-and-cooldown" }
+    abort "#{file} #{name}: expected spend-limit 502 cooldown ahead of generic 502" unless spend_idx && gen_502_idx && spend_idx < gen_502_idx
+  end
 end
 RUBY
 }
@@ -1378,7 +1406,7 @@ When call check_surplus_errors
 The status should be success
 End
 
-It 'avoids generic 502/503/504 blackouts while cooling 401/402/403/404/410/429 and 503 no_healthy_sellers across Surplus and OpenRouter pools'
+It 'avoids generic 502/503/504 blackouts while cooling dry upper tiers and OpenRouter spend limits without blacking out liquid /min98 and /min95 floors'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
   for provider in surplus; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
@@ -1395,7 +1423,7 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     printf "%s\n" "$section" | grep -A1 "status: 503" | grep -Fq "action: \"continue\"" || { echo "missing generic 503 continue in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 504" | grep -Fq "action: \"continue\"" || { echo "missing 504 continue in $file $provider"; exit 1; }
   done
-  for provider in surplus-bulk surplus-bulk-min98 surplus-bulk-min95 surplus-deepseek-min95 surplus-deepseek surplus-bulk-fallback surplus-bulk-min98-fallback surplus-bulk-min98-fallback-2 surplus-bulk-min95-fallback surplus-deepseek-bulk-fallback surplus-deepseek-bulk-min98-fallback; do
+  for provider in surplus-bulk surplus-deepseek-min95 surplus-deepseek surplus-bulk-fallback surplus-deepseek-bulk-fallback; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     grep -Fq "disable-cooling: false" <<<"$section" || { echo "missing disable-cooling: false in $file $provider"; exit 1; }
     grep -Fq "request-retry: 0" <<<"$section" || { echo "missing request-retry: 0 in $file $provider"; exit 1; }
@@ -1407,6 +1435,19 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     printf "%s\n" "$section" | grep -A1 "status: 502" | grep -Fq "action: \"continue\"" || { echo "missing 502 continue in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A3 "status: 503" | grep -Fq "no_healthy_sellers" || { echo "missing 503 no_healthy_sellers match in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A3 "no_healthy_sellers" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 503 no_healthy_sellers cooldown in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A1 "status: 503" | grep -Fq "action: \"continue\"" || { echo "missing generic 503 continue in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A1 "status: 504" | grep -Fq "action: \"continue\"" || { echo "missing 504 continue in $file $provider"; exit 1; }
+  done
+  for provider in surplus-bulk-min98 surplus-bulk-min95 surplus-bulk-min98-fallback surplus-bulk-min98-fallback-2 surplus-bulk-min95-fallback surplus-deepseek-bulk-min98-fallback; do
+    section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
+    grep -Fq "disable-cooling: false" <<<"$section" || { echo "missing disable-cooling: false in $file $provider"; exit 1; }
+    grep -Fq "request-retry: 0" <<<"$section" || { echo "missing request-retry: 0 in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A1 "status: 402" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 402 rule in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A3 "status: 403" | grep -Fq "model_not_in_key_scope" || { echo "missing 403 scope match in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A3 "status: 403" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 403 rule in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A1 "status: 410" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 410 rule in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A1 "status: 429" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 429 rule in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A1 "status: 502" | grep -Fq "action: \"continue\"" || { echo "missing 502 continue in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 503" | grep -Fq "action: \"continue\"" || { echo "missing generic 503 continue in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 504" | grep -Fq "action: \"continue\"" || { echo "missing 504 continue in $file $provider"; exit 1; }
   done
