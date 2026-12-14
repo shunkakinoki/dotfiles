@@ -173,6 +173,22 @@
           "limit": { "context": 256000, "output": 16000 },
           "cost": { "input": 0.11, "output": 0.44, "cache_read": 0.0165, "cache_write": 0.11 }
         },
+        "qwen3-next-80b-a3b-instruct": {
+          "name": "Qwen3 Next 80b A3b Instruct (via shunkakinoki's CLIProxy)",
+          "reasoning": false,
+          "tool_call": true,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 256000, "output": 16384 },
+          "cost": { "input": 0.095, "output": 1.1, "cache_read": 0.0525, "cache_write": 0.095 }
+        },
+        "nvidia-nemotron-3-super-120b": {
+          "name": "Nvidia Nemotron 3 Super 120b (via shunkakinoki's CLIProxy)",
+          "reasoning": false,
+          "tool_call": true,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 256000, "output": 32000 },
+          "cost": { "input": 0.075, "output": 0.4, "cache_read": 0.0112, "cache_write": 0.075 }
+        },
         "nvidia-nemotron-3-nano-30b-a3b": {
           "name": "Nvidia Nemotron 3 Nano 30b A3b (via shunkakinoki's CLIProxy)"
         },
@@ -375,6 +391,22 @@
           "modalities": { "input": ["text"], "output": ["text"] },
           "limit": { "context": 256000, "output": 16000 },
           "cost": { "input": 0.11, "output": 0.44, "cache_read": 0.0165, "cache_write": 0.11 }
+        },
+        "qwen3-next-80b-a3b-instruct": {
+          "name": "Qwen3 Next 80b A3b Instruct (via local CLIProxyAPI)",
+          "reasoning": false,
+          "tool_call": true,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 256000, "output": 16384 },
+          "cost": { "input": 0.095, "output": 1.1, "cache_read": 0.0525, "cache_write": 0.095 }
+        },
+        "nvidia-nemotron-3-super-120b": {
+          "name": "Nvidia Nemotron 3 Super 120b (via local CLIProxyAPI)",
+          "reasoning": false,
+          "tool_call": true,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 256000, "output": 32000 },
+          "cost": { "input": 0.075, "output": 0.4, "cache_read": 0.0112, "cache_write": 0.075 }
         },
         "nvidia-nemotron-3-nano-30b-a3b": {
           "name": "Nvidia Nemotron 3 Nano 30b A3b (via local CLIProxyAPI)"
