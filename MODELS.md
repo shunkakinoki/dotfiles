@@ -94,8 +94,9 @@ substitutions.
 3. Restrict `/min95/v1` to explicitly listed lower-cost routes. Exclude
    `glm-5.4`, `glm-5.3`, `gemini-3.8-flash`, `gemini-3-6-flash`,
    `gemini-3-flash-preview`, `gemini-3-5-flash-lite`, `qwen3.6-27b`,
-   `minimax-m2.5`, and `kimi-k2-thinking` as both aliases and upstreams.
-   This includes the shared pool and DeepSeek spillover.
+   `minimax-m2.5`, and `kimi-k2-thinking` as upstreams (and as aliases,
+   except `qwen3.6-27b`, which falls back to the lower-cost `/min95/v1`
+   workhorses). This includes the shared pool and DeepSeek spillover.
 
 Bulk and DeepSeek spillover use this sub-$1/1B Artificial Analysis ranking at both
 upper discount floors.

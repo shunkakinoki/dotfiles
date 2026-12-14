@@ -108,12 +108,15 @@ render_proxy_url() {
 # in the deduplicated pool. Pass colon- or '+'-separated env prefixes as the
 # fourth argument to pool plural <PREFIX>S (preferred over singular <PREFIX>)
 # plus any sorted suffixed <PREFIX>_* variables across all matching prefixes in
-# order.
+# order. Pass "omit-provider" as the fifth argument to strip any
+# openai-compatibility provider block referencing the placeholder when no keys
+# are configured instead of emitting an empty api-key-entries list.
 render_api_key_entries() {
   local placeholder="$1"
   local key_source="$2"
   local provider="${3:-}"
   local env_prefixes="${4:-}"
+  local empty_mode="${5:-}"
   local candidate existing_key trimmed escaped line index mapped_index mapped_proxy proxy
   local key_proxies=''
   local -a candidates=()
@@ -170,6 +173,86 @@ render_api_key_entries() {
     done
     [ -n "$trimmed" ] && api_keys+=("$trimmed")
   done
+
+  if [ "${#api_keys[@]}" -eq 0 ] && [ "$empty_mode" = "omit-provider" ]; then
+    # shellcheck disable=SC2016
+    @awk@ -v placeholder="$placeholder" '
+      function flush_entry(    i) {
+        if (!in_entry) return
+        if (!entry_drop) {
+          for (i = 1; i <= lc_n; i++) print leading_comments[i]
+          for (i = 1; i <= entry_n; i++) print entry_lines[i]
+        }
+        in_entry = 0
+        entry_drop = 0
+        entry_n = 0
+        lc_n = 0
+      }
+      function flush_tc_to_stdout(    i) {
+        for (i = 1; i <= tc_n; i++) print tc_lines[i]
+        tc_n = 0
+      }
+      function flush_tc_to_entry(    i) {
+        for (i = 1; i <= tc_n; i++) entry_lines[++entry_n] = tc_lines[i]
+        tc_n = 0
+      }
+      BEGIN {
+        target = "    api-key-entries: " placeholder
+        in_compat = 0
+        in_entry = 0
+        entry_drop = 0
+        entry_n = 0
+        lc_n = 0
+        tc_n = 0
+      }
+      {
+        line = $0
+        if (!in_compat) {
+          if (line ~ /^openai-compatibility:/) in_compat = 1
+          print line
+          next
+        }
+        if (line ~ /^[^ #]/) {
+          flush_entry()
+          flush_tc_to_stdout()
+          in_compat = 0
+          print line
+          next
+        }
+        if (line ~ /^  - name: "/) {
+          flush_entry()
+          for (i = 1; i <= tc_n; i++) leading_comments[++lc_n] = tc_lines[i]
+          tc_n = 0
+          in_entry = 1
+          entry_drop = 0
+          entry_n = 0
+          entry_lines[++entry_n] = line
+          next
+        }
+        if (in_entry) {
+          if (line ~ /^[ \t]*(#.*)?$/) {
+            tc_lines[++tc_n] = line
+            next
+          }
+          flush_tc_to_entry()
+          entry_lines[++entry_n] = line
+          if (line == target) entry_drop = 1
+          next
+        }
+        if (line ~ /^[ \t]*(#.*)?$/) {
+          tc_lines[++tc_n] = line
+          next
+        }
+        flush_tc_to_stdout()
+        print line
+      }
+      END {
+        flush_entry()
+        flush_tc_to_stdout()
+      }
+    '
+    return
+  fi
 
   while IFS= read -r line || [ -n "$line" ]; do
     if [ "$line" != "    api-key-entries: $placeholder" ]; then
@@ -673,7 +756,7 @@ if [ -f "$TEMPLATE" ]; then
     render_api_key_entries __SURPLUS_API_KEY_ENTRIES__ "${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}" "" "SURPLUS_API_KEY:SURPLUS_BULK_API_KEY:SURPLUS_DEEPSEEK_API_KEY" |
     render_api_key_entries __SURPLUS_BULK_API_KEY_ENTRIES__ "${SURPLUS_BULK_API_KEYS:-${SURPLUS_BULK_API_KEY:-${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}}}" "" "SURPLUS_BULK_API_KEY" |
     render_api_key_entries __SURPLUS_DEEPSEEK_API_KEY_ENTRIES__ "${SURPLUS_DEEPSEEK_API_KEYS:-${SURPLUS_DEEPSEEK_API_KEY:-${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}}}" "" "SURPLUS_DEEPSEEK_API_KEY:SURPLUS_BULK_API_KEY:SURPLUS_API_KEY" |
-    render_api_key_entries __FREELLMAPI_API_KEY_ENTRIES__ "${FREELLMAPI_API_KEYS:-${FREELLMAPI_API_KEY:-}}" "" "FREELLMAPI_API_KEY" |
+    render_api_key_entries __FREELLMAPI_API_KEY_ENTRIES__ "${FREELLMAPI_API_KEYS:-${FREELLMAPI_API_KEY:-}}" "" "FREELLMAPI_API_KEY" "omit-provider" |
     render_secret_placeholders |
     render_bind_settings |
     render_proxy_url >"$RENDERED_CONFIG"
