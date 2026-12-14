@@ -8,9 +8,10 @@ ME=01a0c71d-0342-7b61-81ab-845233ba22cc
 
 setup() {
   TMP="$(mktemp -d)"
+  export HOME="$TMP/home"
   export XDG_DATA_HOME="$TMP/data"
   D="$XDG_DATA_HOME/atuin"
-  mkdir -p "$D" "$TMP/bin"
+  mkdir -p "$HOME" "$D" "$TMP/bin"
   for cmd in systemctl atuin; do
     printf '#!/usr/bin/env bash\necho "%s $*" >>"%s/calls"\n' "$cmd" "$TMP" >"$TMP/bin/$cmd"
   done
@@ -133,5 +134,23 @@ The output should equal 'atuin still running; aborting'
 The value "$(sqlite3 "$D/records.db" 'select count(*) from store')" should equal 3
 The path "$D/records.slim.db" should not be exist
 The contents of file "$TMP/calls" should include 'systemctl --user start atuin-daemon.socket'
+End
+
+It 'detects and prunes the Atuin 18.26 ~/.atuin/data directory'
+Skip if 'sqlite3 is not installed' no_sqlite
+D="$HOME/.atuin/data"
+mkdir -p "$D"
+seed
+When call run_script
+The status should be success
+The output should equal 'pruned: history:2:1'
+The value "$(sqlite3 "$D/records.db" 'select group_concat(id) from store order by id')" should equal 'a,b'
+The path "$D/records.db.pre-prune" should not be exist
+End
+
+It 'disables atuin on headless beskar and kamino hosts'
+When run grep -F 'enabled = uploadOnly || !(inputs.host.isKamino || inputs.host.isBeskar);' "$PWD/home-manager/programs/atuin/default.nix"
+The status should be success
+The output should include 'inputs.host.isBeskar'
 End
 End

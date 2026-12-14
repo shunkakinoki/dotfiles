@@ -243,6 +243,7 @@ It 'uploads a consistent CPA Manager Plus archive in full mode'
 seed_manager_data
 When run bash -c 'HOME="'"$TEMP_HOME"'" bash "'"$__BACKUP_SCRIPT"'" full 2>&1; status=$?; cat "$MOCK_LOG" 2>/dev/null || true; exit "$status"'
 The status should be success
+The output should include 'PRAGMA incremental_vacuum;'
 The output should include 'PRAGMA wal_checkpoint(TRUNCATE);'
 The output should match pattern '*aws s3 cp*--only-show-errors */cpa-manager-plus-backup.*/analytics-backup.tar.gz s3://cliproxyapi/cpa-manager-plus/analytics-backup-??.tar.gz*'
 The output should include 'cpa-manager-plus/analytics-backup.tar.gz'
@@ -350,6 +351,115 @@ touch "$TEMP_HOME/.cli-proxy-api/objectstore/auths/test-auth.json"
 When run bash -c 'HOME="'"$TEMP_HOME"'" bash "'"$__BACKUP_SCRIPT"'" full 2>&1'
 The status should be success
 The output should include 'Missing S3 credentials'
+End
+End
+
+Describe 'cliproxy_sync_manager_archives'
+setup() {
+  mock_bin_setup aws
+  TEMP_HOME=$(mktemp -d)
+  DATA_DIR="$TEMP_HOME/.cpa-manager-plus"
+  mkdir -p "$DATA_DIR/usage-archives"
+  export OBJECTSTORE_ACCESS_KEY=test_key
+  export OBJECTSTORE_SECRET_KEY=test_secret
+  export OBJECTSTORE_ENDPOINT=https://test.endpoint.com
+  export OBJECTSTORE_BUCKET=cliproxyapi
+  export OBJECTSTORE_PREFIX=''
+}
+
+cleanup() {
+  rm -rf "$TEMP_HOME"
+  mock_bin_cleanup
+}
+
+no_sqlite() { ! command -v sqlite3 >/dev/null; }
+
+seed_archive_db() {
+  sqlite3 "$DATA_DIR/usage.sqlite" <<'SQL'
+CREATE TABLE usage_archive_runs (
+  id text primary key,
+  status text not null,
+  manifest_file text
+);
+SQL
+}
+
+run_sync() {
+  bash -c '. "'"$__COMMON_SCRIPT"'" && cliproxy_sync_manager_archives "'"$DATA_DIR"'"' 2>&1
+  status=$?
+  cat "$MOCK_LOG" 2>/dev/null || true
+  return "$status"
+}
+
+Before 'setup'
+After 'cleanup'
+
+It 'keeps in-progress, failed, and manifest-less runs untouched even when segments are old'
+Skip if 'sqlite3 is not installed' no_sqlite
+seed_archive_db
+sqlite3 "$DATA_DIR/usage.sqlite" <<'SQL'
+INSERT INTO usage_archive_runs (id, status, manifest_file) VALUES
+  ('run-archiving', 'archiving', NULL),
+  ('run-failed', 'failed', 'manifest.json'),
+  ('run-no-manifest', 'completed', 'manifest.json');
+SQL
+mkdir -p \
+  "$DATA_DIR/usage-archives/run-archiving" \
+  "$DATA_DIR/usage-archives/run-failed" \
+  "$DATA_DIR/usage-archives/run-no-manifest" \
+  "$DATA_DIR/usage-archives/run-unknown"
+touch -t 202001010000 \
+  "$DATA_DIR/usage-archives/run-archiving/segment-000001.jsonl.gz" \
+  "$DATA_DIR/usage-archives/run-failed/segment-000001.jsonl.gz" \
+  "$DATA_DIR/usage-archives/run-failed/manifest.json" \
+  "$DATA_DIR/usage-archives/run-no-manifest/segment-000001.jsonl.gz" \
+  "$DATA_DIR/usage-archives/run-unknown/segment-000001.jsonl.gz" \
+  "$DATA_DIR/usage-archives/run-unknown/manifest.json"
+When call run_sync
+The status should be success
+The output should eq ''
+The path "$DATA_DIR/usage-archives/run-archiving/segment-000001.jsonl.gz" should be file
+The path "$DATA_DIR/usage-archives/run-failed/segment-000001.jsonl.gz" should be file
+The path "$DATA_DIR/usage-archives/run-no-manifest/segment-000001.jsonl.gz" should be file
+The path "$DATA_DIR/usage-archives/run-unknown/segment-000001.jsonl.gz" should be file
+End
+
+It 'uploads and removes segments then manifest only for completed runs with a finalized manifest'
+Skip if 'sqlite3 is not installed' no_sqlite
+seed_archive_db
+sqlite3 "$DATA_DIR/usage.sqlite" <<'SQL'
+INSERT INTO usage_archive_runs (id, status, manifest_file) VALUES
+  ('run-done', 'completed', '/data/usage-archives/run-done/manifest.json'),
+  ('run-live', 'archiving', NULL);
+SQL
+mkdir -p "$DATA_DIR/usage-archives/run-done" "$DATA_DIR/usage-archives/run-live"
+printf 'seg' >"$DATA_DIR/usage-archives/run-done/segment-000001.jsonl.gz"
+printf '{}' >"$DATA_DIR/usage-archives/run-done/manifest.json"
+printf 'live' >"$DATA_DIR/usage-archives/run-live/segment-000001.jsonl.gz"
+When call run_sync
+The status should be success
+The output should include 's3://cliproxyapi/cpa-manager-plus/usage-archives/run-done/segment-000001.jsonl.gz'
+The output should include 's3://cliproxyapi/cpa-manager-plus/usage-archives/run-done/manifest.json'
+The output should not include 'run-live'
+The path "$DATA_DIR/usage-archives/run-done" should not be exist
+The path "$DATA_DIR/usage-archives/run-live/segment-000001.jsonl.gz" should be file
+End
+
+It 'fails safely without deleting when sqlite3 cannot read usage_archive_runs'
+cat >"$MOCK_BIN/sqlite3" <<'EOF'
+#!/usr/bin/env bash
+exit 1
+EOF
+chmod +x "$MOCK_BIN/sqlite3"
+touch "$DATA_DIR/usage.sqlite"
+mkdir -p "$DATA_DIR/usage-archives/run-done"
+printf 'seg' >"$DATA_DIR/usage-archives/run-done/segment-000001.jsonl.gz"
+printf '{}' >"$DATA_DIR/usage-archives/run-done/manifest.json"
+When call run_sync
+The status should be success
+The output should eq ''
+The path "$DATA_DIR/usage-archives/run-done/segment-000001.jsonl.gz" should be file
+The path "$DATA_DIR/usage-archives/run-done/manifest.json" should be file
 End
 End
 

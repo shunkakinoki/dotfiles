@@ -3,7 +3,15 @@
 # read other hosts' records, but a past full sync left tens of GB of them.
 set -euo pipefail
 
-D="${XDG_DATA_HOME:-$HOME/.local/share}/atuin"
+# Atuin 18.26+ migrated local data from XDG_DATA_HOME/atuin to ~/.atuin/data.
+D=""
+for candidate in "$HOME/.atuin/data" "${XDG_DATA_HOME:-$HOME/.local/share}/atuin"; do
+  if [ -e "$candidate/records.db" ] || [ -e "$candidate/records.db.pre-prune" ]; then
+    D="$candidate"
+    break
+  fi
+done
+[ -n "$D" ] || exit 0
 N="$D/records.slim.db"
 
 # history.db and threads.db are projections of records.db; rebuilding them

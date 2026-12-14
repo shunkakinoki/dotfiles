@@ -316,7 +316,7 @@ in
     };
     Timer = {
       OnBootSec = "15m";
-      OnUnitActiveSec = "6h";
+      OnUnitActiveSec = "1h";
       Persistent = true;
     };
     Install = {

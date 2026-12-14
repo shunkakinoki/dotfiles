@@ -4,7 +4,7 @@
 set -uo pipefail
 
 root="${T3_TMP_DIR:-$HOME/.t3/tmp}"
-minutes="${T3_TMP_SWEEP_MINUTES:-1440}"
+minutes="${T3_TMP_SWEEP_MINUTES:-120}"
 [ -d "$root" ] || exit 0
 status=0
 

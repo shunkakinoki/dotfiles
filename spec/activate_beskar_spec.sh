@@ -297,3 +297,82 @@ The contents of file "$COMMAND_LOG" should not include 'daemon-reload'
 The contents of file "$COMMAND_LOG" should not include 'set-property'
 End
 End
+
+Describe 'named-hosts/beskar/activate-disk-hygiene.sh'
+SCRIPT="$PWD/named-hosts/beskar/activate-disk-hygiene.sh"
+
+setup() {
+  TEST_ROOT=$(mktemp -d)
+  mkdir -p "$TEST_ROOT/bin" "$TEST_ROOT/journald.conf.d" "$TEST_ROOT/tmpfiles.d"
+  COMMAND_LOG="$TEST_ROOT/commands.log"
+  : >"$COMMAND_LOG"
+  cat >"$TEST_ROOT/bin/systemctl" <<'MOCK'
+#!/usr/bin/env bash
+printf 'systemctl %s\n' "$*" >>"$COMMAND_LOG"
+exit "${MOCK_SYSTEMCTL_STATUS:-0}"
+MOCK
+  cat >"$TEST_ROOT/bin/journalctl" <<'MOCK'
+#!/usr/bin/env bash
+printf 'journalctl %s\n' "$*" >>"$COMMAND_LOG"
+MOCK
+  chmod +x "$TEST_ROOT"/bin/*
+  export COMMAND_LOG
+  export BESKAR_JOURNALD_DROP_IN="$TEST_ROOT/journald.conf.d/10-beskar-limits.conf"
+  export BESKAR_TMPFILES_CONF="$TEST_ROOT/tmpfiles.d/99-beskar-tmp.conf"
+}
+
+cleanup() {
+  rm -rf "$TEST_ROOT"
+}
+
+BeforeEach 'setup'
+AfterEach 'cleanup'
+
+run_script() {
+  PATH="$TEST_ROOT/bin:$PATH" bash "$SCRIPT"
+}
+
+It 'is wired into the beskar activation'
+When run bash -c "grep -F 'activate-disk-hygiene.sh' '$PWD/named-hosts/beskar/default.nix'"
+The output should include 'activate-disk-hygiene.sh'
+End
+
+It 'writes journald caps and tmpfiles cleanup rules, removes legacy drop-in, and reloads journald'
+printf '[Journal]\nSystemMaxUse=2G\n' >"$TEST_ROOT/journald.conf.d/10-kyber-limits.conf"
+When call run_script
+The status should be success
+The output should include 'Wrote'
+The path "$TEST_ROOT/journald.conf.d/10-kyber-limits.conf" should not be exist
+The contents of file "$BESKAR_JOURNALD_DROP_IN" should include 'SystemMaxUse=500M'
+The contents of file "$BESKAR_JOURNALD_DROP_IN" should include 'RuntimeMaxUse=128M'
+The contents of file "$BESKAR_JOURNALD_DROP_IN" should include 'MaxRetentionSec=3day'
+The contents of file "$BESKAR_JOURNALD_DROP_IN" should include 'MaxFileSec=1day'
+The contents of file "$BESKAR_TMPFILES_CONF" should include 'e /tmp - - - 2d'
+The contents of file "$BESKAR_TMPFILES_CONF" should include 'e /var/tmp - - - 3d'
+The contents of file "$BESKAR_TMPFILES_CONF" should include 'x /tmp/herdr*'
+The contents of file "$BESKAR_TMPFILES_CONF" should include 'x /var/tmp/merged-tree-host-lock'
+The contents of file "$COMMAND_LOG" should include 'systemctl reload-or-restart systemd-journald.service'
+The contents of file "$COMMAND_LOG" should include 'journalctl --rotate --vacuum-size=500M --vacuum-time=3d'
+End
+
+It 'is a no-op when journald caps and tmpfiles rules are already up to date'
+run_twice() {
+  run_script >/dev/null
+  : >"$COMMAND_LOG"
+  run_script
+}
+When call run_twice
+The status should be success
+The output should eq ''
+The contents of file "$COMMAND_LOG" should eq ''
+End
+
+It 'removes the journald drop-in for retry when reload-or-restart fails'
+export MOCK_SYSTEMCTL_STATUS=1
+When call run_script
+The status should be failure
+The output should include 'Wrote'
+The stderr should include 'Failed to reload or restart systemd-journald.service'
+The path "$BESKAR_JOURNALD_DROP_IN" should not be exist
+End
+End

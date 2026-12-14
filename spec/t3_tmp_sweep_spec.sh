@@ -58,6 +58,29 @@ When run env T3_TMP_DIR="$TEMP_DIR/missing" bash "$SCRIPT"
 The status should be success
 End
 
+sweep_default_window() {
+  rm -rf "$ROOT"
+  mkdir -p "$ROOT/over-2h" "$ROOT/under-2h"
+  touch "$ROOT/over-2h/file" "$ROOT/under-2h/file"
+  touch -d '3 hours ago' "$ROOT/over-2h/file" "$ROOT/over-2h"
+  touch -d '1 hour ago' "$ROOT/under-2h/file" "$ROOT/under-2h"
+  T3_TMP_DIR="$ROOT" bash "$SCRIPT" || return 1
+  ls -1 "$ROOT"
+}
+
+It 'defaults to a 120-minute cutoff'
+When call sweep_default_window
+The status should be success
+The output should not include 'over-2h'
+The output should include 'under-2h'
+End
+
+It 'schedules t3-tmp-sweep hourly in the Nix module'
+When run bash -c "sed -n '/systemd.user.timers.t3-tmp-sweep =/,/^  };/p' '$PWD/home-manager/services/t3-connect/default.nix'"
+The status should be success
+The output should include 'OnUnitActiveSec = "1h";'
+End
+
 sweep_pruned_subtrees() {
   local old=202001010000 d heavy
   rm -rf "$ROOT"

@@ -104,10 +104,10 @@ commercial-mode: false
 logging-to-file: true
 # Maximum total size (MB) of log files under the logs directory. When exceeded, the oldest log
 # files are deleted until within the limit. Set to 0 to disable.
-logs-max-total-size-mb: 512
+logs-max-total-size-mb: 128
 # Maximum number of error log files retained when request logging is disabled.
 # When exceeded, the oldest error log files are deleted. Default is 10. Set to 0 to disable cleanup.
-error-logs-max-files: 50
+error-logs-max-files: 20
 # When false, disable in-memory usage statistics aggregation
 usage-statistics-enabled: true
 # How long (in seconds) usage queue items are retained in memory for the Management API.
