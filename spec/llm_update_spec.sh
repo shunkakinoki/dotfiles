@@ -285,7 +285,7 @@ The status should be success
 End
 
 It 'registers the Surplus /min99 bulk pool and GPT-OSS 120B routes'
-When run bash -c "jq -e '.[\"gpt-oss-120b\"] == \"openai-gpt-oss-120b\" and .[\"qwen-27b\"] == \"qwen-3-8-27b\" and .[\"gemini-flash-lite\"] == \"gemini-3.1-flash-lite\" and .[\"gemma-26b\"] == \"gemma-4-26b-a4b-it\"' models.bulks.json >/dev/null && bulk=\$(sed -n '/name: \"surplus-bulk\"/,/name: \"surplus-deepseek-min95\"/p' config/cliproxyapi/config.template.yaml) && printf '%s\n' \"\$bulk\" | grep -Fq 'base-url: \"https://api.surplusintelligence.ai/min99/v1\"' && for id in qwen-3-8-27b openai-gpt-oss-120b gemini-3.1-flash-lite gemma-4-26b-a4b-it; do printf '%s\n' \"\$bulk\" | grep -A 1 \"name: \\\"\$id\\\"\" | grep -Fq 'alias: \"surplus-bulk\"' || exit 1; printf '%s\n' \"\$bulk\" | grep -A 1 \"name: \\\"\$id\\\"\" | grep -Fq \"alias: \\\"\$id\\\"\" || exit 1; done && sed -n '/name: \"surplus\"/,/name: \"openrouter-free\"/p' config/cliproxyapi/config.template.yaml | grep -A 1 'name: \"openai-gpt-oss-120b\"' | grep -Fq 'alias: \"openai-gpt-oss-120b\"'"
+When run bash -c "jq -e '.[\"gpt-oss-120b\"] == \"openai-gpt-oss-120b\" and .[\"qwen-27b\"] == \"qwen-3-8-27b\" and .[\"gemini-flash-lite\"] == \"gemini-3.1-flash-lite\" and .[\"gemma-26b\"] == \"gemma-4-26b-a4b-it\" and .[\"qwen3-next-80b-a3b-instruct\"] == \"qwen3-next-80b-a3b-instruct\" and .[\"nvidia-nemotron-3-super-120b\"] == \"nvidia-nemotron-3-super-120b\"' models.bulks.json >/dev/null && bulk=\$(sed -n '/name: \"surplus-bulk\"/,/name: \"surplus-bulk-min98\"/p' config/cliproxyapi/config.template.yaml) && printf '%s\n' \"\$bulk\" | grep -Fq 'base-url: \"https://api.surplusintelligence.ai/min99/v1\"' && for id in qwen-3-8-27b openai-gpt-oss-120b gemini-3.1-flash-lite gemma-4-26b-a4b-it qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b qwen3-coder-30b-a3b-instruct; do printf '%s\n' \"\$bulk\" | grep -A 1 \"name: \\\"\$id\\\"\" | grep -Fq 'alias: \"surplus-bulk\"' || exit 1; printf '%s\n' \"\$bulk\" | grep -A 1 \"name: \\\"\$id\\\"\" | grep -Fq \"alias: \\\"\$id\\\"\" || exit 1; done && sed -n '/name: \"surplus\"/,/name: \"openrouter-free\"/p' config/cliproxyapi/config.template.yaml | grep -A 1 'name: \"openai-gpt-oss-120b\"' | grep -Fq 'alias: \"openai-gpt-oss-120b\"'"
 The status should be success
 End
 
@@ -299,7 +299,7 @@ pi = {m["id"]: m for m in json.loads(Path("config/pi/models.json").read_text())[
 prices = json.loads(Path("config/tokscale/custom-pricing.json").read_text())["models"]
 config = Path("config/opencode/opencode.jsonc").read_text()
 providers = json.loads(re.sub(r"(?m)^\s*//.*$", "", config))["provider"]
-tools = {"glm-5.4", "glm-4.5-air", "qwen3-coder"}
+tools = {"glm-5.4", "glm-4.5-air", "qwen3-coder", "qwen3-next-80b-a3b-instruct", "nvidia-nemotron-3-super-120b"}
 for model in tools | {"qwen3-coder-next", "deepseek-v3.1", "qwen3-coder-30b-a3b-instruct"}:
     assert model in bulk, model
     entry, rate = pi[model], prices[model]
@@ -314,6 +314,28 @@ for model in tools | {"qwen3-coder-next", "deepseek-v3.1", "qwen3-coder-30b-a3b-
         assert client["cost"]["output"] == entry["cost"]["output"] == rate["output_cost_per_million_tokens"], model
         assert client["cost"]["cache_read"] == entry["cost"]["cacheRead"] == rate["cache_read_input_token_cost_per_million_tokens"], model
         assert client["cost"]["cache_write"] == entry["cost"]["cacheWrite"] == rate["cache_creation_input_token_cost_per_million_tokens"], model
+
+expected_contexts = {
+    "openai-gpt-oss-20b": 128000,
+    "openai-gpt-oss-safeguard-20b": 128000,
+    "openai-gpt-oss-120b": 128000,
+    "qwen3-next-80b-a3b-instruct": 256000,
+    "nvidia-nemotron-3-super-120b": 256000,
+    "qwen3-coder-30b-a3b-instruct": 256000,
+    "gemini-3-flash-preview": 256000,
+    "qwen3.6-27b": 256000,
+    "gemma-4-31b-it": 262144,
+    "gemma-4-26b-a4b-it": 262144,
+    "qwen-3-8-27b": 262144,
+    "gemini-3.1-flash-lite": 1000000,
+}
+for model, ctx in expected_contexts.items():
+    assert model in bulk, f"missing in models.bulks.json: {model}"
+    assert model in pi, f"missing in pi models.json: {model}"
+    assert pi[model]["contextWindow"] == ctx, (model, pi[model]["contextWindow"], ctx)
+    assert model in prices, f"missing in tokscale custom-pricing.json: {model}"
+    for provider in ("cliproxyapi", "shunkakinoki"):
+        assert model in providers[provider]["models"], f"missing in opencode {provider}: {model}"
 PY
 }
 
@@ -458,7 +480,7 @@ The status should be success
 End
 
 It 'keeps the uncensored Morph route first and OpenCode last in the DeepSeek provider chain'
-When run bash -c "grep -A 2 'name: \"morph-deepseek\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 304' && grep -A 2 'name: \"surplus-bulk\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 302' && grep -A 2 'name: \"surplus-deepseek-min95\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 302' && grep -A 2 'name: \"surplus-deepseek\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 301' && grep -A 2 'name: \"opencode\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 90' && grep -A 2 'name: \"aliyun\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 200' && grep -A 2 'name: \"verboo\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 150' && grep -A 2 'name: \"openrouter\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 100' && grep -A 2 'name: \"surplus\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 150'"
+When run bash -c "grep -A 2 'name: \"morph-deepseek\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 304' && grep -A 2 'name: \"surplus-bulk\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 305' && grep -A 2 'name: \"surplus-bulk-min98\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 304' && grep -A 2 'name: \"surplus-bulk-min95\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 303' && grep -A 2 'name: \"surplus-deepseek-min95\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 302' && grep -A 2 'name: \"surplus-deepseek\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 301' && grep -A 2 'name: \"opencode\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 90' && grep -A 2 'name: \"aliyun\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 200' && grep -A 2 'name: \"verboo\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 150' && grep -A 2 'name: \"openrouter\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 100' && grep -A 2 'name: \"surplus\"' config/cliproxyapi/config.template.yaml | grep -q 'priority: 150'"
 The status should be success
 End
 

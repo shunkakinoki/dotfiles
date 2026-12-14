@@ -183,7 +183,7 @@
             "cacheRead": 0.05,
             "cacheWrite": 0
           },
-          "contextWindow": 1000000,
+          "contextWindow": 256000,
           "maxTokens": 65536,
           "compat": {
             "supportsDeveloperRole": false,
@@ -252,8 +252,8 @@
             "cacheRead": 0,
             "cacheWrite": 0
           },
-          "contextWindow": 131072,
-          "maxTokens": 32768,
+          "contextWindow": 128000,
+          "maxTokens": 16384,
           "compat": {
             "supportsDeveloperRole": false,
             "supportsReasoningEffort": false,
@@ -276,7 +276,7 @@
             "cacheWrite": 0
           },
           "contextWindow": 262144,
-          "maxTokens": 32768,
+          "maxTokens": 65536,
           "compat": {
             "supportsDeveloperRole": false,
             "supportsReasoningEffort": false,
@@ -290,7 +290,8 @@
           "api": "openai-completions",
           "reasoning": true,
           "input": [
-            "text"
+            "text",
+            "image"
           ],
           "cost": {
             "input": 0.1,
@@ -298,8 +299,8 @@
             "cacheRead": 0,
             "cacheWrite": 0
           },
-          "contextWindow": 131072,
-          "maxTokens": 32768,
+          "contextWindow": 262144,
+          "maxTokens": 131072,
           "compat": {
             "supportsDeveloperRole": false,
             "supportsReasoningEffort": false,
@@ -539,6 +540,52 @@
           }
         },
         {
+          "id": "__QWEN3_NEXT_80B_A3B_INSTRUCT__",
+          "name": "__QWEN3_NEXT_80B_A3B_INSTRUCT_PRETTY__",
+          "api": "openai-completions",
+          "reasoning": false,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.095,
+            "output": 1.1,
+            "cacheRead": 0.0525,
+            "cacheWrite": 0.095
+          },
+          "contextWindow": 256000,
+          "maxTokens": 16384,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
+          "id": "__NVIDIA_NEMOTRON_3_SUPER_120B__",
+          "name": "__NVIDIA_NEMOTRON_3_SUPER_120B_PRETTY__",
+          "api": "openai-completions",
+          "reasoning": false,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.075,
+            "output": 0.4,
+            "cacheRead": 0.0112,
+            "cacheWrite": 0.075
+          },
+          "contextWindow": 256000,
+          "maxTokens": 32000,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
           "id": "__NEMOTRON_30B__",
           "name": "__NEMOTRON_30B_PRETTY__",
           "api": "openai-completions",
@@ -567,16 +614,17 @@
           "api": "openai-completions",
           "reasoning": true,
           "input": [
-            "text"
+            "text",
+            "image"
           ],
           "cost": {
-            "input": 0.1,
-            "output": 0.3,
-            "cacheRead": 0,
-            "cacheWrite": 0
+            "input": 0.12,
+            "output": 0.34,
+            "cacheRead": 0.05,
+            "cacheWrite": 0.12
           },
-          "contextWindow": 131072,
-          "maxTokens": 32768,
+          "contextWindow": 262144,
+          "maxTokens": 131072,
           "compat": {
             "supportsDeveloperRole": false,
             "supportsReasoningEffort": false,

@@ -173,6 +173,22 @@
           "limit": { "context": 256000, "output": 16000 },
           "cost": { "input": 0.11, "output": 0.44, "cache_read": 0.0165, "cache_write": 0.11 }
         },
+        "__QWEN3_NEXT_80B_A3B_INSTRUCT__": {
+          "name": "__QWEN3_NEXT_80B_A3B_INSTRUCT_PRETTY__ (via shunkakinoki's CLIProxy)",
+          "reasoning": false,
+          "tool_call": true,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 256000, "output": 16384 },
+          "cost": { "input": 0.095, "output": 1.1, "cache_read": 0.0525, "cache_write": 0.095 }
+        },
+        "__NVIDIA_NEMOTRON_3_SUPER_120B__": {
+          "name": "__NVIDIA_NEMOTRON_3_SUPER_120B_PRETTY__ (via shunkakinoki's CLIProxy)",
+          "reasoning": false,
+          "tool_call": true,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 256000, "output": 32000 },
+          "cost": { "input": 0.075, "output": 0.4, "cache_read": 0.0112, "cache_write": 0.075 }
+        },
         "__NEMOTRON_30B__": {
           "name": "__NEMOTRON_30B_PRETTY__ (via shunkakinoki's CLIProxy)"
         },
@@ -375,6 +391,22 @@
           "modalities": { "input": ["text"], "output": ["text"] },
           "limit": { "context": 256000, "output": 16000 },
           "cost": { "input": 0.11, "output": 0.44, "cache_read": 0.0165, "cache_write": 0.11 }
+        },
+        "__QWEN3_NEXT_80B_A3B_INSTRUCT__": {
+          "name": "__QWEN3_NEXT_80B_A3B_INSTRUCT_PRETTY__ (via local CLIProxyAPI)",
+          "reasoning": false,
+          "tool_call": true,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 256000, "output": 16384 },
+          "cost": { "input": 0.095, "output": 1.1, "cache_read": 0.0525, "cache_write": 0.095 }
+        },
+        "__NVIDIA_NEMOTRON_3_SUPER_120B__": {
+          "name": "__NVIDIA_NEMOTRON_3_SUPER_120B_PRETTY__ (via local CLIProxyAPI)",
+          "reasoning": false,
+          "tool_call": true,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 256000, "output": 32000 },
+          "cost": { "input": 0.075, "output": 0.4, "cache_read": 0.0112, "cache_write": 0.075 }
         },
         "__NEMOTRON_30B__": {
           "name": "__NEMOTRON_30B_PRETTY__ (via local CLIProxyAPI)"
