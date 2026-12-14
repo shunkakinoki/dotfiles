@@ -295,18 +295,37 @@ import json, re
 from pathlib import Path
 
 bulk = set(json.loads(Path("models.bulks.json").read_text()).values())
+core = set(json.loads(Path("models.json").read_text()).values())
+known = bulk | core
 pi = {m["id"]: m for m in json.loads(Path("config/pi/models.json").read_text())["providers"]["cliproxyapi"]["models"]}
 prices = json.loads(Path("config/tokscale/custom-pricing.json").read_text())["models"]
 config = Path("config/opencode/opencode.jsonc").read_text()
 providers = json.loads(re.sub(r"(?m)^\s*//.*$", "", config))["provider"]
-tools = {"glm-5.4", "glm-4.5-air", "qwen3-coder", "qwen3-next-80b-a3b-instruct", "nvidia-nemotron-3-super-120b"}
+tools = {
+    "glm-5.4",
+    "glm-4.5-air",
+    "qwen3-coder",
+    "devstral-2-123b",
+    "gpt-6-luna",
+    "gpt-5.6-luna",
+    "glm-5.3-flash",
+    "gemini-3-5-flash-lite",
+    "qwen3-next-80b-a3b-instruct",
+    "nvidia-nemotron-3-super-120b",
+}
+multimodal_models = {"gpt-6-luna", "gpt-5.6-luna", "glm-5.3-flash", "gemini-3-5-flash-lite"}
 for model in tools | {"qwen3-coder-next", "deepseek-v3.1", "qwen3-coder-30b-a3b-instruct"}:
-    assert model in bulk, model
+    assert model in known, model
     entry, rate = pi[model], prices[model]
     for provider in ("cliproxyapi", "shunkakinoki"):
         client = providers[provider]["models"][model]
         assert client["tool_call"] == (model in tools), model
-        inputs = ["text", "image", "video"] if model == "glm-5.4" else ["text"]
+        if model == "glm-5.4":
+            inputs = ["text", "image", "video"]
+        elif model in multimodal_models:
+            inputs = ["text", "image"]
+        else:
+            inputs = ["text"]
         assert client["modalities"]["input"] == inputs, model
         assert entry["input"] == [kind for kind in inputs if kind != "video"], model
         assert client["limit"] == {"context": entry["contextWindow"], "output": entry["maxTokens"]}, model
@@ -322,20 +341,30 @@ expected_contexts = {
     "qwen3-next-80b-a3b-instruct": 256000,
     "nvidia-nemotron-3-super-120b": 256000,
     "qwen3-coder-30b-a3b-instruct": 256000,
+    "qwen3-coder": 256000,
+    "devstral-2-123b": 256000,
     "gemini-3-flash-preview": 256000,
     "qwen3.6-27b": 256000,
-    "gemma-4-31b-it": 262144,
     "gemma-4-26b-a4b-it": 262144,
     "qwen-3-8-27b": 262144,
     "gemini-3.1-flash-lite": 1000000,
+    "gemini-3-5-flash-lite": 1000000,
+    "glm-5.3-flash": 1048576,
+    "gpt-6-luna": 1050000,
+    "gpt-5.6-luna": 1050000,
 }
 for model, ctx in expected_contexts.items():
-    assert model in bulk, f"missing in models.bulks.json: {model}"
+    assert model in known, f"missing in model catalogs: {model}"
     assert model in pi, f"missing in pi models.json: {model}"
     assert pi[model]["contextWindow"] == ctx, (model, pi[model]["contextWindow"], ctx)
     assert model in prices, f"missing in tokscale custom-pricing.json: {model}"
     for provider in ("cliproxyapi", "shunkakinoki"):
         assert model in providers[provider]["models"], f"missing in opencode {provider}: {model}"
+assert "gemma-4-31b-it" not in bulk, "EOL gemma-4-31b-it still in models.bulks.json"
+assert "gemma-4-31b-it" not in pi, "EOL gemma-4-31b-it still in pi models.json"
+assert "gemma-4-31b-it" not in prices, "EOL gemma-4-31b-it still in tokscale custom-pricing.json"
+for provider in ("cliproxyapi", "shunkakinoki"):
+    assert "gemma-4-31b-it" not in providers[provider]["models"], f"EOL gemma-4-31b-it still in opencode {provider}"
 PY
 }
 

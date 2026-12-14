@@ -84,7 +84,20 @@
           "name": "Deepseek V4.1 Flash Uncensored (via shunkakinoki's CLIProxy)"
         },
         "gpt-6-luna": {
-          "name": "GPT 6 Luna (via shunkakinoki's CLIProxy)"
+          "name": "GPT 6 Luna (via shunkakinoki's CLIProxy)",
+          "reasoning": true,
+          "tool_call": true,
+          "modalities": { "input": ["text", "image"], "output": ["text"] },
+          "limit": { "context": 1050000, "output": 128000 },
+          "cost": { "input": 0.1, "output": 0.5, "cache_read": 0.01, "cache_write": 0.125 }
+        },
+        "gpt-5.6-luna": {
+          "name": "GPT 5.6 Luna (via shunkakinoki's CLIProxy)",
+          "reasoning": true,
+          "tool_call": true,
+          "modalities": { "input": ["text", "image"], "output": ["text"] },
+          "limit": { "context": 1050000, "output": 128000 },
+          "cost": { "input": 0.2, "output": 1.2, "cache_read": 0.02, "cache_write": 0.25 }
         },
         "minimax-m3": {
           "name": "Minimax M3 (via shunkakinoki's CLIProxy)"
@@ -117,7 +130,12 @@
           "name": "Glm 5.3 (via shunkakinoki's CLIProxy)"
         },
         "glm-5.3-flash": {
-          "name": "Glm 5.3 Flash (via shunkakinoki's CLIProxy)"
+          "name": "Glm 5.3 Flash (via shunkakinoki's CLIProxy)",
+          "reasoning": true,
+          "tool_call": true,
+          "modalities": { "input": ["text", "image"], "output": ["text"] },
+          "limit": { "context": 1048576, "output": 65536 },
+          "cost": { "input": 0.12, "output": 0.5, "cache_read": 0.03, "cache_write": 0.12 }
         },
         "qwen3-235b-a22b-2507": {
           "name": "Qwen3 235b A22b 2507 (via shunkakinoki's CLIProxy)"
@@ -192,14 +210,16 @@
         "nvidia-nemotron-3-nano-30b-a3b": {
           "name": "Nvidia Nemotron 3 Nano 30b A3b (via shunkakinoki's CLIProxy)"
         },
-        "gemma-4-31b-it": {
-          "name": "Gemma 4 31b It (via shunkakinoki's CLIProxy)"
-        },
         "gemini-3-6-flash": {
           "name": "Gemini 3.6 Flash (via shunkakinoki's CLIProxy)"
         },
         "gemini-3-5-flash-lite": {
-          "name": "Gemini 3.5 Flash Lite (via shunkakinoki's CLIProxy)"
+          "name": "Gemini 3.5 Flash Lite (via shunkakinoki's CLIProxy)",
+          "reasoning": true,
+          "tool_call": true,
+          "modalities": { "input": ["text", "image"], "output": ["text"] },
+          "limit": { "context": 1000000, "output": 65536 },
+          "cost": { "input": 0.3, "output": 2.5, "cache_read": 0.03, "cache_write": 0.0833 }
         },
         "kimi-k2.5": {
           "name": "Kimi K2.5 (via shunkakinoki's CLIProxy)"
@@ -226,7 +246,12 @@
           "name": "Gemma 3 4b It (via shunkakinoki's CLIProxy)"
         },
         "devstral-2-123b": {
-          "name": "Devstral 2 123b (via shunkakinoki's CLIProxy)"
+          "name": "Devstral 2 123b (via shunkakinoki's CLIProxy)",
+          "reasoning": false,
+          "tool_call": true,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 256000, "output": 32000 },
+          "cost": { "input": 0.4, "output": 2.0, "cache_read": 0.06, "cache_write": 0.4 }
         },
         "magistral-small-2509": {
           "name": "Magistral Small 2509 (via shunkakinoki's CLIProxy)"
@@ -303,7 +328,20 @@
           "name": "Deepseek V4.1 Flash Uncensored (via local CLIProxyAPI)"
         },
         "gpt-6-luna": {
-          "name": "GPT 6 Luna (via local CLIProxyAPI)"
+          "name": "GPT 6 Luna (via local CLIProxyAPI)",
+          "reasoning": true,
+          "tool_call": true,
+          "modalities": { "input": ["text", "image"], "output": ["text"] },
+          "limit": { "context": 1050000, "output": 128000 },
+          "cost": { "input": 0.1, "output": 0.5, "cache_read": 0.01, "cache_write": 0.125 }
+        },
+        "gpt-5.6-luna": {
+          "name": "GPT 5.6 Luna (via local CLIProxyAPI)",
+          "reasoning": true,
+          "tool_call": true,
+          "modalities": { "input": ["text", "image"], "output": ["text"] },
+          "limit": { "context": 1050000, "output": 128000 },
+          "cost": { "input": 0.2, "output": 1.2, "cache_read": 0.02, "cache_write": 0.25 }
         },
         "minimax-m3": {
           "name": "Minimax M3 (via local CLIProxyAPI)"
@@ -336,7 +374,12 @@
           "name": "Glm 5.3 (via local CLIProxyAPI)"
         },
         "glm-5.3-flash": {
-          "name": "Glm 5.3 Flash (via local CLIProxyAPI)"
+          "name": "Glm 5.3 Flash (via local CLIProxyAPI)",
+          "reasoning": true,
+          "tool_call": true,
+          "modalities": { "input": ["text", "image"], "output": ["text"] },
+          "limit": { "context": 1048576, "output": 65536 },
+          "cost": { "input": 0.12, "output": 0.5, "cache_read": 0.03, "cache_write": 0.12 }
         },
         "qwen3-235b-a22b-2507": {
           "name": "Qwen3 235b A22b 2507 (via local CLIProxyAPI)"
@@ -411,14 +454,16 @@
         "nvidia-nemotron-3-nano-30b-a3b": {
           "name": "Nvidia Nemotron 3 Nano 30b A3b (via local CLIProxyAPI)"
         },
-        "gemma-4-31b-it": {
-          "name": "Gemma 4 31b It (via local CLIProxyAPI)"
-        },
         "gemini-3-6-flash": {
           "name": "Gemini 3.6 Flash (via local CLIProxyAPI)"
         },
         "gemini-3-5-flash-lite": {
-          "name": "Gemini 3.5 Flash Lite (via local CLIProxyAPI)"
+          "name": "Gemini 3.5 Flash Lite (via local CLIProxyAPI)",
+          "reasoning": true,
+          "tool_call": true,
+          "modalities": { "input": ["text", "image"], "output": ["text"] },
+          "limit": { "context": 1000000, "output": 65536 },
+          "cost": { "input": 0.3, "output": 2.5, "cache_read": 0.03, "cache_write": 0.0833 }
         },
         "kimi-k2.5": {
           "name": "Kimi K2.5 (via local CLIProxyAPI)"
@@ -445,7 +490,12 @@
           "name": "Gemma 3 4b It (via local CLIProxyAPI)"
         },
         "devstral-2-123b": {
-          "name": "Devstral 2 123b (via local CLIProxyAPI)"
+          "name": "Devstral 2 123b (via local CLIProxyAPI)",
+          "reasoning": false,
+          "tool_call": true,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 256000, "output": 32000 },
+          "cost": { "input": 0.4, "output": 2.0, "cache_read": 0.06, "cache_write": 0.4 }
         },
         "magistral-small-2509": {
           "name": "Magistral Small 2509 (via local CLIProxyAPI)"
