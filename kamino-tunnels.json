@@ -32,13 +32,13 @@
     "host": "kamino3",
     "port": 1083,
     "exit_node": [
-      "sg-sin-wg-001.mullvad.ts.net",
       "us-lax-wg-402.mullvad.ts.net",
       "us-chi-wg-303.mullvad.ts.net",
       "us-was-wg-001.mullvad.ts.net",
       "nl-ams-wg-201.mullvad.ts.net",
       "de-fra-wg-001.mullvad.ts.net",
-      "se-sto-wg-001.mullvad.ts.net"
+      "se-sto-wg-001.mullvad.ts.net",
+      "sg-sin-wg-001.mullvad.ts.net"
     ]
   },
   {
