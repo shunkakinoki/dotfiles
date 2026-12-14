@@ -349,7 +349,7 @@ if [[ "$*" != "$expected" ]]; then
 fi
 exit 1
 NIX
-printf '#!/usr/bin/env bash\ntouch "$HOME/make-called"\n' >"$WORK/stub/make"
+printf '#!/usr/bin/env bash\nif [ "$1" = install ]; then touch "$HOME/install-called"; fi\n' >"$WORK/stub/make"
 chmod +x "$WORK/stub/df" "$WORK/stub/nix"
 chmod +x "$WORK/stub/make"
 cat >"$WORK/retry.sh" <<'RETRY'
@@ -361,7 +361,7 @@ export PATH="$workspace/stub:$PATH"
 export AUTOMATED_UPDATE=true HOST=kamino4
 bash "$script_path" >"$workspace/deferred.log" 2>&1
 test ! -f "$XDG_STATE_HOME/dotfiles-updater/installed-commit"
-test ! -f "$HOME/make-called"
+test ! -f "$HOME/install-called"
 expected_commit=$(git -C "$HOME/dotfiles" rev-parse HEAD)
 printf '#!/usr/bin/env bash\necho "Filesystem 1024-blocks Used Available Capacity Mounted on"\necho "/dev/sda1 400000000 300000000 70000000 80%% /"\n' >"$workspace/stub/df"
 bash "$script_path" >"$workspace/retried.log" 2>&1
@@ -380,7 +380,7 @@ End
 It 'defers below the executor reserve without querying or installing Nix paths'
 printf '#!/usr/bin/env bash\necho "Filesystem 1024-blocks Used Available Capacity Mounted on"\necho "/dev/sda1 400000000 360000000 40000000 90%% /"\n' >"$WORK/stub/df"
 printf '#!/usr/bin/env bash\ntouch "$HOME/nix-called"\nexit 0\n' >"$WORK/stub/nix"
-printf '#!/usr/bin/env bash\ntouch "$HOME/make-called"\n' >"$WORK/stub/make"
+printf '#!/usr/bin/env bash\nif [ "$1" = install ]; then touch "$HOME/install-called"; fi\n' >"$WORK/stub/make"
 chmod +x "$WORK/stub/df" "$WORK/stub/nix" "$WORK/stub/make"
 When run env PATH="$WORK/stub:$PATH" AUTOMATED_UPDATE=true HOST=kamino4 bash "$SCRIPT"
 The status should be success
@@ -388,7 +388,7 @@ The output should include 'Changes detected'
 The error should include 'From '
 The error should include '38 GiB free is below the 42 GiB executor reserve'
 The file "$HOME/nix-called" should not be exist
-The file "$HOME/make-called" should not be exist
+The file "$HOME/install-called" should not be exist
 The file "$XDG_STATE_HOME/dotfiles-updater/installed-commit" should not be exist
 End
 
@@ -443,14 +443,14 @@ Describe 'automated Kyber disk headroom'
 It 'defers below the kubelet reserve without querying or installing Nix paths'
 printf '#!/usr/bin/env bash\necho "Filesystem 1024-blocks Used Available Capacity Mounted on"\necho "/dev/sdb2 960000000 905000000 55000000 94%% /"\n' >"$WORK/stub/df"
 printf '#!/usr/bin/env bash\ntouch "$HOME/nix-called"\nexit 0\n' >"$WORK/stub/nix"
-printf '#!/usr/bin/env bash\ntouch "$HOME/make-called"\n' >"$WORK/stub/make"
+printf '#!/usr/bin/env bash\nif [ "$1" = install ]; then touch "$HOME/install-called"; fi\n' >"$WORK/stub/make"
 chmod +x "$WORK/stub/df" "$WORK/stub/nix" "$WORK/stub/make"
 When run env PATH="$WORK/stub:$PATH" AUTOMATED_UPDATE=true HOST=kyber bash "$SCRIPT"
 The status should be success
 The output should include 'Changes detected'
 The error should include '52 GiB free is below the 55 GiB kubelet reserve'
 The file "$HOME/nix-called" should not be exist
-The file "$HOME/make-called" should not be exist
+The file "$HOME/install-called" should not be exist
 The file "$XDG_STATE_HOME/dotfiles-updater/installed-commit" should not be exist
 End
 
@@ -465,13 +465,13 @@ if [[ "$*" != "$expected" ]]; then
 fi
 exit 1
 NIX
-printf '#!/usr/bin/env bash\ntouch "$HOME/make-called"\n' >"$WORK/stub/make"
+printf '#!/usr/bin/env bash\nif [ "$1" = install ]; then touch "$HOME/install-called"; fi\n' >"$WORK/stub/make"
 chmod +x "$WORK/stub/df" "$WORK/stub/nix" "$WORK/stub/make"
 When run env PATH="$WORK/stub:$PATH" AUTOMATED_UPDATE=true HOST=kyber bash "$SCRIPT"
 The status should be success
 The output should include 'Changes detected'
 The error should include 'Deferring automated Kyber install: 85 GiB free and the activation closure is not fully in the local Nix store'
-The file "$HOME/make-called" should not be exist
+The file "$HOME/install-called" should not be exist
 The file "$XDG_STATE_HOME/dotfiles-updater/installed-commit" should not be exist
 End
 End
