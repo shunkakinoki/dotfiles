@@ -227,20 +227,20 @@
 
     blacksmith-testbox-cli = prev.stdenvNoCC.mkDerivation rec {
       pname = "blacksmith-testbox-cli";
-      version = "0.7.142";
+      version = "0.7.143";
       src = prev.fetchurl {
         url = "https://clireleases.blacksmith.sh/cli/v${version}/${
           if prev.stdenv.hostPlatform.isDarwin then "darwin" else "linux"
         }/${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "amd64"}/blacksmith";
         sha256 =
           if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isx86_64 then
-            "1a0834cc4eb0b614b89097de9f20e7c942aee09b56b551c88e91e46b5fc2f291"
+            "1252f0b329c3353b779b425b1f39a20875ab9db77428919a691985db0c0d24ed"
           else if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isAarch64 then
-            "0b9b9b4346197bbcfce3fcb0b9ffba91024f7de1c06bcae204405768c768b15c"
+            "c0d6f5fcef1a892238b092639629c4cae916f4295ab8add69ece8125fda85705"
           else if prev.stdenv.hostPlatform.isDarwin && prev.stdenv.hostPlatform.isAarch64 then
-            "76a063a2f5af1b64abfa807a6e51eed2e0119a20dd6f5f16b68fbc8c11853418"
+            "f3f68137da83cca3ab9ebb81dbbf912640727c743cea6e6f4af97f4aba733867"
           else
-            "79165086b1f0c7730414b433705a103891af198e44bd834c78c40046a95b56a4";
+            "9069715129717c7547d60590450ce0aae6cbbc894d8c0afdfa09f4e924fe1981";
       };
       dontUnpack = true;
       installPhase = ''
@@ -283,17 +283,17 @@
 
     devin = prev.stdenvNoCC.mkDerivation rec {
       pname = "devin";
-      version = "3000.17.16";
+      version = "3000.17.20";
       src = prev.fetchurl {
         url = "https://static.devin.ai/cli/${version}/devin-${version}-${
           if prev.stdenv.hostPlatform.isAarch64 then "aarch64" else "x86_64"
         }-${if prev.stdenv.hostPlatform.isDarwin then "apple-darwin" else "unknown-linux"}.tar.gz";
         sha256 =
           {
-            "aarch64-darwin" = "0aba8924136a5c7ed5eb88b7ea8961e10433061a4e8b4aa6bf8cf9dba2caa54f";
-            "x86_64-darwin" = "dd48025245de332a6b41798ce92229fa1ac19c788286f10ab77f6d1c48b24c35";
-            "aarch64-linux" = "1e79ca5f3ecb7d122c701d26d5dfd61fa43d1d5e831e83c6726c5e2a0f997cde";
-            "x86_64-linux" = "5cba0c2d804949ef864fc6933efd61fddfd0b413fbc4d66e8c9a966895f6b9f1";
+            "aarch64-darwin" = "3d3d5e31f123eaa31f856cd4eeefa4ebf924642ccc58ad199ba2dc39d8337bce";
+            "x86_64-darwin" = "763534d55761bf8b6587f38acb21fca0dcbd4029c950d2af428d7229b05fb811";
+            "aarch64-linux" = "5d029c66ba12c87b300fb3b5b1635959a1afde421f2e7925d2857cf770a63125";
+            "x86_64-linux" = "a78743a1469192f4d747a6bda4b20781b86d1c7820a4f85012eccb0e11edec18";
           }
           .${prev.stdenv.hostPlatform.system};
       };
