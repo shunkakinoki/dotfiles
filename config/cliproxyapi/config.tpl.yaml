@@ -538,11 +538,12 @@ openai-compatibility:
         alias: "__FREE_MUSE__"
       - name: "__FREE_JEV__"
         alias: "__FREE_JEV__"
-  # Strict <= $1.00 / 1B blended agent cost cap (98% input @ 50% cache + 2% output)
-  # across all Surplus bulk tiers. Exact same-model discount step-down (/min99 -> /min98 -> /min95)
-  # runs strictly ahead of any cross-model fallback, and each model is admitted only on
-  # floors where its discounted cost stays <= $1.00 / 1B (plus qwen-3-8-27b on /min99 only,
-  # where live 99.9% fills realize $0.22 / 1B).
+  # Strict Option-1 cost cap across all Surplus bulk tiers:
+  #   - blended agent cost (98% input @ 50% cache + 2% output) <= $1.00 / 1B
+  #   - worst-case uncached cost (98% input @ 0% cache + 2% output) <= $1.50 / 1B
+  # Exact same-model discount step-down (/min99 -> /min98) runs strictly ahead of
+  # any cross-model fallback, and each model is admitted only on floors where both
+  # caps hold.
   - name: "surplus-bulk"
     priority: 305
     prefix: "surplus-bulk"
@@ -599,8 +600,6 @@ openai-compatibility:
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
-      - name: "__QWEN_27B__"
-        alias: "surplus-bulk"
       - name: "__GPT_OSS_120B__"
         alias: "surplus-bulk"
       - name: "__QWEN_235B__"
@@ -625,8 +624,6 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "__GPT_OSS_SAFEGUARD_20B__"
         alias: "surplus-bulk"
-      - name: "__GPT_OSS_SAFEGUARD_120B__"
-        alias: "surplus-bulk"
       - name: "__GEMMA_4_31B__"
         alias: "surplus-bulk"
       - name: "__GEMMA_3_12B__"
@@ -639,8 +636,6 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "__GLM_4_7_FLASH__"
         alias: "surplus-bulk"
-      - name: "__QWEN_27B__"
-        alias: "__QWEN_27B__"
       - name: "__GPT_OSS_120B__"
         alias: "__GPT_OSS_120B__"
       - name: "__QWEN_235B__"
@@ -665,8 +660,6 @@ openai-compatibility:
         alias: "__GPT_OSS_20B__"
       - name: "__GPT_OSS_SAFEGUARD_20B__"
         alias: "__GPT_OSS_SAFEGUARD_20B__"
-      - name: "__GPT_OSS_SAFEGUARD_120B__"
-        alias: "__GPT_OSS_SAFEGUARD_120B__"
       - name: "__GEMMA_4_31B__"
         alias: "__GEMMA_4_31B__"
       - name: "__GEMMA_3_12B__"
@@ -681,9 +674,7 @@ openai-compatibility:
         alias: "__NEMOTRON_9B__"
       - name: "__GLM_4_7_FLASH__"
         alias: "__GLM_4_7_FLASH__"
-      - name: "__PALMYRA_VISION_7B__"
-        alias: "__PALMYRA_VISION_7B__"
-  # Only models <= $1.00 / 1B blended agent cost at /min98/v1.
+  # Only models <= $1.00 / 1B blended agent AND <= $1.50 / 1B worst-case at /min98/v1.
   # Keep discount-floor 404/503 dips uncooled so the final /min98 workhorse tier
   # recovers immediately instead of entering a 30-minute blackout.
   - name: "surplus-bulk-min98"
@@ -744,8 +735,6 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "__GPT_OSS_120B__"
         alias: "surplus-bulk"
-      - name: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
-        alias: "surplus-bulk"
       - name: "__NEMOTRON_30B__"
         alias: "surplus-bulk"
       - name: "__NEMOTRON_9B__"
@@ -760,8 +749,6 @@ openai-compatibility:
         alias: "__GPT_OSS_20B__"
       - name: "__GPT_OSS_120B__"
         alias: "__GPT_OSS_120B__"
-      - name: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
-        alias: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
       - name: "__NEMOTRON_30B__"
         alias: "__NEMOTRON_30B__"
       - name: "__NEMOTRON_9B__"
@@ -772,65 +759,6 @@ openai-compatibility:
         alias: "__GEMMA_3_4B__"
       - name: "__GLM_4_7_FLASH__"
         alias: "__GLM_4_7_FLASH__"
-  # Only models <= $1.00 / 1B blended agent cost at /min95/v1 (openai-gpt-oss-20b = $0.89/1B).
-  - name: "surplus-bulk-min95"
-    priority: 303
-    base-url: "https://api.surplusintelligence.ai/min95/v1"
-    support-prompt-cache-key: false
-    disable-cooling: false
-    request-retry: 0
-    request-scoped-errors:
-      - status: 400
-        match:
-          - "Model is unavailable"
-          - "is deprecated and no longer available"
-          - "Tool call id"
-        action: "continue"
-      - status: 400
-        match:
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-        action: "continue-and-cooldown"
-      - status: 402
-        action: "continue-and-cooldown"
-      - status: 403
-        match:
-          - "model_not_in_key_scope"
-        action: "continue-and-cooldown"
-      - status: 404
-        match:
-          - "minimum_discount_not_met"
-          - "no_healthy_sellers"
-        action: "continue"
-      - status: 404
-        match:
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-        action: "continue-and-cooldown"
-      - status: 410
-        action: "continue-and-cooldown"
-      - status: 429
-        action: "continue-and-cooldown"
-      - status: 500
-        match:
-          - "secret_masking_failed"
-        action: "stop"
-      - status: 502
-        action: "continue"
-      - status: 503
-        action: "continue"
-      - status: 504
-        action: "continue"
-    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
-    models:
-      - name: "__GPT_OSS_20B__"
-        alias: "surplus-bulk"
-      - name: "__GPT_OSS_20B__"
-        alias: "__GPT_OSS_20B__"
   # Top Surplus DeepSeek discount floor (>=95% off). Prefers the unversioned
   # deepseek-v4.1-flash market (98% best, deeper liquidity, 180 TPS) alongside
   # revision 1017; transient 404s fall straight through to surplus-deepseek (/min90).
@@ -903,12 +831,12 @@ openai-compatibility:
       - name: "__DEEPSEEK_FLASH__"
         alias: "deepseek-v4-flash"
   # Cross-model fallbacks run strictly below same-model step-down (<= 295) and
-  # strictly obey the <= $1.00 / 1B blended agent cost cap:
-  # - /min99 gpt-6-luna ($0.59/1B) and /min98 nvidia-nemotron-3-super-120b ($0.90/1B)
-  #   for non-isolated eligible bulk models (gpt-6-luna and glm-5.3-flash stay isolated
-  #   on clean same-model /min99 routes without cross-model fallback thrash).
-  # - /min98 openai-gpt-oss-120b ($0.81/1B) and /min95 openai-gpt-oss-20b ($0.89/1B)
-  #   strictly for low-tier/non-coding aliases only (zero coding downgrades).
+  # strictly obey both <= $1.00 / 1B agent and <= $1.50 / 1B worst-case caps:
+  # - /min99 gpt-6-luna ($0.59 agent / $1.08 worst) for non-isolated eligible bulk
+  #   models (gpt-6-luna and glm-5.3-flash stay isolated on clean same-model /min99
+  #   routes without cross-model fallback thrash).
+  # - /min98 openai-gpt-oss-120b ($0.81 agent / $1.49 worst) strictly for low-tier
+  #   non-coding aliases only (zero coding downgrades).
   - name: "surplus-bulk-fallback"
     priority: 295
     base-url: "https://api.surplusintelligence.ai/min99/v1"
@@ -968,8 +896,6 @@ openai-compatibility:
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
       - name: "__GPT_LUNA__"
-        alias: "__QWEN_27B__"
-      - name: "__GPT_LUNA__"
         alias: "__GPT_OSS_120B__"
       - name: "__GPT_LUNA__"
         alias: "__QWEN_235B__"
@@ -990,8 +916,6 @@ openai-compatibility:
       - name: "__GPT_LUNA__"
         alias: "__GPT_OSS_SAFEGUARD_20B__"
       - name: "__GPT_LUNA__"
-        alias: "__GPT_OSS_SAFEGUARD_120B__"
-      - name: "__GPT_LUNA__"
         alias: "__GEMMA_4_31B__"
       - name: "__GPT_LUNA__"
         alias: "__GEMMA_3_12B__"
@@ -1005,103 +929,6 @@ openai-compatibility:
         alias: "__NEMOTRON_9B__"
       - name: "__GPT_LUNA__"
         alias: "__GLM_4_7_FLASH__"
-      - name: "__GPT_LUNA__"
-        alias: "__PALMYRA_VISION_7B__"
-  - name: "surplus-bulk-min98-fallback"
-    priority: 294
-    base-url: "https://api.surplusintelligence.ai/min98/v1"
-    support-prompt-cache-key: false
-    disable-cooling: false
-    request-retry: 0
-    request-scoped-errors:
-      - status: 400
-        match:
-          - "Model is unavailable"
-          - "is deprecated and no longer available"
-          - "Tool call id"
-          - "context_length_exceeded"
-          - "maximum context length"
-          - "max_tokens is too large"
-        action: "continue"
-      - status: 400
-        match:
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-        action: "continue-and-cooldown"
-      - status: 402
-        action: "continue-and-cooldown"
-      - status: 403
-        match:
-          - "model_not_in_key_scope"
-        action: "continue-and-cooldown"
-      - status: 404
-        match:
-          - "minimum_discount_not_met"
-          - "no_healthy_sellers"
-        action: "continue"
-      - status: 404
-        match:
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-        action: "continue-and-cooldown"
-      - status: 410
-        action: "continue-and-cooldown"
-      - status: 429
-        action: "continue-and-cooldown"
-      - status: 500
-        match:
-          - "secret_masking_failed"
-        action: "stop"
-      - status: 502
-        action: "continue"
-      - status: 503
-        action: "continue"
-      - status: 504
-        action: "continue"
-    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
-    models:
-      - name: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
-        alias: "__QWEN_27B__"
-      - name: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
-        alias: "__GPT_OSS_120B__"
-      - name: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
-        alias: "__QWEN_235B__"
-      - name: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
-        alias: "__QWEN3_CODER_NEXT__"
-      - name: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
-        alias: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
-      - name: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
-        alias: "__QWEN3_NEXT_80B_A3B_INSTRUCT__"
-      - name: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
-        alias: "__NEMOTRON_30B__"
-      - name: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
-        alias: "__GEMMA_26B__"
-      - name: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
-        alias: "__GPT_OSS_20B__"
-      - name: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
-        alias: "__GPT_OSS_SAFEGUARD_20B__"
-      - name: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
-        alias: "__GPT_OSS_SAFEGUARD_120B__"
-      - name: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
-        alias: "__GEMMA_4_31B__"
-      - name: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
-        alias: "__GEMMA_3_12B__"
-      - name: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
-        alias: "__GEMMA_3_4B__"
-      - name: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
-        alias: "__MINISTRAL_8B__"
-      - name: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
-        alias: "__VOXTRAL_24B__"
-      - name: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
-        alias: "__NEMOTRON_9B__"
-      - name: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
-        alias: "__GLM_4_7_FLASH__"
-      - name: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
-        alias: "__PALMYRA_VISION_7B__"
   - name: "surplus-bulk-min98-fallback-2"
     priority: 293
     base-url: "https://api.surplusintelligence.ai/min98/v1"
@@ -1160,14 +987,10 @@ openai-compatibility:
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
       - name: "__GPT_OSS_120B__"
-        alias: "__QWEN_27B__"
-      - name: "__GPT_OSS_120B__"
         alias: "__GPT_OSS_20B__"
       - name: "__GPT_OSS_120B__"
         alias: "__GPT_OSS_SAFEGUARD_20B__"
       - name: "__GPT_OSS_120B__"
-        alias: "__GPT_OSS_SAFEGUARD_120B__"
-      - name: "__GPT_OSS_120B__"
         alias: "__GEMMA_4_31B__"
       - name: "__GPT_OSS_120B__"
         alias: "__GEMMA_26B__"
@@ -1185,93 +1008,6 @@ openai-compatibility:
         alias: "__MINISTRAL_8B__"
       - name: "__GPT_OSS_120B__"
         alias: "__VOXTRAL_24B__"
-      - name: "__GPT_OSS_120B__"
-        alias: "__PALMYRA_VISION_7B__"
-  - name: "surplus-bulk-min95-fallback"
-    priority: 292
-    base-url: "https://api.surplusintelligence.ai/min95/v1"
-    support-prompt-cache-key: false
-    disable-cooling: false
-    request-retry: 0
-    request-scoped-errors:
-      - status: 400
-        match:
-          - "Model is unavailable"
-          - "is deprecated and no longer available"
-          - "Tool call id"
-          - "context_length_exceeded"
-          - "maximum context length"
-          - "max_tokens is too large"
-        action: "continue"
-      - status: 400
-        match:
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-        action: "continue-and-cooldown"
-      - status: 402
-        action: "continue-and-cooldown"
-      - status: 403
-        match:
-          - "model_not_in_key_scope"
-        action: "continue-and-cooldown"
-      - status: 404
-        match:
-          - "minimum_discount_not_met"
-          - "no_healthy_sellers"
-        action: "continue"
-      - status: 404
-        match:
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-        action: "continue-and-cooldown"
-      - status: 410
-        action: "continue-and-cooldown"
-      - status: 429
-        action: "continue-and-cooldown"
-      - status: 500
-        match:
-          - "secret_masking_failed"
-        action: "stop"
-      - status: 502
-        action: "continue"
-      - status: 503
-        action: "continue"
-      - status: 504
-        action: "continue"
-    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
-    models:
-      - name: "__GPT_OSS_20B__"
-        alias: "__QWEN_27B__"
-      - name: "__GPT_OSS_20B__"
-        alias: "__GPT_OSS_120B__"
-      - name: "__GPT_OSS_20B__"
-        alias: "__GPT_OSS_SAFEGUARD_20B__"
-      - name: "__GPT_OSS_20B__"
-        alias: "__GPT_OSS_SAFEGUARD_120B__"
-      - name: "__GPT_OSS_20B__"
-        alias: "__GEMMA_4_31B__"
-      - name: "__GPT_OSS_20B__"
-        alias: "__GEMMA_26B__"
-      - name: "__GPT_OSS_20B__"
-        alias: "__GEMMA_3_12B__"
-      - name: "__GPT_OSS_20B__"
-        alias: "__GEMMA_3_4B__"
-      - name: "__GPT_OSS_20B__"
-        alias: "__GLM_4_7_FLASH__"
-      - name: "__GPT_OSS_20B__"
-        alias: "__NEMOTRON_30B__"
-      - name: "__GPT_OSS_20B__"
-        alias: "__NEMOTRON_9B__"
-      - name: "__GPT_OSS_20B__"
-        alias: "__MINISTRAL_8B__"
-      - name: "__GPT_OSS_20B__"
-        alias: "__VOXTRAL_24B__"
-      - name: "__GPT_OSS_20B__"
-        alias: "__PALMYRA_VISION_7B__"
   # Split from "surplus" so DeepSeek can outrank the OAuth tier (pinned to 300)
   # without also moving gpt-6-luna off Codex OAuth. Enforces /min90/v1 so bursts
   # spill to flat-rate tiers (ollama-cloud, aliyun) instead of weak Surplus discounts.
@@ -1369,6 +1105,7 @@ openai-compatibility:
   # this tier remains a last resort without making arbitrary 400s retryable.
   - name: "opencode"
     priority: 90
+    disabled: true
     base-url: "https://opencode.ai/zen/go/v1"
     support-prompt-cache-key: true
     request-scoped-errors:
@@ -1376,7 +1113,6 @@ openai-compatibility:
         match: ["Model is unavailable", "Upstream request failed: Model is unavailable"]
         action: "continue-and-cooldown"
       - status: 401
-        match: ["api_key_expired"]
         action: "continue-and-cooldown"
     # OpenCode Go rejects requests without a conversation header. Resolve the
     # canonical session from every client (opencode, Claude Code, Codex, ...)
@@ -1439,6 +1175,7 @@ openai-compatibility:
   # traffic ahead of the shared Surplus/OpenRouter routes without changing them.
   - name: "openrouter-presets"
     priority: 200
+    disabled: true
     base-url: "__OPENROUTER_BASE_URL__"
     support-prompt-cache-key: true
     request-retry: 0
@@ -1612,8 +1349,8 @@ openai-compatibility:
         force-mapping: true
   # Dedicated Surplus spillover for DeepSeek aliases once the Surplus DeepSeek
   # routes and flat-rate DeepSeek providers are exhausted.
-  # Strictly <= $1.00 / 1B blended agent cost: /min99 gpt-6-luna ($0.59/1B) and
-  # /min98 nvidia-nemotron-3-super-120b ($0.90/1B); zero /min95 coding fallbacks.
+  # Strictly <= $1.00 / 1B agent and <= $1.50 / 1B worst-case: /min99 gpt-6-luna
+  # ($0.59 agent / $1.08 worst); zero /min98 or /min95 coding fallbacks.
   - name: "surplus-deepseek-bulk-fallback"
     priority: 134
     base-url: "https://api.surplusintelligence.ai/min99/v1"
@@ -1677,69 +1414,6 @@ openai-compatibility:
       - name: "__GPT_LUNA__"
         alias: "deepseek-v4.1-flash"
       - name: "__GPT_LUNA__"
-        alias: "deepseek-v4-flash"
-  - name: "surplus-deepseek-bulk-min98-fallback"
-    priority: 133
-    base-url: "https://api.surplusintelligence.ai/min98/v1"
-    support-prompt-cache-key: false
-    disable-cooling: false
-    request-retry: 0
-    request-scoped-errors:
-      - status: 400
-        match:
-          - "Model is unavailable"
-          - "is deprecated and no longer available"
-          - "Tool call id"
-          - "context_length_exceeded"
-          - "maximum context length"
-          - "max_tokens is too large"
-        action: "continue"
-      - status: 400
-        match:
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-        action: "continue-and-cooldown"
-      - status: 402
-        action: "continue-and-cooldown"
-      - status: 403
-        match:
-          - "model_not_in_key_scope"
-        action: "continue-and-cooldown"
-      - status: 404
-        match:
-          - "minimum_discount_not_met"
-          - "no_healthy_sellers"
-        action: "continue"
-      - status: 404
-        match:
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-        action: "continue-and-cooldown"
-      - status: 410
-        action: "continue-and-cooldown"
-      - status: 429
-        action: "continue-and-cooldown"
-      - status: 500
-        match:
-          - "secret_masking_failed"
-        action: "stop"
-      - status: 502
-        action: "continue"
-      - status: 503
-        action: "continue"
-      - status: 504
-        action: "continue"
-    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
-    models:
-      - name: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
-        alias: "__DEEPSEEK_FLASH__"
-      - name: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
-        alias: "deepseek-v4.1-flash"
-      - name: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
         alias: "deepseek-v4-flash"
   # Ordered $0/$0 OpenRouter NVIDIA free tiers (1M context flagship first).
   # Separate provider entries isolate per-model cooldowns from each other and
@@ -2356,6 +2030,8 @@ openai-compatibility:
         action: "continue-and-cooldown"
       - status: 403
         action: "continue-and-cooldown"
+      - status: 404
+        action: "continue-and-cooldown"
       - status: 410
         action: "continue-and-cooldown"
       - status: 429
@@ -2372,68 +2048,6 @@ openai-compatibility:
     models:
       - name: "openrouter/free"
         alias: "free"
-      - name: "openrouter/free"
-        alias: "surplus-bulk"
-      - name: "openrouter/free"
-        alias: "__QWEN_27B__"
-      - name: "openrouter/free"
-        alias: "__GPT_OSS_120B__"
-      - name: "openrouter/free"
-        alias: "__GEMINI_FLASH_LITE__"
-      - name: "openrouter/free"
-        alias: "__GEMMA_26B__"
-      - name: "openrouter/free"
-        alias: "__GEMINI_FLASH_PREVIEW__"
-      - name: "openrouter/free"
-        alias: "__GEMINI_FLASH__"
-      - name: "openrouter/free"
-        alias: "__GLM_5_3__"
-      - name: "openrouter/free"
-        alias: "__GLM_5_3_FLASH__"
-      - name: "openrouter/free"
-        alias: "__QWEN_235B__"
-      - name: "openrouter/free"
-        alias: "__KIMI_K2_THINKING__"
-      - name: "openrouter/free"
-        alias: "__GLM_5_4__"
-      - name: "openrouter/free"
-        alias: "__QWEN3_CODER_NEXT__"
-      - name: "openrouter/free"
-        alias: "__GLM_4_5_AIR__"
-      - name: "openrouter/free"
-        alias: "__DEEPSEEK_V3_1__"
-      - name: "openrouter/free"
-        alias: "__QWEN3_CODER__"
-      - name: "openrouter/free"
-        alias: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
-      - name: "openrouter/free"
-        alias: "__QWEN3_NEXT_80B_A3B_INSTRUCT__"
-      - name: "openrouter/free"
-        alias: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
-      - name: "openrouter/free"
-        alias: "__QWEN_3_6_27B__"
-      - name: "openrouter/free"
-        alias: "__MINIMAX_M2_5__"
-      - name: "openrouter/free"
-        alias: "__NEMOTRON_30B__"
-      - name: "openrouter/free"
-        alias: "__GEMINI_3_6_FLASH__"
-      - name: "openrouter/free"
-        alias: "__GEMINI_3_5_FLASH_LITE__"
-      - name: "openrouter/free"
-        alias: "__GPT_5_6_LUNA__"
-      - name: "openrouter/free"
-        alias: "__DEVSTRAL_2_123B__"
-      - name: "openrouter/free"
-        alias: "__GPT_OSS_20B__"
-      - name: "openrouter/free"
-        alias: "__GPT_OSS_SAFEGUARD_20B__"
-      - name: "openrouter/free"
-        alias: "__DEEPSEEK_FLASH__"
-      - name: "openrouter/free"
-        alias: "deepseek-v4.1-flash"
-      - name: "openrouter/free"
-        alias: "deepseek-v4-flash"
   - name: "z-ai"
     priority: 50
     prefix: "z-ai"
