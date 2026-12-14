@@ -949,7 +949,7 @@ let
         assert cfg.systemd.user.systemctlPath == "/usr/bin/systemctl";
         assert cfg.nix.gc.automatic;
         assert cfg.nix.gc.dates == [ "daily" ];
-        assert cfg.nix.gc.options == "--delete-older-than 7d";
+        assert cfg.nix.gc.options == "--delete-older-than 2d";
         assert lib.hasInfix ''SYSTEMCTL_BIN="/usr/bin/systemctl"''
           cfg.home.activation.installNpmGlobals.data;
         assert lib.elem "T3_SYSTEMCTL=/usr/bin/systemctl"
