@@ -9,7 +9,7 @@ async function main() {
   const base = process.env.T3CODE_HOME || path.join(process.env.HOME, ".t3");
   const proc = process.env.T3_PROC_ROOT || "/proc";
   const deadline =
-    Date.now() + Number(process.env.T3_SERVICE_READY_TIMEOUT_MS || 30000);
+    Date.now() + Number(process.env.T3_SERVICE_READY_TIMEOUT_MS || 300000);
   for (;;) {
     try {
       const state = JSON.parse(

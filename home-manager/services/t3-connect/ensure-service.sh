@@ -16,7 +16,8 @@ if "$systemctl" --user is-failed --quiet t3code.service; then
 fi
 "$systemctl" --user enable --now t3code.service
 set +e
-node "${T3_CHECK_SERVICE:?}"
+T3_SERVICE_READY_TIMEOUT_MS="${T3_SERVICE_READY_TIMEOUT_MS:-300000}" \
+  node "${T3_CHECK_SERVICE:?}"
 status=$?
 set -e
 # check-service reserves status 42 for an unmanaged owner. Preserve that

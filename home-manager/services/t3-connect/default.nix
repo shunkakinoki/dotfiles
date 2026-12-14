@@ -209,6 +209,7 @@ in
     text = ''
       [Service]
       CPUWeight=1000
+      TimeoutStartSec=330
       ExecStart=
       ExecStart=${launcher}
       # A live launcher with an unmanaged owner is not a healthy service.
@@ -218,6 +219,7 @@ in
       # the T3 home during the next update handoff. Tailscale Serve proxies
       # loopback, so nothing needs the wider bind.
       Environment=T3CODE_HOST=127.0.0.1
+      Environment=T3_SERVICE_READY_TIMEOUT_MS=300000
       Environment=SHELL=${config.home.profileDirectory}/bin/bash
       # The server reaches its process launcher through a socket under
       # os.tmpdir(). On kamino hosts that socket vanished from /tmp while the
@@ -261,6 +263,7 @@ in
         "T3_SETUP_BROWSER=${setupBrowser}"
         "T3_SYSTEMCTL=${config.systemd.user.systemctlPath}"
         "T3_CHECK_SERVICE=${./check-service.cjs}"
+        "T3_SERVICE_READY_TIMEOUT_MS=300000"
         "T3_ENSURE_SERVICE=1"
         "T3_SERVICE_CLI=${runtimeCli}"
         "XDG_RUNTIME_DIR=%t"
