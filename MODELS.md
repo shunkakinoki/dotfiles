@@ -87,42 +87,71 @@ substitutions.
 
 ### Bulk routing rules
 
+Every Surplus bulk provider (`surplus-bulk*`, `surplus-deepseek-bulk*`) enforces
+a strict **`<= $1.00 / 1B` blended agent cost cap** (`<= $1.50 / 1B` worst-case),
+verified programmatically in `spec/cliproxyapi_spec.sh`:
+
+```
+agent_usd_per_1b(in, out, min_pct) = ((0.98 * 0.5 * in) + (0.02 * out)) * 1000 * (1 - min_pct / 100)
+```
+
 1. Try the exact model across all eligible discount floors first: `/min99/v1`
    (`surplus-bulk`, priority `305`), then `/min98/v1` (`surplus-bulk-min98`,
    priority `304`), then `/min95/v1` (`surplus-bulk-min95`, priority `303`).
    Cross-model fallbacks run strictly below same-model step-down (`<= 295`).
 2. Keep native Claude, Grok, and flagship GPT Astra/Sol models out of the bulk catalog.
-   The open-weight GPT-OSS models and Surplus Luna pools (`gpt-6-luna`, `gpt-5.6-luna`) are eligible.
-3. Restrict `/min95/v1` to eligible lower-cost and core bulk routes. Exclude
-   high-list-price and higher-base-price models (`glm-5.4`, `glm-5.3`,
-   `gemini-3.8-flash`, `gemini-3-6-flash`, `gemini-3-5-flash-lite`,
-   `minimax-m2.5`, `kimi-k2-thinking`, `qwen3-coder`, `devstral-2-123b`, and
-   `gpt-5.6-luna`) as both upstreams and aliases on `/min95/v1`. Low-cost
-   coding pools (`gpt-6-luna` and `glm-5.3-flash`) remain eligible through
-   `/min95/v1`.
+   The open-weight GPT-OSS models and `gpt-6-luna` (at `/min99/v1` only) are eligible.
+3. Admit each model ONLY on `/min<N>/v1` floors where `agent_usd_per_1b <= $1.00`:
+   - **Removed from all Surplus bulk tiers** (`> $1.00 / 1B` even at `/min99/v1`,
+     still served by `$0` free fallback routes or non-Surplus providers):
+     `gemini-3-flash-preview` (`$3.05`), `devstral-2-123b` (`$2.36`),
+     `qwen3.6-27b` (`$2.21`), `gemini-3-5-flash-lite` (`$1.97`),
+     `qwen3-coder` (`$1.67`), `gemini-3.1-flash-lite` (`$1.53`),
+     `gpt-5.6-luna` (`$1.22`), plus higher-list-price models (`glm-5.4`,
+     `glm-5.3`, `glm-5`, `glm-4.5-air`, `gemini-3.8-flash`, `gemini-3-6-flash`,
+     `kimi-k2.5`, `kimi-k2-thinking`, `minimax-m2.5`, `minimax-m2`,
+     `deepseek-v3.1`, `deepseek-v3.2`, `magistral-small-2509`,
+     `ministral-3-14b-instruct`, `nvidia-nemotron-nano-12b-v2`).
+   - **`/min99/v1` (`surplus-bulk`, prio `305`)**: `gpt-6-luna` (`$0.59`),
+     `glm-5.3-flash` (`$0.69`), `nvidia-nemotron-3-super-120b` (`$0.45`),
+     `qwen3-235b-a22b-2507` (`$0.69`), `qwen3-next-80b-a3b-instruct` (`$0.69`),
+     `qwen3-coder-30b-a3b-instruct` (`$0.63`), `qwen3-coder-next` (`$0.75`),
+     `openai-gpt-oss-20b` (`$0.18`), `openai-gpt-oss-120b` (`$0.40`),
+     `openai-gpt-oss-safeguard-20b` (`$0.64`),
+     `openai-gpt-oss-safeguard-120b` (`$0.86`), `gemma-4-26b-a4b-it` (`$0.52`),
+     `gemma-4-31b` (`$0.66`), `gemma-3-12b-it` (`$0.34`), `gemma-3-4b-it`
+     (`$0.24`), `glm-4.7-flash` (`$0.38`), `nvidia-nemotron-3-nano-30b-a3b`
+     (`$0.34`), `nvidia-nemotron-nano-9b-v2` (`$0.34`),
+     `ministral-3-8b-instruct` (`$0.77`), `voxtral-small-24b-2507` (`$0.55`),
+     `palmyra-vision-7b` (`$0.86`), plus the sole explicit live-99.9%-realized
+     exception `qwen-3-8-27b` (`$0.22/1B` realized, strictly `/min99/v1` only).
+   - **`/min98/v1` (`surplus-bulk-min98`, prio `304`)**: `openai-gpt-oss-20b`
+     (`$0.35`), `openai-gpt-oss-120b` (`$0.81`), `nvidia-nemotron-3-super-120b`
+     (`$0.90`), `gemma-3-4b-it` (`$0.48`), `nvidia-nemotron-nano-9b-v2`
+     (`$0.68`), `nvidia-nemotron-3-nano-30b-a3b` (`$0.68`), `gemma-3-12b-it`
+     (`$0.69`), `glm-4.7-flash` (`$0.75`).
+   - **`/min95/v1` (`surplus-bulk-min95`, prio `303`)**: `openai-gpt-oss-20b`
+     (`$0.89`) only.
 4. Never silently downgrade high/medium coding models (including
-   `qwen3-235b-a22b-2507`, `deepseek-v4.1-flash*`, `qwen3.6-27b`,
-   `gemini-3-flash-preview`, `gemini-3-5-flash-lite`, `gpt-6-luna`,
-   `gpt-5.6-luna`, `glm-5.3-flash`, `qwen3-coder`, `devstral-2-123b`,
-   `qwen3-next-80b-a3b-instruct`, `nvidia-nemotron-3-super-120b`, and
-   `qwen3-coder-30b-a3b-instruct`) onto `qwen-3-8-27b` or
-   `openai-gpt-oss-120b`.
+   `qwen3-235b-a22b-2507`, `deepseek-v4.1-flash*`, `gpt-6-luna`,
+   `glm-5.3-flash`, `qwen3-coder-next`, `qwen3-next-80b-a3b-instruct`,
+   `nvidia-nemotron-3-super-120b`, and `qwen3-coder-30b-a3b-instruct`) onto
+   `openai-gpt-oss-120b` or `openai-gpt-oss-20b`, and never route coding
+   cross-model fallbacks to `/min95/v1`.
 
-The 7 high-liquidity coding pools (`gemini-3-flash-preview`,
-`gemini-3-5-flash-lite`, `gpt-6-luna`, `gpt-5.6-luna`, `glm-5.3-flash`,
-`qwen3-coder`, and `devstral-2-123b`) stay isolated on clean same-model
-discount step-down without cross-model fallback thrash.
+`gpt-6-luna` and `glm-5.3-flash` stay isolated on clean same-model `/min99/v1`
+routes without cross-model fallback thrash.
 
-Remaining bulk models and DeepSeek spillover use at most two high-liquidity
-cross-model fallback tiers (never dead `qwen3-235b-a22b-2507` or thin
-`nvidia-nemotron-3-super-120b`):
+Remaining eligible bulk models and DeepSeek spillover use strictly
+`<= $1.00 / 1B` cross-model fallback tiers:
 
 ```
-/min98 qwen3-coder -> /min95 gpt-6-luna
+/min99 gpt-6-luna ($0.59/1B) -> /min98 nvidia-nemotron-3-super-120b ($0.90/1B)
 ```
 
-Low-tier bulk models may additionally fall back to `/min95` `qwen-3-8-27b` and
-`openai-gpt-oss-120b` after the peer coding tier.
+Low-tier bulk models may additionally fall back to `/min98` `openai-gpt-oss-120b`
+(`$0.81/1B`) and `/min95` `openai-gpt-oss-20b` (`$0.89/1B`) after the peer coding
+tiers.
 
 A fallback can have a shorter context window or output limit than the requested
 model. On bulk and DeepSeek spillover routes, HTTP 400 responses matching
@@ -301,15 +330,16 @@ above it is cooling down or unavailable.
 
 | Provider | Priority | DeepSeek / Surplus models served |
 | --- | --- | --- |
-| `surplus-bulk` | 305 | `/min99/v1` exact bulk IDs and the shared `surplus-bulk` alias for chat models |
-| `surplus-bulk-min98` | 304 | `/min98/v1` exact bulk IDs and shared pool |
+| `surplus-bulk` | 305 | `/min99/v1` exact bulk IDs `<= $1.00 / 1B` (+ `qwen-3-8-27b` live-99.9% exception) and shared `surplus-bulk` alias |
+| `surplus-bulk-min98` | 304 | `/min98/v1` exact bulk IDs `<= $1.00 / 1B` (`openai-gpt-oss-20b`, `openai-gpt-oss-120b`, `nvidia-nemotron-3-super-120b`, plus low-cost small models) and shared pool |
 | `morph-deepseek` | 304 | `morph-dsv41flash-abliterated` -> `deepseek-v4.1-flash-uncensored` only |
-| `surplus-bulk-min95` | 303 | `/min95/v1` exact eligible bulk IDs and lower-cost shared pool |
+| `surplus-bulk-min95` | 303 | `/min95/v1` `openai-gpt-oss-20b` (`$0.89/1B`) only |
 | `surplus-deepseek-min95` | 302 | `/min95/v1` `deepseek-v4.1-flash` and `deepseek-v4.1-flash-1017` aliased to `deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash`, `deepseek-v4-flash` |
 | `surplus-deepseek` | 301 | `/min90/v1` `deepseek-v4.1-flash` and `deepseek-v4.1-flash-1017` aliased to `deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash`, `deepseek-v4-flash` (`404` discount/seller dips continue without cooldown) |
-| `surplus-bulk-min98-fallback` | 289 | Cross-model `/min98/v1` fallback (`qwen3-coder`) for non-isolated bulk IDs |
-| `surplus-bulk-min95-fallback*` | 283-281 | Cross-model `/min95/v1` fallbacks (`gpt-6-luna` for eligible non-isolated bulk IDs; `qwen-3-8-27b` / `openai-gpt-oss-120b` low-tier only) |
-| `surplus-deepseek-bulk-*` | 134, 128 | DeepSeek spillover through high-liquidity `/min98` `qwen3-coder` and `/min95` `gpt-6-luna` only |
+| `surplus-bulk-fallback` | 295 | Cross-model `/min99/v1` fallback (`gpt-6-luna`, `$0.59/1B`) for non-isolated eligible bulk IDs |
+| `surplus-bulk-min98-fallback` | 294 | Cross-model `/min98/v1` fallback (`nvidia-nemotron-3-super-120b`, `$0.90/1B`) for non-isolated eligible bulk IDs |
+| `surplus-bulk-min98-fallback-2`, `surplus-bulk-min95-fallback` | 293-292 | Low-tier-only cross-model fallbacks (`/min98` `openai-gpt-oss-120b` `$0.81/1B` and `/min95` `openai-gpt-oss-20b` `$0.89/1B`, zero coding downgrades) |
+| `surplus-deepseek-bulk-*` | 134, 133 | DeepSeek spillover through `/min99` `gpt-6-luna` (`$0.59/1B`) and `/min98` `nvidia-nemotron-3-super-120b` (`$0.90/1B`) only (zero `/min95` coding fallbacks) |
 | `freellmapi`, `freellmapi-fallback` | 98-97 | Optional local FreeLLMAPI (`auto:smart` / `auto:balanced`) `$0` spillover between OpenRouter NVIDIA `:free` tiers and `openrouter/free` |
 | `ollama-cloud` | 300 | `deepseek-v4.1-flash` aliased to `deepseek-v4.1-flash-1017` |
 | `aliyun` | 200 | `deepseek-v4-flash-0731` aliased to `deepseek-v4.1-flash-1017` |
