@@ -654,9 +654,9 @@ End
 End
 
 Describe 'Kamino tunnel inventory'
-It 'does not reserve kamino8 for Haiku-only routing'
-When run jq '[.[] | select(.host == "kamino8")] | length' kamino-tunnels.json
-The output should equal '0'
+It 'reserves kamino8 for Haiku-only routing'
+When run jq -c '[.[] | select(.host == "kamino8")] | map({credential, port, model_family})' kamino-tunnels.json
+The output should equal '[{"credential":"claude-6a96d514-cop.93.mistier@icloud.com.json","port":1088,"model_family":"haiku"}]'
 The status should be success
 End
 End
