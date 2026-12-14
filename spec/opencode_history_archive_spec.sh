@@ -95,6 +95,7 @@ EOF
   export OPENCODE_ARCHIVE_ENV_FILE="$ENV_FILE"
   export AGENTS_PRD_ENV_FILE="${TEST_ROOT}/agents-prd.env"
   export HARNESS_HISTORY_SPECS="none:/nonexistent"
+  export CODEX_THREAD_HISTORY_SPECS="none:/nonexistent"
   export OPENCODE_ARCHIVE_HOST="testhost"
   export TMPDIR="$TMP_STAGE_ROOT"
 }

@@ -62,7 +62,6 @@
 
 ### Python tools
 
-- Updated agentsview to 0.41.1, claude-swap to 0.25.0, git-remote-s3 to 0.4.2, graphifyy to 0.9.53, and huggingface-hub to 1.29.0.
 - Updated mempalace to 3.8.0, mistral-vibe to 2.24.5, Ruff to 0.16.5, serena-agent to 1.7.0, transformers to 5.16.1, and vLLM to 0.28.0.
 - Updated the Hermes runtime constraints for FastAPI to 0.141.1 and Uvicorn to 0.52.4.
 - Resolved every direct tool independently with `uv pip compile --no-deps` before running the repository tests and lint checks.

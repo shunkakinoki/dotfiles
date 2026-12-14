@@ -18,6 +18,7 @@ s3://<TRACES_R2_BUCKET>/
   harness-history/<host>/claude/<relative-project-path>.jsonl.zst
   harness-history/<host>/claude-t3/<relative-project-path>.jsonl.zst
   harness-history/<host>/claude-cliproxy/<relative-project-path>.jsonl.zst
+  harness-history/<host>/<codex-label>/thread-history/<YYYY-MM-DD>/<epoch>.sqlite.zst
 ```
 
 ## Credentials (`agents/prd` via agenix, with dotenv fallback)
@@ -46,3 +47,6 @@ When credentials are absent, the service exits `0` without modifying any local f
   `>= HARNESS_SESSION_MIN_AGE_HOURS` (default `24h`, deduplicated via local
   manifest) and pruned locally only once older than `HARNESS_PRUNE_MIN_AGE_DAYS`
   (default `14d`), verified in R2 via `head-object`, and confirmed unheld.
+- **Codex thread databases**: expired threads are exported and verified in R2
+  before pruning. Active threads and projection offsets are retained. Retention
+  defaults to 14 days, and vacuuming requires free-space and holder checks.
