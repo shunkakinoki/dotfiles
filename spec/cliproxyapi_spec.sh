@@ -678,7 +678,7 @@ min99_eligible = %w[
 ]
 min98_eligible = %w[
   openai-gpt-oss-20b openai-gpt-oss-120b
-  nvidia-nemotron-3-nano-30b-a3b nvidia-nemotron-nano-9b-v2
+  nvidia-nemotron-nano-9b-v2
   gemma-3-12b-it gemma-3-4b-it glm-4.7-flash
 ]
 min97_eligible = %w[
@@ -788,11 +788,10 @@ end
 free_only_tiers.each do |tier|
   abort "unexpected bulk spillover on #{tier}: #{free_by_tier[tier].inspect}" unless free_by_tier[tier] == ["priority:free", "free"]
 end
-abort "openrouter-free-4 must be disabled" unless disabled_by_name["openrouter-free-4"]
-%w[aliyun verboo commandcode].each do |tier|
+%w[openrouter-free openrouter-free-4 aliyun verboo commandcode].each do |tier|
   abort "#{tier} must be disabled" unless disabled_by_name[tier]
 end
-%w[openrouter-free openrouter-free-2 openrouter-free-3].each do |tier|
+%w[openrouter-free-2 openrouter-free-3].each do |tier|
   abort "#{tier} must stay enabled" if disabled_by_name[tier]
 end
 expected_pools = {
@@ -1581,7 +1580,7 @@ for provider, prio, model in expected_tiers:
     assert 'proxy-url: "direct"' in block, provider
     assert 'api-key: "free-test-key"' in block, provider
     assert f'name: "{model}"' in text.split("models: &priority-free-models", 1)[1].split("params:", 1)[0], model
-    if provider == "openrouter-free-4":
+    if provider in ("openrouter-free", "openrouter-free-4"):
         assert "    disabled: true" in block, provider
     else:
         assert "    disabled: true" not in block, provider
@@ -1667,7 +1666,6 @@ liquid_floors = min99_liquid_floors + %w[
   surplus-bulk-min98
   surplus-bulk-min97
   surplus-bulk-min96
-  surplus-bulk-min98-fallback-2
 ]
 %w[config.tpl.yaml config.template.yaml].each do |file|
   config = YAML.safe_load(File.read("config/cliproxyapi/#{file}"), aliases: true)
@@ -1677,17 +1675,17 @@ liquid_floors = min99_liquid_floors + %w[
     rules = provider.fetch("request-scoped-errors")
     cool = "continue-and-cooldown"
     dry_action = liquid_floors.include?(name) ? "continue" : cool
-    expected = [[402, nil, cool], [403, "model_not_in_key_scope", cool],
+    expected = [[400, "request_rejected", cool], [400, "Organization has been restricted", cool],
+                [402, nil, cool], [403, "model_not_in_key_scope", cool],
                 [404, "model_not_found", cool], [404, "does not exist", cool],
                 [404, "unknown model", cool], [404, "Invalid model", cool],
                 [410, nil, cool], [429, nil, cool],
                 [404, "minimum_discount_not_met", dry_action], [404, "no_healthy_sellers", dry_action],
-                [502, nil, "continue"], [503, nil, "continue"], [504, nil, "continue"]]
-    if liquid_floors.include?(name)
-      bad_503 = rules.find { |r| r["status"] == 503 && r.fetch("match", []).include?("no_healthy_sellers") }
-      abort "#{file} #{name}: liquid floor must not cool down 503 no_healthy_sellers" if bad_503
-    else
-      expected << [503, "no_healthy_sellers", cool]
+                [502, nil, "continue"],
+                [503, "no_healthy_sellers", cool], [503, "no_healthy_trusted_sellers", cool],
+                [503, nil, "continue"], [504, nil, "continue"]]
+    unless liquid_floors.include?(name)
+      expected << [404, "no_healthy_trusted_sellers", cool]
     end
     if min99_liquid_floors.include?(name)
       expected << [404, nil, "continue"]
@@ -1748,7 +1746,7 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     printf "%s\n" "$section" | grep -A1 "status: 503" | grep -Fq "action: \"continue\"" || { echo "missing generic 503 continue in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 504" | grep -Fq "action: \"continue\"" || { echo "missing 504 continue in $file $provider"; exit 1; }
   done
-  for provider in surplus-bulk-cooled surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-fallback-3 surplus-bulk-fallback-4 surplus-deepseek surplus-deepseek-bulk-fallback; do
+  for provider in surplus-bulk-cooled surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-fallback-3 surplus-bulk-fallback-4 surplus-bulk-min98-fallback-2 surplus-deepseek surplus-deepseek-bulk-fallback; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     grep -Fq "disable-cooling: false" <<<"$section" || { echo "missing disable-cooling: false in $file $provider"; exit 1; }
     grep -Fq "request-retry: 0" <<<"$section" || { echo "missing request-retry: 0 in $file $provider"; exit 1; }
@@ -1758,12 +1756,13 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     printf "%s\n" "$section" | grep -A1 "status: 410" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 410 rule in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 429" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 429 rule in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 502" | grep -Fq "action: \"continue\"" || { echo "missing 502 continue in $file $provider"; exit 1; }
-    printf "%s\n" "$section" | grep -A3 "status: 503" | grep -Fq "no_healthy_sellers" || { echo "missing 503 no_healthy_sellers match in $file $provider"; exit 1; }
-    printf "%s\n" "$section" | grep -A3 "no_healthy_sellers" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 503 no_healthy_sellers cooldown in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A4 "status: 503" | grep -Fq "no_healthy_sellers" || { echo "missing 503 no_healthy_sellers match in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A4 "status: 503" | grep -Fq "no_healthy_trusted_sellers" || { echo "missing 503 no_healthy_trusted_sellers match in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A4 "no_healthy_sellers" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 503 no_healthy_sellers cooldown in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 503" | grep -Fq "action: \"continue\"" || { echo "missing generic 503 continue in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 504" | grep -Fq "action: \"continue\"" || { echo "missing 504 continue in $file $provider"; exit 1; }
   done
-  for provider in surplus-bulk surplus-bulk-min98 surplus-bulk-min97 surplus-bulk-min96 surplus-bulk-min98-fallback-2; do
+  for provider in surplus-bulk surplus-bulk-min98 surplus-bulk-min97 surplus-bulk-min96; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     grep -Fq "disable-cooling: false" <<<"$section" || { echo "missing disable-cooling: false in $file $provider"; exit 1; }
     grep -Fq "request-retry: 0" <<<"$section" || { echo "missing request-retry: 0 in $file $provider"; exit 1; }
@@ -1773,11 +1772,15 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     printf "%s\n" "$section" | grep -A1 "status: 410" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 410 rule in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 429" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 429 rule in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 502" | grep -Fq "action: \"continue\"" || { echo "missing 502 continue in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A4 "status: 503" | grep -Fq "no_healthy_sellers" || { echo "missing 503 no_healthy_sellers match in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A4 "status: 503" | grep -Fq "no_healthy_trusted_sellers" || { echo "missing 503 no_healthy_trusted_sellers match in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 503" | grep -Fq "action: \"continue\"" || { echo "missing generic 503 continue in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 504" | grep -Fq "action: \"continue\"" || { echo "missing 504 continue in $file $provider"; exit 1; }
   done
   presets=$(sed -n "/name: \"openrouter-presets\"/,/^  - name:/p" "$PWD/$file")
   grep -Fq "disabled: true" <<<"$presets" || { echo "missing disabled: true in $file openrouter-presets"; exit 1; }
+  or_free=$(sed -n "/name: \"openrouter-free\"/,/^  - name:/p" "$PWD/$file")
+  grep -Fq "disabled: true" <<<"$or_free" || { echo "missing disabled: true in $file openrouter-free"; exit 1; }
   or_free4=$(sed -n "/name: \"openrouter-free-4\"/,/^  - name:/p" "$PWD/$file")
   grep -Fq "disabled: true" <<<"$or_free4" || { echo "missing disabled: true in $file openrouter-free-4"; exit 1; }
   grep -Fq "request-retry: 0" <<<"$presets" || { echo "missing request-retry: 0 in $file openrouter-presets"; exit 1; }
@@ -1855,11 +1858,11 @@ min99_models = min99_liquid_models + min99_cooled_models
 min99_core.each do |id|
   abort "missing exact #{id} in surplus-bulk/surplus-bulk-cooled" unless min99_models.any? { |m| m["name"] == id && m["alias"] == id }
 end
-%w[qwen3-235b-a22b-2507 qwen3-coder-next qwen3-coder-30b-a3b-instruct qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b gpt-6-luna glm-4.7-flash].each do |id|
+%w[qwen3-235b-a22b-2507 qwen3-coder-next qwen3-coder-30b-a3b-instruct qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b nvidia-nemotron-3-nano-30b-a3b gpt-6-luna glm-4.7-flash].each do |id|
   abort "dry/demoted /min99 model #{id} must live in surplus-bulk-cooled" unless min99_cooled_models.any? { |m| m["name"] == id && m["alias"] == id }
   abort "dry/demoted /min99 model #{id} must not stay uncooled in surplus-bulk" if min99_liquid_models.any? { |m| m["name"] == id || m["alias"] == id }
 end
-%w[openai-gpt-oss-120b nvidia-nemotron-3-nano-30b-a3b openai-gpt-oss-20b openai-gpt-oss-safeguard-20b gemma-4-26b-a4b-it].each do |id|
+%w[openai-gpt-oss-120b openai-gpt-oss-20b openai-gpt-oss-safeguard-20b gemma-4-26b-a4b-it].each do |id|
   abort "liquid /min99 model #{id} must stay uncooled in surplus-bulk" unless min99_liquid_models.any? { |m| m["name"] == id && m["alias"] == id }
   abort "liquid /min99 model #{id} must not be cooled in surplus-bulk-cooled" if min99_cooled_models.any? { |m| m["name"] == id || m["alias"] == id }
 end
@@ -1867,7 +1870,7 @@ min98_models = by_name.fetch("surplus-bulk-min98").fetch("models")
 min98_core.each do |id|
   abort "missing exact #{id} in surplus-bulk-min98" unless min98_models.any? { |m| m["name"] == id && m["alias"] == id }
 end
-%w[gpt-6-luna glm-5.3-flash nvidia-nemotron-3-super-120b qwen3-235b-a22b-2507 qwen3-next-80b-a3b-instruct qwen3-coder-30b-a3b-instruct gemma-4-26b-a4b-it openai-gpt-oss-safeguard-20b qwen-3-8-27b].each do |id|
+%w[gpt-6-luna glm-5.3-flash nvidia-nemotron-3-super-120b nvidia-nemotron-3-nano-30b-a3b qwen3-235b-a22b-2507 qwen3-next-80b-a3b-instruct qwen3-coder-30b-a3b-instruct gemma-4-26b-a4b-it openai-gpt-oss-safeguard-20b qwen-3-8-27b].each do |id|
   abort "cost guardrail violated: #{id} in surplus-bulk-min98" if min98_models.any? { |m| m["name"] == id || m["alias"] == id }
 end
 min97_models = by_name.fetch("surplus-bulk-min97").fetch("models")

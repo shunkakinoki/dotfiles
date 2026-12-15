@@ -545,12 +545,15 @@ openai-compatibility:
   # runs strictly ahead of any cross-model fallback, and each model is admitted
   # only on floors where both caps hold.
   # Liquid /min99 bulk pool: models with active /min99 sellers keep transient
-  # 404/503 discount-floor dips uncooled so live fills recover immediately.
+  # 404 discount-floor dips uncooled so live fills recover immediately, while
+  # 503 no_healthy_sellers / no_healthy_trusted_sellers and 400 request_rejected
+  # cool down per model to stop redundant cross-tier retries.
   # Pinned to the primary bulk key to eliminate multi-key 404 fanout on dips.
   # Thin or demoted /min99 models (qwen3-235b-a22b-2507, qwen3-coder-next,
   # qwen3-coder-30b-a3b-instruct, qwen3-next-80b-a3b-instruct,
-  # nvidia-nemotron-3-super-120b, gpt-6-luna, glm-4.7-flash) live in
-  # surplus-bulk-cooled (below) so dry markets cool down instead of storming.
+  # nvidia-nemotron-3-super-120b, nvidia-nemotron-3-nano-30b-a3b,
+  # gpt-6-luna, glm-4.7-flash) live in surplus-bulk-cooled (below) so dry
+  # markets cool down instead of storming.
   - name: "surplus-bulk"
     priority: 305
     prefix: "surplus-bulk"
@@ -571,6 +574,8 @@ openai-compatibility:
           - "does not exist"
           - "unknown model"
           - "Invalid model"
+          - "request_rejected"
+          - "Organization has been restricted"
         action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
@@ -603,14 +608,17 @@ openai-compatibility:
       - status: 502
         action: "continue"
       - status: 503
+        match:
+          - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
+        action: "continue-and-cooldown"
+      - status: 503
         action: "continue"
       - status: 504
         action: "continue"
     api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     models:
       - name: "__GPT_OSS_120B__"
-        alias: "surplus-bulk"
-      - name: "__NEMOTRON_30B__"
         alias: "surplus-bulk"
       - name: "__GEMMA_26B__"
         alias: "surplus-bulk"
@@ -630,8 +638,6 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "__GPT_OSS_120B__"
         alias: "__GPT_OSS_120B__"
-      - name: "__NEMOTRON_30B__"
-        alias: "__NEMOTRON_30B__"
       - name: "__GEMMA_26B__"
         alias: "__GEMMA_26B__"
       - name: "__GPT_OSS_20B__"
@@ -653,7 +659,8 @@ openai-compatibility:
   # Dry/thin /min99 bulk pool: CLIProxyAPI RequestScopedErrorRule has no per-rule
   # cooldown duration field, so chronically dry or demoted /min99 models use
   # continue-and-cooldown on 404 minimum_discount_not_met / no_healthy_sellers
-  # and 503 no_healthy_sellers on the primary bulk key to eliminate 404 storms.
+  # and 503 no_healthy_sellers / no_healthy_trusted_sellers on the primary bulk
+  # key to eliminate 404/503 storms.
   - name: "surplus-bulk-cooled"
     priority: 305
     prefix: "surplus-bulk"
@@ -674,6 +681,8 @@ openai-compatibility:
           - "does not exist"
           - "unknown model"
           - "Invalid model"
+          - "request_rejected"
+          - "Organization has been restricted"
         action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
@@ -685,6 +694,7 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -703,6 +713,7 @@ openai-compatibility:
       - status: 503
         match:
           - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
         action: "continue-and-cooldown"
       - status: 503
         action: "continue"
@@ -720,6 +731,8 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
         alias: "surplus-bulk"
+      - name: "__NEMOTRON_30B__"
+        alias: "surplus-bulk"
       - name: "__GPT_LUNA__"
         alias: "surplus-bulk"
       - name: "__GLM_4_7_FLASH__"
@@ -734,13 +747,15 @@ openai-compatibility:
         alias: "__QWEN3_NEXT_80B_A3B_INSTRUCT__"
       - name: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
         alias: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
+      - name: "__NEMOTRON_30B__"
+        alias: "__NEMOTRON_30B__"
       - name: "__GPT_LUNA__"
         alias: "__GPT_LUNA__"
       - name: "__GLM_4_7_FLASH__"
         alias: "__GLM_4_7_FLASH__"
   # Only models <= $1.00 / 1B blended agent AND <= $1.50 / 1B worst-case at /min98/v1.
-  # Keep discount-floor 404/503 dips uncooled so the final /min98 workhorse tier
-  # recovers immediately instead of entering a 30-minute blackout.
+  # Keep discount-floor 404 dips uncooled while cooling 503 no_healthy_sellers /
+  # no_healthy_trusted_sellers so dead-seller markets stop retrying across tiers.
   - name: "surplus-bulk-min98"
     priority: 304
     base-url: "https://api.surplusintelligence.ai/min98/v1"
@@ -760,6 +775,8 @@ openai-compatibility:
           - "does not exist"
           - "unknown model"
           - "Invalid model"
+          - "request_rejected"
+          - "Organization has been restricted"
         action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
@@ -790,6 +807,11 @@ openai-compatibility:
       - status: 502
         action: "continue"
       - status: 503
+        match:
+          - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
+        action: "continue-and-cooldown"
+      - status: 503
         action: "continue"
       - status: 504
         action: "continue"
@@ -798,8 +820,6 @@ openai-compatibility:
       - name: "__GPT_OSS_20B__"
         alias: "surplus-bulk"
       - name: "__GPT_OSS_120B__"
-        alias: "surplus-bulk"
-      - name: "__NEMOTRON_30B__"
         alias: "surplus-bulk"
       - name: "__NEMOTRON_9B__"
         alias: "surplus-bulk"
@@ -813,8 +833,6 @@ openai-compatibility:
         alias: "__GPT_OSS_20B__"
       - name: "__GPT_OSS_120B__"
         alias: "__GPT_OSS_120B__"
-      - name: "__NEMOTRON_30B__"
-        alias: "__NEMOTRON_30B__"
       - name: "__NEMOTRON_9B__"
         alias: "__NEMOTRON_9B__"
       - name: "__GEMMA_3_12B__"
@@ -844,6 +862,8 @@ openai-compatibility:
           - "does not exist"
           - "unknown model"
           - "Invalid model"
+          - "request_rejected"
+          - "Organization has been restricted"
         action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
@@ -873,6 +893,11 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
+      - status: 503
+        match:
+          - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
+        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
       - status: 504
@@ -908,6 +933,8 @@ openai-compatibility:
           - "does not exist"
           - "unknown model"
           - "Invalid model"
+          - "request_rejected"
+          - "Organization has been restricted"
         action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
@@ -937,6 +964,11 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
+      - status: 503
+        match:
+          - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
+        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
       - status: 504
@@ -977,6 +1009,8 @@ openai-compatibility:
           - "does not exist"
           - "unknown model"
           - "Invalid model"
+          - "request_rejected"
+          - "Organization has been restricted"
         action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
@@ -988,6 +1022,7 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -1006,6 +1041,7 @@ openai-compatibility:
       - status: 503
         match:
           - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
         action: "continue-and-cooldown"
       - status: 503
         action: "continue"
@@ -1069,6 +1105,8 @@ openai-compatibility:
           - "does not exist"
           - "unknown model"
           - "Invalid model"
+          - "request_rejected"
+          - "Organization has been restricted"
         action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
@@ -1080,6 +1118,7 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -1098,6 +1137,7 @@ openai-compatibility:
       - status: 503
         match:
           - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
         action: "continue-and-cooldown"
       - status: 503
         action: "continue"
@@ -1159,6 +1199,8 @@ openai-compatibility:
           - "does not exist"
           - "unknown model"
           - "Invalid model"
+          - "request_rejected"
+          - "Organization has been restricted"
         action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
@@ -1170,6 +1212,7 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -1188,6 +1231,7 @@ openai-compatibility:
       - status: 503
         match:
           - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
         action: "continue-and-cooldown"
       - status: 503
         action: "continue"
@@ -1249,6 +1293,8 @@ openai-compatibility:
           - "does not exist"
           - "unknown model"
           - "Invalid model"
+          - "request_rejected"
+          - "Organization has been restricted"
         action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
@@ -1260,6 +1306,7 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -1278,6 +1325,7 @@ openai-compatibility:
       - status: 503
         match:
           - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
         action: "continue-and-cooldown"
       - status: 503
         action: "continue"
@@ -1339,6 +1387,8 @@ openai-compatibility:
           - "does not exist"
           - "unknown model"
           - "Invalid model"
+          - "request_rejected"
+          - "Organization has been restricted"
         action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
@@ -1350,9 +1400,7 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue"
-      - status: 404
-        match:
+          - "no_healthy_trusted_sellers"
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -1368,6 +1416,11 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
+      - status: 503
+        match:
+          - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
+        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
       - status: 504
@@ -1427,6 +1480,8 @@ openai-compatibility:
           - "does not exist"
           - "unknown model"
           - "Invalid model"
+          - "request_rejected"
+          - "Organization has been restricted"
         action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
@@ -1438,6 +1493,7 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -1456,6 +1512,7 @@ openai-compatibility:
       - status: 503
         match:
           - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
         action: "continue-and-cooldown"
       - status: 503
         action: "continue"
@@ -1662,6 +1719,8 @@ openai-compatibility:
           - "does not exist"
           - "unknown model"
           - "Invalid model"
+          - "request_rejected"
+          - "Organization has been restricted"
         action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
@@ -1673,6 +1732,7 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -1691,6 +1751,7 @@ openai-compatibility:
       - status: 503
         match:
           - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
         action: "continue-and-cooldown"
       - status: 503
         action: "continue"
@@ -1747,6 +1808,8 @@ openai-compatibility:
           - "does not exist"
           - "unknown model"
           - "Invalid model"
+          - "request_rejected"
+          - "Organization has been restricted"
         action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
@@ -1758,6 +1821,7 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -1776,6 +1840,7 @@ openai-compatibility:
       - status: 503
         match:
           - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
         action: "continue-and-cooldown"
       - status: 503
         action: "continue"
@@ -1794,8 +1859,10 @@ openai-compatibility:
   # from paid OpenRouter routes; 403, 410, and 429 cool down cleanly so rate-limited
   # or retired upstreams do not storm. Bulk and DeepSeek $0 spillover stays single-tier
   # on openrouter-free so Surplus dips do not multiply hits on the shared BYOK key.
+  # Disabled: upstream returns recurring 429 rate limits and 502 timeouts.
   - name: "openrouter-free"
     priority: 104
+    disabled: true
     base-url: "__OPENROUTER_BASE_URL__"
     support-prompt-cache-key: true
     request-retry: 0
