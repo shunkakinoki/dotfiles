@@ -63,8 +63,7 @@
   {
     "credential": "claude-6a96d514-cop.93.mistier@icloud.com.json",
     "host": "kamino8",
-    "port": 1088,
-    "model_family": "haiku"
+    "port": 1088
   },
   {
     "credential": "claude-b3cd641c-3_hive_tangy@icloud.com.json",
