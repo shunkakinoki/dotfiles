@@ -8,8 +8,8 @@ setup() {
   mock_bin_setup docker pgrep df
   CLEANUP_ROOT="$(mktemp -d)"
   export HOME="$CLEANUP_ROOT/home"
-  export TMPDIR="$CLEANUP_ROOT/tmp" DISK_CLEANUP_VAR_TMP="$CLEANUP_ROOT/var"
-  unset npm_config_cache BUN_INSTALL_CACHE_DIR XDG_CONFIG_HOME DISK_CLEANUP_BUN_CACHE_CAP_MB DISK_CLEANUP_BUN_CACHE_MAX_AGE_DAYS
+  export TMPDIR="$CLEANUP_ROOT/tmp" DISK_CLEANUP_VAR_TMP="$CLEANUP_ROOT/var" DISK_CLEANUP_SYSTEM_TMP="$CLEANUP_ROOT/system-tmp"
+  unset npm_config_cache BUN_INSTALL_CACHE_DIR XDG_CONFIG_HOME XDG_CACHE_HOME TURBO_CACHE_DIR DISK_CLEANUP_BUN_CACHE_CAP_MB DISK_CLEANUP_BUN_CACHE_MAX_AGE_DAYS
   mkdir -p "$HOME/.npm/_npx/stale" "$HOME/.npm/_npx/fresh" "$HOME/.bun/install/cache/stale@1.0.0" "$TMPDIR/opencode/stale-tmp" "$DISK_CLEANUP_VAR_TMP/opencode/stale-var"
   touch -t 202001010000 "$HOME/.npm/_npx/stale" "$HOME/.bun/install/cache/stale@1.0.0" "$TMPDIR/opencode/stale-tmp" "$DISK_CLEANUP_VAR_TMP/opencode/stale-var"
   cat >"$MOCK_BIN/pgrep" <<'EOF'
@@ -43,6 +43,30 @@ The output should include 'docker builder prune --force --filter until=24h'
 The output should include 'docker image prune --all --force --filter until=168h'
 The output should include 'docker container prune --force --filter until=24h'
 The output should not include 'volume'
+End
+
+seed_turbo_and_probe() {
+  local old=202001010000
+  mkdir -p "$HOME/.cache/turbo/stale" "$HOME/.cache/turbo/fresh" \
+    "$HOME/ci/turbo-cache/stale" "$HOME/ci/turbo-cache/fresh" \
+    "$TMPDIR/ci-remote-base-debt-probe-stale" "$TMPDIR/ci-remote-base-debt-probe-fresh" \
+    "$DISK_CLEANUP_SYSTEM_TMP/ci-remote-base-debt-probe-system-stale"
+  touch -t "$old" "$HOME/.cache/turbo/stale" "$HOME/ci/turbo-cache/stale" \
+    "$TMPDIR/ci-remote-base-debt-probe-stale" "$DISK_CLEANUP_SYSTEM_TMP/ci-remote-base-debt-probe-system-stale"
+  bash "$SCRIPT" >/dev/null
+  find "$HOME/.cache" "$HOME/ci/turbo-cache" "$TMPDIR" "$DISK_CLEANUP_SYSTEM_TMP" -mindepth 1 -maxdepth 2 | sort
+}
+
+It 'prunes idle Turbo caches and remote probe directories while keeping fresh entries'
+When call seed_turbo_and_probe
+The status should be success
+The output should include 'turbo/fresh'
+The output should include 'turbo-cache/fresh'
+The output should include 'ci-remote-base-debt-probe-fresh'
+The output should not include 'turbo/stale'
+The output should not include 'turbo-cache/stale'
+The output should not include 'ci-remote-base-debt-probe-stale'
+The output should not include 'ci-remote-base-debt-probe-system-stale'
 End
 
 run_bun_cache_prune() {

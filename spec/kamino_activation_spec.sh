@@ -30,6 +30,10 @@ EOF
       cat >"$TEST_ROOT/bin/$name" <<EOF
 #!/usr/bin/env bash
 printf '%s %s\\n' '$name' "\$*" >>"\$COMMAND_LOG"
+if [ '$name' = systemctl ] && [ "\$*" = '--user list-unit-files --type=timer --state=enabled --no-legend' ]; then
+  printf '%s\\n' "\${MOCK_ENABLED_TIMERS:-}"
+  exit 0
+fi
 exit 0
 EOF
     fi
@@ -161,7 +165,14 @@ End
 It 'starts the Herdr server after reloading user units'
 When run run_phase start-herdr "$TEST_ROOT/bin/systemctl"
 The status should be success
-The contents of file "$TEST_ROOT/commands" should equal $'systemctl --user daemon-reload\nsystemctl --user enable --now herdr-server.service'
+The contents of file "$TEST_ROOT/commands" should equal $'systemctl --user daemon-reload\nsystemctl --user enable --now herdr-server.service\nsystemctl --user list-unit-files --type=timer --state=enabled --no-legend'
+End
+
+It 'starts enabled user timers after starting the Herdr server'
+export MOCK_ENABLED_TIMERS=$'disk-cleanup.timer enabled enabled\ndotfiles-updater.timer enabled enabled'
+When run run_phase start-herdr "$TEST_ROOT/bin/systemctl"
+The status should be success
+The contents of file "$TEST_ROOT/commands" should equal $'systemctl --user daemon-reload\nsystemctl --user enable --now herdr-server.service\nsystemctl --user list-unit-files --type=timer --state=enabled --no-legend\nsystemctl --user start -- disk-cleanup.timer\nsystemctl --user start -- dotfiles-updater.timer'
 End
 
 It 'lists bash and makes it the root login shell when root is on fish'

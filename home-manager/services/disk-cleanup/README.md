@@ -33,11 +33,15 @@ flowchart TD
 ## Standalone hosts
 
 Without a Linux native adapter, the standalone cleaner reclaims caches idle
-for one day and generated scratch idle for one hour. It checks process
-arguments and working directories, preserves dirty or unpushed worktrees and
-local environment files, and leaves Herdr worktree retirement to its owner.
-macOS refreshes its `lsof` working-directory inventory before every candidate
-and keeps a candidate when that inventory is unavailable.
+for one day and generated scratch idle for one hour. This includes Turbo cache
+entries under `$XDG_CACHE_HOME/turbo` or `$HOME/.cache/turbo`, the CI
+`$HOME/turbo-cache` or any direct child `$HOME/*/turbo-cache`, and a configured
+`$TURBO_CACHE_DIR` whose final component is `turbo` or `turbo-cache`, plus stale
+`/tmp/ci-remote-base-debt-probe-*` directories. It checks process arguments and
+working directories, preserves dirty or unpushed worktrees and local
+environment files, and leaves Herdr worktree retirement to its owner. macOS
+refreshes its `lsof` working-directory inventory before every candidate and
+keeps a candidate when that inventory is unavailable.
 
 Session databases, transcripts, and shell-history backups are never deleted
 based on age. Docker cleanup uses Docker's own unused-state pruning; it never

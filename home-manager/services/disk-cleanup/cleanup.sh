@@ -19,6 +19,19 @@ scratch_minutes=$((${DISK_CLEANUP_SCRATCH_HOURS:-1} * 60))
 bun_cache_dir="${BUN_INSTALL_CACHE_DIR:-$HOME/.bun/install/cache}"
 bun_cache_cap_kb=$((${DISK_CLEANUP_BUN_CACHE_CAP_MB:-4096} * 1024))
 bun_cache_max_age_days="${DISK_CLEANUP_BUN_CACHE_MAX_AGE_DAYS:-7}"
+turbo_cache_dirs=(
+  "${XDG_CACHE_HOME:-$HOME/.cache}/turbo"
+  "$HOME/turbo-cache"
+)
+for turbo_cache_dir in "$HOME"/*/turbo-cache; do
+  [ -d "$turbo_cache_dir" ] || continue
+  turbo_cache_dirs+=("$turbo_cache_dir")
+done
+if [ -n "${TURBO_CACHE_DIR:-}" ]; then
+  case "$TURBO_CACHE_DIR" in
+  */turbo | */turbo-cache) turbo_cache_dirs+=("$TURBO_CACHE_DIR") ;;
+  esac
+fi
 status=0
 
 # macOS has no /proc; a process can use a tree without naming it in argv.
@@ -157,8 +170,19 @@ prune_bun_cache() {
 
 prune_stale_entries "${npm_config_cache:-$HOME/.npm}/_npx"
 prune_bun_cache
+for turbo_cache_dir in "${turbo_cache_dirs[@]}"; do
+  prune_stale_entries "$turbo_cache_dir" '*' "$((age_days * 1440))"
+done
 prune_stale_entries "${TMPDIR:-/tmp}/opencode"
 prune_stale_entries "$var_tmp/opencode"
+system_tmp="${DISK_CLEANUP_SYSTEM_TMP:-/tmp}"
+probe_tmp_dirs=("${TMPDIR:-$system_tmp}")
+if [ "${TMPDIR:-$system_tmp}" != "$system_tmp" ]; then
+  probe_tmp_dirs+=("$system_tmp")
+fi
+for probe_tmp_dir in "${probe_tmp_dirs[@]}"; do
+  prune_stale_entries "$probe_tmp_dir" 'ci-remote-base-debt-probe-*' "$((age_days * 1440))"
+done
 # Scratch trees from CI and stack-merge tooling are left behind when their
 # owner is killed, and each holds a full checkout.
 prune_stale_entries "${TMPDIR:-/tmp}/stack-merge-tooling" '*' "$scratch_minutes" markers
