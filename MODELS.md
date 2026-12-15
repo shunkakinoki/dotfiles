@@ -112,8 +112,8 @@ agent_usd_per_1b(in, out, min_pct) = ((0.98 * 0.5 * in) + (0.02 * out)) * 1000 *
      `kimi-k2.5`, `kimi-k2-thinking`, `minimax-m2.5`, `minimax-m2`,
      `deepseek-v3.1`, `deepseek-v3.2`, `magistral-small-2509`,
      `ministral-3-14b-instruct`, `nvidia-nemotron-nano-12b-v2`).
-   - **`/min99/v1` (`surplus-bulk`, prio `305`)**: `gpt-6-luna` (`$0.59`),
-     `glm-5.3-flash` (`$0.69`), `nvidia-nemotron-3-super-120b` (`$0.45`),
+   - **`/min99/v1` (`surplus-bulk` / `surplus-bulk-cooled`, prio `305`)**: `gpt-6-luna` (`$0.59`),
+     `nvidia-nemotron-3-super-120b` (`$0.45`),
      `qwen3-235b-a22b-2507` (`$0.69`), `qwen3-next-80b-a3b-instruct` (`$0.69`),
      `qwen3-coder-30b-a3b-instruct` (`$0.63`), `qwen3-coder-next` (`$0.75`),
      `openai-gpt-oss-20b` (`$0.18`), `openai-gpt-oss-120b` (`$0.40`),
@@ -134,12 +134,12 @@ agent_usd_per_1b(in, out, min_pct) = ((0.98 * 0.5 * in) + (0.02 * out)) * 1000 *
      (`$0.89`) only.
 4. Never silently downgrade high/medium coding models (including
    `qwen3-235b-a22b-2507`, `deepseek-v4.1-flash*`, `gpt-6-luna`,
-   `glm-5.3-flash`, `qwen3-coder-next`, `qwen3-next-80b-a3b-instruct`,
+   `qwen3-coder-next`, `qwen3-next-80b-a3b-instruct`,
    `nvidia-nemotron-3-super-120b`, and `qwen3-coder-30b-a3b-instruct`) onto
    `openai-gpt-oss-120b` or `openai-gpt-oss-20b`, and never route coding
    cross-model fallbacks to `/min95/v1`.
 
-`gpt-6-luna` and `glm-5.3-flash` stay isolated on clean same-model `/min99/v1`
+`gpt-6-luna` stays isolated on clean same-model `/min99/v1`
 routes without cross-model fallback thrash.
 
 Remaining eligible bulk models and DeepSeek spillover use strictly
@@ -172,7 +172,6 @@ and the actual fallback model can change the billed cost.
 | `glm-5.4` | 1,000,000 | 131,072 | Yes | 1.40 | 4.40 |
 | `gpt-6-luna` | 1,050,000 | 128,000 | Yes | 0.10 | 0.50 |
 | `gpt-5.6-luna` | 1,050,000 | 128,000 | Yes | 0.20 | 1.20 |
-| `glm-5.3-flash` | 1,048,576 | 65,536 | Yes | 0.12 | 0.50 |
 | `gemini-3-5-flash-lite` | 1,000,000 | 65,536 | Yes | 0.30 | 2.50 |
 | `qwen3-coder-next` | 256,000 | 16,000 | No | 0.12 | 0.80 |
 | `glm-4.5-air` | 128,000 | 32,768 | Yes | 0.17 | 0.98 |
