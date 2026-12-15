@@ -555,13 +555,20 @@ doc.fetch("openai-compatibility").each do |provider|
     end
   end
   if (url == "__OPENROUTER_BASE_URL__" || url.include?("openrouter.ai")) && !name.start_with?("openrouter-free")
+    if provider["prefix"] != "openrouter"
+      abort "paid OpenRouter provider #{name} must require prefix: \"openrouter\" (got #{provider["prefix"].inspect})"
+    end
     models.each do |m|
       upstream = m.fetch("name")
       alias_id = m["alias"] || upstream
       bare_upstream = upstream.sub(%r{^[^/]+/}, "")
-      if executor_models.include?(alias_id) || executor_models.include?(upstream) || executor_models.include?(bare_upstream)
-        abort "paid OpenRouter provider #{name} must not serve Option-1 executor model #{upstream} (alias=#{alias_id})"
+      if alias_id.start_with?("claude-") || bare_upstream.start_with?("claude-") ||
+         executor_models.include?(alias_id) || executor_models.include?(upstream) || executor_models.include?(bare_upstream)
+        abort "paid OpenRouter provider #{name} must not serve unprefixed Claude or Option-1 executor model #{upstream} (alias=#{alias_id})"
       end
+    end
+    unless models.empty?
+      abort "paid OpenRouter provider #{name} must keep models: [] so only explicit openrouter/-prefixed routes reach it (got #{models.inspect})"
     end
   end
 end
@@ -579,7 +586,15 @@ check_option1_executor_seal_all() {
       return 1
     fi
   done
-  for token in __GPT_LUNA_OPENROUTER__ __GPT_LUNA__ deepseek-v4.1-flash __GLM_5_3_FLASH__ __QWEN_235B__ __QWEN3_NEXT_80B_A3B_INSTRUCT__ __QWEN3_CODER_30B_A3B_INSTRUCT__ __NVIDIA_NEMOTRON_3_SUPER_120B__; do
+  if ! grep -Fq 'prefix: "openrouter"' <<<"$openrouter_tpl"; then
+    echo 'missing prefix: "openrouter" in config.tpl.yaml openrouter' >&2
+    return 1
+  fi
+  if ! grep -Fq 'models: []' <<<"$openrouter_tpl"; then
+    echo 'expected models: [] in config.tpl.yaml openrouter' >&2
+    return 1
+  fi
+  for token in __CLAUDE_HAIKU_OPENROUTER__ claude-haiku claude-haiku-5-5 __GPT_LUNA_OPENROUTER__ __GPT_LUNA__ deepseek-v4.1-flash __GLM_5_3_FLASH__ __QWEN_235B__ __QWEN3_NEXT_80B_A3B_INSTRUCT__ __QWEN3_CODER_30B_A3B_INSTRUCT__ __NVIDIA_NEMOTRON_3_SUPER_120B__; do
     if grep -Fq "$token" <<<"$openrouter_tpl"; then
       echo "leak in config.tpl.yaml openrouter: $token" >&2
       return 1
@@ -587,15 +602,15 @@ check_option1_executor_seal_all() {
   done
 }
 
-It 'seals unfloored Surplus /v1 and paid OpenRouter against all Option-1 executor models'
+It 'seals unfloored Surplus /v1 and paid OpenRouter against all Option-1 executor models and unprefixed Claude aliases'
 When call check_option1_executor_seal_all
 The status should be success
 The output should be blank
 End
 
-It 'rejects any unfloored Surplus /v1 or paid OpenRouter Option-1 executor leak'
+It 'rejects any unfloored Surplus /v1 or paid OpenRouter Option-1 executor or unprefixed Claude leak'
 check_option1_seal_rejection() {
-  local tmp_cfg rc1=0 rc2=0
+  local tmp_cfg rc1=0 rc2=0 rc3=0 rc4=0
   tmp_cfg=$(mktemp)
   cat >"$tmp_cfg" <<'YAML'
 openai-compatibility:
@@ -609,19 +624,39 @@ YAML
   cat >"$tmp_cfg" <<'YAML'
 openai-compatibility:
   - name: "openrouter"
+    prefix: "openrouter"
     base-url: "https://openrouter.ai/api/v1"
     models:
       - name: "openai/gpt-6-luna"
         alias: "gpt-6-luna"
 YAML
   check_option1_executor_seal "$tmp_cfg" || rc2=$?
+  cat >"$tmp_cfg" <<'YAML'
+openai-compatibility:
+  - name: "openrouter"
+    prefix: "openrouter"
+    base-url: "https://openrouter.ai/api/v1"
+    models:
+      - name: "anthropic/claude-haiku-5.5"
+        alias: "claude-haiku-5-5"
+YAML
+  check_option1_executor_seal "$tmp_cfg" || rc3=$?
+  cat >"$tmp_cfg" <<'YAML'
+openai-compatibility:
+  - name: "openrouter"
+    base-url: "https://openrouter.ai/api/v1"
+    models: []
+YAML
+  check_option1_executor_seal "$tmp_cfg" || rc4=$?
   rm -f "$tmp_cfg"
-  [ "$rc1" -ne 0 ] && [ "$rc2" -ne 0 ]
+  [ "$rc1" -ne 0 ] && [ "$rc2" -ne 0 ] && [ "$rc3" -ne 0 ] && [ "$rc4" -ne 0 ]
 }
 When call check_option1_seal_rejection
 The status should be success
 The stderr should include 'unfloored Surplus provider surplus'
-The stderr should include 'paid OpenRouter provider openrouter'
+The stderr should include 'paid OpenRouter provider openrouter must not serve unprefixed Claude or Option-1 executor model openai/gpt-6-luna'
+The stderr should include 'paid OpenRouter provider openrouter must not serve unprefixed Claude or Option-1 executor model anthropic/claude-haiku-5.5'
+The stderr should include 'paid OpenRouter provider openrouter must require prefix: "openrouter"'
 End
 
 check_bulk_routes() {
@@ -1166,17 +1201,14 @@ The output should include 'fork: true'
 The status should be success
 End
 
-It 'routes Claude Haiku 5.5 through OpenRouter under the canonical alias'
-When run bash -c "sed -n '/name: \"openrouter\"/,/name: \"z-ai\"/p' '$PWD/config/cliproxyapi/config.template.yaml'"
-The output should include 'name: "anthropic/claude-haiku-5.5"'
-The output should include 'alias: "claude-haiku"'
-The status should be success
-End
-
-It 'routes Claude Haiku 5.5 through OpenRouter under the fleet alias'
-When run bash -c "sed -n '/name: \"openrouter\"/,/name: \"z-ai\"/p' '$PWD/config/cliproxyapi/config.template.yaml'"
-The output should include 'name: "anthropic/claude-haiku-5.5"'
-The output should include 'alias: "claude-haiku-5-5"'
+It 'restricts paid OpenRouter strictly to explicit openrouter/-prefixed routes without unprefixed Claude aliases'
+When run bash -c "sed -n '/^  - name: \"openrouter\"$/,/^  - name: /p' '$PWD/config/cliproxyapi/config.template.yaml'"
+The output should include 'priority: 100'
+The output should include 'prefix: "openrouter"'
+The output should include 'models: []'
+The output should not include 'name: "anthropic/claude-haiku-5.5"'
+The output should not include 'alias: "claude-haiku"'
+The output should not include 'alias: "claude-haiku-5-5"'
 The status should be success
 End
 
