@@ -1455,9 +1455,9 @@ cliproxy-update: ## Pull CLIProxyAPI (and CPA Manager Plus on kyber) images and 
 		echo "❌ $$name did not come back on :$$port" >&2; \
 		return 1; \
 	}; \
-	restart_if_changed cliproxyapi "$${CLIPROXYAPI_IMAGE:-eceasy/cli-proxy-api:latest@sha256:ddb011057561bd98f73493e8d7861814c1538d8dfac95ee94d0467a2b28615ea}" 8317 && \
+	restart_if_changed cliproxyapi "$${CLIPROXYAPI_IMAGE:-eceasy/cli-proxy-api:latest@sha256:e3f99bc030c78a8300dfa2ec0e408a3c7afd8e4d94ab8c0ee7f0012802089663}" 8317 && \
 	if [ "$$target_host" = "kyber" ]; then \
-		restart_if_changed cpa-manager-plus "$${CPA_MANAGER_PLUS_IMAGE:-seakee/cpa-manager-plus:latest@sha256:9c8d91204fd8cc8a87b9c38785b384e99ad0c9741f4f14a2302f485f740c2731}" 18317; \
+		restart_if_changed cpa-manager-plus "$${CPA_MANAGER_PLUS_IMAGE:-seakee/cpa-manager-plus:latest@sha256:75084cb59fbff0382c39f09926093de177d87ede20782437840c052132e1c773}" 18317; \
 	fi
 
 .PHONY: systemctl-crabbox
