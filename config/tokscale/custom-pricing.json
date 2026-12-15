@@ -3,22 +3,28 @@
   "notes": "Client-visible CLIProxy model aliases",
   "models": {
     "deepseek-v4.1-flash-1017": {
-      "input_cost_per_million_tokens": 0.12,
-      "output_cost_per_million_tokens": 0.8,
-      "cache_read_input_token_cost_per_million_tokens": 0.008,
-      "source": "https://models.dev/api.json"
+      "input_cost_per_million_tokens": 0.15,
+      "output_cost_per_million_tokens": 0.7,
+      "cache_read_input_token_cost_per_million_tokens": 0.005,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "deepseek-v4.1-flash-1214": {
+      "input_cost_per_million_tokens": 0.1,
+      "output_cost_per_million_tokens": 0.6,
+      "cache_read_input_token_cost_per_million_tokens": 0.004,
+      "source": "https://api.surplusintelligence.ai/v1/models"
     },
     "deepseek-v4.1-flash": {
-      "input_cost_per_million_tokens": 0.12,
-      "output_cost_per_million_tokens": 0.8,
-      "cache_read_input_token_cost_per_million_tokens": 0.008,
-      "source": "https://models.dev/api.json"
+      "input_cost_per_million_tokens": 0.2117,
+      "output_cost_per_million_tokens": 0.876,
+      "cache_read_input_token_cost_per_million_tokens": 0.007,
+      "source": "https://api.surplusintelligence.ai/v1/models"
     },
     "deepseek-v4-flash": {
-      "input_cost_per_million_tokens": 0.12,
-      "output_cost_per_million_tokens": 0.8,
-      "cache_read_input_token_cost_per_million_tokens": 0.008,
-      "source": "https://models.dev/api.json"
+      "input_cost_per_million_tokens": 0.13,
+      "output_cost_per_million_tokens": 0.27,
+      "cache_read_input_token_cost_per_million_tokens": 0.027,
+      "source": "https://api.surplusintelligence.ai/v1/models"
     },
     "deepseek-v4.1-flash-free": {
       "input_cost_per_million_tokens": 0,
@@ -46,10 +52,10 @@
       "source": "https://models.dev/api.json"
     },
     "gemma-4-26b-a4b-it": {
-      "input_cost_per_million_tokens": 0.094,
+      "input_cost_per_million_tokens": 0.095,
       "output_cost_per_million_tokens": 0.3,
       "cache_read_input_token_cost_per_million_tokens": 0.049,
-      "cache_creation_input_token_cost_per_million_tokens": 0.094,
+      "cache_creation_input_token_cost_per_million_tokens": 0.095,
       "source": "https://api.surplusintelligence.ai/v1/models"
     },
     "gemini-3-flash-preview": {
@@ -110,10 +116,10 @@
       "source": "https://models.dev/api.json"
     },
     "glm-5.3-flash": {
-      "input_cost_per_million_tokens": 0.12,
+      "input_cost_per_million_tokens": 0.125,
       "output_cost_per_million_tokens": 0.5,
       "cache_read_input_token_cost_per_million_tokens": 0.03,
-      "cache_creation_input_token_cost_per_million_tokens": 0.12,
+      "cache_creation_input_token_cost_per_million_tokens": 0.125,
       "source": "https://api.surplusintelligence.ai/v1/models"
     },
     "openai-gpt-oss-20b": {
@@ -300,6 +306,18 @@
       "output_cost_per_million_tokens": 0.675,
       "cache_read_input_token_cost_per_million_tokens": 0.0225,
       "cache_creation_input_token_cost_per_million_tokens": 0.1125,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "qwen3.7-flash": {
+      "input_cost_per_million_tokens": 0.03,
+      "output_cost_per_million_tokens": 0.13,
+      "cache_read_input_token_cost_per_million_tokens": 0.006,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "qwen4-35b-a3b": {
+      "input_cost_per_million_tokens": 0.04,
+      "output_cost_per_million_tokens": 0.3,
+      "cache_read_input_token_cost_per_million_tokens": 0.002,
       "source": "https://api.surplusintelligence.ai/v1/models"
     },
     "free": {
