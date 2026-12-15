@@ -988,7 +988,7 @@ trap '
 ' TERM INT
 
 if [ "$(uname)" = "Linux" ] && command -v docker >/dev/null 2>&1; then
-  docker_image="${CLIPROXYAPI_IMAGE:-eceasy/cli-proxy-api:latest@sha256:ddb011057561bd98f73493e8d7861814c1538d8dfac95ee94d0467a2b28615ea}"
+  docker_image="${CLIPROXYAPI_IMAGE:-eceasy/cli-proxy-api:latest@sha256:e3f99bc030c78a8300dfa2ec0e408a3c7afd8e4d94ab8c0ee7f0012802089663}"
 
   # Pulling before docker run kept the port closed for the whole download, so
   # pull alongside the server and let the next restart pick up the new image.

@@ -11,7 +11,7 @@ if [ -f "$ENV_FILE" ]; then
   set +a
 fi
 
-IMAGE="${CPA_MANAGER_PLUS_IMAGE:-seakee/cpa-manager-plus:latest@sha256:9c8d91204fd8cc8a87b9c38785b384e99ad0c9741f4f14a2302f485f740c2731}"
+IMAGE="${CPA_MANAGER_PLUS_IMAGE:-seakee/cpa-manager-plus:latest@sha256:75084cb59fbff0382c39f09926093de177d87ede20782437840c052132e1c773}"
 DATA_DIR="${CPA_MANAGER_PLUS_DATA_DIR:-${HOME}/.cpa-manager-plus}"
 
 umask 077
