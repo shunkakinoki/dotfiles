@@ -1994,6 +1994,7 @@ openai-compatibility:
         alias: "free"
   - name: "openrouter"
     priority: 100
+    prefix: "openrouter"
     base-url: "__OPENROUTER_BASE_URL__"
     support-prompt-cache-key: true
     request-retry: 0
@@ -2024,11 +2025,9 @@ openai-compatibility:
     api-key-entries:
       - api-key: "__OPENROUTER_API_KEY__"
         proxy-url: "direct"
-    models:
-      - name: "__CLAUDE_HAIKU_OPENROUTER__"
-        alias: "claude-haiku"
-      - name: "__CLAUDE_HAIKU_OPENROUTER__"
-        alias: "claude-haiku-5-5"
+    # Paid OpenRouter is restricted strictly to explicit openrouter/-prefixed
+    # requests; unprefixed Claude and Option-1 executor aliases must never spill here.
+    models: []
   # Optional local FreeLLMAPI ($0 free-tier aggregator) spillover between OpenRouter NVIDIA :free tiers and openrouter/free. Omitted at render time when FREELLMAPI_API_KEY is unset.
   - name: "freellmapi"
     priority: 98
