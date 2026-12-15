@@ -129,7 +129,7 @@
         FXEnableExtensionChangeWarning = false;
         FXDefaultSearchScope = null;
         FXPreferredViewStyle = "Nlsv";
-        FXRemoveOldTrashItems = null;
+        FXRemoveOldTrashItems = true;
         NewWindowTarget = "Recents";
         NewWindowTargetPath = null;
         _FXShowPosixPathInTitle = true;

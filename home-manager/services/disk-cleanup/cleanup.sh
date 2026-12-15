@@ -190,6 +190,10 @@ for pattern in 'turbo-cache' 'turbo-cache-*' 'ci-remote-base-debt-probe-*'; do
 done
 # Codex keeps a full checkout per task and never removes it.
 prune_stale_entries "$HOME/.codex/worktrees" '*' "$scratch_minutes" pushed
+# Agent worktrees inside this checkout are never removed by their creators.
+for trees in "$HOME/dotfiles/.worktrees" "$HOME/dotfiles/.claude/worktrees"; do
+  prune_stale_entries "$trees" '*' "$((age_days * 1440))" pushed
+done
 # T3 leaves one checkout per task under <root>/<repo>/<name>, and paused tasks
 # resume within days, so only pushed trees idle that long go. Herdr worktrees
 # are left to the fleet's herdr-worktree-gc, which also checks open PRs.
