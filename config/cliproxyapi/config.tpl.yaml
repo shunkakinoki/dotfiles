@@ -545,15 +545,11 @@ openai-compatibility:
   # runs strictly ahead of any cross-model fallback, and each model is admitted
   # only on floors where both caps hold.
   # Liquid /min99 bulk pool: models with active /min99 sellers keep transient
-  # 404 discount-floor dips uncooled so live fills recover immediately, while
-  # 503 no_healthy_sellers / no_healthy_trusted_sellers and 400 request_rejected
-  # cool down per model to stop redundant cross-tier retries.
-  # Pinned to the primary bulk key to eliminate multi-key 404 fanout on dips.
-  # Thin or demoted /min99 models (qwen3-235b-a22b-2507, qwen3-coder-next,
-  # qwen3-coder-30b-a3b-instruct, qwen3-next-80b-a3b-instruct,
-  # nvidia-nemotron-3-super-120b, nvidia-nemotron-3-nano-30b-a3b,
-  # gpt-6-luna, glm-4.7-flash) live in surplus-bulk-cooled (below) so dry
-  # markets cool down instead of storming.
+  # 404/503 dips uncooled so a single no-seller response never blacks out the
+  # provider auth. Pinned to the primary bulk key to eliminate multi-key 404
+  # fanout. Chronically dry or restricted /min99 models (qwen3-next-80b-a3b-instruct,
+  # nvidia-nemotron-3-super-120b, nvidia-nemotron-3-nano-30b-a3b, glm-4.7-flash)
+  # live in surplus-bulk-cooled (below).
   - name: "surplus-bulk"
     priority: 305
     prefix: "surplus-bulk"
@@ -567,6 +563,8 @@ openai-compatibility:
           - "Model is unavailable"
           - "is deprecated and no longer available"
           - "Tool call id"
+          - "request_rejected"
+          - "Organization has been restricted"
         action: "continue"
       - status: 400
         match:
@@ -574,8 +572,6 @@ openai-compatibility:
           - "does not exist"
           - "unknown model"
           - "Invalid model"
-          - "request_rejected"
-          - "Organization has been restricted"
         action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
@@ -587,6 +583,7 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
         action: "continue"
       - status: 404
         match:
@@ -608,17 +605,16 @@ openai-compatibility:
       - status: 502
         action: "continue"
       - status: 503
-        match:
-          - "no_healthy_sellers"
-          - "no_healthy_trusted_sellers"
-        action: "continue-and-cooldown"
-      - status: 503
         action: "continue"
       - status: 504
         action: "continue"
     api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     models:
       - name: "__GPT_OSS_120B__"
+        alias: "surplus-bulk"
+      - name: "__QWEN_235B__"
+        alias: "surplus-bulk"
+      - name: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
         alias: "surplus-bulk"
       - name: "__GEMMA_26B__"
         alias: "surplus-bulk"
@@ -638,6 +634,10 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "__GPT_OSS_120B__"
         alias: "__GPT_OSS_120B__"
+      - name: "__QWEN_235B__"
+        alias: "__QWEN_235B__"
+      - name: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
+        alias: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
       - name: "__GEMMA_26B__"
         alias: "__GEMMA_26B__"
       - name: "__GPT_OSS_20B__"
@@ -656,11 +656,9 @@ openai-compatibility:
         alias: "__VOXTRAL_24B__"
       - name: "__NEMOTRON_9B__"
         alias: "__NEMOTRON_9B__"
-  # Dry/thin /min99 bulk pool: CLIProxyAPI RequestScopedErrorRule has no per-rule
-  # cooldown duration field, so chronically dry or demoted /min99 models use
-  # continue-and-cooldown on 404 minimum_discount_not_met / no_healthy_sellers
-  # and 503 no_healthy_sellers / no_healthy_trusted_sellers on the primary bulk
-  # key to eliminate 404/503 storms.
+  # Dry/thin /min99 bulk pool: chronically dry or restricted /min99 models cool
+  # down on 404 minimum_discount_not_met so they do not storm, while 503 stays
+  # continue so no-seller responses never black out the provider auth for hours.
   - name: "surplus-bulk-cooled"
     priority: 305
     prefix: "surplus-bulk"
@@ -674,6 +672,8 @@ openai-compatibility:
           - "Model is unavailable"
           - "is deprecated and no longer available"
           - "Tool call id"
+          - "request_rejected"
+          - "Organization has been restricted"
         action: "continue"
       - status: 400
         match:
@@ -681,8 +681,6 @@ openai-compatibility:
           - "does not exist"
           - "unknown model"
           - "Invalid model"
-          - "request_rejected"
-          - "Organization has been restricted"
         action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
@@ -711,21 +709,12 @@ openai-compatibility:
       - status: 502
         action: "continue"
       - status: 503
-        match:
-          - "no_healthy_sellers"
-          - "no_healthy_trusted_sellers"
-        action: "continue-and-cooldown"
-      - status: 503
         action: "continue"
       - status: 504
         action: "continue"
     api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     models:
-      - name: "__QWEN_235B__"
-        alias: "surplus-bulk"
       - name: "__QWEN3_CODER_NEXT__"
-        alias: "surplus-bulk"
-      - name: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
         alias: "surplus-bulk"
       - name: "__QWEN3_NEXT_80B_A3B_INSTRUCT__"
         alias: "surplus-bulk"
@@ -733,29 +722,21 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "__NEMOTRON_30B__"
         alias: "surplus-bulk"
-      - name: "__GPT_LUNA__"
-        alias: "surplus-bulk"
       - name: "__GLM_4_7_FLASH__"
         alias: "surplus-bulk"
-      - name: "__QWEN_235B__"
-        alias: "__QWEN_235B__"
       - name: "__QWEN3_CODER_NEXT__"
         alias: "__QWEN3_CODER_NEXT__"
-      - name: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
-        alias: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
       - name: "__QWEN3_NEXT_80B_A3B_INSTRUCT__"
         alias: "__QWEN3_NEXT_80B_A3B_INSTRUCT__"
       - name: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
         alias: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
       - name: "__NEMOTRON_30B__"
         alias: "__NEMOTRON_30B__"
-      - name: "__GPT_LUNA__"
-        alias: "__GPT_LUNA__"
       - name: "__GLM_4_7_FLASH__"
         alias: "__GLM_4_7_FLASH__"
-  # Only models <= $1.00 / 1B blended agent AND <= $1.50 / 1B worst-case at /min98/v1.
-  # Keep discount-floor 404 dips uncooled while cooling 503 no_healthy_sellers /
-  # no_healthy_trusted_sellers so dead-seller markets stop retrying across tiers.
+  # Only liquid models <= $1.00 / 1B blended agent AND <= $1.50 / 1B worst-case
+  # at /min98/v1. Keep transient 404/503 dips uncooled so no-seller responses
+  # never black out the provider auth.
   - name: "surplus-bulk-min98"
     priority: 304
     base-url: "https://api.surplusintelligence.ai/min98/v1"
@@ -768,6 +749,8 @@ openai-compatibility:
           - "Model is unavailable"
           - "is deprecated and no longer available"
           - "Tool call id"
+          - "request_rejected"
+          - "Organization has been restricted"
         action: "continue"
       - status: 400
         match:
@@ -775,8 +758,6 @@ openai-compatibility:
           - "does not exist"
           - "unknown model"
           - "Invalid model"
-          - "request_rejected"
-          - "Organization has been restricted"
         action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
@@ -788,6 +769,7 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
         action: "continue"
       - status: 404
         match:
@@ -807,11 +789,6 @@ openai-compatibility:
       - status: 502
         action: "continue"
       - status: 503
-        match:
-          - "no_healthy_sellers"
-          - "no_healthy_trusted_sellers"
-        action: "continue-and-cooldown"
-      - status: 503
         action: "continue"
       - status: 504
         action: "continue"
@@ -827,8 +804,6 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "__GEMMA_3_4B__"
         alias: "surplus-bulk"
-      - name: "__GLM_4_7_FLASH__"
-        alias: "surplus-bulk"
       - name: "__GPT_OSS_20B__"
         alias: "__GPT_OSS_20B__"
       - name: "__GPT_OSS_120B__"
@@ -839,8 +814,6 @@ openai-compatibility:
         alias: "__GEMMA_3_12B__"
       - name: "__GEMMA_3_4B__"
         alias: "__GEMMA_3_4B__"
-      - name: "__GLM_4_7_FLASH__"
-        alias: "__GLM_4_7_FLASH__"
   # Only models <= $1.00 / 1B blended agent AND <= $1.50 / 1B worst-case at /min97/v1:
   # openai-gpt-oss-20b ($0.531/$0.972) and gemma-3-4b-it ($0.716/$1.377).
   - name: "surplus-bulk-min97"
@@ -855,6 +828,8 @@ openai-compatibility:
           - "Model is unavailable"
           - "is deprecated and no longer available"
           - "Tool call id"
+          - "request_rejected"
+          - "Organization has been restricted"
         action: "continue"
       - status: 400
         match:
@@ -862,8 +837,6 @@ openai-compatibility:
           - "does not exist"
           - "unknown model"
           - "Invalid model"
-          - "request_rejected"
-          - "Organization has been restricted"
         action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
@@ -875,6 +848,7 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
         action: "continue"
       - status: 404
         match:
@@ -893,11 +867,6 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
-      - status: 503
-        match:
-          - "no_healthy_sellers"
-          - "no_healthy_trusted_sellers"
-        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
       - status: 504
@@ -926,6 +895,8 @@ openai-compatibility:
           - "Model is unavailable"
           - "is deprecated and no longer available"
           - "Tool call id"
+          - "request_rejected"
+          - "Organization has been restricted"
         action: "continue"
       - status: 400
         match:
@@ -933,8 +904,6 @@ openai-compatibility:
           - "does not exist"
           - "unknown model"
           - "Invalid model"
-          - "request_rejected"
-          - "Organization has been restricted"
         action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
@@ -946,6 +915,7 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
         action: "continue"
       - status: 404
         match:
@@ -965,11 +935,6 @@ openai-compatibility:
       - status: 502
         action: "continue"
       - status: 503
-        match:
-          - "no_healthy_sellers"
-          - "no_healthy_trusted_sellers"
-        action: "continue-and-cooldown"
-      - status: 503
         action: "continue"
       - status: 504
         action: "continue"
@@ -981,10 +946,12 @@ openai-compatibility:
         alias: "__GPT_OSS_20B__"
   # Cross-model fallbacks run strictly below same-model step-down (<= 295) and
   # strictly obey both <= $1.00 / 1B agent and <= $1.50 / 1B worst-case caps:
-  # - /min99 cross-model pools (gpt-6-luna, qwen3-235b-a22b-2507,
-  #   nvidia-nemotron-3-super-120b, qwen3-next-80b-a3b-instruct) all cool down on
-  #   dry 404/503 floors to prevent 404/503 retry storms (gpt-6-luna stays isolated
-  #   on same-model /min99 and Codex OAuth routes).
+  # - /min99 qwen3-235b-a22b-2507 ($0.686 agent / $1.238 worst) and
+  #   qwen3-coder-30b-a3b-instruct ($0.627 agent / $1.166 worst) stay uncooled on
+  #   the primary bulk key so transient dips never black out the provider auth;
+  #   thinner /min99 pools (nvidia-nemotron-3-super-120b, qwen3-next-80b-a3b-instruct)
+  #   cool on dry 404s only and never cool on 503. gpt-6-luna is excluded from all
+  #   Surplus bulk tiers and served exclusively via Codex OAuth.
   # - /min98 openai-gpt-oss-120b ($0.81 agent / $1.49 worst) strictly for low-tier
   #   non-coding aliases only (zero coding downgrades).
   - name: "surplus-bulk-fallback"
@@ -1002,6 +969,8 @@ openai-compatibility:
           - "context_length_exceeded"
           - "maximum context length"
           - "max_tokens is too large"
+          - "request_rejected"
+          - "Organization has been restricted"
         action: "continue"
       - status: 400
         match:
@@ -1009,8 +978,6 @@ openai-compatibility:
           - "does not exist"
           - "unknown model"
           - "Invalid model"
-          - "request_rejected"
-          - "Organization has been restricted"
         action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
@@ -1023,107 +990,16 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
           - "no_healthy_trusted_sellers"
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-        action: "continue-and-cooldown"
-      - status: 410
-        action: "continue-and-cooldown"
-      - status: 429
-        action: "continue-and-cooldown"
-      - status: 500
-        match:
-          - "secret_masking_failed"
-        action: "stop"
-      - status: 502
         action: "continue"
-      - status: 503
-        match:
-          - "no_healthy_sellers"
-          - "no_healthy_trusted_sellers"
-        action: "continue-and-cooldown"
-      - status: 503
-        action: "continue"
-      - status: 504
-        action: "continue"
-    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
-    models:
-      - name: "__GPT_LUNA__"
-        alias: "__GPT_OSS_120B__"
-      - name: "__GPT_LUNA__"
-        alias: "__QWEN_235B__"
-      - name: "__GPT_LUNA__"
-        alias: "__QWEN3_CODER_NEXT__"
-      - name: "__GPT_LUNA__"
-        alias: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
-      - name: "__GPT_LUNA__"
-        alias: "__QWEN3_NEXT_80B_A3B_INSTRUCT__"
-      - name: "__GPT_LUNA__"
-        alias: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
-      - name: "__GPT_LUNA__"
-        alias: "__NEMOTRON_30B__"
-      - name: "__GPT_LUNA__"
-        alias: "__GEMMA_26B__"
-      - name: "__GPT_LUNA__"
-        alias: "__GPT_OSS_20B__"
-      - name: "__GPT_LUNA__"
-        alias: "__GPT_OSS_SAFEGUARD_20B__"
-      - name: "__GPT_LUNA__"
-        alias: "__GEMMA_4_31B__"
-      - name: "__GPT_LUNA__"
-        alias: "__GEMMA_3_12B__"
-      - name: "__GPT_LUNA__"
-        alias: "__GEMMA_3_4B__"
-      - name: "__GPT_LUNA__"
-        alias: "__MINISTRAL_8B__"
-      - name: "__GPT_LUNA__"
-        alias: "__VOXTRAL_24B__"
-      - name: "__GPT_LUNA__"
-        alias: "__NEMOTRON_9B__"
-      - name: "__GPT_LUNA__"
-        alias: "__GLM_4_7_FLASH__"
-  - name: "surplus-bulk-fallback-2"
-    priority: 294
-    base-url: "https://api.surplusintelligence.ai/min99/v1"
-    support-prompt-cache-key: false
-    disable-cooling: false
-    request-retry: 0
-    request-scoped-errors:
-      - status: 400
-        match:
-          - "Model is unavailable"
-          - "is deprecated and no longer available"
-          - "Tool call id"
-          - "context_length_exceeded"
-          - "maximum context length"
-          - "max_tokens is too large"
-        action: "continue"
-      - status: 400
-        match:
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-          - "request_rejected"
-          - "Organization has been restricted"
-        action: "continue-and-cooldown"
-      - status: 402
-        action: "continue-and-cooldown"
-      - status: 403
-        match:
-          - "model_not_in_key_scope"
-        action: "continue-and-cooldown"
       - status: 404
         match:
-          - "minimum_discount_not_met"
-          - "no_healthy_sellers"
-          - "no_healthy_trusted_sellers"
           - "model_not_found"
           - "does not exist"
           - "unknown model"
           - "Invalid model"
         action: "continue-and-cooldown"
+      - status: 404
+        action: "continue"
       - status: 410
         action: "continue-and-cooldown"
       - status: 429
@@ -1134,11 +1010,6 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
-      - status: 503
-        match:
-          - "no_healthy_sellers"
-          - "no_healthy_trusted_sellers"
-        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
       - status: 504
@@ -1177,6 +1048,100 @@ openai-compatibility:
         alias: "__NEMOTRON_9B__"
       - name: "__QWEN_235B__"
         alias: "__GLM_4_7_FLASH__"
+  - name: "surplus-bulk-fallback-2"
+    priority: 294
+    base-url: "https://api.surplusintelligence.ai/min99/v1"
+    support-prompt-cache-key: false
+    disable-cooling: false
+    request-retry: 0
+    request-scoped-errors:
+      - status: 400
+        match:
+          - "Model is unavailable"
+          - "is deprecated and no longer available"
+          - "Tool call id"
+          - "context_length_exceeded"
+          - "maximum context length"
+          - "max_tokens is too large"
+          - "request_rejected"
+          - "Organization has been restricted"
+        action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
+      - status: 402
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "model_not_in_key_scope"
+        action: "continue-and-cooldown"
+      - status: 404
+        match:
+          - "minimum_discount_not_met"
+          - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
+        action: "continue"
+      - status: 404
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
+      - status: 404
+        action: "continue"
+      - status: 410
+        action: "continue-and-cooldown"
+      - status: 429
+        action: "continue-and-cooldown"
+      - status: 500
+        match:
+          - "secret_masking_failed"
+        action: "stop"
+      - status: 502
+        action: "continue"
+      - status: 503
+        action: "continue"
+      - status: 504
+        action: "continue"
+    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
+    models:
+      - name: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
+        alias: "__GPT_OSS_120B__"
+      - name: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
+        alias: "__QWEN_235B__"
+      - name: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
+        alias: "__QWEN3_CODER_NEXT__"
+      - name: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
+        alias: "__QWEN3_NEXT_80B_A3B_INSTRUCT__"
+      - name: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
+        alias: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
+      - name: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
+        alias: "__NEMOTRON_30B__"
+      - name: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
+        alias: "__GEMMA_26B__"
+      - name: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
+        alias: "__GPT_OSS_20B__"
+      - name: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
+        alias: "__GPT_OSS_SAFEGUARD_20B__"
+      - name: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
+        alias: "__GEMMA_4_31B__"
+      - name: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
+        alias: "__GEMMA_3_12B__"
+      - name: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
+        alias: "__GEMMA_3_4B__"
+      - name: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
+        alias: "__MINISTRAL_8B__"
+      - name: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
+        alias: "__VOXTRAL_24B__"
+      - name: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
+        alias: "__NEMOTRON_9B__"
+      - name: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
+        alias: "__GLM_4_7_FLASH__"
   - name: "surplus-bulk-fallback-3"
     priority: 293
     base-url: "https://api.surplusintelligence.ai/min99/v1"
@@ -1192,6 +1157,8 @@ openai-compatibility:
           - "context_length_exceeded"
           - "maximum context length"
           - "max_tokens is too large"
+          - "request_rejected"
+          - "Organization has been restricted"
         action: "continue"
       - status: 400
         match:
@@ -1199,8 +1166,6 @@ openai-compatibility:
           - "does not exist"
           - "unknown model"
           - "Invalid model"
-          - "request_rejected"
-          - "Organization has been restricted"
         action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
@@ -1229,15 +1194,10 @@ openai-compatibility:
       - status: 502
         action: "continue"
       - status: 503
-        match:
-          - "no_healthy_sellers"
-          - "no_healthy_trusted_sellers"
-        action: "continue-and-cooldown"
-      - status: 503
         action: "continue"
       - status: 504
         action: "continue"
-    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
+    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     models:
       - name: "__NVIDIA_NEMOTRON_3_SUPER_120B__"
         alias: "__GPT_OSS_120B__"
@@ -1286,6 +1246,8 @@ openai-compatibility:
           - "context_length_exceeded"
           - "maximum context length"
           - "max_tokens is too large"
+          - "request_rejected"
+          - "Organization has been restricted"
         action: "continue"
       - status: 400
         match:
@@ -1293,8 +1255,6 @@ openai-compatibility:
           - "does not exist"
           - "unknown model"
           - "Invalid model"
-          - "request_rejected"
-          - "Organization has been restricted"
         action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
@@ -1323,15 +1283,10 @@ openai-compatibility:
       - status: 502
         action: "continue"
       - status: 503
-        match:
-          - "no_healthy_sellers"
-          - "no_healthy_trusted_sellers"
-        action: "continue-and-cooldown"
-      - status: 503
         action: "continue"
       - status: 504
         action: "continue"
-    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
+    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     models:
       - name: "__QWEN3_NEXT_80B_A3B_INSTRUCT__"
         alias: "__GPT_OSS_120B__"
@@ -1380,6 +1335,8 @@ openai-compatibility:
           - "context_length_exceeded"
           - "maximum context length"
           - "max_tokens is too large"
+          - "request_rejected"
+          - "Organization has been restricted"
         action: "continue"
       - status: 400
         match:
@@ -1387,8 +1344,6 @@ openai-compatibility:
           - "does not exist"
           - "unknown model"
           - "Invalid model"
-          - "request_rejected"
-          - "Organization has been restricted"
         action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
@@ -1401,6 +1356,9 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
           - "no_healthy_trusted_sellers"
+        action: "continue"
+      - status: 404
+        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
@@ -1416,11 +1374,6 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
-      - status: 503
-        match:
-          - "no_healthy_sellers"
-          - "no_healthy_trusted_sellers"
-        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
       - status: 504
@@ -1454,8 +1407,12 @@ openai-compatibility:
   # Option-1-safe upstream IDs (deepseek-v4.1-flash-1214 = $0.610 / $1.100,
   # deepseek-v4-flash = $0.691 / $1.328) so bursts spill to flat-rate tiers
   # (ollama-cloud, aliyun) and $0 free tiers instead of violating the Option-1 cap.
+  # Disabled while live /min99 sellers for both upstream DeepSeek IDs are dry
+  # (~75% max discount), avoiding multi-key 503 loops ahead of the healthy
+  # /min99 bulk fallbacks.
   - name: "surplus-deepseek"
     priority: 301
+    disabled: true
     prefix: "surplus"
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: true
@@ -1466,13 +1423,15 @@ openai-compatibility:
     request-retry: 0
     # A provider can report temporary model capacity as HTTP 400. Treat only
     # this known response as provider failure; malformed client requests stay
-    # terminal 400s. Continue and cool down so the next DeepSeek provider is tried.
+    # terminal 400s.
     request-scoped-errors:
       - status: 400
         match:
           - "Model is unavailable"
           - "is deprecated and no longer available"
           - "Tool call id"
+          - "request_rejected"
+          - "Organization has been restricted"
         action: "continue"
       - status: 400
         match:
@@ -1480,8 +1439,6 @@ openai-compatibility:
           - "does not exist"
           - "unknown model"
           - "Invalid model"
-          - "request_rejected"
-          - "Organization has been restricted"
         action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
@@ -1509,11 +1466,6 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
-      - status: 503
-        match:
-          - "no_healthy_sellers"
-          - "no_healthy_trusted_sellers"
-        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
       - status: 504
@@ -1712,6 +1664,8 @@ openai-compatibility:
           - "Model is unavailable"
           - "is deprecated and no longer available"
           - "Tool call id"
+          - "request_rejected"
+          - "Organization has been restricted"
         action: "continue"
       - status: 400
         match:
@@ -1719,8 +1673,6 @@ openai-compatibility:
           - "does not exist"
           - "unknown model"
           - "Invalid model"
-          - "request_rejected"
-          - "Organization has been restricted"
         action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
@@ -1748,11 +1700,6 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
-      - status: 503
-        match:
-          - "no_healthy_sellers"
-          - "no_healthy_trusted_sellers"
-        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
       - status: 504
@@ -1784,8 +1731,9 @@ openai-compatibility:
         force-mapping: true
   # Dedicated Surplus spillover for DeepSeek aliases once the Surplus DeepSeek
   # routes and flat-rate DeepSeek providers are exhausted.
-  # Strictly <= $1.00 / 1B agent and <= $1.50 / 1B worst-case: /min99 gpt-6-luna
-  # ($0.59 agent / $1.08 worst); zero /min98 or /min95 coding fallbacks.
+  # Strictly <= $1.00 / 1B agent and <= $1.50 / 1B worst-case: /min99
+  # qwen3-235b-a22b-2507 ($0.686 agent / $1.238 worst); zero /min98 or /min95
+  # coding fallbacks, uncooled on transient 404/503 dips on the primary bulk key.
   - name: "surplus-deepseek-bulk-fallback"
     priority: 134
     base-url: "https://api.surplusintelligence.ai/min99/v1"
@@ -1801,6 +1749,8 @@ openai-compatibility:
           - "context_length_exceeded"
           - "maximum context length"
           - "max_tokens is too large"
+          - "request_rejected"
+          - "Organization has been restricted"
         action: "continue"
       - status: 400
         match:
@@ -1808,8 +1758,6 @@ openai-compatibility:
           - "does not exist"
           - "unknown model"
           - "Invalid model"
-          - "request_rejected"
-          - "Organization has been restricted"
         action: "continue-and-cooldown"
       - status: 402
         action: "continue-and-cooldown"
@@ -1822,11 +1770,16 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
           - "no_healthy_trusted_sellers"
+        action: "continue"
+      - status: 404
+        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
           - "Invalid model"
         action: "continue-and-cooldown"
+      - status: 404
+        action: "continue"
       - status: 410
         action: "continue-and-cooldown"
       - status: 429
@@ -1838,21 +1791,84 @@ openai-compatibility:
       - status: 502
         action: "continue"
       - status: 503
+        action: "continue"
+      - status: 504
+        action: "continue"
+    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
+    models:
+      - name: "__QWEN_235B__"
+        alias: "__DEEPSEEK_FLASH__"
+      - name: "__QWEN_235B__"
+        alias: "deepseek-v4.1-flash"
+      - name: "__QWEN_235B__"
+        alias: "deepseek-v4-flash"
+  - name: "surplus-deepseek-bulk-fallback-2"
+    priority: 133
+    base-url: "https://api.surplusintelligence.ai/min99/v1"
+    support-prompt-cache-key: false
+    disable-cooling: false
+    request-retry: 0
+    request-scoped-errors:
+      - status: 400
         match:
+          - "Model is unavailable"
+          - "is deprecated and no longer available"
+          - "Tool call id"
+          - "context_length_exceeded"
+          - "maximum context length"
+          - "max_tokens is too large"
+          - "request_rejected"
+          - "Organization has been restricted"
+        action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
+      - status: 402
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "model_not_in_key_scope"
+        action: "continue-and-cooldown"
+      - status: 404
+        match:
+          - "minimum_discount_not_met"
           - "no_healthy_sellers"
           - "no_healthy_trusted_sellers"
+        action: "continue"
+      - status: 404
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
         action: "continue-and-cooldown"
+      - status: 404
+        action: "continue"
+      - status: 410
+        action: "continue-and-cooldown"
+      - status: 429
+        action: "continue-and-cooldown"
+      - status: 500
+        match:
+          - "secret_masking_failed"
+        action: "stop"
+      - status: 502
+        action: "continue"
       - status: 503
         action: "continue"
       - status: 504
         action: "continue"
-    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
+    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     models:
-      - name: "__GPT_LUNA__"
+      - name: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
         alias: "__DEEPSEEK_FLASH__"
-      - name: "__GPT_LUNA__"
+      - name: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
         alias: "deepseek-v4.1-flash"
-      - name: "__GPT_LUNA__"
+      - name: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
         alias: "deepseek-v4-flash"
   # Ordered $0/$0 OpenRouter NVIDIA free tiers (1M context flagship first).
   # Separate provider entries isolate per-model cooldowns from each other and
@@ -1958,8 +1974,10 @@ openai-compatibility:
         alias: "deepseek-v4.1-flash"
       - name: "__FREE_NEMOTRON_ULTRA_OPENROUTER__"
         alias: "deepseek-v4-flash"
+  # Disabled: upstream returns recurring 429 rate limits.
   - name: "openrouter-free-2"
     priority: 103
+    disabled: true
     base-url: "__OPENROUTER_BASE_URL__"
     support-prompt-cache-key: true
     request-retry: 0
