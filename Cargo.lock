@@ -88,6 +88,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ansi-to-tui"
+version = "9.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "818397e178e5f9b7a55c5256f319be4a326c778d0af6184152a876a1a97aca84"
+dependencies = [
+ "lru",
+ "nom 8.0.0",
+ "ratatui-core",
+ "simdutf8",
+ "smallvec",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ansitok"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2135,9 +2149,9 @@ dependencies = [
 
 [[package]]
 name = "gix-url"
-version = "0.40.1"
+version = "0.41.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "def12e1016b872f1094442882f627905c59bd73480435291a4958cf373a8f28d"
+checksum = "6c70991bc97388e98cba88fe98adb270fbd9bd1724c68836e58556d593829197"
 dependencies = [
  "bstr",
  "gix-error 0.5.3",
@@ -4436,6 +4450,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "serde_ignored"
+version = "0.1.14"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "115dffd5f3853e06e746965a20dcbae6ee747ae30b543d91b0e089668bb07798"
+dependencies = [
+ "serde",
+ "serde_core",
+]
+
+[[package]]
 name = "serde_json"
 version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4688,7 +4712,7 @@ version = "5.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "51c3b2dc0f4d3b36113905d48476d685b6ae5ca7930323909d0e52f68afee879"
 dependencies = [
- "ansi-to-tui",
+ "ansi-to-tui 8.0.1",
  "assert_enum_variants",
  "avt",
  "crossterm",
@@ -6295,12 +6319,12 @@ dependencies = [
 
 [[package]]
 name = "worktrunk"
-version = "0.83.0"
+version = "0.84.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8edbd445918800125d39a495718a798c44700da5fad0c3bef564fc16fc65b0e4"
+checksum = "6e55cf1655eb7721285bcaed6142bb4bc34bcd650fd105be165a12436eaf82cf"
 dependencies = [
  "ansi-str",
- "ansi-to-tui",
+ "ansi-to-tui 9.0.0",
  "anstream",
  "anstyle",
  "anyhow",
@@ -6325,7 +6349,7 @@ dependencies = [
  "indexmap",
  "log",
  "minijinja",
- "nix 0.31.4",
+ "nix 0.32.0",
  "normalize-path",
  "once_cell",
  "open",
@@ -6343,6 +6367,7 @@ dependencies = [
  "sanitize-filename",
  "schemars",
  "serde",
+ "serde_ignored",
  "serde_json",
  "sha2 0.11.3",
  "shared_child",
