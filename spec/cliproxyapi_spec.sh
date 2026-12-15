@@ -1078,8 +1078,8 @@ End
 
 Describe 'Kamino tunnel inventory'
 It 'routes kamino8 without a model-family restriction'
-When run jq -c '[.[] | select(.host == "kamino8")] | map({credential, port, model_family})' kamino-tunnels.json
-The output should equal '[{"credential":"claude-6a96d514-cop.93.mistier@icloud.com.json","port":1088,"model_family":null}]'
+When run jq -c '[.[] | select(.host == "kamino8")] | map({credential, port, has_model_family: has("model_family")})' kamino-tunnels.json
+The output should equal '[{"credential":"claude-6a96d514-cop.93.mistier@icloud.com.json","port":1088,"has_model_family":false}]'
 The status should be success
 End
 End
