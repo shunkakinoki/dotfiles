@@ -346,24 +346,17 @@ The output should equal 'api-key: "ab|c&d\\e"'
 The status should be success
 End
 
-It 'declares the OpenAI-compatible primary DeepSeek upstream with /min95 and /min90 floors'
+It 'declares the OpenAI-compatible primary DeepSeek upstream with an Option-1 /min99 floor and no /min95 tier'
 When run bash -c '
-  min95=$(sed -n '\''/name: "surplus-deepseek-min95"/,/name: "surplus-deepseek"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
-  min90=$(sed -n '\''/name: "surplus-deepseek"/,/name: "nvidia"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
-  grep -Fq "priority: 302" <<<"$min95" &&
-  grep -Fq "prefix: \"surplus\"" <<<"$min95" &&
-  grep -Fq "base-url: \"https://api.surplusintelligence.ai/min95/v1\"" <<<"$min95" &&
-  grep -Fq "api-key-entries: __SURPLUS_DEEPSEEK_API_KEY_ENTRIES__" <<<"$min95" &&
-  grep -Fq "name: \"deepseek-v4.1-flash\"" <<<"$min95" &&
-  grep -Fq "name: \"deepseek-v4.1-flash-1017\"" <<<"$min95" &&
-  grep -Fq "alias: \"deepseek-v4.1-flash\"" <<<"$min95" &&
-  grep -Fq "priority: 301" <<<"$min90" &&
-  grep -Fq "prefix: \"surplus\"" <<<"$min90" &&
-  grep -Fq "base-url: \"https://api.surplusintelligence.ai/min90/v1\"" <<<"$min90" &&
-  grep -Fq "api-key-entries: __SURPLUS_DEEPSEEK_API_KEY_ENTRIES__" <<<"$min90" &&
-  grep -Fq "name: \"deepseek-v4.1-flash\"" <<<"$min90" &&
-  grep -Fq "name: \"deepseek-v4.1-flash-1017\"" <<<"$min90" &&
-  grep -Fq "alias: \"deepseek-v4.1-flash\"" <<<"$min90"
+  ! grep -Fq '\''name: "surplus-deepseek-min95"'\'' "$PWD/config/cliproxyapi/config.template.yaml" &&
+  min99=$(sed -n '\''/name: "surplus-deepseek"/,/name: "nvidia"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml") &&
+  grep -Fq "priority: 301" <<<"$min99" &&
+  grep -Fq "prefix: \"surplus\"" <<<"$min99" &&
+  grep -Fq "base-url: \"https://api.surplusintelligence.ai/min99/v1\"" <<<"$min99" &&
+  grep -Fq "api-key-entries: __SURPLUS_DEEPSEEK_API_KEY_ENTRIES__" <<<"$min99" &&
+  grep -Fq "name: \"deepseek-v4.1-flash\"" <<<"$min99" &&
+  grep -Fq "name: \"deepseek-v4.1-flash-1017\"" <<<"$min99" &&
+  grep -Fq "alias: \"deepseek-v4.1-flash\"" <<<"$min99"
 '
 The status should be success
 End
@@ -402,7 +395,7 @@ banned = %w[
 checked = 0
 doc.fetch("openai-compatibility").each do |provider|
   name = provider.fetch("name")
-  next unless name.start_with?("surplus-bulk", "surplus-deepseek-bulk")
+  next unless name.start_with?("surplus-bulk", "surplus-deepseek")
   url = provider.fetch("base-url")
   match = url.match(%r{/min(\d+)/v1/?$})
   abort "missing /min<N>/v1 floor on #{name}: #{url}" unless match
@@ -464,6 +457,132 @@ When call check_worst_case_rejection
 The status should be failure
 The stderr should include 'worst-case cost cap exceeded'
 The stderr should include 'nvidia-nemotron-3-super-120b'
+End
+
+check_option1_executor_seal() {
+  local config_path="${1:-config/cliproxyapi/config.template.yaml}"
+  ruby -ryaml -rjson - "$config_path" <<'RUBY'
+pricing = JSON.parse(File.read("config/tokscale/custom-pricing.json")).fetch("models")
+doc = YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true)
+executor_models = %w[
+  gpt-6-luna
+  deepseek-v4.1-flash
+  deepseek-v4.1-flash-1017
+  deepseek-v4-flash
+  glm-5.3-flash
+  qwen3-235b-a22b-2507
+  qwen3-next-80b-a3b-instruct
+  qwen3-coder-30b-a3b-instruct
+  qwen3-coder-next
+  nvidia-nemotron-3-super-120b
+  openai-gpt-oss-120b
+  openai-gpt-oss-20b
+  openai-gpt-oss-safeguard-20b
+  gemma-4-26b-a4b-it
+  surplus-bulk
+]
+doc.fetch("openai-compatibility").each do |provider|
+  next if provider["disabled"] == true
+  name = provider.fetch("name")
+  url = provider.fetch("base-url").to_s
+  models = provider.fetch("models", [])
+  if url.include?("api.surplusintelligence.ai")
+    match = url.match(%r{/min(\d+)/v1/?$})
+    if match.nil?
+      models.each do |m|
+        upstream = m.fetch("name")
+        alias_id = m["alias"] || upstream
+        if executor_models.include?(upstream) || executor_models.include?(alias_id)
+          abort "unfloored Surplus provider #{name} (#{url}) must not serve Option-1 executor model #{upstream} (alias=#{alias_id})"
+        end
+      end
+    else
+      min_pct = match[1].to_i
+      scale = (100 - min_pct) * 10.0
+      models.each do |m|
+        upstream = m.fetch("name")
+        alias_id = m["alias"] || upstream
+        next unless executor_models.include?(upstream) || executor_models.include?(alias_id)
+        rate = pricing[upstream]
+        abort "missing pricing for Option-1 executor model #{upstream} in #{name}" unless rate
+        in_m = rate.fetch("input_cost_per_million_tokens").to_f
+        out_m = rate.fetch("output_cost_per_million_tokens").to_f
+        agent = (((0.98 * 0.5 * in_m) + (0.02 * out_m)) * scale).round(6)
+        worst = (((0.98 * in_m) + (0.02 * out_m)) * scale).round(6)
+        if agent > 1.00 || worst > 1.50
+          abort format("Option-1 floor violated on %s (/min%d): %s (alias=%s) agent=$%.3f/1B worst=$%.3f/1B", name, min_pct, upstream, alias_id, agent, worst)
+        end
+      end
+    end
+  end
+  if (url == "__OPENROUTER_BASE_URL__" || url.include?("openrouter.ai")) && !name.start_with?("openrouter-free")
+    models.each do |m|
+      upstream = m.fetch("name")
+      alias_id = m["alias"] || upstream
+      bare_upstream = upstream.sub(%r{^[^/]+/}, "")
+      if executor_models.include?(alias_id) || executor_models.include?(upstream) || executor_models.include?(bare_upstream)
+        abort "paid OpenRouter provider #{name} must not serve Option-1 executor model #{upstream} (alias=#{alias_id})"
+      end
+    end
+  end
+end
+RUBY
+}
+
+check_option1_executor_seal_all() {
+  local surplus_tpl openrouter_tpl token
+  check_option1_executor_seal config/cliproxyapi/config.template.yaml || return 1
+  surplus_tpl=$(sed -n '/^  - name: "surplus"$/,/^  - name: /p' "$PWD/config/cliproxyapi/config.tpl.yaml")
+  openrouter_tpl=$(sed -n '/^  - name: "openrouter"$/,/^  - name: /p' "$PWD/config/cliproxyapi/config.tpl.yaml")
+  for token in __GPT_LUNA__ __GPT_OSS_120B__ __DEEPSEEK_FLASH_UNVERSIONED__ deepseek-v4.1-flash deepseek-v4-flash __GLM_5_3_FLASH__ __QWEN_235B__ __QWEN3_NEXT_80B_A3B_INSTRUCT__ __QWEN3_CODER_30B_A3B_INSTRUCT__ __NVIDIA_NEMOTRON_3_SUPER_120B__; do
+    if grep -Fq "$token" <<<"$surplus_tpl"; then
+      echo "leak in config.tpl.yaml surplus: $token" >&2
+      return 1
+    fi
+  done
+  for token in __GPT_LUNA_OPENROUTER__ __GPT_LUNA__ deepseek-v4.1-flash __GLM_5_3_FLASH__ __QWEN_235B__ __QWEN3_NEXT_80B_A3B_INSTRUCT__ __QWEN3_CODER_30B_A3B_INSTRUCT__ __NVIDIA_NEMOTRON_3_SUPER_120B__; do
+    if grep -Fq "$token" <<<"$openrouter_tpl"; then
+      echo "leak in config.tpl.yaml openrouter: $token" >&2
+      return 1
+    fi
+  done
+}
+
+It 'seals unfloored Surplus /v1 and paid OpenRouter against all Option-1 executor models'
+When call check_option1_executor_seal_all
+The status should be success
+The output should be blank
+End
+
+It 'rejects any unfloored Surplus /v1 or paid OpenRouter Option-1 executor leak'
+check_option1_seal_rejection() {
+  local tmp_cfg rc1=0 rc2=0
+  tmp_cfg=$(mktemp)
+  cat >"$tmp_cfg" <<'YAML'
+openai-compatibility:
+  - name: "surplus"
+    base-url: "https://api.surplusintelligence.ai/v1"
+    models:
+      - name: "gpt-6-luna"
+        alias: "gpt-6-luna"
+YAML
+  check_option1_executor_seal "$tmp_cfg" || rc1=$?
+  cat >"$tmp_cfg" <<'YAML'
+openai-compatibility:
+  - name: "openrouter"
+    base-url: "https://openrouter.ai/api/v1"
+    models:
+      - name: "openai/gpt-6-luna"
+        alias: "gpt-6-luna"
+YAML
+  check_option1_executor_seal "$tmp_cfg" || rc2=$?
+  rm -f "$tmp_cfg"
+  [ "$rc1" -ne 0 ] && [ "$rc2" -ne 0 ]
+}
+When call check_option1_seal_rejection
+The status should be success
+The stderr should include 'unfloored Surplus provider surplus'
+The stderr should include 'paid OpenRouter provider openrouter'
 End
 
 check_bulk_routes() {
@@ -626,7 +745,7 @@ End
 
 It 'keeps /min98 below /min99 with unprefixed bulk aliases and no /min95 bulk tier'
 When run bash -c '
-  min98=$(sed -n '\''/name: "surplus-bulk-min98"/,/^  - name:/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
+  min98=$(sed -n '\''/name: "surplus-bulk-min98"/,/^  - name:/p'\'' "$PWD/config/cliproxyapi/config.template.yaml" | grep -v '\''^[[:space:]]*#'\'')
   grep -Fq "priority: 304" <<<"$min98" &&
   grep -Fq "base-url: \"https://api.surplusintelligence.ai/min98/v1\"" <<<"$min98" &&
   grep -Fq "support-prompt-cache-key: false" <<<"$min98" &&
@@ -996,7 +1115,6 @@ opencode-campaign
 surplus-bulk
 surplus-bulk-cooled
 surplus-bulk-min98
-surplus-deepseek-min95
 surplus-bulk-fallback
 surplus-bulk-fallback-2
 surplus-bulk-fallback-3
@@ -1090,7 +1208,7 @@ End
 
 It 'retries Surplus deprecated-seller 400s without cooling down Surplus'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
-  for provider in surplus-bulk surplus-bulk-min98 surplus-deepseek-min95 surplus-deepseek surplus; do
+  for provider in surplus-bulk surplus-bulk-min98 surplus-deepseek surplus; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     printf "%s\n" "$section" | grep -A5 "status: 400" | grep -Fq "is deprecated and no longer available" || exit 1
     printf "%s\n" "$section" | grep -A5 "status: 400" | grep -Fq "action: \"continue\"" || exit 1
@@ -1101,7 +1219,7 @@ End
 
 It 'stops Surplus secret_masking_failed 500s without cooling down Surplus'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
-  for provider in surplus-bulk surplus-bulk-min98 surplus-deepseek-min95 surplus-deepseek surplus; do
+  for provider in surplus-bulk surplus-bulk-min98 surplus-deepseek surplus; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     grep -Fq "status: 500" <<<"$section" || exit 1
     grep -Fq "secret_masking_failed" <<<"$section" || exit 1
@@ -1460,7 +1578,7 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     printf "%s\n" "$section" | grep -A1 "status: 503" | grep -Fq "action: \"continue\"" || { echo "missing generic 503 continue in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 504" | grep -Fq "action: \"continue\"" || { echo "missing 504 continue in $file $provider"; exit 1; }
   done
-  for provider in surplus-bulk-cooled surplus-bulk-fallback surplus-bulk-fallback-3 surplus-deepseek-min95 surplus-deepseek surplus-deepseek-bulk-fallback; do
+  for provider in surplus-bulk-cooled surplus-bulk-fallback surplus-bulk-fallback-3 surplus-deepseek surplus-deepseek-bulk-fallback; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     grep -Fq "disable-cooling: false" <<<"$section" || { echo "missing disable-cooling: false in $file $provider"; exit 1; }
     grep -Fq "request-retry: 0" <<<"$section" || { echo "missing request-retry: 0 in $file $provider"; exit 1; }
@@ -1519,10 +1637,12 @@ grep -Fq "precedence ::ffff:0:0/96  100" "$PWD/home-manager/services/cliproxyapi
 The status should be success
 End
 
-It 'spills DeepSeek aliases into standard Surplus variants without uncensored spillover and fails over dead 401/402/403 tiers'
+It 'keeps unfloored Surplus isolated to uncensored DeepSeek without executor spillover and fails over dead 401/402/403 tiers'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
   surplus=$(sed -n "/name: \"surplus\"/,/^  - name:/p" "$PWD/$file")
-  grep -Fq "alias: \"deepseek-v4.1-flash\"" <<<"$surplus" || exit 1
+  ! grep -Fq "alias: \"deepseek-v4.1-flash\"" <<<"$surplus" || exit 1
+  ! grep -Fq "alias: \"gpt-6-luna\"" <<<"$surplus" || exit 1
+  ! grep -Fq "alias: \"openai-gpt-oss-120b\"" <<<"$surplus" || exit 1
   if printf "%s\n" "$surplus" | grep -A1 -E "name: \"(__DEEPSEEK_FLASH_UNCENSORED__|__DEEPSEEK_FLASH_UNCENSORED_SURPLUS__|deepseek-v4\\.1-flash-uncensored|deepseek-v4-1-flash-1017-uncensored)\"" | grep -Eq "alias: \"(__DEEPSEEK_FLASH__|deepseek-v4\\.1-flash-1017|deepseek-v4\\.1-flash|deepseek-v4-flash)\""; then exit 1; fi
   ollama=$(sed -n "/name: \"ollama-cloud\"/,/^  - name:/p" "$PWD/$file")
   printf "%s\n" "$ollama" | grep -A1 "status: 402" | grep -Fq "action: \"continue-and-cooldown\"" || exit 1
