@@ -56,6 +56,38 @@ let
       ''
     );
 
+  checkGeminiSettingsPlatform =
+    let
+      stubConfig = {
+        lib.dag.entryAfter = _: data: data;
+      };
+      linuxGemini = import ../config/gemini {
+        config = stubConfig;
+        inherit pkgs;
+      };
+      darwinGemini = import ../config/gemini {
+        config = stubConfig;
+        pkgs = pkgs // {
+          stdenv = pkgs.stdenv // {
+            hostPlatform = pkgs.stdenv.hostPlatform // {
+              isDarwin = true;
+            };
+          };
+        };
+      };
+    in
+    pkgs.runCommand "check-gemini-settings-platform"
+      {
+        nativeBuildInputs = [ pkgs.jq ];
+      }
+      ''
+        linux_path=$(printf '%s\n' ${lib.escapeShellArg linuxGemini.home.activation.geminiSettings} | awk '{print $NF}' | tr -d '"')
+        darwin_path=$(printf '%s\n' ${lib.escapeShellArg darwinGemini.home.activation.geminiSettings} | awk '{print $NF}' | tr -d '"')
+        jq -e '(.mcpServers | has("XcodeBuildMCP") | not) and (.mcpServers | has("Context7"))' "$linux_path" >/dev/null
+        jq -e '.mcpServers | has("XcodeBuildMCP") and has("Context7")' "$darwin_path" >/dev/null
+        touch "$out"
+      '';
+
   # --- Darwin configurations (aarch64-darwin only) ---
   darwinChecks = lib.optionalAttrs isDarwin {
     eval-darwin-default =
@@ -362,6 +394,7 @@ let
         );
         assert cfg.systemd.user.timers.t3-tmp-sweep.Install.WantedBy == [ "timers.target" ];
         mkEvalCheck "home-linux-rust-linker" linux.activationPackage;
+      check-gemini-settings-platform = checkGeminiSettingsPlatform;
     }
     // lib.optionalAttrs (system == "x86_64-linux") {
       eval-home-kamino =

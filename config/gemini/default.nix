@@ -1,13 +1,23 @@
 {
   config,
-  lib,
   pkgs,
   ...
 }:
 let
   mergeMoshiHooks = import ../shared/merge-moshi-hooks.nix { inherit pkgs; };
+  baseSettings =
+    if pkgs.stdenv.hostPlatform.isDarwin then
+      ./settings.json
+    else
+      let
+        raw = builtins.fromJSON (builtins.readFile ./settings.json);
+        filtered = raw // {
+          mcpServers = builtins.removeAttrs (raw.mcpServers or { }) [ "XcodeBuildMCP" ];
+        };
+      in
+      pkgs.writeText "gemini-settings-base.json" (builtins.toJSON filtered);
   settings =
-    mergeMoshiHooks "gemini-settings.json" ./settings.json
+    mergeMoshiHooks "gemini-settings.json" baseSettings
       ../../generated/hooks/moshi/gemini/settings.json;
 in
 {

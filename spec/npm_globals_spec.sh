@@ -871,6 +871,90 @@ The output should not include "bun add --global $NATIVE_DEP"
 End
 End
 
+Describe 'Darwin-only package exclusion'
+setup_darwin_only() {
+  TEMP_HOME=$(mktemp -d)
+  MOCK_BIN=$(mktemp -d)
+  MOCK_LOG="$TEMP_HOME/mock.log"
+  REAL_BIN_DIR="$(dirname "$(command -v jq)")"
+  REAL_SYSTEM_BIN_DIR="$(dirname "$(command -v mv)")"
+  : >"$MOCK_LOG"
+
+  GM="$TEMP_HOME/.bun/install/global/node_modules"
+  mkdir -p "$TEMP_HOME/dotfiles" "$TEMP_HOME/.bun/install/global" "$TEMP_HOME/.bun/bin"
+
+  cat >"$TEMP_HOME/dotfiles/package.json" <<'EOF'
+{
+  "dependencies": {
+    "normalcli": "^1.0.0",
+    "xcodebuildmcp": "^2.7.0"
+  }
+}
+EOF
+
+  cat >"$MOCK_BIN/uname" <<'EOF'
+#!/usr/bin/env bash
+case "${1:-}" in
+-s) echo "${MOCK_UNAME_S:-Linux}" ;;
+-m) echo "x86_64" ;;
+*) echo "${MOCK_UNAME_S:-Linux}" ;;
+esac
+EOF
+  cat >"$MOCK_BIN/timeout" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+shift
+exec "$@"
+EOF
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$MOCK_BIN/curl"
+  cat >"$MOCK_BIN/bun" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+printf 'bun %s\n' "$*" >>"$MOCK_LOG"
+EOF
+  chmod +x "$MOCK_BIN/uname" "$MOCK_BIN/timeout" "$MOCK_BIN/curl" "$MOCK_BIN/bun"
+}
+
+cleanup_darwin_only() {
+  rm -rf "$TEMP_HOME" "$MOCK_BIN"
+}
+
+Before 'setup_darwin_only'
+After 'cleanup_darwin_only'
+
+It 'skips xcodebuildmcp on Linux while installing cross-platform packages'
+When run bash -c "env -u T3_BOOT_SERVICE_UNIT -u T3_PROC_CGROUP -u SYSTEMCTL_BIN HOME='$TEMP_HOME' MOCK_LOG='$MOCK_LOG' MOCK_UNAME_S=Linux PATH='$MOCK_BIN:$REAL_BIN_DIR:$REAL_SYSTEM_BIN_DIR:/usr/bin:/bin' bash '$SCRIPT' && printf -- '---LOG---\n' && cat '$MOCK_LOG'"
+The status should be success
+The output should include 'xcodebuildmcp is Darwin-only, skipping'
+The output should include 'bun add --global normalcli'
+The output should not include 'bun add --global xcodebuildmcp'
+End
+
+It 'removes already-installed xcodebuildmcp on Linux'
+cat >"$TEMP_HOME/.bun/install/global/package.json" <<'EOF'
+{
+  "dependencies": {
+    "xcodebuildmcp": "^2.7.0"
+  }
+}
+EOF
+mkdir -p "$GM/xcodebuildmcp"
+When run bash -c "env -u T3_BOOT_SERVICE_UNIT -u T3_PROC_CGROUP -u SYSTEMCTL_BIN HOME='$TEMP_HOME' MOCK_LOG='$MOCK_LOG' MOCK_UNAME_S=Linux PATH='$MOCK_BIN:$REAL_BIN_DIR:$REAL_SYSTEM_BIN_DIR:/usr/bin:/bin' bash '$SCRIPT' >/dev/null 2>&1; cat '$MOCK_LOG'"
+The status should be success
+The output should include 'bun remove --global xcodebuildmcp'
+The output should not include 'bun add --global xcodebuildmcp'
+The path "$GM/xcodebuildmcp" should not be exist
+End
+
+It 'installs xcodebuildmcp on Darwin'
+When run bash -c "env -u T3_BOOT_SERVICE_UNIT -u T3_PROC_CGROUP -u SYSTEMCTL_BIN HOME='$TEMP_HOME' MOCK_LOG='$MOCK_LOG' MOCK_UNAME_S=Darwin PATH='$MOCK_BIN:$REAL_BIN_DIR:$REAL_SYSTEM_BIN_DIR:/usr/bin:/bin' bash '$SCRIPT' && printf -- '---LOG---\n' && cat '$MOCK_LOG'"
+The status should be success
+The output should include 'bun add --global xcodebuildmcp'
+The output should not include 'xcodebuildmcp is Darwin-only, skipping'
+The output should not include 'bun remove --global xcodebuildmcp'
+End
+End
+
 Describe 'systemd unit ordering'
 MODULE="$PWD/home-manager/modules/npm-globals/default.nix"
 
