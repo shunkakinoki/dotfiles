@@ -9,10 +9,10 @@ setup() {
   CLEANUP_ROOT="$(mktemp -d)"
   export HOME="$CLEANUP_ROOT/home"
   export TMPDIR="$CLEANUP_ROOT/tmp" DISK_CLEANUP_VAR_TMP="$CLEANUP_ROOT/var"
-  unset npm_config_cache BUN_INSTALL_CACHE_DIR XDG_CONFIG_HOME DISK_CLEANUP_BUN_CACHE_CAP_MB DISK_CLEANUP_BUN_CACHE_MAX_AGE_DAYS
-  mkdir -p "$HOME/.npm/_npx/stale" "$HOME/.npm/_npx/fresh" "$HOME/.bun/install/cache/stale@1.0.0" "$TMPDIR/opencode/stale-tmp" "$DISK_CLEANUP_VAR_TMP/opencode/stale-var" "$HOME/.cache/turbo/stale" "$HOME/.cache/turbo/fresh" "$TMPDIR/turbo-cache-old" "$TMPDIR/turbo-cache-fresh" "$TMPDIR/ci-remote-base-debt-probe-old" "$TMPDIR/ci-remote-base-debt-probe-fresh"
+  unset npm_config_cache BUN_INSTALL_CACHE_DIR XDG_CONFIG_HOME XDG_CACHE_HOME DISK_CLEANUP_BUN_CACHE_CAP_MB DISK_CLEANUP_BUN_CACHE_MAX_AGE_DAYS
+  mkdir -p "$HOME/.npm/_npx/stale" "$HOME/.npm/_npx/fresh" "$HOME/.bun/install/cache/stale@1.0.0" "$TMPDIR/opencode/stale-tmp" "$DISK_CLEANUP_VAR_TMP/opencode/stale-var" "$HOME/.cache/turbo/stale" "$HOME/.cache/turbo/fresh" "$TMPDIR/turbo-cache-old" "$TMPDIR/turbo-cache-fresh" "$TMPDIR/ci-remote-base-debt-probe-old" "$TMPDIR/ci-remote-base-debt-probe-fresh" "$DISK_CLEANUP_VAR_TMP/turbo-cache-old" "$DISK_CLEANUP_VAR_TMP/turbo-cache-fresh" "$DISK_CLEANUP_VAR_TMP/ci-remote-base-debt-probe-old" "$DISK_CLEANUP_VAR_TMP/ci-remote-base-debt-probe-fresh"
   touch -t 202001010000 "$HOME/.npm/_npx/stale" "$HOME/.bun/install/cache/stale@1.0.0" "$TMPDIR/opencode/stale-tmp" "$DISK_CLEANUP_VAR_TMP/opencode/stale-var"
-  touch -t 202001010000 "$HOME/.cache/turbo/stale" "$TMPDIR/turbo-cache-old" "$TMPDIR/ci-remote-base-debt-probe-old"
+  touch -t 202001010000 "$HOME/.cache/turbo/stale" "$TMPDIR/turbo-cache-old" "$TMPDIR/ci-remote-base-debt-probe-old" "$DISK_CLEANUP_VAR_TMP/turbo-cache-old" "$DISK_CLEANUP_VAR_TMP/ci-remote-base-debt-probe-old"
   cat >"$MOCK_BIN/pgrep" <<'EOF'
 #!/usr/bin/env bash
 exit 1
@@ -98,6 +98,26 @@ The output should include 'turbo-cache-fresh'
 The output should include 'ci-remote-base-debt-probe-fresh'
 The output should not include 'turbo-cache-old'
 The output should not include 'ci-remote-base-debt-probe-old'
+The path "$HOME/.cache/turbo/stale" should not be exist
+The path "$TMPDIR/turbo-cache-old" should not be exist
+The path "$TMPDIR/ci-remote-base-debt-probe-old" should not be exist
+The path "$DISK_CLEANUP_VAR_TMP/turbo-cache-old" should not be exist
+The path "$DISK_CLEANUP_VAR_TMP/ci-remote-base-debt-probe-old" should not be exist
+The path "$TMPDIR/turbo-cache-fresh" should be exist
+The path "$TMPDIR/ci-remote-base-debt-probe-fresh" should be exist
+The path "$DISK_CLEANUP_VAR_TMP/turbo-cache-fresh" should be exist
+The path "$DISK_CLEANUP_VAR_TMP/ci-remote-base-debt-probe-fresh" should be exist
+End
+
+It 'keeps uncommitted CI probe checkouts in Git custody'
+repo="$DISK_CLEANUP_VAR_TMP/ci-remote-base-debt-probe-repo"
+git init -q "$repo"
+git -C "$repo" -c commit.gpgSign=false -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+touch "$repo/uncommitted"
+find "$repo" -exec touch -h -t 202001010000 {} +
+When run bash "$SCRIPT" >/dev/null
+The status should be success
+The path "$repo" should be exist
 End
 
 native_reclaimer() {
