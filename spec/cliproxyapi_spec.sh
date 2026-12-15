@@ -296,6 +296,7 @@ Describe 'Surplus Intelligence marketplace provider'
 It 'hydrates the dedicated Surplus key pools into the runtime config'
 When run bash -c "grep 'render_api_key_entries __SURPLUS_.*_API_KEY_ENTRIES__' '$SCRIPT'"
 The output should include '__SURPLUS_BULK_API_KEY_ENTRIES__'
+The output should include '__SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__'
 The output should include 'SURPLUS_BULK_API_KEYS'
 The output should include '__SURPLUS_DEEPSEEK_API_KEY_ENTRIES__'
 The output should include 'SURPLUS_DEEPSEEK_API_KEYS'
@@ -683,11 +684,15 @@ free_tiers = {
   "freellmapi" => "auto:smart",
   "freellmapi-fallback" => "auto:balanced",
 }
+bulk_spillover_tiers = %w[openrouter-free freellmapi freellmapi-fallback]
+free_only_tiers = %w[openrouter-free-2 openrouter-free-3 openrouter-free-4]
+disabled_by_name = {}
 free_by_tier = Hash.new { |h, key| h[key] = [] }
 openrouter_free_fallback_models = nil
 providers = YAML.safe_load(File.read("config/cliproxyapi/config.template.yaml"), aliases: true)
 providers.fetch("openai-compatibility").each do |provider|
   name = provider.fetch("name")
+  disabled_by_name[name] = provider["disabled"] == true
   floor = provider.fetch("base-url")[%r{/(min\d+)/v1/?$}, 1]
   priority = provider["priority"]
   if name == "openrouter-free-fallback"
@@ -736,10 +741,17 @@ abort "exact step-down priorities wrong: #{exact_priorities}" unless exact_prior
 }
 abort "cross-model fallback priority #{max_fallback_priority} must be strictly below surplus-bulk-min96 (302)" unless max_fallback_priority <= 295
 abort "openrouter-free-fallback must route only alias=free, got #{openrouter_free_fallback_models.inspect}" unless openrouter_free_fallback_models == [{"name" => "openrouter/free", "alias" => "free"}]
-free_tiers.each_key do |tier|
+bulk_spillover_tiers.each do |tier|
   missing = (free_ids + deepseek) - free_by_tier[tier]
   abort "missing free routes on #{tier}: #{missing}" unless missing.empty?
   abort "gpt-6-luna must not route through #{tier}" if free_by_tier[tier].include?("gpt-6-luna")
+end
+free_only_tiers.each do |tier|
+  abort "unexpected bulk spillover on #{tier}: #{free_by_tier[tier].inspect}" unless free_by_tier[tier] == ["priority:free", "free"]
+end
+abort "openrouter-free-4 must be disabled" unless disabled_by_name["openrouter-free-4"]
+%w[openrouter-free openrouter-free-2 openrouter-free-3].each do |tier|
+  abort "#{tier} must stay enabled" if disabled_by_name[tier]
 end
 expected_pools = {
   "min99" => min99_eligible - %w[voxtral-small-24b-2507],
@@ -801,23 +813,37 @@ When run bash -c '
   grep -Fq "priority: 304" <<<"$min98" &&
   grep -Fq "base-url: \"https://api.surplusintelligence.ai/min98/v1\"" <<<"$min98" &&
   grep -Fq "support-prompt-cache-key: false" <<<"$min98" &&
-  grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" <<<"$min98" &&
+  grep -Fq "api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__" <<<"$min98" &&
   ! grep -Fq "prefix:" <<<"$min98" &&
   ! grep -Fq "nvidia-nemotron-3-super-120b" <<<"$min98" &&
   grep -Fq "priority: 303" <<<"$min97" &&
   grep -Fq "base-url: \"https://api.surplusintelligence.ai/min97/v1\"" <<<"$min97" &&
   grep -Fq "support-prompt-cache-key: false" <<<"$min97" &&
-  grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" <<<"$min97" &&
+  grep -Fq "api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__" <<<"$min97" &&
   ! grep -Fq "prefix:" <<<"$min97" &&
   ! grep -Fq "openai-gpt-oss-120b" <<<"$min97" &&
   grep -Fq "priority: 302" <<<"$min96" &&
   grep -Fq "base-url: \"https://api.surplusintelligence.ai/min96/v1\"" <<<"$min96" &&
   grep -Fq "support-prompt-cache-key: false" <<<"$min96" &&
-  grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" <<<"$min96" &&
+  grep -Fq "api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__" <<<"$min96" &&
   ! grep -Fq "prefix:" <<<"$min96" &&
   ! grep -Fq "gemma-3-4b-it" <<<"$min96" &&
   ! grep -Fq '\''name: "surplus-bulk-min95"'\'' "$PWD/config/cliproxyapi/config.template.yaml"
 '
+The status should be success
+End
+
+It 'pins uncooled Surplus bulk step-down and fallback-2 tiers to single-key primary pool to cut 404 fanout'
+When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
+  for provider in surplus-bulk-min98 surplus-bulk-min97 surplus-bulk-min96 surplus-bulk-fallback-2 surplus-bulk-min98-fallback-2; do
+    section=$(sed -n "/^  - name: \"$provider\"$/,/^  - name:/p" "$PWD/$file")
+    grep -Fq "api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__" <<<"$section" || { echo "expected primary placeholder on $file $provider"; exit 1; }
+  done
+  for provider in surplus-bulk surplus-bulk-cooled surplus-bulk-fallback surplus-bulk-fallback-3 surplus-bulk-fallback-4 surplus-deepseek-bulk-fallback; do
+    section=$(sed -n "/^  - name: \"$provider\"$/,/^  - name:/p" "$PWD/$file")
+    grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" <<<"$section" || { echo "expected full pool placeholder on $file $provider"; exit 1; }
+  done
+done'
 The status should be success
 End
 
@@ -1515,6 +1541,14 @@ for provider, prio, model in expected_tiers:
     assert 'proxy-url: "direct"' in block, provider
     assert 'api-key: "free-test-key"' in block, provider
     assert f'name: "{model}"' in text.split("models: &priority-free-models", 1)[1].split("params:", 1)[0], model
+    if provider == "openrouter-free-4":
+        assert "    disabled: true" in block, provider
+    else:
+        assert "    disabled: true" not in block, provider
+    if provider == "openrouter-free":
+        assert "surplus-bulk" in aliases, provider
+    else:
+        assert aliases == ["priority:free", "free"], (provider, aliases)
 
 fallback_block = re.search(r'^  - name: "openrouter-free-fallback"\n(.*?)(?=^  - name: )', text, re.M | re.S).group(1)
 assert 'priority: 95' in fallback_block
@@ -1531,6 +1565,34 @@ assert '- "models"' in text and '- "plugins"' in text
 print("free-only alias and zero-price boundary verified")
 PY
 }
+
+It 'caps render_api_key_entries to max_keys deduplicated entries and renders exactly one primary key on uncooled Surplus bulk tiers'
+When run bash -c '
+  source <(sed -n "/^render_api_key_entries() {/,/^}/p" "'"$SCRIPT"'" | sed "s|@jq@|jq|g; s|@awk@|awk|g")
+  out1=$(render_api_key_entries __TEST_KEYS__ " , first-key , first-key , second-key , third-key " "" "" "" 1 <<<'\''    api-key-entries: __TEST_KEYS__'\'')
+  keys1=$(printf "%s\n" "$out1" | sed -n '\''s/^      - api-key: "\(.*\)"/\1/p'\'' | paste -sd, -)
+  [ "$keys1" = "first-key" ] || { echo "expected first-key, got $keys1"; exit 1; }
+  out2=$(render_api_key_entries __TEST_KEYS__ "first-key,first-key,second-key,third-key" "" "" "" 2 <<<'\''    api-key-entries: __TEST_KEYS__'\'')
+  keys2=$(printf "%s\n" "$out2" | sed -n '\''s/^      - api-key: "\(.*\)"/\1/p'\'' | paste -sd, -)
+  [ "$keys2" = "first-key,second-key" ] || { echo "expected first-key,second-key, got $keys2"; exit 1; }
+
+  cp -f "$PWD/config/cliproxyapi/config.template.yaml" "$1/.cli-proxy-api/config.template.yaml"
+  printf "%s\n" "SURPLUS_BULK_API_KEYS=BULK_1,BULK_2,BULK_3,BULK_4,BULK_5" >"$1/dotfiles/.env"
+  env -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_API_KEY HOME="$1" bash "$1/start.sh" render || exit 1
+  ruby -ryaml -e '\''
+    doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
+    by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
+    %w[surplus-bulk-min98 surplus-bulk-min97 surplus-bulk-min96 surplus-bulk-fallback-2 surplus-bulk-min98-fallback-2].each do |name|
+      keys = by_name.fetch(name).fetch("api-key-entries").map { |e| e.fetch("api-key") }
+      abort "#{name} expected [BULK_1], got #{keys.inspect}" unless keys == ["BULK_1"]
+    end
+    full = by_name.fetch("surplus-bulk").fetch("api-key-entries").map { |e| e.fetch("api-key") }
+    abort "surplus-bulk expected 5 keys, got #{full.inspect}" unless full == %w[BULK_1 BULK_2 BULK_3 BULK_4 BULK_5]
+  '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
+  ! grep -Fq "__SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml"
+' _ "$TEMP_HOME"
+The status should be success
+End
 
 It 'renders a free-only alias with a zero-price guard and no generic router'
 When call check_priority_free_render
@@ -1677,6 +1739,8 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
   done
   presets=$(sed -n "/name: \"openrouter-presets\"/,/^  - name:/p" "$PWD/$file")
   grep -Fq "disabled: true" <<<"$presets" || { echo "missing disabled: true in $file openrouter-presets"; exit 1; }
+  or_free4=$(sed -n "/name: \"openrouter-free-4\"/,/^  - name:/p" "$PWD/$file")
+  grep -Fq "disabled: true" <<<"$or_free4" || { echo "missing disabled: true in $file openrouter-free-4"; exit 1; }
   grep -Fq "request-retry: 0" <<<"$presets" || { echo "missing request-retry: 0 in $file openrouter-presets"; exit 1; }
   printf "%s\n" "$presets" | grep -A1 "status: 401" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 401 cooldown in $file openrouter-presets"; exit 1; }
   or_free_fb=$(sed -n "/name: \"openrouter-free-fallback\"/,/^  - name:/p" "$PWD/$file")

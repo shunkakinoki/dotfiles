@@ -208,7 +208,12 @@
           "cost": { "input": 0.075, "output": 0.4, "cache_read": 0.0112, "cache_write": 0.075 }
         },
         "nvidia-nemotron-3-nano-30b-a3b": {
-          "name": "Nvidia Nemotron 3 Nano 30b A3b (via shunkakinoki's CLIProxy)"
+          "name": "Nvidia Nemotron 3 Nano 30b A3b (via shunkakinoki's CLIProxy)",
+          "reasoning": true,
+          "tool_call": true,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 131072, "output": 32768 },
+          "cost": { "input": 0.06, "output": 0.24, "cache_read": 0.012, "cache_write": 0.06 }
         },
         "gemini-3-6-flash": {
           "name": "Gemini 3.6 Flash (via shunkakinoki's CLIProxy)"
@@ -452,7 +457,12 @@
           "cost": { "input": 0.075, "output": 0.4, "cache_read": 0.0112, "cache_write": 0.075 }
         },
         "nvidia-nemotron-3-nano-30b-a3b": {
-          "name": "Nvidia Nemotron 3 Nano 30b A3b (via local CLIProxyAPI)"
+          "name": "Nvidia Nemotron 3 Nano 30b A3b (via local CLIProxyAPI)",
+          "reasoning": true,
+          "tool_call": true,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 131072, "output": 32768 },
+          "cost": { "input": 0.06, "output": 0.24, "cache_read": 0.012, "cache_write": 0.06 }
         },
         "gemini-3-6-flash": {
           "name": "Gemini 3.6 Flash (via local CLIProxyAPI)"

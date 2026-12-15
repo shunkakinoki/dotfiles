@@ -110,13 +110,16 @@ render_proxy_url() {
 # plus any sorted suffixed <PREFIX>_* variables across all matching prefixes in
 # order. Pass "omit-provider" as the fifth argument to strip any
 # openai-compatibility provider block referencing the placeholder when no keys
-# are configured instead of emitting an empty api-key-entries list.
+# are configured instead of emitting an empty api-key-entries list. Pass a
+# positive integer as the sixth argument to cap the number of rendered
+# deduplicated keys.
 render_api_key_entries() {
   local placeholder="$1"
   local key_source="$2"
   local provider="${3:-}"
   local env_prefixes="${4:-}"
   local empty_mode="${5:-}"
+  local max_keys="${6:-0}"
   local candidate existing_key trimmed escaped line index mapped_index mapped_proxy proxy
   local key_proxies=''
   local -a candidates=()
@@ -172,6 +175,9 @@ render_api_key_entries() {
       fi
     done
     [ -n "$trimmed" ] && api_keys+=("$trimmed")
+    if [ "$max_keys" -gt 0 ] && [ "${#api_keys[@]}" -ge "$max_keys" ]; then
+      break
+    fi
   done
 
   if [ "${#api_keys[@]}" -eq 0 ] && [ "$empty_mode" = "omit-provider" ]; then
@@ -755,6 +761,7 @@ if [ -f "$TEMPLATE" ]; then
     render_api_key_entries __OLLAMA_API_KEY_ENTRIES__ "${OLLAMA_API_KEYS:-},${OLLAMA_API_KEY:-}" ollama-cloud |
     render_api_key_entries __SURPLUS_API_KEY_ENTRIES__ "${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}" "" "SURPLUS_API_KEY:SURPLUS_BULK_API_KEY:SURPLUS_DEEPSEEK_API_KEY" |
     render_api_key_entries __SURPLUS_BULK_API_KEY_ENTRIES__ "${SURPLUS_BULK_API_KEYS:-${SURPLUS_BULK_API_KEY:-${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}}}" "" "SURPLUS_BULK_API_KEY" |
+    render_api_key_entries __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__ "${SURPLUS_BULK_API_KEYS:-${SURPLUS_BULK_API_KEY:-${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}}}" "" "SURPLUS_BULK_API_KEY" "" 1 |
     render_api_key_entries __SURPLUS_DEEPSEEK_API_KEY_ENTRIES__ "${SURPLUS_DEEPSEEK_API_KEYS:-${SURPLUS_DEEPSEEK_API_KEY:-${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}}}" "" "SURPLUS_DEEPSEEK_API_KEY:SURPLUS_BULK_API_KEY" |
     render_api_key_entries __FREELLMAPI_API_KEY_ENTRIES__ "${FREELLMAPI_API_KEYS:-${FREELLMAPI_API_KEY:-}}" "" "FREELLMAPI_API_KEY" "omit-provider" |
     render_secret_placeholders |

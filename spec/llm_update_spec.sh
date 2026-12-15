@@ -365,6 +365,11 @@ assert "gemma-4-31b-it" not in pi, "EOL gemma-4-31b-it still in pi models.json"
 assert "gemma-4-31b-it" not in prices, "EOL gemma-4-31b-it still in tokscale custom-pricing.json"
 for provider in ("cliproxyapi", "shunkakinoki"):
     assert "gemma-4-31b-it" not in providers[provider]["models"], f"EOL gemma-4-31b-it still in opencode {provider}"
+    n30 = providers[provider]["models"]["nvidia-nemotron-3-nano-30b-a3b"]
+    assert n30["reasoning"] is True and n30["tool_call"] is True, (provider, n30)
+    assert n30["modalities"] == {"input": ["text"], "output": ["text"]}, (provider, n30)
+    assert n30["limit"] == {"context": 131072, "output": 32768}, (provider, n30)
+    assert n30["cost"] == {"input": 0.06, "output": 0.24, "cache_read": 0.012, "cache_write": 0.06}, (provider, n30)
 PY
 }
 

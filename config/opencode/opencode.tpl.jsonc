@@ -208,7 +208,12 @@
           "cost": { "input": 0.075, "output": 0.4, "cache_read": 0.0112, "cache_write": 0.075 }
         },
         "__NEMOTRON_30B__": {
-          "name": "__NEMOTRON_30B_PRETTY__ (via shunkakinoki's CLIProxy)"
+          "name": "__NEMOTRON_30B_PRETTY__ (via shunkakinoki's CLIProxy)",
+          "reasoning": true,
+          "tool_call": true,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 131072, "output": 32768 },
+          "cost": { "input": 0.06, "output": 0.24, "cache_read": 0.012, "cache_write": 0.06 }
         },
         "__GEMINI_3_6_FLASH__": {
           "name": "__GEMINI_3_6_FLASH_PRETTY__ (via shunkakinoki's CLIProxy)"
@@ -452,7 +457,12 @@
           "cost": { "input": 0.075, "output": 0.4, "cache_read": 0.0112, "cache_write": 0.075 }
         },
         "__NEMOTRON_30B__": {
-          "name": "__NEMOTRON_30B_PRETTY__ (via local CLIProxyAPI)"
+          "name": "__NEMOTRON_30B_PRETTY__ (via local CLIProxyAPI)",
+          "reasoning": true,
+          "tool_call": true,
+          "modalities": { "input": ["text"], "output": ["text"] },
+          "limit": { "context": 131072, "output": 32768 },
+          "cost": { "input": 0.06, "output": 0.24, "cache_read": 0.012, "cache_write": 0.06 }
         },
         "__GEMINI_3_6_FLASH__": {
           "name": "__GEMINI_3_6_FLASH_PRETTY__ (via local CLIProxyAPI)"
