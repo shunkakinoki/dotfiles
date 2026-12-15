@@ -10,8 +10,9 @@ setup() {
   export HOME="$CLEANUP_ROOT/home"
   export TMPDIR="$CLEANUP_ROOT/tmp" DISK_CLEANUP_VAR_TMP="$CLEANUP_ROOT/var"
   unset npm_config_cache BUN_INSTALL_CACHE_DIR XDG_CONFIG_HOME DISK_CLEANUP_BUN_CACHE_CAP_MB DISK_CLEANUP_BUN_CACHE_MAX_AGE_DAYS
-  mkdir -p "$HOME/.npm/_npx/stale" "$HOME/.npm/_npx/fresh" "$HOME/.bun/install/cache/stale@1.0.0" "$TMPDIR/opencode/stale-tmp" "$DISK_CLEANUP_VAR_TMP/opencode/stale-var"
+  mkdir -p "$HOME/.npm/_npx/stale" "$HOME/.npm/_npx/fresh" "$HOME/.bun/install/cache/stale@1.0.0" "$TMPDIR/opencode/stale-tmp" "$DISK_CLEANUP_VAR_TMP/opencode/stale-var" "$HOME/.cache/turbo/stale" "$HOME/.cache/turbo/fresh" "$TMPDIR/turbo-cache-old" "$TMPDIR/turbo-cache-fresh" "$TMPDIR/ci-remote-base-debt-probe-old" "$TMPDIR/ci-remote-base-debt-probe-fresh"
   touch -t 202001010000 "$HOME/.npm/_npx/stale" "$HOME/.bun/install/cache/stale@1.0.0" "$TMPDIR/opencode/stale-tmp" "$DISK_CLEANUP_VAR_TMP/opencode/stale-var"
+  touch -t 202001010000 "$HOME/.cache/turbo/stale" "$TMPDIR/turbo-cache-old" "$TMPDIR/ci-remote-base-debt-probe-old"
   cat >"$MOCK_BIN/pgrep" <<'EOF'
 #!/usr/bin/env bash
 exit 1
@@ -28,7 +29,7 @@ After 'cleanup'
 
 run_cleanup() {
   bash "$SCRIPT" >/dev/null
-  ls "$HOME/.npm/_npx" "$HOME/.bun/install/cache" "$TMPDIR/opencode" "$DISK_CLEANUP_VAR_TMP/opencode"
+  ls "$HOME/.npm/_npx" "$HOME/.bun/install/cache" "$TMPDIR/opencode" "$DISK_CLEANUP_VAR_TMP/opencode" "$HOME/.cache/turbo" "$TMPDIR"
   cat "$MOCK_LOG"
 }
 
@@ -87,6 +88,16 @@ PY
 It 'reclaims caches after one day and idle scratch trees after one hour'
 When call seed_retention_windows
 The status should be success
+End
+
+It 'prunes stale Turbo caches and remote base-debt probes while keeping recent entries'
+When call run_cleanup
+The status should be success
+The output should include 'fresh'
+The output should include 'turbo-cache-fresh'
+The output should include 'ci-remote-base-debt-probe-fresh'
+The output should not include 'turbo-cache-old'
+The output should not include 'ci-remote-base-debt-probe-old'
 End
 
 native_reclaimer() {

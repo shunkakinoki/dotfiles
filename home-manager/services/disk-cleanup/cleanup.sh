@@ -19,6 +19,7 @@ scratch_minutes=$((${DISK_CLEANUP_SCRATCH_HOURS:-1} * 60))
 bun_cache_dir="${BUN_INSTALL_CACHE_DIR:-$HOME/.bun/install/cache}"
 bun_cache_cap_kb=$((${DISK_CLEANUP_BUN_CACHE_CAP_MB:-4096} * 1024))
 bun_cache_max_age_days="${DISK_CLEANUP_BUN_CACHE_MAX_AGE_DAYS:-7}"
+turbo_cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/turbo"
 status=0
 
 # macOS has no /proc; a process can use a tree without naming it in argv.
@@ -157,6 +158,7 @@ prune_bun_cache() {
 
 prune_stale_entries "${npm_config_cache:-$HOME/.npm}/_npx"
 prune_bun_cache
+prune_stale_entries "$turbo_cache_dir"
 prune_stale_entries "${TMPDIR:-/tmp}/opencode"
 prune_stale_entries "$var_tmp/opencode"
 # Scratch trees from CI and stack-merge tooling are left behind when their
@@ -169,7 +171,10 @@ prune_stale_entries "$var_tmp" 'merged-tree-*' "$scratch_minutes"
 for pattern in 'pr-followthrough-*' 'queue-head-*' 'queue-base*' 'worktree-cache'; do
   prune_stale_entries "${TMPDIR:-/tmp}" "$pattern" "$scratch_minutes"
 done
-prune_stale_entries "$var_tmp" 'worktree-cache' "$scratch_minutes"
+for pattern in 'turbo-cache' 'turbo-cache-*' 'ci-remote-base-debt-probe-*' 'worktree-cache'; do
+  prune_stale_entries "${TMPDIR:-/tmp}" "$pattern" "$scratch_minutes"
+  prune_stale_entries "$var_tmp" "$pattern" "$scratch_minutes"
+done
 # Codex keeps a full checkout per task and never removes it.
 prune_stale_entries "$HOME/.codex/worktrees" '*' "$scratch_minutes" pushed
 # T3 leaves one checkout per task under <root>/<repo>/<name>, and paused tasks
