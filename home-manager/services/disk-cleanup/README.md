@@ -33,11 +33,12 @@ flowchart TD
 ## Standalone hosts
 
 Without a Linux native adapter, the standalone cleaner reclaims caches idle
-for one day and generated scratch idle for one hour. This includes the user
-Turbo cache, generic CI Turbo cache directories, and stale CI remote-base-debt
-probe directories. It checks process arguments and working directories,
-preserves dirty or unpushed worktrees and local environment files, and leaves
-Herdr worktree retirement to its owner.
+for one day and generated scratch idle for one hour. The user Turbo cache uses
+the one-day window, while generic CI Turbo cache directories and stale
+CI remote-base-debt probe directories use the one-hour scratch window. It
+checks process arguments and working directories, preserves dirty or unpushed
+worktrees and local environment files, and leaves Herdr worktree retirement to
+its owner.
 macOS refreshes its `lsof` working-directory inventory before every candidate
 and keeps a candidate when that inventory is unavailable.
 

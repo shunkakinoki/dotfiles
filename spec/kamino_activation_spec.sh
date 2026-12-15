@@ -180,6 +180,26 @@ The status should be success
 The contents of file "$TEST_ROOT/commands" should equal $'systemctl --user daemon-reload\nsystemctl --user enable --now herdr-server.service\nsystemctl --user list-unit-files --type=timer --state=enabled --no-legend\nsystemctl --user start -- disk-cleanup.timer\nsystemctl --user start -- dotfiles-updater.timer'
 End
 
+It 'keeps starting remaining user timers when one start fails'
+cat >"$TEST_ROOT/bin/systemctl" <<'EOF'
+#!/usr/bin/env bash
+printf 'systemctl %s\n' "$*" >>"$COMMAND_LOG"
+case "$*" in
+  *'list-unit-files --type=timer --state=enabled --no-legend')
+    printf 'disk-cleanup.timer enabled enabled\ndotfiles-updater.timer enabled enabled\n'
+    ;;
+  *'start -- disk-cleanup.timer')
+    exit 1
+    ;;
+esac
+EOF
+chmod +x "$TEST_ROOT/bin/systemctl"
+When run run_phase start-herdr "$TEST_ROOT/bin/systemctl"
+The status should be success
+The error should include 'Warning: could not start disk-cleanup.timer'
+The contents of file "$TEST_ROOT/commands" should include 'systemctl --user start -- dotfiles-updater.timer'
+End
+
 It 'lists bash and makes it the root login shell when root is on fish'
 printf '/bin/sh\n/bin/fish\n%s\n' "$TEST_ROOT/bash-language-server" >"$TEST_ROOT/shells"
 When run run_phase login-shell "$TEST_ROOT/bash" "$TEST_ROOT/shells"

@@ -84,6 +84,14 @@ find_recent_entry() {
     2>/dev/null
 }
 
+git_tree_is_safe_to_remove() {
+  local entry="$1"
+  [ -e "$entry/.git" ] || return 0
+  [ -z "$(git -C "$entry" status --porcelain 2>/dev/null || echo dirty)" ] || return 1
+  [ -z "$(git -C "$entry" ls-files --others --ignored --exclude-standard -- ':(glob)**/.env*' 2>/dev/null || echo kept)" ] || return 1
+  [ -n "$(git -C "$entry" branch -r --contains HEAD 2>/dev/null)" ] || return 1
+}
+
 prune_stale_entries() {
   local dir="$1" name="${2:-*}" minutes="${3:-$((age_days * 1440))}" mode="${4:-}" entry recent base common
   [ -d "$dir" ] || return 0
@@ -101,6 +109,9 @@ prune_stale_entries() {
     if [ "$mode" = pushed ]; then
       [ -n "$(git -C "$entry" branch -r --contains HEAD 2>/dev/null)" ] || continue
     fi
+    # Temporary CI trees may still hold uncommitted or unpublished work. Keep
+    # Git-owned entries unless their contents and remote custody are clean.
+    if [ "$mode" = custody ]; then git_tree_is_safe_to_remove "$entry" || continue; fi
     # A tool can keep writing inside a directory whose own mtime stays old.
     # A scan that fails partway cannot prove the tree is idle, so keep it.
     if [ -d "$entry" ] && [ ! -L "$entry" ]; then
@@ -121,6 +132,7 @@ prune_stale_entries() {
       [ -n "$(git -C "$entry" branch -r --contains HEAD 2>/dev/null)" ] || continue
       common=$(git -C "$entry" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || continue
     fi
+    if [ "$mode" = custody ]; then git_tree_is_safe_to_remove "$entry" || continue; fi
     rm -rf -- "$entry" || status=1
     # The main repository keeps the branch checked out until its stale worktree is pruned.
     if [ -n "$common" ]; then
@@ -171,9 +183,10 @@ prune_stale_entries "$var_tmp" 'merged-tree-*' "$scratch_minutes"
 for pattern in 'pr-followthrough-*' 'queue-head-*' 'queue-base*' 'worktree-cache'; do
   prune_stale_entries "${TMPDIR:-/tmp}" "$pattern" "$scratch_minutes"
 done
-for pattern in 'turbo-cache' 'turbo-cache-*' 'ci-remote-base-debt-probe-*' 'worktree-cache'; do
-  prune_stale_entries "${TMPDIR:-/tmp}" "$pattern" "$scratch_minutes"
-  prune_stale_entries "$var_tmp" "$pattern" "$scratch_minutes"
+prune_stale_entries "$var_tmp" 'worktree-cache' "$scratch_minutes"
+for pattern in 'turbo-cache' 'turbo-cache-*' 'ci-remote-base-debt-probe-*'; do
+  prune_stale_entries "${TMPDIR:-/tmp}" "$pattern" "$scratch_minutes" custody
+  prune_stale_entries "$var_tmp" "$pattern" "$scratch_minutes" custody
 done
 # Codex keeps a full checkout per task and never removes it.
 prune_stale_entries "$HOME/.codex/worktrees" '*' "$scratch_minutes" pushed
