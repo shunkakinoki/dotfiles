@@ -128,6 +128,20 @@ x86_64 | amd64) PLATFORM_CPU="x64" ;;
 *) PLATFORM_CPU="" ;;
 esac
 
+# Packages that only work on macOS (e.g. Xcode tooling) are skipped and pruned
+# on non-Darwin hosts so Linux hosts do not install or keep them.
+DARWIN_ONLY_DEPS=(xcodebuildmcp)
+
+is_darwin_only_excluded() {
+  local dep="$1"
+  [ "$PLATFORM_OS" != "darwin" ] || return 1
+  local excluded
+  for excluded in "${DARWIN_ONLY_DEPS[@]}"; do
+    [ "$dep" = "$excluded" ] && return 0
+  done
+  return 1
+}
+
 # Prints the name of a platform-native optionalDependency declared in the given
 # package.json when none of its current-platform variants are installed.
 # Emits "<native-dep-name> <declaring-version>" so callers can install the exact
@@ -397,7 +411,7 @@ if [ -f "$GLOBAL_PKG" ]; then
   if [ -n "$GLOBAL_DEPS" ]; then
     while IFS= read -r dep; do
       [ -z "$dep" ] && continue
-      if ! jq -e --arg dep "$dep" '.dependencies | has($dep)' "$PACKAGE_JSON" >/dev/null 2>&1; then
+      if is_darwin_only_excluded "$dep" || ! jq -e --arg dep "$dep" '.dependencies | has($dep)' "$PACKAGE_JSON" >/dev/null 2>&1; then
         STALE+=("$dep")
       fi
     done <<<"$GLOBAL_DEPS"
@@ -426,6 +440,10 @@ if [ -n "$DEPS" ]; then
   while IFS= read -r entry; do
     dep="${entry%%=*}"
     wanted="${entry#*=}"
+    if is_darwin_only_excluded "$dep"; then
+      echo "$dep is Darwin-only, skipping"
+      continue
+    fi
     # Only the patch-aware install below may change these packages.
     if jq -e --arg dep "$dep" '(.patchedDependencies // {}) | keys | any(capture("^(?<name>.+)@[^@]+$").name == $dep)' "$PACKAGE_JSON" >/dev/null; then
       continue
@@ -689,6 +707,9 @@ done
 # can be left with its placeholder bin (spawn ENOEXEC).
 while IFS= read -r dep; do
   [ -z "$dep" ] && continue
+  if is_darwin_only_excluded "$dep"; then
+    continue
+  fi
   if unexecutable_bin "$dep"; then
     run_postinstall_if_needed "$dep"
   fi
