@@ -546,9 +546,11 @@ openai-compatibility:
   # only on floors where both caps hold.
   # Liquid /min99 bulk pool: models with active /min99 sellers keep transient
   # 404/503 discount-floor dips uncooled so live fills recover immediately.
-  # Chronically dry /min99 models (glm-5.3-flash, qwen3-next-80b-a3b-instruct)
-  # live in surplus-bulk-cooled (below) so dry markets cool down instead of
-  # fanning out 404s across all bulk keys.
+  # Pinned to the primary bulk key to eliminate multi-key 404 fanout on dips.
+  # Thin or demoted /min99 models (qwen3-235b-a22b-2507, qwen3-coder-next,
+  # qwen3-coder-30b-a3b-instruct, qwen3-next-80b-a3b-instruct,
+  # nvidia-nemotron-3-super-120b, gpt-6-luna, glm-4.7-flash) live in
+  # surplus-bulk-cooled (below) so dry markets cool down instead of storming.
   - name: "surplus-bulk"
     priority: 305
     prefix: "surplus-bulk"
@@ -604,19 +606,9 @@ openai-compatibility:
         action: "continue"
       - status: 504
         action: "continue"
-    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
+    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     models:
       - name: "openai-gpt-oss-120b"
-        alias: "surplus-bulk"
-      - name: "qwen3-235b-a22b-2507"
-        alias: "surplus-bulk"
-      - name: "qwen3-coder-next"
-        alias: "surplus-bulk"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "surplus-bulk"
-      - name: "gpt-6-luna"
-        alias: "surplus-bulk"
-      - name: "nvidia-nemotron-3-super-120b"
         alias: "surplus-bulk"
       - name: "nvidia-nemotron-3-nano-30b-a3b"
         alias: "surplus-bulk"
@@ -636,20 +628,8 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "nvidia-nemotron-nano-9b-v2"
         alias: "surplus-bulk"
-      - name: "glm-4.7-flash"
-        alias: "surplus-bulk"
       - name: "openai-gpt-oss-120b"
         alias: "openai-gpt-oss-120b"
-      - name: "qwen3-235b-a22b-2507"
-        alias: "qwen3-235b-a22b-2507"
-      - name: "qwen3-coder-next"
-        alias: "qwen3-coder-next"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "qwen3-coder-30b-a3b-instruct"
-      - name: "gpt-6-luna"
-        alias: "gpt-6-luna"
-      - name: "nvidia-nemotron-3-super-120b"
-        alias: "nvidia-nemotron-3-super-120b"
       - name: "nvidia-nemotron-3-nano-30b-a3b"
         alias: "nvidia-nemotron-3-nano-30b-a3b"
       - name: "gemma-4-26b-a4b-it"
@@ -670,13 +650,10 @@ openai-compatibility:
         alias: "voxtral-small-24b-2507"
       - name: "nvidia-nemotron-nano-9b-v2"
         alias: "nvidia-nemotron-nano-9b-v2"
-      - name: "glm-4.7-flash"
-        alias: "glm-4.7-flash"
   # Dry/thin /min99 bulk pool: CLIProxyAPI RequestScopedErrorRule has no per-rule
-  # cooldown duration field, so chronically dry /min99 models use continue-and-cooldown
-  # on 404 minimum_discount_not_met / no_healthy_sellers and 503 no_healthy_sellers
-  # to eliminate multi-key sequential 404 retry storms while non-isolated coding
-  # aliases spill straight into the uncooled liquid /min99 fallback tier below.
+  # cooldown duration field, so chronically dry or demoted /min99 models use
+  # continue-and-cooldown on 404 minimum_discount_not_met / no_healthy_sellers
+  # and 503 no_healthy_sellers on the primary bulk key to eliminate 404 storms.
   - name: "surplus-bulk-cooled"
     priority: 305
     prefix: "surplus-bulk"
@@ -731,16 +708,36 @@ openai-compatibility:
         action: "continue"
       - status: 504
         action: "continue"
-    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
+    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     models:
+      - name: "qwen3-235b-a22b-2507"
+        alias: "surplus-bulk"
+      - name: "qwen3-coder-next"
+        alias: "surplus-bulk"
+      - name: "qwen3-coder-30b-a3b-instruct"
+        alias: "surplus-bulk"
       - name: "qwen3-next-80b-a3b-instruct"
         alias: "surplus-bulk"
-      - name: "glm-5.3-flash"
+      - name: "nvidia-nemotron-3-super-120b"
         alias: "surplus-bulk"
+      - name: "gpt-6-luna"
+        alias: "surplus-bulk"
+      - name: "glm-4.7-flash"
+        alias: "surplus-bulk"
+      - name: "qwen3-235b-a22b-2507"
+        alias: "qwen3-235b-a22b-2507"
+      - name: "qwen3-coder-next"
+        alias: "qwen3-coder-next"
+      - name: "qwen3-coder-30b-a3b-instruct"
+        alias: "qwen3-coder-30b-a3b-instruct"
       - name: "qwen3-next-80b-a3b-instruct"
         alias: "qwen3-next-80b-a3b-instruct"
-      - name: "glm-5.3-flash"
-        alias: "glm-5.3-flash"
+      - name: "nvidia-nemotron-3-super-120b"
+        alias: "nvidia-nemotron-3-super-120b"
+      - name: "gpt-6-luna"
+        alias: "gpt-6-luna"
+      - name: "glm-4.7-flash"
+        alias: "glm-4.7-flash"
   # Only models <= $1.00 / 1B blended agent AND <= $1.50 / 1B worst-case at /min98/v1.
   # Keep discount-floor 404/503 dips uncooled so the final /min98 workhorse tier
   # recovers immediately instead of entering a 30-minute blackout.
@@ -952,11 +949,10 @@ openai-compatibility:
         alias: "openai-gpt-oss-20b"
   # Cross-model fallbacks run strictly below same-model step-down (<= 295) and
   # strictly obey both <= $1.00 / 1B agent and <= $1.50 / 1B worst-case caps:
-  # - /min99 qwen3-235b-a22b-2507 ($0.686 agent / $1.238 worst) stays uncooled as
-  #   the liquid cross-model workhorse ahead of thinner /min99 fallback pools
-  #   (nvidia-nemotron-3-super-120b, qwen3-next-80b-a3b-instruct) and gpt-6-luna,
-  #   which cool down on dry 404/503 floors to prevent multi-key 404 storms
-  #   (gpt-6-luna and glm-5.3-flash stay isolated on same-model /min99 routes).
+  # - /min99 cross-model pools (gpt-6-luna, qwen3-235b-a22b-2507,
+  #   nvidia-nemotron-3-super-120b, qwen3-next-80b-a3b-instruct) all cool down on
+  #   dry 404/503 floors to prevent 404/503 retry storms (gpt-6-luna stays isolated
+  #   on same-model /min99 and Codex OAuth routes).
   # - /min98 openai-gpt-oss-120b ($0.81 agent / $1.49 worst) strictly for low-tier
   #   non-coding aliases only (zero coding downgrades).
   - name: "surplus-bulk-fallback"
@@ -1084,16 +1080,11 @@ openai-compatibility:
         match:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
-        action: "continue"
-      - status: 404
-        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
           - "Invalid model"
         action: "continue-and-cooldown"
-      - status: 404
-        action: "continue"
       - status: 410
         action: "continue-and-cooldown"
       - status: 429
@@ -1104,6 +1095,10 @@ openai-compatibility:
         action: "stop"
       - status: 502
         action: "continue"
+      - status: 503
+        match:
+          - "no_healthy_sellers"
+        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
       - status: 504
@@ -1538,14 +1533,10 @@ openai-compatibility:
     models:
       - name: "minimax-m3.1-flash"
         alias: "minimax-m3.1-flash-free"
-      - name: "deepseek-v4.1-flash"
-        alias: "deepseek-v4.1-flash-1017"
-      - name: "deepseek-v4.1-flash"
-        alias: "deepseek-v4.1-flash"
-      - name: "deepseek-v4.1-flash"
-        alias: "deepseek-v4-flash"
+  # Disabled: upstream returns 403 access to model denied for DeepSeek routes.
   - name: "aliyun"
     priority: 200
+    disabled: true
     prefix: "aliyun"
     base-url: "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1"
     support-prompt-cache-key: true
@@ -1554,7 +1545,7 @@ openai-compatibility:
         match: ["Model is unavailable"]
         action: "continue-and-cooldown"
       - status: 403
-        match: ["AccessDenied.Unpurchased"]
+        match: ["AccessDenied.Unpurchased", "Access to model denied"]
         action: "continue-and-cooldown"
     api-key-entries:
       - api-key: "__ALIYUN_TOKEN_PLAN_API_KEY__"
@@ -1608,8 +1599,10 @@ openai-compatibility:
         alias: "gpt-6-luna"
       - name: "@preset/anthropic/claude-haiku-5.5"
         alias: "claude-haiku-5-5"
+  # Disabled: upstream returns 401 missing or invalid token.
   - name: "verboo"
     priority: 150
+    disabled: true
     base-url: "https://code.verboo.ai/router/v1"
     support-prompt-cache-key: true
     request-scoped-errors:
@@ -1628,8 +1621,10 @@ openai-compatibility:
         alias: "deepseek-v4.1-flash"
       - name: "deepseek-v4-flash-0731"
         alias: "deepseek-v4-flash"
+  # Disabled: upstream returns 401 invalid authorization token.
   - name: "commandcode"
     priority: 150
+    disabled: true
     base-url: "https://api.commandcode.ai/provider/v1"
     support-prompt-cache-key: true
     request-scoped-errors:
@@ -1849,7 +1844,7 @@ openai-compatibility:
       - name: "nvidia/nemotron-3-ultra-550b-a55b:free"
         alias: "glm-5.3"
       - name: "nvidia/nemotron-3-ultra-550b-a55b:free"
-        alias: "glm-5.3-flash"
+        alias: "glm-4.7-flash"
       - name: "nvidia/nemotron-3-ultra-550b-a55b:free"
         alias: "qwen3-235b-a22b-2507"
       - name: "nvidia/nemotron-3-ultra-550b-a55b:free"
@@ -2073,7 +2068,7 @@ openai-compatibility:
       - name: "auto:smart"
         alias: "glm-5.3"
       - name: "auto:smart"
-        alias: "glm-5.3-flash"
+        alias: "glm-4.7-flash"
       - name: "auto:smart"
         alias: "qwen3-235b-a22b-2507"
       - name: "auto:smart"
@@ -2163,7 +2158,7 @@ openai-compatibility:
       - name: "auto:balanced"
         alias: "glm-5.3"
       - name: "auto:balanced"
-        alias: "glm-5.3-flash"
+        alias: "glm-4.7-flash"
       - name: "auto:balanced"
         alias: "qwen3-235b-a22b-2507"
       - name: "auto:balanced"
@@ -2514,8 +2509,6 @@ payload:
         - name: "gemini-3.8-flash"
           protocol: "openai"
         - name: "glm-5.3"
-          protocol: "openai"
-        - name: "glm-5.3-flash"
           protocol: "openai"
         - name: "qwen3-235b-a22b-2507"
           protocol: "openai"

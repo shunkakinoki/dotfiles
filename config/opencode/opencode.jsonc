@@ -129,14 +129,6 @@
         "glm-5.3": {
           "name": "Glm 5.3 (via shunkakinoki's CLIProxy)"
         },
-        "glm-5.3-flash": {
-          "name": "Glm 5.3 Flash (via shunkakinoki's CLIProxy)",
-          "reasoning": true,
-          "tool_call": true,
-          "modalities": { "input": ["text", "image"], "output": ["text"] },
-          "limit": { "context": 1048576, "output": 65536 },
-          "cost": { "input": 0.125, "output": 0.5, "cache_read": 0.03, "cache_write": 0.125 }
-        },
         "qwen3-235b-a22b-2507": {
           "name": "Qwen3 235b A22b 2507 (via shunkakinoki's CLIProxy)"
         },
@@ -377,14 +369,6 @@
         },
         "glm-5.3": {
           "name": "Glm 5.3 (via local CLIProxyAPI)"
-        },
-        "glm-5.3-flash": {
-          "name": "Glm 5.3 Flash (via local CLIProxyAPI)",
-          "reasoning": true,
-          "tool_call": true,
-          "modalities": { "input": ["text", "image"], "output": ["text"] },
-          "limit": { "context": 1048576, "output": 65536 },
-          "cost": { "input": 0.125, "output": 0.5, "cache_read": 0.03, "cache_write": 0.125 }
         },
         "qwen3-235b-a22b-2507": {
           "name": "Qwen3 235b A22b 2507 (via local CLIProxyAPI)"
