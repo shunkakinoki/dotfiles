@@ -248,7 +248,31 @@
             echo "⚠️ Spotlight index exclusions not applied; continuing activation" >&2
           fi
 
-          if ! softwareupdate --all --install; then
+          # A delta update that failed at boot (e.g. MSU 1163, system volume seal) fails the
+          # same way when restaged; the full installer rebuilds the system volume instead.
+          ota_result=/System/Volumes/Update/last_update_result.plist
+          ota_failed_build=""
+          if [ -r "$ota_result" ] \
+            && [ "$(/usr/libexec/PlistBuddy -c "Print :ota-result" "$ota_result" 2>/dev/null)" != success ]; then
+            ota_failed_build=$(/usr/libexec/PlistBuddy -c "Print :PreviousApplyTargetOS" "$ota_result" 2>/dev/null || true)
+            [ "$ota_failed_build" = "$(sw_vers -buildVersion)" ] && ota_failed_build=""
+          fi
+          if [ -n "$ota_failed_build" ]; then
+            if ! (
+              if ! ls -d /Applications/Install\ macOS*.app >/dev/null 2>&1; then
+                ota_version=$(softwareupdate --list-full-installers 2>/dev/null \
+                  | sed -n "s/.*Version: \([^,]*\), .*Build: $ota_failed_build,.*/\1/p" | head -n 1)
+                [ -n "$ota_version" ] || exit 1
+                softwareupdate --fetch-full-installer --full-installer-version "$ota_version" || exit 1
+              fi
+              ota_app=$(ls -td /Applications/Install\ macOS*.app 2>/dev/null | head -n 1)
+              [ -n "$ota_app" ] || exit 1
+              echo "⚠️ macOS delta update to $ota_failed_build failed: $(/usr/libexec/PlistBuddy -c "Print :ota-failure-reason" "$ota_result" 2>/dev/null)" >&2
+              echo "⚠️ Install it with the full installer: sudo \"$ota_app/Contents/Resources/startosinstall\" --agreetolicense --rebootdelay 30" >&2
+            ); then
+              echo "⚠️ macOS full installer fetch failed; continuing activation" >&2
+            fi
+          elif ! softwareupdate --all --install; then
             echo "⚠️ macOS software update failed; continuing activation" >&2
           fi
         ''
