@@ -260,20 +260,25 @@
           if [ -n "$ota_failed_build" ]; then
             if ! (
               # Installer bundles do not expose their OS build without mounting SharedSupport.dmg,
-              # so record which build each fetch was for and reuse only a matching one.
+              # so record which build each fetch was for and reuse only a matching, unmodified one.
               ota_marker=/var/db/dotfiles-ota-installer
               ota_app=""
               if [ "$(head -n 1 "$ota_marker" 2>/dev/null)" = "$ota_failed_build" ]; then
                 ota_app=$(sed -n 2p "$ota_marker")
-                [ -d "$ota_app" ] || ota_app=""
+                if [ ! -d "$ota_app" ] || [ -n "$(find "$ota_app" -maxdepth 0 -newer "$ota_marker")" ]; then
+                  ota_app=""
+                fi
               fi
               if [ -z "$ota_app" ]; then
                 ota_version=$(softwareupdate --list-full-installers 2>/dev/null \
                   | sed -n "s/.*Version: \([^,]*\), .*Build: $ota_failed_build,.*/\1/p" | head -n 1)
                 [ -n "$ota_version" ] || exit 1
+                # The fetched bundle is the one created or rewritten by this fetch, not the newest by mtime.
+                ota_before=$(stat -f '%m %N' /Applications/Install\ macOS*.app 2>/dev/null || true)
                 softwareupdate --fetch-full-installer --full-installer-version "$ota_version" || exit 1
-                ota_app=$(ls -td /Applications/Install\ macOS*.app 2>/dev/null | head -n 1)
-                [ -n "$ota_app" ] || exit 1
+                ota_app=$(stat -f '%m %N' /Applications/Install\ macOS*.app 2>/dev/null \
+                  | grep -vxF -e "$ota_before" | cut -d ' ' -f 2-)
+                [ -n "$ota_app" ] && [ "$(printf '%s\n' "$ota_app" | wc -l)" -eq 1 ] || exit 1
                 printf '%s\n%s\n' "$ota_failed_build" "$ota_app" > "$ota_marker"
               fi
               echo "⚠️ macOS delta update to $ota_failed_build failed: $(/usr/libexec/PlistBuddy -c "Print :ota-failure-reason" "$ota_result" 2>/dev/null)" >&2
