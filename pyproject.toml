@@ -19,16 +19,16 @@ tools = [
   "nvitop>=1.7.2",
   "ruff>=0.17.6",
   "serena-agent>=2.1.0",
-  "transformers>=5.26.0",
-  "vllm>=0.34.0",
+  "transformers>=5.27.0",
+  "vllm>=0.35.0",
   "vllm-mlx>=0.6.0",
 ]
 # Hermes gateway runtime deps - installed into hermes venv via uv pip install
 hermes = [
   "python-telegram-bot[webhooks]>=22.8,<23",
   "croniter>=7.0.0,<8",
-  "fastapi[standard]>=0.165.2",
-  "uvicorn>=0.55.0",
+  "fastapi[standard]>=0.166.0",
+  "uvicorn>=0.56.0",
 ]
 
 [tool.uv]
