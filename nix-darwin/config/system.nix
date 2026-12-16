@@ -265,7 +265,7 @@
               ota_app=""
               if [ "$(head -n 1 "$ota_marker" 2>/dev/null)" = "$ota_failed_build" ]; then
                 ota_app=$(sed -n 2p "$ota_marker")
-                if [ ! -d "$ota_app" ] || [ -n "$(find "$ota_app" -maxdepth 0 -newer "$ota_marker")" ]; then
+                if [ ! -d "$ota_app" ] || [ -n "$(find "$ota_app" -newer "$ota_marker" -print -quit)" ]; then
                   ota_app=""
                 fi
               fi
