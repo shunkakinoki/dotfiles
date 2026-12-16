@@ -261,11 +261,12 @@
             if ! (
               # Installer bundles do not expose their OS build without mounting SharedSupport.dmg,
               # so record which build each fetch was for and reuse only a matching, unmodified one.
+              # ctime is checked because writes cannot backdate it the way they can mtime.
               ota_marker=/var/db/dotfiles-ota-installer
               ota_app=""
               if [ "$(head -n 1 "$ota_marker" 2>/dev/null)" = "$ota_failed_build" ]; then
                 ota_app=$(sed -n 2p "$ota_marker")
-                if [ ! -d "$ota_app" ] || [ -n "$(find "$ota_app" -newer "$ota_marker" -print -quit)" ]; then
+                if [ ! -d "$ota_app" ] || [ -n "$(find "$ota_app" -cnewer "$ota_marker" -print -quit)" ]; then
                   ota_app=""
                 fi
               fi
