@@ -3,6 +3,55 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
+import {
+  createFallbackPolicy,
+  loadFallbackConfig,
+} from "../config/pi/fallback.ts";
+
+test("a Surplus coding model fails over to the next Surplus model before free without thrashing", () => {
+  const config = loadFallbackConfig(resolve("config/pi/fallback.json"));
+  expect(config.enabled).toBe(true);
+  expect(config.retry_on_errors).toContain(524);
+  expect(config.max_fallback_attempts).toBe(8);
+  expect(config.fallback_models.at(-1)).toBe("cliproxyapi/free");
+  expect(config.fallback_models.length).toBeGreaterThan(1);
+
+  const policy = createFallbackPolicy(config);
+  const visited: string[] = [];
+  let current = config.fallback_models[0]!;
+  const start = 1_000_000;
+
+  // Walk the entire chain on transient 524/503 blips: every Surplus model is
+  // tried in order before cliproxyapi/free, and cooled-down models are never
+  // revisited within the cooldown window.
+  for (let i = 1; i < config.fallback_models.length; i += 1) {
+    policy.recordStatus(i === 1 ? 524 : 503);
+    const decision = policy.onError(current, "upstream error", start + i * 100);
+    expect(decision.action).toBe("switch");
+    if (decision.action !== "switch") break;
+    expect(decision.from).toBe(current);
+    expect(decision.to).toBe(config.fallback_models[i]);
+    expect(visited).not.toContain(decision.to);
+    policy.commit();
+    visited.push(current);
+    current = decision.to;
+  }
+
+  expect(current).toBe("cliproxyapi/free");
+
+  // Failing on the final free fallback exhausts the chain instead of thrashing
+  // back to any cooled-down Surplus model.
+  policy.recordStatus(429);
+  const exhausted = policy.onError(
+    current,
+    "429 rate limited",
+    start + config.fallback_models.length * 100
+  );
+  expect(exhausted).toEqual({
+    action: "exhausted",
+    reason: "no fallback model available",
+  });
+});
 
 test("a 504 on free reports exhaustion through the event context", () => {
   const testHome = mkdtempSync(join(tmpdir(), "pi-fallback-"));
