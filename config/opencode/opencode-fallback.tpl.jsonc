@@ -13,11 +13,11 @@
     "shunkakinoki/__NEMOTRON_30B__",
     "shunkakinoki/__QWEN_27B__",
     "shunkakinoki/__GPT_OSS_20B__",
+    "shunkakinoki/free",
+    "cliproxyapi/free",
     "shunkakinoki/__QWEN3_CODER_NEXT__",
     "shunkakinoki/__NVIDIA_NEMOTRON_3_SUPER_120B__",
     "shunkakinoki/__QWEN_235B__",
-    "shunkakinoki/__QWEN3_NEXT_80B_A3B_INSTRUCT__",
-    "shunkakinoki/free",
-    "cliproxyapi/free"
+    "shunkakinoki/__QWEN3_NEXT_80B_A3B_INSTRUCT__"
   ]
 }

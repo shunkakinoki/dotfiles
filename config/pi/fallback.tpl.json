@@ -23,10 +23,10 @@
     "cliproxyapi/__NEMOTRON_30B__",
     "cliproxyapi/__QWEN_27B__",
     "cliproxyapi/__GPT_OSS_20B__",
+    "cliproxyapi/free",
     "cliproxyapi/__QWEN3_CODER_NEXT__",
     "cliproxyapi/__NVIDIA_NEMOTRON_3_SUPER_120B__",
     "cliproxyapi/__QWEN_235B__",
-    "cliproxyapi/__QWEN3_NEXT_80B_A3B_INSTRUCT__",
-    "cliproxyapi/free"
+    "cliproxyapi/__QWEN3_NEXT_80B_A3B_INSTRUCT__"
   ]
 }
