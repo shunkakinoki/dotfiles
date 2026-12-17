@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2329,SC2016
+
+Describe 'cliproxyapi/sync-surplus-models.sh'
+SCRIPT="$PWD/home-manager/services/cliproxyapi/scripts/sync-surplus-models.sh"
+
+setup_sync() {
+  TEMP_SYNC=$(mktemp -d)
+  mkdir -p "$TEMP_SYNC/bin" "$TEMP_SYNC/dotfiles"
+  printf '%s\n' 'CLIPROXY_MANAGEMENT_PASSWORD=test-management-key' >"$TEMP_SYNC/dotfiles/.env"
+  sed -e "s|@jq@|jq|g" \
+    -e "s|@curl@|$TEMP_SYNC/bin/curl|g" \
+    -e "s|@management_url@|http://127.0.0.1:8317/v0/management|g" \
+    "$SCRIPT" >"$TEMP_SYNC/sync-surplus-models.sh"
+
+  cat >"$TEMP_SYNC/bin/curl" <<'STUB'
+#!/usr/bin/env bash
+method="GET" url="" body=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+  -X)
+    method="$2"
+    shift 2
+    ;;
+  http*)
+    url="$1"
+    shift
+    ;;
+  --data-binary)
+    [ "${2:-}" = "@-" ] && body="$(cat)"
+    shift 2
+    ;;
+  *)
+    shift
+    ;;
+  esac
+done
+printf '%s %s\n' "$method" "$url" >>"$CURL_LOG"
+[ -z "$body" ] || printf 'BODY %s\n' "$body" >>"$CURL_LOG"
+case "$url" in
+*/api/markets)
+  cat <<'JSON'
+{"markets":[
+  {"model":"openai-gpt-oss-120b","best_trusted_offer_discount_pct":99.9,"healthy_seller_count":200,"best_input_per_1m":60,"best_output_per_1m":240},
+  {"model":"qwen-3-8-27b","best_trusted_offer_discount_pct":99.98,"healthy_seller_count":239,"best_input_per_1m":35,"best_output_per_1m":396},
+  {"model":"qwen3.6-27b","best_trusted_offer_discount_pct":99.5,"healthy_seller_count":50,"best_input_per_1m":500,"best_output_per_1m":1500},
+  {"model":"qwen3-vl-32b","best_trusted_offer_discount_pct":99.9,"healthy_seller_count":80,"best_input_per_1m":50,"best_output_per_1m":100},
+  {"model":"qwen3-uncensored-27b","best_trusted_offer_discount_pct":99.9,"healthy_seller_count":80,"best_input_per_1m":50,"best_output_per_1m":100},
+  {"model":"qwen3-embedding-8b","best_trusted_offer_discount_pct":99.9,"healthy_seller_count":80,"best_input_per_1m":50,"best_output_per_1m":100},
+  {"model":"deepseek-v3.2","best_trusted_offer_discount_pct":98.9,"healthy_seller_count":80,"best_input_per_1m":50,"best_output_per_1m":100},
+  {"model":"kimi-k2.5","best_trusted_offer_discount_pct":99.5,"healthy_seller_count":5,"best_input_per_1m":50,"best_output_per_1m":100},
+  {"model":"devstral-2-123b","best_trusted_offer_discount_pct":99.5,"healthy_seller_count":80,"best_input_per_1m":1100,"best_output_per_1m":1100},
+  {"model":"venice-image-gen","best_trusted_offer_discount_pct":99.9,"healthy_seller_count":80,"best_input_per_1m":0,"best_output_per_1m":0}
+]}
+JSON
+  ;;
+*/openai-compatibility)
+  if [ "$method" = "PATCH" ]; then
+    echo '{"status":"ok"}'
+  elif [ "${FAKE_ALL_PRESENT:-0}" = "1" ]; then
+    cat <<'JSON'
+{"openai-compatibility":[
+  {"name":"surplus-bulk","base-url":"https://api.surplusintelligence.ai/min99/v1","models":[
+    {"name":"openai-gpt-oss-120b","alias":"surplus-bulk"},
+    {"name":"openai-gpt-oss-120b","alias":"openai-gpt-oss-120b"},
+    {"name":"qwen-3-8-27b","alias":"surplus-bulk"},
+    {"name":"qwen-3-8-27b","alias":"qwen-3-8-27b"},
+    {"name":"qwen3.6-27b","alias":"surplus-bulk"},
+    {"name":"qwen3.6-27b","alias":"qwen3.6-27b"}
+  ]}
+]}
+JSON
+  else
+    cat <<'JSON'
+{"openai-compatibility":[
+  {"name":"surplus-bulk","base-url":"https://api.surplusintelligence.ai/min99/v1","models":[
+    {"name":"openai-gpt-oss-120b","alias":"surplus-bulk"},
+    {"name":"openai-gpt-oss-120b","alias":"openai-gpt-oss-120b"}
+  ]}
+]}
+JSON
+  fi
+  ;;
+esac
+STUB
+  chmod +x "$TEMP_SYNC/bin/curl"
+  CURL_LOG="$TEMP_SYNC/curl.log"
+  export CURL_LOG
+}
+
+cleanup_sync() {
+  rm -rf "$TEMP_SYNC"
+}
+
+BeforeEach 'setup_sync'
+AfterEach 'cleanup_sync'
+
+It 'patches surplus-bulk with only missing eligible coding models'
+When run bash -c 'HOME="$1" bash "$1/sync-surplus-models.sh"' _ "$TEMP_SYNC"
+The status should be success
+The output should include 'Added 2 Surplus model(s) to surplus-bulk: qwen-3-8-27b, qwen3.6-27b'
+The contents of file "$CURL_LOG" should include 'PATCH http://127.0.0.1:8317/v0/management/openai-compatibility'
+The contents of file "$CURL_LOG" should include '"name":"qwen-3-8-27b","alias":"surplus-bulk"'
+The contents of file "$CURL_LOG" should include '"name":"qwen-3-8-27b","alias":"qwen-3-8-27b"'
+The contents of file "$CURL_LOG" should include '"name":"qwen3.6-27b","alias":"surplus-bulk"'
+The contents of file "$CURL_LOG" should include '"name":"qwen3.6-27b","alias":"qwen3.6-27b"'
+The contents of file "$CURL_LOG" should not include 'qwen3-vl-32b'
+The contents of file "$CURL_LOG" should not include 'qwen3-uncensored-27b'
+The contents of file "$CURL_LOG" should not include 'qwen3-embedding-8b'
+The contents of file "$CURL_LOG" should not include 'deepseek-v3.2'
+The contents of file "$CURL_LOG" should not include 'kimi-k2.5'
+The contents of file "$CURL_LOG" should not include 'devstral-2-123b'
+End
+
+It 'is an idempotent no-op when all eligible models are already advertised'
+When run bash -c 'FAKE_ALL_PRESENT=1 HOME="$1" bash "$1/sync-surplus-models.sh"' _ "$TEMP_SYNC"
+The status should be success
+The output should include 'All 3 eligible Surplus models are already advertised in surplus-bulk.'
+The contents of file "$CURL_LOG" should not include 'PATCH '
+End
+
+It 'reports eligible and pending models in --dry-run without calling PATCH'
+When run bash -c 'HOME="$1" bash "$1/sync-surplus-models.sh" --dry-run' _ "$TEMP_SYNC"
+The status should be success
+The output should include 'Eligible Surplus models (3):'
+The output should include 'Dry run: would add 2 model(s) to surplus-bulk:'
+The output should include '+ qwen-3-8-27b'
+The output should include '+ qwen3.6-27b'
+The contents of file "$CURL_LOG" should not include 'PATCH '
+End
+End

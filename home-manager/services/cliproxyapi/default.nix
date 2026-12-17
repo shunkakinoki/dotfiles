@@ -123,6 +123,16 @@ let
 
   egressCli = pkgs.writeShellScriptBin "cliproxy-egress" (builtins.readFile egressScript);
 
+  syncSurplusModelsScript = pkgs.replaceVars ./scripts/sync-surplus-models.sh {
+    jq = "${pkgs.jq}/bin/jq";
+    curl = "${pkgs.curl}/bin/curl";
+    management_url = "http://127.0.0.1:8317/v0/management";
+  };
+
+  syncSurplusModelsCli = pkgs.writeShellScriptBin "cliproxy-sync-surplus-models" (
+    builtins.readFile syncSurplusModelsScript
+  );
+
   kaminoTunnelScript = pkgs.replaceVars ./scripts/kamino-tunnel.sh {
     jq = "${pkgs.jq}/bin/jq";
     flock = "${pkgs.flock}/bin/flock";
@@ -180,6 +190,7 @@ in
 
     home.packages = [
       quotaCli
+      syncSurplusModelsCli
     ]
     ++ lib.optional objectstoreEnabled egressCli
     ++ lib.optional pkgs.stdenv.hostPlatform.isDarwin cliWrapper;
@@ -521,6 +532,46 @@ in
         OnCalendar = "*:30";
         Persistent = true;
         Unit = "cliproxyapi-backup-check.service";
+      };
+      Install.WantedBy = [ "timers.target" ];
+    };
+
+    systemd.user.services.cliproxyapi-sync-surplus-models = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
+      Unit = {
+        Description = "Sync eligible Surplus coding models into CLIProxyAPI";
+        After = [
+          "network-online.target"
+          "cliproxyapi.service"
+        ];
+        X-SwitchMethod = "keep-old";
+        StartLimitIntervalSec = 0;
+      };
+      Service = {
+        Type = "oneshot";
+        ExecStart = "${pkgs.bash}/bin/bash ${syncSurplusModelsScript}";
+        Environment = "PATH=${
+          lib.makeBinPath [
+            pkgs.bash
+            pkgs.coreutils
+          ]
+        }";
+        UMask = "0077";
+        NoNewPrivileges = true;
+        LimitCORE = 0;
+        LockPersonality = true;
+        RestrictRealtime = true;
+        RestrictSUIDSGID = true;
+        MemoryDenyWriteExecute = true;
+        RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6 AF_NETLINK";
+      };
+    };
+
+    systemd.user.timers.cliproxyapi-sync-surplus-models = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
+      Unit.Description = "Periodically sync eligible Surplus coding models into CLIProxyAPI";
+      Timer = {
+        OnBootSec = "3min";
+        OnUnitActiveSec = "15min";
+        Unit = "cliproxyapi-sync-surplus-models.service";
       };
       Install.WantedBy = [ "timers.target" ];
     };
