@@ -280,7 +280,7 @@ The status should be success
 End
 
 It 'generates the Surplus-first OpenCode fallback chain'
-When run bash -c "jq -e '.model == null and .retry_on_errors == [401,404,429,500,502,503,504,524] and .retryable_error_patterns == [\"unknown provider for model\",\"Model is unavailable\"] and .max_fallback_attempts == 8 and .fallback_models == [\"shunkakinoki/qwen3-coder-next\",\"shunkakinoki/nvidia-nemotron-3-super-120b\",\"shunkakinoki/openai-gpt-oss-120b\",\"shunkakinoki/gemma-4-26b-a4b-it\",\"shunkakinoki/qwen3-235b-a22b-2507\",\"shunkakinoki/qwen3-next-80b-a3b-instruct\",\"shunkakinoki/openai-gpt-oss-20b\",\"shunkakinoki/free\",\"cliproxyapi/free\"]' config/opencode/opencode-fallback.jsonc >/dev/null"
+When run bash -c "jq -e '.model == null and .retry_on_errors == [401,404,429,500,502,503,504,524] and .retryable_error_patterns == [\"unknown provider for model\",\"Model is unavailable\"] and .max_fallback_attempts == 12 and .fallback_models == [\"shunkakinoki/openai-gpt-oss-120b\",\"shunkakinoki/gemma-4-26b-a4b-it\",\"shunkakinoki/glm-4.7-flash\",\"shunkakinoki/nvidia-nemotron-3-nano-30b-a3b\",\"shunkakinoki/qwen-3-8-27b\",\"shunkakinoki/openai-gpt-oss-20b\",\"shunkakinoki/qwen3-coder-next\",\"shunkakinoki/nvidia-nemotron-3-super-120b\",\"shunkakinoki/qwen3-235b-a22b-2507\",\"shunkakinoki/qwen3-next-80b-a3b-instruct\",\"shunkakinoki/free\",\"cliproxyapi/free\"]' config/opencode/opencode-fallback.jsonc >/dev/null"
 The status should be success
 End
 
@@ -439,7 +439,7 @@ The status should be success
 End
 
 It 'generates the Surplus-first CLIProxy Pi fallback chain'
-When run bash -c "jq -e '.enabled == true and .retry_on_errors == [401,404,429,500,502,503,504,524] and .max_fallback_attempts == 8 and .fallback_models == [\"cliproxyapi/qwen3-coder-next\",\"cliproxyapi/nvidia-nemotron-3-super-120b\",\"cliproxyapi/openai-gpt-oss-120b\",\"cliproxyapi/gemma-4-26b-a4b-it\",\"cliproxyapi/qwen3-235b-a22b-2507\",\"cliproxyapi/qwen3-next-80b-a3b-instruct\",\"cliproxyapi/openai-gpt-oss-20b\",\"cliproxyapi/free\"]' config/pi/fallback.json >/dev/null"
+When run bash -c "jq -e '.enabled == true and .retry_on_errors == [401,404,429,500,502,503,504,524] and .max_fallback_attempts == 12 and .fallback_models == [\"cliproxyapi/openai-gpt-oss-120b\",\"cliproxyapi/gemma-4-26b-a4b-it\",\"cliproxyapi/glm-4.7-flash\",\"cliproxyapi/nvidia-nemotron-3-nano-30b-a3b\",\"cliproxyapi/qwen-3-8-27b\",\"cliproxyapi/openai-gpt-oss-20b\",\"cliproxyapi/qwen3-coder-next\",\"cliproxyapi/nvidia-nemotron-3-super-120b\",\"cliproxyapi/qwen3-235b-a22b-2507\",\"cliproxyapi/qwen3-next-80b-a3b-instruct\",\"cliproxyapi/free\"]' config/pi/fallback.json >/dev/null"
 The status should be success
 End
 

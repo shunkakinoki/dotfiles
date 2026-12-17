@@ -12,7 +12,7 @@ test("a Surplus coding model fails over to the next Surplus model before free wi
   const config = loadFallbackConfig(resolve("config/pi/fallback.json"));
   expect(config.enabled).toBe(true);
   expect(config.retry_on_errors).toContain(524);
-  expect(config.max_fallback_attempts).toBe(8);
+  expect(config.max_fallback_attempts).toBe(12);
   expect(config.fallback_models.at(-1)).toBe("cliproxyapi/free");
   expect(config.fallback_models.length).toBeGreaterThan(1);
 

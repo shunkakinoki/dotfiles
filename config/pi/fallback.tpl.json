@@ -13,17 +13,20 @@
   "retryable_error_patterns": [
     "unknown provider for model"
   ],
-  "max_fallback_attempts": 8,
+  "max_fallback_attempts": 12,
   "cooldown_seconds": 60,
   "notify_on_fallback": true,
   "fallback_models": [
-    "cliproxyapi/__QWEN3_CODER_NEXT__",
-    "cliproxyapi/__NVIDIA_NEMOTRON_3_SUPER_120B__",
     "cliproxyapi/__GPT_OSS_120B__",
     "cliproxyapi/__GEMMA_26B__",
+    "cliproxyapi/__GLM_4_7_FLASH__",
+    "cliproxyapi/__NEMOTRON_30B__",
+    "cliproxyapi/__QWEN_27B__",
+    "cliproxyapi/__GPT_OSS_20B__",
+    "cliproxyapi/__QWEN3_CODER_NEXT__",
+    "cliproxyapi/__NVIDIA_NEMOTRON_3_SUPER_120B__",
     "cliproxyapi/__QWEN_235B__",
     "cliproxyapi/__QWEN3_NEXT_80B_A3B_INSTRUCT__",
-    "cliproxyapi/__GPT_OSS_20B__",
     "cliproxyapi/free"
   ]
 }
