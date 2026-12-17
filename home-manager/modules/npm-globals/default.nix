@@ -52,6 +52,13 @@ in
     source = lib.getExe pkgs.bun;
   };
 
+  # `~/.local/bin` precedes `~/.bun/bin` on agent PATHs, so a stub `bun` there
+  # turns T3's provider `bun i -g <pkg>@latest` into a silent no-op that still
+  # exits 0. Owning this path keeps it on the pinned release.
+  home.file.".local/bin/bun" = {
+    source = lib.getExe pkgs.bun;
+  };
+
   home.sessionVariables = {
     BUN_INSTALL = "$HOME/.bun";
   };
