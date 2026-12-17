@@ -13,11 +13,11 @@
     "shunkakinoki/nvidia-nemotron-3-nano-30b-a3b",
     "shunkakinoki/qwen-3-8-27b",
     "shunkakinoki/openai-gpt-oss-20b",
+    "shunkakinoki/free",
+    "cliproxyapi/free",
     "shunkakinoki/qwen3-coder-next",
     "shunkakinoki/nvidia-nemotron-3-super-120b",
     "shunkakinoki/qwen3-235b-a22b-2507",
-    "shunkakinoki/qwen3-next-80b-a3b-instruct",
-    "shunkakinoki/free",
-    "cliproxyapi/free"
+    "shunkakinoki/qwen3-next-80b-a3b-instruct"
   ]
 }

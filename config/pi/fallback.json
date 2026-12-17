@@ -23,10 +23,10 @@
     "cliproxyapi/nvidia-nemotron-3-nano-30b-a3b",
     "cliproxyapi/qwen-3-8-27b",
     "cliproxyapi/openai-gpt-oss-20b",
+    "cliproxyapi/free",
     "cliproxyapi/qwen3-coder-next",
     "cliproxyapi/nvidia-nemotron-3-super-120b",
     "cliproxyapi/qwen3-235b-a22b-2507",
-    "cliproxyapi/qwen3-next-80b-a3b-instruct",
-    "cliproxyapi/free"
+    "cliproxyapi/qwen3-next-80b-a3b-instruct"
   ]
 }

@@ -13,7 +13,12 @@ test("a Surplus coding model fails over to the next Surplus model before free wi
   expect(config.enabled).toBe(true);
   expect(config.retry_on_errors).toContain(524);
   expect(config.max_fallback_attempts).toBe(12);
-  expect(config.fallback_models.at(-1)).toBe("cliproxyapi/free");
+  const freeIndex = config.fallback_models.indexOf("cliproxyapi/free");
+  const coderNextIndex = config.fallback_models.indexOf(
+    "cliproxyapi/qwen3-coder-next"
+  );
+  expect(freeIndex).toBeGreaterThan(0);
+  expect(coderNextIndex).toBeGreaterThan(freeIndex);
   expect(config.fallback_models.length).toBeGreaterThan(1);
 
   const policy = createFallbackPolicy(config);
@@ -37,7 +42,7 @@ test("a Surplus coding model fails over to the next Surplus model before free wi
     current = decision.to;
   }
 
-  expect(current).toBe("cliproxyapi/free");
+  expect(current).toBe(config.fallback_models.at(-1));
 
   // Failing on the final free fallback exhausts the chain instead of thrashing
   // back to any cooled-down Surplus model.
