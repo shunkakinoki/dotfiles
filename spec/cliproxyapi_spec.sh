@@ -2756,6 +2756,14 @@ When run bash -c '
 '
 The status should be success
 End
+
+It 'mounts config.yaml read-write in docker so management API updates persist'
+When run bash -c '
+  grep -Fq -- "-v \"\$CONFIG:/CLIProxyAPI/config.yaml\"" "'"$SCRIPT"'" &&
+  ! grep -Fq -- "/CLIProxyAPI/config.yaml:ro" "'"$SCRIPT"'"
+'
+The status should be success
+End
 End
 
 End
