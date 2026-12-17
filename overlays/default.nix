@@ -112,17 +112,17 @@
     # Use the first tagged release that includes --attach on issue and PR commands.
     gh = prev.gh.overrideAttrs (_: {
       pname = "gh";
-      version = "2.107.0";
+      version = "2.108.0";
       src = prev.fetchFromGitHub {
         owner = "cli";
         repo = "cli";
-        rev = "402901daf95f1035868ff9b3ca73ed4e5a9c9e5c";
-        hash = "sha256-YH9UQ+XDLNwYvcLvH+lNRwVBLsyLUFvadzJoTvr135M=";
+        rev = "2f28d66fec4786d7e0fe6e549407932b73435b81";
+        hash = "sha256-x5254fQvxAzIS5FBSUizHdm2NUs5A93Whe26XjLUz/U=";
       };
-      vendorHash = "sha256-D3ENR85VD6Q+3zBOA1M4TCuierFeXBgLmnuuVhRthH4=";
+      vendorHash = "sha256-m6SuTNfXLSZvvvwogZZAqsdtcUM79NgnZLjYRVT7fTY=";
       buildPhase = ''
         runHook preBuild
-        make GO_LDFLAGS="-s -w -X github.com/cli/cli/v2/internal/build.Date=nixpkgs" GH_VERSION=2.107.0 bin/gh manpages
+        make GO_LDFLAGS="-s -w -X github.com/cli/cli/v2/internal/build.Date=nixpkgs" GH_VERSION=2.108.0 bin/gh manpages
         runHook postBuild
       '';
     });
@@ -205,16 +205,16 @@
   (_: prev: {
     boat-cli = prev.stdenvNoCC.mkDerivation rec {
       pname = "boat-cli";
-      version = "1.0.155";
+      version = "1.0.161";
       src = prev.fetchurl {
         url = "https://github.com/ariana-dot-dev/agent-server/releases/download/boat-cli-v${version}/boat-${
           if prev.stdenv.hostPlatform.isDarwin then "darwin" else "linux"
         }-${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "x64"}";
         sha256 =
           {
-            "aarch64-darwin" = "1y5jw8kg07ndbdxhpychh1a7sz80m0kqr2mav951gwbmkgnx10y8";
-            "aarch64-linux" = "1q5lwdryll6zqf39yyhzb0gijn3lwbkg2kxp7l4bg3khnliivi44";
-            "x86_64-linux" = "10dqbmcmg1x9787q6m5gsibd7pf1fjmv9pwgsbwfqwmx9shy4h5p";
+            "aarch64-darwin" = "0n2x3mn117h35ck3jvi0i14h70v1fn6f5vk5zwl1rfkcsrl9w7jb";
+            "aarch64-linux" = "0l6hb168y8ga3anmyp0bgbn9d0ka10g6w0si9g6ps5cki0f3mkqb";
+            "x86_64-linux" = "07xx9vl5szksfck399g8k9l91580m2hq3ld3zmgv55pfc6jcav2n";
           }
           .${prev.stdenv.hostPlatform.system};
       };
@@ -227,20 +227,20 @@
 
     blacksmith-testbox-cli = prev.stdenvNoCC.mkDerivation rec {
       pname = "blacksmith-testbox-cli";
-      version = "0.7.165";
+      version = "0.7.178";
       src = prev.fetchurl {
         url = "https://clireleases.blacksmith.sh/cli/v${version}/${
           if prev.stdenv.hostPlatform.isDarwin then "darwin" else "linux"
         }/${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "amd64"}/blacksmith";
         sha256 =
           if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isx86_64 then
-            "96018176b81e870de23adca8d0f9b7cbba43ee63024a0b8c7ac51764562c94aa"
+            "7626a0c4c3d1e044e4a9a5f0d32c68822caf12c7d30e46326c17f8cfbbeddf92"
           else if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isAarch64 then
-            "e0f8e605a2657cd9987d661eaeb5197873d6325ca4aed3fa2a0cc00bea70240f"
+            "9dfbf0ee47224d03ccd00b3d9baef833a755cb970fe353d2d1321be197e838ce"
           else if prev.stdenv.hostPlatform.isDarwin && prev.stdenv.hostPlatform.isAarch64 then
-            "22f6b8bbe10ad0e3513868c6688709f2b6b715dbab588707a5f7d1a35db70f3c"
+            "fd0f60b3a9d9c1959973bbde33ecb3372b5601b20f2736b722cfe899c7fa26d1"
           else
-            "6940c735e8b42bb0f5343522e537e7f3d86bedf4466b3863d1537a9755e409e8";
+            "68615eaafd2fd0f33e488cb73b3a1b35f0c7aa20c9150a2f24e330abbeb46992";
       };
       dontUnpack = true;
       installPhase = ''
@@ -336,20 +336,20 @@
 
     moshi-hook = prev.stdenv.mkDerivation rec {
       pname = "moshi-hook";
-      version = "0.4.85";
+      version = "0.4.86";
       src = prev.fetchurl {
         url = "https://cdn.getmoshi.app/hook/v${version}/moshi-hook_${
           if prev.stdenv.hostPlatform.isDarwin then "Darwin" else "Linux"
         }_${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "x86_64"}.tar.gz";
         sha256 =
           if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isx86_64 then
-            "9f51647efd9b1375f48d253c68f2d1588dcd3aa7038a39d3da9ef3b66a360c35"
+            "6f77ed775dd4a13be89b06e51e55e8e95a6db4e81e9b0f09fd1dde150e1ddcbd"
           else if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isAarch64 then
-            "0111f1ad93cd97060124fa5daf2a22ca93681b233d9db445c226ed319da3628f"
+            "99b1e47cca249a101f735ba1b8fdaabb361a42a48082eda82e956e95c5f5ef31"
           else if prev.stdenv.hostPlatform.isDarwin && prev.stdenv.hostPlatform.isAarch64 then
-            "b4ad6d6f8a60c4660a947f64501f492d63afc2ae5f2476c7906c396cfa71f714"
+            "623fe075a4ec333fdbaf1f2903d7189f9f30c9f88a8fa3375ee3934ea7dc34e9"
           else
-            "8d60baac9dc48661fdb9c400248c5f781a9af82e870c090b02d305e3850ba750";
+            "f97e555ffe9445e3a36c0da2d1d7fc1d4288499788abb98e2a2d0dea326455c1";
       };
       sourceRoot = ".";
       dontConfigure = true;
