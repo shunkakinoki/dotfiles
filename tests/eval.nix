@@ -1044,6 +1044,7 @@ let
             "%h/.cli-proxy-api/config.template.yaml"
             "%h/dotfiles/.env"
             "%h/.config/cliproxyapi/removed-models"
+            "%h/.config/cliproxyapi/added-models"
           ];
         assert lib.hasInfix "try-reload-or-restart cliproxyapi.service" (
           toString cfg.systemd.user.services.cliproxyapi-env-reload.Service.ExecStart

@@ -302,17 +302,18 @@ in
     };
 
     # The rendered config is derived from config.template.yaml, ~/dotfiles/.env,
-    # and the host-local removed-models list, so re-render and hot-reload whenever
-    # any of them changes. Watching config.template.yaml directly guarantees that
+    # and the host-local removed-models and added-models lists, so re-render and
+    # hot-reload whenever any of them changes. Watching config.template.yaml directly guarantees that
     # a template update still re-renders config.yaml even if activation or
     # sd-switch skips X-Reload-Triggers.
     systemd.user.paths.cliproxyapi-env-reload = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
-      Unit.Description = "Watch CLIProxyAPI render inputs (config.template.yaml, .env, removed-models)";
+      Unit.Description = "Watch CLIProxyAPI render inputs (config.template.yaml, .env, removed-models, added-models)";
       Path = {
         PathChanged = [
           "%h/.cli-proxy-api/config.template.yaml"
           "%h/dotfiles/.env"
           "%h/.config/cliproxyapi/removed-models"
+          "%h/.config/cliproxyapi/added-models"
         ];
         Unit = "cliproxyapi-env-reload.service";
       };

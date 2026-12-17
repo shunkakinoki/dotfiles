@@ -57,7 +57,8 @@ JSON
   ;;
 */openai-compatibility)
   if [ "$method" = "PATCH" ]; then
-    echo '{"status":"ok"}'
+    echo '{"error":"failed to save config: open /CLIProxyAPI/config.yaml: read-only file system"}'
+    exit 22
   elif [ "${FAKE_MULTI_FLOOR:-0}" = "1" ]; then
     cat <<'JSON'
 {"openai-compatibility":[
@@ -101,6 +102,7 @@ esac
 STUB
   chmod +x "$TEMP_SYNC/bin/curl"
   CURL_LOG="$TEMP_SYNC/curl.log"
+  ADDED="$TEMP_SYNC/.config/cliproxyapi/added-models"
   export CURL_LOG
 }
 
@@ -111,32 +113,36 @@ cleanup_sync() {
 BeforeEach 'setup_sync'
 AfterEach 'cleanup_sync'
 
-It 'patches surplus-bulk with only missing eligible coding models'
+It 'records only missing eligible coding models in added-models instead of PATCHing the read-only config'
 When run bash -c 'HOME="$1" bash "$1/sync-surplus-models.sh"' _ "$TEMP_SYNC"
 The status should be success
 The output should include 'Added 2 Surplus model(s) to surplus-bulk: qwen-3-8-27b, qwen3.6-27b'
-The contents of file "$CURL_LOG" should include 'PATCH http://127.0.0.1:8317/v0/management/openai-compatibility'
-The contents of file "$CURL_LOG" should include '"base-url":"https://api.surplusintelligence.ai/min99/v1"'
-The contents of file "$CURL_LOG" should include '"name":"qwen-3-8-27b","alias":"surplus-bulk"'
-The contents of file "$CURL_LOG" should include '"name":"qwen-3-8-27b","alias":"qwen-3-8-27b"'
-The contents of file "$CURL_LOG" should include '"name":"qwen3.6-27b","alias":"surplus-bulk"'
-The contents of file "$CURL_LOG" should include '"name":"qwen3.6-27b","alias":"qwen3.6-27b"'
-The contents of file "$CURL_LOG" should not include 'qwen3-vl-32b'
-The contents of file "$CURL_LOG" should not include 'qwen3-uncensored-27b'
-The contents of file "$CURL_LOG" should not include 'qwen3-embedding-8b'
-The contents of file "$CURL_LOG" should not include 'deepseek-v3.2'
-The contents of file "$CURL_LOG" should not include 'kimi-k2.5'
-The contents of file "$CURL_LOG" should not include 'devstral-2-123b'
+The contents of file "$CURL_LOG" should not include 'PATCH '
+The contents of file "$ADDED" should equal 'surplus-bulk qwen-3-8-27b surplus-bulk
+surplus-bulk qwen-3-8-27b qwen-3-8-27b
+surplus-bulk qwen3.6-27b surplus-bulk
+surplus-bulk qwen3.6-27b qwen3.6-27b'
+End
+
+It 'does not re-append models already recorded while they await the re-render'
+When run bash -c '
+  HOME="$1" bash "$1/sync-surplus-models.sh" >/dev/null
+  HOME="$1" bash "$1/sync-surplus-models.sh"
+  wc -l <"$1/.config/cliproxyapi/added-models"
+' _ "$TEMP_SYNC"
+The status should be success
+The output should include '2 missing model(s) for surplus-bulk already recorded in'
+The output should include '4'
 End
 
 It 'is an idempotent no-op when all eligible models are already advertised'
 When run bash -c 'FAKE_ALL_PRESENT=1 HOME="$1" bash "$1/sync-surplus-models.sh"' _ "$TEMP_SYNC"
 The status should be success
 The output should include 'All 3 eligible Surplus models are already advertised in surplus-bulk.'
-The contents of file "$CURL_LOG" should not include 'PATCH '
+The path "$ADDED" should not be exist
 End
 
-It 'reports eligible and pending models in --dry-run without calling PATCH'
+It 'reports eligible and pending models in --dry-run without recording them'
 When run bash -c 'HOME="$1" bash "$1/sync-surplus-models.sh" --dry-run' _ "$TEMP_SYNC"
 The status should be success
 The output should include 'Eligible Surplus models for surplus-bulk (min99, 3):'
@@ -144,7 +150,7 @@ The output should include 'Dry run: would add 2 model(s) to surplus-bulk:'
 The output should include '+ qwen-3-8-27b'
 The output should include '+ qwen3.6-27b'
 The output should include 'Eligible Surplus models for surplus-bulk-min98 (min98, 3):'
-The contents of file "$CURL_LOG" should not include 'PATCH '
+The path "$ADDED" should not be exist
 End
 
 It 'syncs price-capped models into lower floor tiers and keeps high-direct models min99-only'
@@ -154,26 +160,22 @@ The output should include 'Added 2 Surplus model(s) to surplus-bulk: qwen-3-8-27
 The output should include 'Added 2 Surplus model(s) to surplus-bulk-min98: deepseek-v3.2, qwen-3-8-27b'
 The output should include 'Added 1 Surplus model(s) to surplus-bulk-min97: qwen-3-8-27b'
 The output should include 'Added 1 Surplus model(s) to surplus-bulk-min96: qwen-3-8-27b'
-The contents of file "$CURL_LOG" should include '"name":"surplus-bulk-min98"'
-The contents of file "$CURL_LOG" should include '"base-url":"https://api.surplusintelligence.ai/min98/v1"'
-The contents of file "$CURL_LOG" should include '"name":"deepseek-v3.2","alias":"surplus-bulk"'
-The contents of file "$CURL_LOG" should include '"name":"deepseek-v3.2","alias":"deepseek-v3.2"'
-The contents of file "$CURL_LOG" should include '"name":"surplus-bulk-min97"'
-The contents of file "$CURL_LOG" should include '"name":"surplus-bulk-min96"'
+The contents of file "$ADDED" should include 'surplus-bulk-min98 deepseek-v3.2 surplus-bulk'
+The contents of file "$ADDED" should include 'surplus-bulk-min98 deepseek-v3.2 deepseek-v3.2'
+The contents of file "$ADDED" should include 'surplus-bulk-min97 qwen-3-8-27b surplus-bulk'
+The contents of file "$ADDED" should include 'surplus-bulk-min96 qwen-3-8-27b qwen-3-8-27b'
+The contents of file "$ADDED" should not include 'surplus-bulk-min98 qwen3.6-27b'
+The contents of file "$ADDED" should not include 'qwen3-vl-32b'
+The contents of file "$ADDED" should not include 'kimi-k2.5'
+The contents of file "$ADDED" should not include 'devstral-2-123b'
 End
 
-It 'keeps high-direct-price models out of surplus-bulk-min98 PATCH payloads and fetches markets once'
+It 'fetches markets once per run'
 When run bash -c '
   FAKE_MULTI_FLOOR=1 HOME="$1" bash "$1/sync-surplus-models.sh" >/dev/null
-  markets_fetches=$(grep -c "^GET .*/api/markets$" "$CURL_LOG")
-  min98_patch=$(grep "^BODY .*\"name\":\"surplus-bulk-min98\"" "$CURL_LOG" | sed "s/^BODY //")
-  echo "markets_fetches=${markets_fetches}"
-  echo "min98_has_deepseek=$(printf "%s" "$min98_patch" | jq -r "[.value.models[].name] | index(\"deepseek-v3.2\") != null")"
-  echo "min98_has_qwen36=$(printf "%s" "$min98_patch" | jq -r "[.value.models[].name] | index(\"qwen3.6-27b\") != null")"
+  grep -c "^GET .*/api/markets$" "$CURL_LOG"
 ' _ "$TEMP_SYNC"
 The status should be success
-The output should include 'markets_fetches=1'
-The output should include 'min98_has_deepseek=true'
-The output should include 'min98_has_qwen36=false'
+The output should eq '1'
 End
 End

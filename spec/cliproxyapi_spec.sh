@@ -2423,6 +2423,112 @@ The status should be success
 End
 End
 
+Describe 'host-local model additions'
+setup_additions() {
+  TEMP_ADD=$(mktemp -d)
+  cat >"$TEMP_ADD/config.yaml" <<'YAML'
+port: 8317
+openai-compatibility:
+  - name: "surplus-bulk"
+    priority: 300
+    models:
+      - name: "openai-gpt-oss-120b"
+        alias: "surplus-bulk"
+      - name: "openai-gpt-oss-120b"
+        alias: "openai-gpt-oss-120b"
+  # min98 floor
+  - name: "surplus-bulk-min98"
+    priority: 304
+    models: []
+  - name: "openrouter"
+    models:
+      - name: "openrouter/free"
+        alias: "free"
+    excluded-models: []
+oauth-excluded-models:
+  codex:
+    - "gpt-6-luna-*"
+YAML
+  printf '%s\n' '# provider name alias' \
+    'surplus-bulk qwen-3-8-27b surplus-bulk' 'surplus-bulk qwen-3-8-27b qwen-3-8-27b' \
+    'surplus-bulk openai-gpt-oss-120b surplus-bulk' \
+    'surplus-bulk-min98 deepseek-v3.2 surplus-bulk' 'surplus-bulk-min98 deepseek-v3.2 deepseek-v3.2' \
+    'missing-provider some-model some-model' >"$TEMP_ADD/added-models"
+  : >"$TEMP_ADD/empty"
+  sed -n '/^add_listed_models() {/,/^}/p' "$SCRIPT" | sed 's|@awk@|awk|g' >"$TEMP_ADD/add.sh"
+  printf '%s\n' 'add_listed_models "$1" <"$2"' >>"$TEMP_ADD/add.sh"
+}
+
+cleanup_additions() {
+  rm -rf "$TEMP_ADD"
+}
+
+Before 'setup_additions'
+After 'cleanup_additions'
+
+It 'appends listed entries to the end of each provider block without duplicating existing pairs'
+When run bash "$TEMP_ADD/add.sh" "$TEMP_ADD/added-models" "$TEMP_ADD/config.yaml"
+The output should eq 'port: 8317
+openai-compatibility:
+  - name: "surplus-bulk"
+    priority: 300
+    models:
+      - name: "openai-gpt-oss-120b"
+        alias: "surplus-bulk"
+      - name: "openai-gpt-oss-120b"
+        alias: "openai-gpt-oss-120b"
+      - name: "qwen-3-8-27b"
+        alias: "surplus-bulk"
+      - name: "qwen-3-8-27b"
+        alias: "qwen-3-8-27b"
+  # min98 floor
+  - name: "surplus-bulk-min98"
+    priority: 304
+    models:
+      - name: "deepseek-v3.2"
+        alias: "surplus-bulk"
+      - name: "deepseek-v3.2"
+        alias: "deepseek-v3.2"
+  - name: "openrouter"
+    models:
+      - name: "openrouter/free"
+        alias: "free"
+    excluded-models: []
+oauth-excluded-models:
+  codex:
+    - "gpt-6-luna-*"'
+The status should be success
+End
+
+It 'leaves the config unchanged when nothing is listed'
+When run bash -c "bash '$TEMP_ADD/add.sh' '$TEMP_ADD/empty' '$TEMP_ADD/config.yaml' | cmp - '$TEMP_ADD/config.yaml'"
+The status should be success
+End
+
+It 'applies the host-local list during render before removals'
+When run bash -c '
+  home="$1"
+  script="$2"
+  mkdir -p "$home/.cli-proxy-api" "$home/dotfiles" "$home/.config/cliproxyapi"
+  cp "$3/config.yaml" "$home/.cli-proxy-api/config.template.yaml"
+  cp "$3/added-models" "$home/.config/cliproxyapi/added-models"
+  : >"$home/dotfiles/.env"
+  printf "%s\n" "surplus-bulk qwen-3-8-27b" >"$home/.config/cliproxyapi/removed-models"
+  sed -e "s|@objectstore_enabled@|false|" -e "s|@objectstore_prefix@||" -e "s|@aws@|false|g" \
+    "$PWD/home-manager/services/cliproxyapi/scripts/common.sh" >"$home/common.sh"
+  sed -e "s|@common@|$home/common.sh|" -e "s|@sed@|sed|g" -e "s|@jq@|jq|g" -e "s|@awk@|awk|g" \
+    -e "s|@flock@|flock|g" -e "s|@aws@|false|g" "$script" >"$home/start.sh"
+  cd "$home"
+  HOME="$home" bash "$home/start.sh" render
+  cat "$home/.cli-proxy-api/config.yaml"
+' _ "$TEMP_ADD/home" "$SCRIPT" "$TEMP_ADD"
+The output should include '      - name: "deepseek-v3.2"'
+The output should not include 'qwen-3-8-27b'
+The output should not include 'some-model'
+The status should be success
+End
+End
+
 Describe 'DeepSeek Flash aliases'
 It 'serves the deepseek-v4-flash client alias on every DeepSeek Flash upstream'
 When run bash -c "awk '/^      - name: \"/ { name = \$0 } /^        alias: \"deepseek-v4.1-flash\"\$/ { want[name]++ } /^        alias: \"deepseek-v4-flash\"\$/ { have[name]++ } END { for (n in want) if (have[n] < want[n]) { print \"missing v4 alias for \" n; bad = 1 } exit bad }' '$PWD/config/cliproxyapi/config.template.yaml'"

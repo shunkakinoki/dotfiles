@@ -14,6 +14,7 @@ USAGE_EXPORT_FILE="${CONFIG_DIR}/usage-export.json"
 MANAGEMENT_URL="${CLIPROXY_MANAGEMENT_URL:-http://127.0.0.1:8317/v0/management}"
 KAMINO_MAPPING_FILE="${HOME}/.config/cliproxyapi/kamino-tunnels.json"
 REMOVED_MODELS_FILE="${HOME}/.config/cliproxyapi/removed-models"
+ADDED_MODELS_FILE="${HOME}/.config/cliproxyapi/added-models"
 
 cliproxy_init_objectstore_env
 OBJECTSTORE_LOCAL_PATH="$CONFIG_DIR"
@@ -499,6 +500,56 @@ if cliproxy_has_objectstore_credentials; then
   fi
 fi
 
+# Append the "<provider> <model name> <alias>" entries listed in a host-local
+# file to the end of that provider's models block, skipping name/alias pairs the
+# block already has. Text after # is a comment. The Surplus model sync writes
+# this file because the server cannot persist management API edits to its
+# read-only config mount. Removals apply after additions, so removed-models wins.
+add_listed_models() {
+  local list="$1"
+  # shellcheck disable=SC2016
+  @awk@ -v list="$list" '
+    function unquote(s, prefix) { sub(prefix, "", s); sub(/".*/, "", s); return s }
+    function close_models(   i, key) {
+      if (!in_models) return
+      for (i = 1; i <= count[provider]; i++) {
+        key = add_name[provider, i] SUBSEP add_alias[provider, i]
+        if (key in seen) continue
+        seen[key] = 1
+        if (!header) { print "    models:"; header = 1 }
+        printf "      - name: \"%s\"\n        alias: \"%s\"\n", add_name[provider, i], add_alias[provider, i]
+      }
+      if (!header) print "    models: []"
+      in_models = 0
+    }
+    BEGIN {
+      while ((getline line < list) > 0) {
+        sub(/\r$/, "", line); sub(/#.*/, "", line); gsub(/^[ \t]+|[ \t]+$/, "", line)
+        if (line == "") continue
+        n = split(line, f, /[ \t]+/)
+        if (n < 2) continue
+        i = ++count[f[1]]
+        add_name[f[1], i] = f[2]
+        add_alias[f[1], i] = (n >= 3 ? f[3] : f[2])
+      }
+    }
+    in_models && $0 !~ /^      / && $0 !~ /^[ \t]*$/ { close_models() }
+    /^[^ #]/ { in_block = ($0 ~ /^openai-compatibility:/); print; next }
+    !in_block { print; next }
+    /^  - name: "/ { provider = unquote($0, "^  - name: \""); print; next }
+    /^    models:[ \t]*(\[\])?[ \t]*$/ && count[provider] > 0 {
+      in_models = 1; split("", seen); name = ""
+      header = ($0 !~ /\[\]/)
+      if (header) print
+      next
+    }
+    in_models && /^      - name: "/ { name = unquote($0, "^      - name: \"") }
+    in_models && /^        alias: "/ { seen[name SUBSEP unquote($0, "^        alias: \"")] = 1 }
+    { print }
+    END { close_models() }
+  '
+}
+
 # Drop the "<provider> <model alias or name>" pairs listed in a host-local file
 # from the openai-compatibility block, so an upstream that cannot answer on this
 # host stays out of every later render. Text after # is a comment; record the
@@ -780,6 +831,12 @@ if [ -f "$TEMPLATE" ]; then
       -e "s|^    - from:|#     - from:|" \
       -e "s|^      to:|#       to:|" \
       "$RENDERED_CONFIG"
+  fi
+
+  if [ -n "${ADDED_MODELS_FILE:-}" ] && [ -s "$ADDED_MODELS_FILE" ]; then
+    add_listed_models "$ADDED_MODELS_FILE" <"$RENDERED_CONFIG" >"$RENDERED_CONFIG.filtered"
+    chmod 600 "$RENDERED_CONFIG.filtered"
+    mv -f "$RENDERED_CONFIG.filtered" "$RENDERED_CONFIG"
   fi
 
   if [ -n "${REMOVED_MODELS_FILE:-}" ] && [ -s "$REMOVED_MODELS_FILE" ]; then

@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Discover live Surplus coding models capped at <=$1.00/1B across floor tiers
-# (min99, min98, min97, min96) and advertise any missing ones in CLIProxyAPI
-# via the management API.
+# (min99, min98, min97, min96) and record any model CLIProxyAPI does not yet
+# advertise in the host-local added-models render input. The container mounts
+# config.yaml read-only, so the management API cannot persist provider edits;
+# cliproxyapi-env-reload re-renders config.yaml from that file instead.
 # jq programs stay single-quoted.
 # shellcheck disable=SC2016
 set -euo pipefail
@@ -13,6 +15,7 @@ DEFAULT_MANAGEMENT_URL="@management_url@"
 SURPLUS_MARKETS_URL="${CLIPROXY_SURPLUS_MARKETS_URL:-https://api.surplusintelligence.ai/api/markets}"
 PRIMARY_PROVIDER_NAME="surplus-bulk"
 POOL_ALIAS="surplus-bulk"
+ADDED_MODELS_FILE="${HOME}/.config/cliproxyapi/added-models"
 # provider_name:min_discount_pct:floor_price_multiplier:enforce_floor_cap
 TIERS=(
   "surplus-bulk:99:0.01:0"
@@ -27,14 +30,15 @@ usage() {
 Usage: cliproxy-sync-surplus-models [--dry-run]
 
 Poll the Surplus markets API once and sync eligible coding models (<= $1.00 / 1B
-blended 90% input / 10% output, >=10 healthy sellers) across floor providers:
+blended 90% input / 10% output, >=10 healthy sellers) across floor providers,
+appending models the live config lacks to ~/.config/cliproxyapi/added-models:
   - surplus-bulk       (>=99% live discount)
   - surplus-bulk-min98 (>=98% discount, <= $1.00 / 1B worst-case at 2% of list)
   - surplus-bulk-min97 (>=97% discount, <= $1.00 / 1B worst-case at 3% of list)
   - surplus-bulk-min96 (>=96% discount, <= $1.00 / 1B worst-case at 4% of list)
 
 Options:
-  --dry-run   Print eligible models and pending additions without calling PATCH.
+  --dry-run   Print eligible models and pending additions without recording them.
   -h, --help  Show this help message.
 
 Environment:
@@ -80,25 +84,15 @@ curl_bearer() {
   printf 'header = "Authorization: Bearer %s"\n' "$token"
 }
 
-management() {
-  local method="$1" path="$2" body="${3:-}" out
+management_get() {
+  local path="$1" out
   [ -n "$MANAGEMENT_KEY" ] || die "CLIPROXY_MANAGEMENT_PASSWORD is not set in ~/dotfiles/.env"
-  if [ -n "$body" ]; then
-    out="$(printf '%s' "$body" | "$CURL" -sS --fail-with-body --max-time 30 -X "$method" \
-      --config <(curl_bearer "$MANAGEMENT_KEY") \
-      -H 'Content-Type: application/json' --data-binary @- \
-      "${MANAGEMENT_URL%/}${path}")" || {
-        echo "cliproxy-sync-surplus-models: $method $path failed: ${out:-no response}" >&2
-        return 1
-      }
-  else
-    out="$("$CURL" -sS --fail-with-body --max-time 30 -X "$method" \
-      --config <(curl_bearer "$MANAGEMENT_KEY") \
-      "${MANAGEMENT_URL%/}${path}")" || {
-        echo "cliproxy-sync-surplus-models: $method $path failed: ${out:-no response}" >&2
-        return 1
-      }
-  fi
+  out="$("$CURL" -sS --fail-with-body --max-time 30 -X GET \
+    --config <(curl_bearer "$MANAGEMENT_KEY") \
+    "${MANAGEMENT_URL%/}${path}")" || {
+      echo "cliproxy-sync-surplus-models: GET $path failed: ${out:-no response}" >&2
+      return 1
+    }
   printf '%s\n' "$out"
 }
 
@@ -133,10 +127,17 @@ eligible_models_for_tier() {
 
 main() {
   local markets compat="" tier provider_name min_disc multiplier enforce_floor_cap
-  local eligible eligible_count provider missing missing_count patch_body
-  local any_eligible=0
+  local eligible eligible_count provider missing missing_count entries new_entries
+  local any_eligible=0 pending="" entry
+  local -A recorded=()
 
   markets="$(fetch_markets)"
+
+  if [ -f "$ADDED_MODELS_FILE" ]; then
+    while IFS= read -r entry; do
+      [ -z "$entry" ] || recorded["$entry"]=1
+    done <"$ADDED_MODELS_FILE"
+  fi
 
   if [ "$DRY_RUN" = "1" ] && [ -z "$MANAGEMENT_KEY" ]; then
     for tier in "${TIERS[@]}"; do
@@ -166,7 +167,7 @@ main() {
     any_eligible=1
 
     if [ -z "$compat" ]; then
-      compat="$(management GET /openai-compatibility)" || exit 1
+      compat="$(management_get /openai-compatibility)" || exit 1
     fi
 
     provider="$("$JQ" -c --arg name "$provider_name" \
@@ -195,15 +196,28 @@ main() {
       continue
     fi
 
-    patch_body="$("$JQ" -nc --arg name "$provider_name" --arg alias "$POOL_ALIAS" \
-      --argjson provider "$provider" --argjson missing "$missing" '
-      ($provider | .models = ((.models // []) + [$missing[] | {name: ., alias: $alias}, {name: ., alias: .}])) as $updated
-      | {name: $name, value: $updated}
-    ')"
+    entries="$("$JQ" -r --arg provider "$provider_name" --arg alias "$POOL_ALIAS" \
+      '.[] | "\($provider) \(.) \($alias)", "\($provider) \(.) \(.)"' <<<"$missing")"
+    new_entries=""
+    while IFS= read -r entry; do
+      [ -n "${recorded[$entry]:-}" ] || new_entries+="${entry}"$'\n'
+    done <<<"$entries"
 
-    management PATCH /openai-compatibility "$patch_body" >/dev/null
+    # Recorded entries that are still missing either await the re-render or are
+    # dropped by removed-models; appending them again would only retrigger it.
+    if [ -z "$new_entries" ]; then
+      echo "${missing_count} missing model(s) for ${provider_name} already recorded in ${ADDED_MODELS_FILE}; awaiting re-render."
+      continue
+    fi
+
+    pending+="$new_entries"
     echo "Added ${missing_count} Surplus model(s) to ${provider_name}: $("$JQ" -r 'join(", ")' <<<"$missing")"
   done
+
+  if [ -n "$pending" ]; then
+    mkdir -p "${ADDED_MODELS_FILE%/*}"
+    printf '%s' "$pending" >>"$ADDED_MODELS_FILE"
+  fi
 
   if [ "$any_eligible" -eq 0 ] && [ "$DRY_RUN" = "0" ]; then
     echo "No eligible Surplus models found; nothing to sync."
