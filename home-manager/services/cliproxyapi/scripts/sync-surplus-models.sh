@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Discover live >=99% trusted-discount, <=$1.00/1B Surplus coding models and
-# advertise any missing ones in CLIProxyAPI's surplus-bulk provider via the
-# management API.
+# Discover live Surplus coding models capped at <=$1.00/1B across floor tiers
+# (min99, min98, min97, min96) and advertise any missing ones in CLIProxyAPI
+# via the management API.
 # jq programs stay single-quoted.
 # shellcheck disable=SC2016
 set -euo pipefail
@@ -11,16 +11,27 @@ JQ="${CLIPROXY_SYNC_JQ:-@jq@}"
 CURL="${CLIPROXY_SYNC_CURL:-@curl@}"
 DEFAULT_MANAGEMENT_URL="@management_url@"
 SURPLUS_MARKETS_URL="${CLIPROXY_SURPLUS_MARKETS_URL:-https://api.surplusintelligence.ai/api/markets}"
-PROVIDER_NAME="surplus-bulk"
+PRIMARY_PROVIDER_NAME="surplus-bulk"
+POOL_ALIAS="surplus-bulk"
+# provider_name:min_discount_pct:floor_price_multiplier:enforce_floor_cap
+TIERS=(
+  "surplus-bulk:99:0.01:0"
+  "surplus-bulk-min98:98:0.02:1"
+  "surplus-bulk-min97:97:0.03:1"
+  "surplus-bulk-min96:96:0.04:1"
+)
 DRY_RUN=0
 
 usage() {
   cat <<'EOF'
 Usage: cliproxy-sync-surplus-models [--dry-run]
 
-Poll the Surplus markets API for live >=99% trusted-discount coding models at or
-below $1.00 / 1B blended (90% input / 10% output) with >=10 healthy sellers, and
-append any missing models to the surplus-bulk provider in CLIProxyAPI.
+Poll the Surplus markets API once and sync eligible coding models (<= $1.00 / 1B
+blended 90% input / 10% output, >=10 healthy sellers) across floor providers:
+  - surplus-bulk       (>=99% live discount)
+  - surplus-bulk-min98 (>=98% discount, <= $1.00 / 1B worst-case at 2% of list)
+  - surplus-bulk-min97 (>=97% discount, <= $1.00 / 1B worst-case at 3% of list)
+  - surplus-bulk-min96 (>=96% discount, <= $1.00 / 1B worst-case at 4% of list)
 
 Options:
   --dry-run   Print eligible models and pending additions without calling PATCH.
@@ -91,17 +102,27 @@ management() {
   printf '%s\n' "$out"
 }
 
-fetch_eligible_models() {
-  local markets
-  markets="$("$CURL" -sS --fail --max-time 15 "$SURPLUS_MARKETS_URL")" ||
+fetch_markets() {
+  "$CURL" -sS --fail --max-time 15 "$SURPLUS_MARKETS_URL" ||
     die "failed to fetch Surplus markets from $SURPLUS_MARKETS_URL"
-  "$JQ" -c '
+}
+
+eligible_models_for_tier() {
+  local markets="$1" min_disc="$2" multiplier="$3" enforce_floor_cap="$4"
+  "$JQ" -c \
+    --argjson min_disc "$min_disc" \
+    --argjson multiplier "$multiplier" \
+    --argjson enforce_floor_cap "$enforce_floor_cap" '
     (if type == "object" then .markets else . end) // []
     | [
         .[]
-        | select((.best_trusted_offer_discount_pct // 0) >= 99)
+        | select((.best_trusted_offer_discount_pct // 0) >= $min_disc)
         | select((.healthy_seller_count // 0) >= 10)
         | select(((.best_input_per_1m // 999999) * 0.9 + (.best_output_per_1m // 999999) * 0.1) <= 1000)
+        | select(
+            ($enforce_floor_cap == 0) or
+            ((((.direct_input_per_1m // 999999999) * 0.9 + (.direct_output_per_1m // 999999999) * 0.1) * $multiplier) <= 1000)
+          )
         | select((.model // "") | test("^(qwen|gemma-4|openai-gpt-oss|nvidia-nemotron-3|deepseek|devstral|kimi)"; "i"))
         | select((.model // "") | test("(image|video|t2v|i2v|vision|\\bvl\\b|uncensored|embed|tts|asr|audio|speech|whisper|realtime|e2ee|thinking-only)"; "i") | not)
         | .model
@@ -111,54 +132,82 @@ fetch_eligible_models() {
 }
 
 main() {
-  local eligible eligible_count compat provider missing missing_count patch_body
+  local markets compat="" tier provider_name min_disc multiplier enforce_floor_cap
+  local eligible eligible_count provider missing missing_count patch_body
+  local any_eligible=0
 
-  eligible="$(fetch_eligible_models)"
-  eligible_count="$("$JQ" -r 'length' <<<"$eligible")"
+  markets="$(fetch_markets)"
 
-  if [ "$DRY_RUN" = "1" ]; then
-    echo "Eligible Surplus models (${eligible_count}):"
-    "$JQ" -r '.[] | "  - \(.)"' <<<"$eligible"
-    if [ -z "$MANAGEMENT_KEY" ]; then
-      echo "Dry run: CLIPROXY_MANAGEMENT_PASSWORD unset; skipping management API diff."
-      return 0
+  if [ "$DRY_RUN" = "1" ] && [ -z "$MANAGEMENT_KEY" ]; then
+    for tier in "${TIERS[@]}"; do
+      IFS=':' read -r provider_name min_disc multiplier enforce_floor_cap <<<"$tier"
+      eligible="$(eligible_models_for_tier "$markets" "$min_disc" "$multiplier" "$enforce_floor_cap")"
+      eligible_count="$("$JQ" -r 'length' <<<"$eligible")"
+      echo "Eligible Surplus models for ${provider_name} (min${min_disc}, ${eligible_count}):"
+      "$JQ" -r '.[] | "  - \(.)"' <<<"$eligible"
+    done
+    echo "Dry run: CLIPROXY_MANAGEMENT_PASSWORD unset; skipping management API diff."
+    return 0
+  fi
+
+  for tier in "${TIERS[@]}"; do
+    IFS=':' read -r provider_name min_disc multiplier enforce_floor_cap <<<"$tier"
+    eligible="$(eligible_models_for_tier "$markets" "$min_disc" "$multiplier" "$enforce_floor_cap")"
+    eligible_count="$("$JQ" -r 'length' <<<"$eligible")"
+
+    if [ "$DRY_RUN" = "1" ]; then
+      echo "Eligible Surplus models for ${provider_name} (min${min_disc}, ${eligible_count}):"
+      "$JQ" -r '.[] | "  - \(.)"' <<<"$eligible"
     fi
-  fi
 
-  if [ "$eligible_count" -eq 0 ]; then
+    if [ "$eligible_count" -eq 0 ]; then
+      continue
+    fi
+    any_eligible=1
+
+    if [ -z "$compat" ]; then
+      compat="$(management GET /openai-compatibility)" || exit 1
+    fi
+
+    provider="$("$JQ" -c --arg name "$provider_name" \
+      'first(.["openai-compatibility"][]? | select(.name == $name)) // empty' <<<"$compat")"
+    if [ -z "$provider" ]; then
+      if [ "$provider_name" = "$PRIMARY_PROVIDER_NAME" ]; then
+        die "provider '${provider_name}' not found in /openai-compatibility"
+      fi
+      continue
+    fi
+
+    missing="$("$JQ" -c --argjson eligible "$eligible" '
+      ([.models[]?.name] | unique) as $existing
+      | [$eligible[] | select(. as $id | ($existing | index($id)) == null)]
+    ' <<<"$provider")"
+    missing_count="$("$JQ" -r 'length' <<<"$missing")"
+
+    if [ "$missing_count" -eq 0 ]; then
+      echo "All ${eligible_count} eligible Surplus models are already advertised in ${provider_name}."
+      continue
+    fi
+
+    if [ "$DRY_RUN" = "1" ]; then
+      echo "Dry run: would add ${missing_count} model(s) to ${provider_name}:"
+      "$JQ" -r '.[] | "  + \(.)"' <<<"$missing"
+      continue
+    fi
+
+    patch_body="$("$JQ" -nc --arg name "$provider_name" --arg alias "$POOL_ALIAS" \
+      --argjson provider "$provider" --argjson missing "$missing" '
+      ($provider | .models = ((.models // []) + [$missing[] | {name: ., alias: $alias}, {name: ., alias: .}])) as $updated
+      | {name: $name, value: $updated}
+    ')"
+
+    management PATCH /openai-compatibility "$patch_body" >/dev/null
+    echo "Added ${missing_count} Surplus model(s) to ${provider_name}: $("$JQ" -r 'join(", ")' <<<"$missing")"
+  done
+
+  if [ "$any_eligible" -eq 0 ] && [ "$DRY_RUN" = "0" ]; then
     echo "No eligible Surplus models found; nothing to sync."
-    return 0
   fi
-
-  compat="$(management GET /openai-compatibility)" || exit 1
-  provider="$("$JQ" -c --arg name "$PROVIDER_NAME" \
-    'first(.["openai-compatibility"][]? | select(.name == $name)) // empty' <<<"$compat")"
-  [ -n "$provider" ] || die "provider '${PROVIDER_NAME}' not found in /openai-compatibility"
-
-  missing="$("$JQ" -c --argjson eligible "$eligible" '
-    ([.models[]?.name] | unique) as $existing
-    | [$eligible[] | select(. as $id | ($existing | index($id)) == null)]
-  ' <<<"$provider")"
-  missing_count="$("$JQ" -r 'length' <<<"$missing")"
-
-  if [ "$missing_count" -eq 0 ]; then
-    echo "All ${eligible_count} eligible Surplus models are already advertised in ${PROVIDER_NAME}."
-    return 0
-  fi
-
-  if [ "$DRY_RUN" = "1" ]; then
-    echo "Dry run: would add ${missing_count} model(s) to ${PROVIDER_NAME}:"
-    "$JQ" -r '.[] | "  + \(.)"' <<<"$missing"
-    return 0
-  fi
-
-  patch_body="$("$JQ" -nc --arg name "$PROVIDER_NAME" --argjson provider "$provider" --argjson missing "$missing" '
-    ($provider | .models = ((.models // []) + [$missing[] | {name: ., alias: $name}, {name: ., alias: .}])) as $updated
-    | {name: $name, value: $updated}
-  ')"
-
-  management PATCH /openai-compatibility "$patch_body" >/dev/null
-  echo "Added ${missing_count} Surplus model(s) to ${PROVIDER_NAME}: $("$JQ" -r 'join(", ")' <<<"$missing")"
 }
 
 main
