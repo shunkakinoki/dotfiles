@@ -11,7 +11,7 @@ setup() {
   git init -q -b main "$REPO"
   GIT_COMMITTER_DATE='2020-01-01T00:00:00Z' git -C "$REPO" commit -q --allow-empty -m old
   OLD=$(git -C "$REPO" rev-parse HEAD)
-  for name in agent/idle agent/checked-out; do
+  for name in agent/idle agent/checked-out survey-kept/idle; do
     git -C "$REPO" branch "$name" "$OLD"
     git -C "$REPO" config "branch.$name.remote" origin
   done
@@ -48,6 +48,8 @@ The output should include 'head agent/checked-out'
 The output should include 'branch.agent/checked-out.remote origin'
 The output should include 'head agent/fresh'
 The output should include 'head main'
+The output should include 'head survey-kept/idle'
+The output should include 'branch.survey-kept/idle.remote origin'
 End
 
 It 'is idempotent once a branch is archived'

@@ -19,7 +19,7 @@ archive_repo() {
     # A checked-out branch belongs to a live or paused task.
     [ -z "$worktree" ] || continue
     [ "$date" -lt "$cutoff" ] || continue
-    case "$name" in main | master) continue ;; esac
+    case "$name" in main | master | survey-kept/*) continue ;; esac
     # Keying the archive by tip keeps an earlier branch of the same name.
     transaction+="update refs/archive/heads/$name/$sha $sha"$'\n'
     # The observed tip guards the delete, so a branch that moves mid-run is kept.
