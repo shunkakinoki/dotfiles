@@ -91,15 +91,16 @@ Every active Surplus bulk provider (`surplus-bulk*`, `surplus-deepseek*`)
 follows one cost rule, except the named over-cap `/min99/v1` deep pools below,
 which the cross-model fallback tiers and DeepSeek spillover route to: the **worst-case blended price** (90% input + 10% output
 at the tier's discount floor) must be **`<= $1.00 / 1B`**. Surplus only accepts
-whole-number floors, so `/min99/v1` is the tightest tier; only `/min99/v1` and
-`/min98/v1` are used. `spec/cliproxyapi_spec.sh` verifies it:
+whole-number floors, so `/min99/v1` is the tightest tier; only `/min99/v1`,
+`/min98/v1`, and `/min97/v1` are used. `spec/cliproxyapi_spec.sh` verifies it:
 
 ```
 worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1 - min_pct / 100)
 ```
 
 1. Try the exact model on `/min99/v1` (`surplus-bulk` / `surplus-bulk-cooled`,
-   priority `305`), then on `/min98/v1` (`surplus-bulk-min98`, priority `304`).
+   priority `305`), then on `/min98/v1` (`surplus-bulk-min98`, priority `304`),
+   then on `/min97/v1` (`surplus-bulk-min97`, priority `300`).
    Cross-model fallbacks run strictly below same-model step-down (`<= 295`).
 2. Keep native Claude, Grok, and flagship GPT models out of the bulk catalog.
    `gpt-6-luna` is served only via Codex OAuth.
@@ -121,6 +122,9 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
      `<= $1.00 / 1B` (`<= $1.50 / 1B` 0%-cache) exceptions:
      `openai-gpt-oss-120b` (`$0.91` blended), `glm-4.7-flash` (`$0.84`
      blended), and `nvidia-nemotron-3-nano-30b-a3b` (`$0.80` blended).
+   - **`/min97/v1`**: named cache-blended `<= $1.00 / 1B` (`<= $1.50 / 1B`
+     0%-cache) exception `openai-gpt-oss-20b` (`$0.79` blended, `$0.97`
+     0%-cache) only.
 4. Never silently downgrade high/medium coding models (including
    `qwen3-235b-a22b-2507`, `deepseek-v4.1-flash*`, `qwen3-coder-next`,
    `qwen3-next-80b-a3b-instruct`, `nvidia-nemotron-3-super-120b`, and
@@ -315,7 +319,8 @@ above it is cooling down or unavailable.
 | Provider | Priority | DeepSeek / Surplus models served |
 | --- | --- | --- |
 | `surplus-bulk`, `surplus-bulk-cooled` | 305 | `/min99/v1` exact bulk IDs and shared `surplus-bulk` alias (`<= $1.00 / 1B` worst case, plus the named over-cap deep pools) |
-| `surplus-bulk-min98` | 304 | `/min98/v1` `openai-gpt-oss-20b` (`$0.84/1B`) and `gemma-3-4b-it` (`$0.99/1B`) only |
+| `surplus-bulk-min98` | 304 | `/min98/v1` `openai-gpt-oss-20b`, `gemma-3-4b-it`, `openai-gpt-oss-120b`, `glm-4.7-flash`, and `nvidia-nemotron-3-nano-30b-a3b` (`<= $1.00 / 1B` blended, `<= $1.50 / 1B` 0%-cache) |
+| `surplus-bulk-min97` | 300 | `/min97/v1` `openai-gpt-oss-20b` (`$0.79/1B` blended, `$0.97/1B` 0%-cache) only |
 | `morph-deepseek` | 304 | `morph-dsv41flash-abliterated` -> `deepseek-v4.1-flash-uncensored` only |
 | `surplus-deepseek` | 301 | Disabled; `/min99/v1` `deepseek-v4.1-flash-1214` and `deepseek-v4-flash` aliased to `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1017`, `deepseek-v4-flash` |
 | `surplus-bulk-fallback` to `surplus-bulk-fallback-4` | 295-292 | Cross-model `/min99/v1` fallbacks (`qwen3-235b-a22b-2507`, `qwen3-coder-30b-a3b-instruct`, `nvidia-nemotron-3-super-120b`, `qwen3-next-80b-a3b-instruct`) for eligible bulk IDs |

@@ -398,11 +398,18 @@ surplus_known_over_cap_min98() {
   echo "openai-gpt-oss-120b glm-4.7-flash nvidia-nemotron-3-nano-30b-a3b"
 }
 
+# Approved /min97 addition that stays <= $1.00 / 1B cache-blended ($0.79 / 1B)
+# and <= $1.50 / 1B at 0%-cache ($0.97 / 1B 98/2, $1.26 / 1B 90/10).
+surplus_known_over_cap_min97() {
+  echo "openai-gpt-oss-20b"
+}
+
 check_surplus_bulk_cost_cap() {
   local config_path="${1:-config/cliproxyapi/config.template.yaml}"
-  KNOWN_OVER_CAP_MIN99="$(surplus_known_over_cap_min99)" KNOWN_OVER_CAP_MIN98="$(surplus_known_over_cap_min98)" ruby -ryaml -rjson - "$config_path" <<'RUBY'
+  KNOWN_OVER_CAP_MIN99="$(surplus_known_over_cap_min99)" KNOWN_OVER_CAP_MIN98="$(surplus_known_over_cap_min98)" KNOWN_OVER_CAP_MIN97="$(surplus_known_over_cap_min97)" ruby -ryaml -rjson - "$config_path" <<'RUBY'
 known_over_cap_min99 = ENV.fetch("KNOWN_OVER_CAP_MIN99").split
 known_over_cap_min98 = ENV.fetch("KNOWN_OVER_CAP_MIN98").split
+known_over_cap_min97 = ENV.fetch("KNOWN_OVER_CAP_MIN97").split
 pricing = JSON.parse(File.read("config/tokscale/custom-pricing.json")).fetch("models")
 doc = YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true)
 banned = %w[
@@ -423,7 +430,7 @@ doc.fetch("openai-compatibility").each do |provider|
   match = url.match(%r{/min(\d+)/v1/?$})
   abort "missing /min<N>/v1 floor on #{name}: #{url}" unless match
   min_pct = match[1].to_i
-  abort "unsupported Surplus floor /min#{min_pct} on #{name}; only /min99 and /min98 are allowed" unless [98, 99].include?(min_pct)
+  abort "unsupported Surplus floor /min#{min_pct} on #{name}; only /min99, /min98, and /min97 are allowed" unless [97, 98, 99].include?(min_pct)
   scale = (100 - min_pct) * 10.0
   provider.fetch("models").each do |model|
     upstream = model.fetch("name")
@@ -445,6 +452,9 @@ doc.fetch("openai-compatibility").each do |provider|
       next
     end
     if min_pct == 98 && known_over_cap_min98.include?(upstream)
+      next
+    end
+    if min_pct == 97 && known_over_cap_min97.include?(upstream)
       next
     end
     abort format(
@@ -490,9 +500,9 @@ The stderr should include 'worst-case cost cap exceeded'
 The stderr should include 'nvidia-nemotron-3-super-120b'
 End
 
-It 'rejects new over-cap /min99 routes and Surplus floors below /min98'
+It 'rejects new over-cap /min99, /min98, /min97 routes and Surplus floors below /min97'
 check_new_violation_rejection() {
-  local tmp_cfg rc1=0 rc2=0 rc3=0
+  local tmp_cfg rc1=0 rc2=0 rc3=0 rc4=0
   tmp_cfg=$(mktemp)
   cat >"$tmp_cfg" <<'YAML'
 openai-compatibility:
@@ -517,25 +527,36 @@ openai-compatibility:
   - name: "surplus-bulk-min97"
     base-url: "https://api.surplusintelligence.ai/min97/v1"
     models:
+      - name: "gemma-3-4b-it"
+        alias: "gemma-3-4b-it"
+YAML
+  check_surplus_bulk_cost_cap "$tmp_cfg" || rc3=$?
+  cat >"$tmp_cfg" <<'YAML'
+openai-compatibility:
+  - name: "surplus-bulk-min96"
+    base-url: "https://api.surplusintelligence.ai/min96/v1"
+    models:
       - name: "openai-gpt-oss-20b"
         alias: "openai-gpt-oss-20b"
 YAML
-  check_surplus_bulk_cost_cap "$tmp_cfg" || rc3=$?
+  check_surplus_bulk_cost_cap "$tmp_cfg" || rc4=$?
   rm -f "$tmp_cfg"
-  [ "$rc1" -ne 0 ] && [ "$rc2" -ne 0 ] && [ "$rc3" -ne 0 ]
+  [ "$rc1" -ne 0 ] && [ "$rc2" -ne 0 ] && [ "$rc3" -ne 0 ] && [ "$rc4" -ne 0 ]
 }
 When call check_new_violation_rejection
 The status should be success
 The stderr should include 'deepseek-v4-flash (alias=surplus-bulk) at /min99 = $1.440 / 1B'
 The stderr should include 'gemma-3-12b-it (alias=gemma-3-12b-it) at /min98 = $1.500 / 1B'
-The stderr should include 'unsupported Surplus floor /min97 on surplus-bulk-min97'
+The stderr should include 'gemma-3-4b-it (alias=gemma-3-4b-it) at /min97 = $1.485 / 1B'
+The stderr should include 'unsupported Surplus floor /min96 on surplus-bulk-min96'
 End
 
 check_option1_executor_seal() {
   local config_path="${1:-config/cliproxyapi/config.template.yaml}"
-  KNOWN_OVER_CAP_MIN99="$(surplus_known_over_cap_min99)" KNOWN_OVER_CAP_MIN98="$(surplus_known_over_cap_min98)" ruby -ryaml -rjson - "$config_path" <<'RUBY'
+  KNOWN_OVER_CAP_MIN99="$(surplus_known_over_cap_min99)" KNOWN_OVER_CAP_MIN98="$(surplus_known_over_cap_min98)" KNOWN_OVER_CAP_MIN97="$(surplus_known_over_cap_min97)" ruby -ryaml -rjson - "$config_path" <<'RUBY'
 known_over_cap_min99 = ENV.fetch("KNOWN_OVER_CAP_MIN99").split
 known_over_cap_min98 = ENV.fetch("KNOWN_OVER_CAP_MIN98").split
+known_over_cap_min97 = ENV.fetch("KNOWN_OVER_CAP_MIN97").split
 pricing = JSON.parse(File.read("config/tokscale/custom-pricing.json")).fetch("models")
 doc = YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true)
 executor_models = %w[
@@ -585,6 +606,7 @@ doc.fetch("openai-compatibility").each do |provider|
         worst = (((0.9 * in_m) + (0.1 * out_m)) * scale).round(6)
         next if min_pct == 99 && known_over_cap_min99.include?(upstream)
         next if min_pct == 98 && known_over_cap_min98.include?(upstream)
+        next if min_pct == 97 && known_over_cap_min97.include?(upstream)
         if worst > 1.00
           abort format("Option-1 floor violated on %s (/min%d): %s (alias=%s) worst=$%.3f/1B", name, min_pct, upstream, alias_id, worst)
         end
@@ -716,6 +738,9 @@ min98_eligible = %w[
   openai-gpt-oss-120b glm-4.7-flash nvidia-nemotron-3-nano-30b-a3b
   openai-gpt-oss-20b gemma-3-4b-it
 ]
+min97_eligible = %w[
+  openai-gpt-oss-20b
+]
 isolated_coding = []
 low_fallback = %w[openai-gpt-oss-120b openai-gpt-oss-20b]
 high_medium_coding = %w[
@@ -758,7 +783,7 @@ providers.fetch("openai-compatibility").each do |provider|
   if name == "openrouter-free-fallback"
     openrouter_free_fallback_models = provider.fetch("models")
   end
-  if %w[surplus-bulk surplus-bulk-cooled surplus-bulk-min98].include?(name)
+  if %w[surplus-bulk surplus-bulk-cooled surplus-bulk-min98 surplus-bulk-min97].include?(name)
     exact_priorities[name] = priority
   elsif name.start_with?("surplus-bulk") && name.include?("fallback")
     max_fallback_priority = [max_fallback_priority, priority].max
@@ -801,8 +826,9 @@ abort "exact step-down priorities wrong: #{exact_priorities}" unless exact_prior
   "surplus-bulk" => 305,
   "surplus-bulk-cooled" => 305,
   "surplus-bulk-min98" => 304,
+  "surplus-bulk-min97" => 300,
 }
-abort "cross-model fallback priority #{max_fallback_priority} must be strictly below surplus-bulk-min98 (304)" unless max_fallback_priority <= 295
+abort "cross-model fallback priority #{max_fallback_priority} must be strictly below surplus-bulk-min97 (300)" unless max_fallback_priority <= 295
 abort "openrouter-free-fallback must route only alias=free, got #{openrouter_free_fallback_models.inspect}" unless openrouter_free_fallback_models == [{"name" => "openrouter/free", "alias" => "free"}]
 bulk_spillover_tiers.each do |tier|
   missing = (free_ids + deepseek) - free_by_tier[tier]
@@ -821,20 +847,22 @@ end
 expected_pools = {
   "min99" => min99_eligible - %w[voxtral-small-24b-2507],
   "min98" => min98_eligible,
+  "min97" => min97_eligible,
 }
 expected_pools.each do |floor, expected|
   abort "#{floor} shared pool mismatch: extra=#{pools[floor] - expected} missing=#{expected - pools[floor]}" unless pools[floor].sort == expected.sort
 end
 abort "unexpected /min95 shared pool routes: #{pools["min95"]}" unless pools["min95"].empty?
 (min99_eligible + deepseek).each do |id|
-  %w[min99 min98].each do |floor|
+  %w[min99 min98 min97].each do |floor|
     exact = exact_routes[[floor, id]]
     fb = fallback_routes[[floor, id]]
     expected_exact =
       if deepseek.include?(id)
         []
       elsif (floor == "min99" && min99_eligible.include?(id)) ||
-            (floor == "min98" && min98_eligible.include?(id))
+            (floor == "min98" && min98_eligible.include?(id)) ||
+            (floor == "min97" && min97_eligible.include?(id))
         [id]
       else
         []
@@ -871,9 +899,10 @@ The status should be success
 The output should be blank
 End
 
-It 'keeps /min98 below /min99 with unprefixed bulk aliases and no lower bulk floors'
+It 'keeps /min98 and /min97 below /min99 with unprefixed bulk aliases and no lower bulk floors'
 When run bash -c '
   min98=$(sed -n '\''/name: "surplus-bulk-min98"/,/^  - name:/p'\'' "$PWD/config/cliproxyapi/config.template.yaml" | grep -v '\''^[[:space:]]*#'\'')
+  min97=$(sed -n '\''/name: "surplus-bulk-min97"/,/^  - name:/p'\'' "$PWD/config/cliproxyapi/config.template.yaml" | grep -v '\''^[[:space:]]*#'\'')
   grep -Fq "priority: 304" <<<"$min98" &&
   grep -Fq "base-url: \"https://api.surplusintelligence.ai/min98/v1\"" <<<"$min98" &&
   grep -Fq "support-prompt-cache-key: false" <<<"$min98" &&
@@ -885,8 +914,18 @@ When run bash -c '
   grep -Fq "openai-gpt-oss-120b" <<<"$min98" &&
   grep -Fq "glm-4.7-flash" <<<"$min98" &&
   grep -Fq "nvidia-nemotron-3-nano-30b-a3b" <<<"$min98" &&
+  grep -Fq "priority: 300" <<<"$min97" &&
+  grep -Fq "base-url: \"https://api.surplusintelligence.ai/min97/v1\"" <<<"$min97" &&
+  grep -Fq "support-prompt-cache-key: false" <<<"$min97" &&
+  grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" <<<"$min97" &&
+  ! grep -Fq "prefix:" <<<"$min97" &&
+  grep -Fq "openai-gpt-oss-20b" <<<"$min97" &&
+  ! grep -Fq "gemma-3-4b-it" <<<"$min97" &&
+  ! grep -Fq "openai-gpt-oss-120b" <<<"$min97" &&
+  ! grep -Fq "glm-4.7-flash" <<<"$min97" &&
+  ! grep -Fq "nvidia-nemotron-3-nano-30b-a3b" <<<"$min97" &&
   for file in config.tpl.yaml config.template.yaml; do
-    ! grep -Eq "min9[0-7]/v1|surplus-bulk-min9[0-7]|surplus-bulk-min98-fallback" "$PWD/config/cliproxyapi/$file" || exit 1
+    ! grep -Eq "min9[0-6]/v1|surplus-bulk-min9[0-6]|surplus-bulk-min98-fallback|surplus-bulk-min97-fallback" "$PWD/config/cliproxyapi/$file" || exit 1
   done
 '
 The status should be success
@@ -894,7 +933,7 @@ End
 
 It 'shards liquid Surplus bulk tiers across all bulk keys and keeps dry /min99 cooled pools on the primary key'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
-  for provider in surplus-bulk surplus-bulk-min98 surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-peer-fallback surplus-deepseek-bulk-fallback surplus-deepseek-bulk-fallback-2; do
+  for provider in surplus-bulk surplus-bulk-min98 surplus-bulk-min97 surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-peer-fallback surplus-deepseek-bulk-fallback surplus-deepseek-bulk-fallback-2; do
     section=$(sed -n "/^  - name: \"$provider\"$/,/^  - name:/p" "$PWD/$file")
     grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" <<<"$section" || { echo "expected sharded bulk placeholder on $file $provider"; exit 1; }
   done
@@ -1262,6 +1301,7 @@ opencode-campaign
 surplus-bulk
 surplus-bulk-cooled
 surplus-bulk-min98
+surplus-bulk-min97
 surplus-bulk-fallback
 surplus-bulk-fallback-2
 surplus-bulk-fallback-3
@@ -1357,7 +1397,7 @@ End
 
 It 'retries Surplus deprecated-seller 400s without cooling down Surplus'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
-  for provider in surplus-bulk surplus-bulk-min98 surplus-deepseek surplus; do
+  for provider in surplus-bulk surplus-bulk-min98 surplus-bulk-min97 surplus-deepseek surplus; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     printf "%s\n" "$section" | grep -A8 "status: 400" | grep -Fq "is deprecated and no longer available" || exit 1
     printf "%s\n" "$section" | grep -A8 "status: 400" | grep -Fq "action: \"continue\"" || exit 1
@@ -1368,7 +1408,7 @@ End
 
 It 'stops Surplus secret_masking_failed 500s without cooling down Surplus'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
-  for provider in surplus-bulk surplus-bulk-min98 surplus-deepseek surplus; do
+  for provider in surplus-bulk surplus-bulk-min98 surplus-bulk-min97 surplus-deepseek surplus; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     grep -Fq "status: 500" <<<"$section" || exit 1
     grep -Fq "secret_masking_failed" <<<"$section" || exit 1
@@ -1639,7 +1679,7 @@ When run bash -c '
   ruby -ryaml -e '\''
     doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
     by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
-    %w[surplus-bulk surplus-bulk-min98 surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-peer-fallback surplus-deepseek-bulk-fallback surplus-deepseek-bulk-fallback-2].each do |name|
+    %w[surplus-bulk surplus-bulk-min98 surplus-bulk-min97 surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-peer-fallback surplus-deepseek-bulk-fallback surplus-deepseek-bulk-fallback-2].each do |name|
       keys = by_name.fetch(name).fetch("api-key-entries").map { |e| e.fetch("api-key") }
       abort "#{name} expected 5 sharded keys, got #{keys.inspect}" unless keys == %w[BULK_1 BULK_2 BULK_3 BULK_4 BULK_5]
     end
@@ -1690,6 +1730,7 @@ min99_liquid_floors = %w[
 ]
 liquid_floors = min99_liquid_floors + %w[
   surplus-bulk-min98
+  surplus-bulk-min97
 ]
 %w[config.tpl.yaml config.template.yaml].each do |file|
   config = YAML.safe_load(File.read("config/cliproxyapi/#{file}"), aliases: true)
@@ -1770,11 +1811,11 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     if printf "%s\n" "$section" | grep -A4 "status: 503" | grep -Fq "continue-and-cooldown"; then echo "unexpected 503 cooldown in $file $provider"; exit 1; fi
     printf "%s\n" "$section" | grep -A1 "status: 504" | grep -Fq "action: \"continue\"" || { echo "missing 504 continue in $file $provider"; exit 1; }
   done
-  for provider in surplus-bulk surplus-bulk-cooled surplus-bulk-min98 surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-fallback-3 surplus-bulk-fallback-4 surplus-bulk-peer-fallback surplus-deepseek-bulk-fallback surplus-deepseek-bulk-fallback-2; do
+  for provider in surplus-bulk surplus-bulk-cooled surplus-bulk-min98 surplus-bulk-min97 surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-fallback-3 surplus-bulk-fallback-4 surplus-bulk-peer-fallback surplus-deepseek-bulk-fallback surplus-deepseek-bulk-fallback-2; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     grep -Fq "disable-cooling: false" <<<"$section" || { echo "missing disable-cooling: false in $file $provider"; exit 1; }
     case "$provider" in
-      surplus-bulk-min98) expected_retry=4 ;;
+      surplus-bulk-min98|surplus-bulk-min97) expected_retry=4 ;;
       surplus-bulk|surplus-bulk-cooled) expected_retry=2 ;;
       *) expected_retry=1 ;;
     esac
@@ -1868,6 +1909,7 @@ min99_core = %w[
   gemma-4-26b-a4b-it
 ]
 min98_core = %w[openai-gpt-oss-120b glm-4.7-flash nvidia-nemotron-3-nano-30b-a3b openai-gpt-oss-20b gemma-3-4b-it]
+min97_core = %w[openai-gpt-oss-20b]
 removed_over_cap = %w[
   gemini-3-flash-preview devstral-2-123b qwen3.6-27b
   gemini-3-5-flash-lite qwen3-coder gemini-3.1-flash-lite gpt-5.6-luna
@@ -1897,10 +1939,17 @@ end
 %w[gemma-4-31b gemma-3-12b-it nvidia-nemotron-nano-9b-v2 gpt-6-luna glm-5.3-flash nvidia-nemotron-3-super-120b qwen3-235b-a22b-2507 qwen3-next-80b-a3b-instruct qwen3-coder-30b-a3b-instruct gemma-4-26b-a4b-it openai-gpt-oss-safeguard-20b qwen-3-8-27b].each do |id|
   abort "cost guardrail violated: #{id} in surplus-bulk-min98" if min98_models.any? { |m| m["name"] == id || m["alias"] == id }
 end
-%w[surplus-bulk-min97 surplus-bulk-min96 surplus-bulk-min98-fallback-2 surplus-bulk-min95 surplus-bulk-min98-fallback surplus-bulk-min95-fallback surplus-deepseek-bulk-min98-fallback surplus-deepseek-bulk-min95-fallback].each do |removed_tier|
+min97_models = by_name.fetch("surplus-bulk-min97").fetch("models")
+min97_core.each do |id|
+  abort "missing exact #{id} in surplus-bulk-min97" unless min97_models.any? { |m| m["name"] == id && m["alias"] == id }
+end
+%w[gemma-3-4b-it openai-gpt-oss-120b glm-4.7-flash nvidia-nemotron-3-nano-30b-a3b gemma-4-31b gemma-3-12b-it nvidia-nemotron-nano-9b-v2 gpt-6-luna glm-5.3-flash nvidia-nemotron-3-super-120b qwen3-235b-a22b-2507 qwen3-next-80b-a3b-instruct qwen3-coder-30b-a3b-instruct gemma-4-26b-a4b-it openai-gpt-oss-safeguard-20b qwen-3-8-27b].each do |id|
+  abort "cost guardrail violated: #{id} in surplus-bulk-min97" if min97_models.any? { |m| m["name"] == id || m["alias"] == id }
+end
+%w[surplus-bulk-min96 surplus-bulk-min97-fallback surplus-bulk-min98-fallback-2 surplus-bulk-min95 surplus-bulk-min98-fallback surplus-bulk-min95-fallback surplus-deepseek-bulk-min98-fallback surplus-deepseek-bulk-min95-fallback].each do |removed_tier|
   abort "#{removed_tier} must be removed" if by_name.key?(removed_tier)
 end
-%w[surplus-bulk surplus-bulk-cooled surplus-bulk-min98 surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-fallback-3 surplus-bulk-fallback-4 surplus-bulk-peer-fallback surplus-deepseek-bulk-fallback surplus-deepseek-bulk-fallback-2].each do |tier|
+%w[surplus-bulk surplus-bulk-cooled surplus-bulk-min98 surplus-bulk-min97 surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-fallback-3 surplus-bulk-fallback-4 surplus-bulk-peer-fallback surplus-deepseek-bulk-fallback surplus-deepseek-bulk-fallback-2].each do |tier|
   models = by_name.fetch(tier).fetch("models")
   removed_over_cap.each do |id|
     abort "over-cap/EOL model #{id} still in #{tier}" if models.any? { |m| m["name"] == id || m["alias"] == id }
