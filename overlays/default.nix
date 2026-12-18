@@ -227,20 +227,20 @@
 
     blacksmith-testbox-cli = prev.stdenvNoCC.mkDerivation rec {
       pname = "blacksmith-testbox-cli";
-      version = "0.7.191";
+      version = "0.7.194";
       src = prev.fetchurl {
         url = "https://clireleases.blacksmith.sh/cli/v${version}/${
           if prev.stdenv.hostPlatform.isDarwin then "darwin" else "linux"
         }/${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "amd64"}/blacksmith";
         sha256 =
           if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isx86_64 then
-            "9a78356729b115eeeb3a53f3d995bfa2b7d5c24323902fb17f5e753bce4c8978"
+            "9de29fe8c4e1cb37896f3b84fd2b9be33239dc9bf99198e1f84bee4ba3891648"
           else if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isAarch64 then
-            "8af6534da2bc35238e91e9d08dd3eafaa8cd12a5b8b48e1cb59e73461f402eea"
+            "a3aa067375931a4e41eed0b12dc9517915e3493e14aa216159f21c2ff608f36f"
           else if prev.stdenv.hostPlatform.isDarwin && prev.stdenv.hostPlatform.isAarch64 then
-            "bdac04947e6774aed042873f6e130e873321cea6ef7385c87ce578eec3262da6"
+            "9270f9e35064b04b7ca4e28c1dfa646cc3651ff8485c817d57847ce6195d5f35"
           else
-            "35dd48e4e3f5245a55739b4006d9b84cd5a98bbcd4e8195aa7ca274a2cdc8145";
+            "ffbbf8bebfe2ed77815fe664c912d0c51c0489ebe2c36c31ffa483cb45111218";
       };
       dontUnpack = true;
       installPhase = ''
@@ -311,17 +311,17 @@
     # vercel-labs/fx agent harness; nixpkgs `fx` is an unrelated JSON viewer.
     fx-harness = prev.stdenvNoCC.mkDerivation rec {
       pname = "fx";
-      version = "0.0.20";
+      version = "0.0.21";
       src = prev.fetchurl {
         url = "https://github.com/vercel-labs/fx/releases/download/v${version}/fx-${
           if prev.stdenv.hostPlatform.isDarwin then "macos" else "linux"
         }-${if prev.stdenv.hostPlatform.isAarch64 then "aarch64" else "x86_64"}.tar.gz";
         sha256 =
           {
-            "aarch64-darwin" = "b0a2a869349ddbbefd6d1002e2a80f14ee89ab9e9d4c310a400fbd6a23260b65";
-            "x86_64-darwin" = "d79075bcc168e15dcb79463dd4b067e1202809f927507f36f980a57962f76ec6";
-            "aarch64-linux" = "cbe0e41a57e031d841f333a83ca18acc3dd0a33943ecbe91a428420a6adb72c8";
-            "x86_64-linux" = "20bd61ac3d0558344d540f114d05088fc9f9f4cfeacfed394e785c9ac5af684a";
+            "aarch64-darwin" = "a1f799cb78d43198de20aa1eca492fdbcc9a291dbfa24b2a183a2f80fa81d3eb";
+            "x86_64-darwin" = "5b839e25648152e8d434f834e93652a48e1c6ab0dd8be6ee838b6212f7097997";
+            "aarch64-linux" = "4577b9ee7bdd052a4ff77301b7205ddf39fad1ad7060a1535e9a9b18ef015bfa";
+            "x86_64-linux" = "60aed37d851e524c262187e4b7a3403ed6a85581f0dbf735a1f71b01467a22b1";
           }
           .${prev.stdenv.hostPlatform.system};
       };
