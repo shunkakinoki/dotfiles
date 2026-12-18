@@ -69,7 +69,9 @@ JSON
   {"name":"surplus-bulk-min98","base-url":"https://api.surplusintelligence.ai/min98/v1","models":[
     {"name":"openai-gpt-oss-120b","alias":"surplus-bulk"},
     {"name":"openai-gpt-oss-120b","alias":"openai-gpt-oss-120b"}
-  ]}
+  ]},
+  {"name":"surplus-bulk-min97","base-url":"https://api.surplusintelligence.ai/min97/v1","models":[]},
+  {"name":"surplus-bulk-min96","base-url":"https://api.surplusintelligence.ai/min96/v1","models":[]}
 ]}
 JSON
   elif [ "${FAKE_ALL_PRESENT:-0}" = "1" ]; then
@@ -157,6 +159,8 @@ The output should include 'Added 2 Surplus model(s) to surplus-bulk: qwen-3-8-27
 The output should include 'Added 2 Surplus model(s) to surplus-bulk-min98: deepseek-v3.2, qwen-3-8-27b'
 The output should not include 'min97'
 The output should not include 'min96'
+The contents of file "$CURL_LOG" should not include '"name":"surplus-bulk-min97"'
+The contents of file "$CURL_LOG" should not include '"name":"surplus-bulk-min96"'
 The contents of file "$CURL_LOG" should include '"name":"surplus-bulk-min98"'
 The contents of file "$CURL_LOG" should include '"base-url":"https://api.surplusintelligence.ai/min98/v1"'
 The contents of file "$CURL_LOG" should include '"name":"deepseek-v3.2","alias":"surplus-bulk"'
