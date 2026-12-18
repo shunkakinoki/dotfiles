@@ -641,7 +641,7 @@ check_option1_executor_seal_all() {
   check_option1_executor_seal config/cliproxyapi/config.template.yaml || return 1
   surplus_tpl=$(sed -n '/^  - name: "surplus"$/,/^  - name: /p' "$PWD/config/cliproxyapi/config.tpl.yaml")
   openrouter_tpl=$(sed -n '/^  - name: "openrouter"$/,/^  - name: /p' "$PWD/config/cliproxyapi/config.tpl.yaml")
-  for token in __GPT_LUNA__ __GPT_OSS_120B__ __DEEPSEEK_FLASH_UNVERSIONED__ deepseek-v4.1-flash deepseek-v4-flash __GLM_5_3_FLASH__ __QWEN_235B__ __QWEN3_NEXT_80B_A3B_INSTRUCT__ __QWEN3_CODER_30B_A3B_INSTRUCT__ __NVIDIA_NEMOTRON_3_SUPER_120B__; do
+  for token in __GPT_LUNA__ __GPT_OSS_120B__ __GEMMA_4_31B_IT__ __DEEPSEEK_FLASH_UNVERSIONED__ deepseek-v4.1-flash deepseek-v4-flash __GLM_5_3_FLASH__ __QWEN_235B__ __QWEN3_NEXT_80B_A3B_INSTRUCT__ __QWEN3_CODER_30B_A3B_INSTRUCT__ __NVIDIA_NEMOTRON_3_SUPER_120B__; do
     if grep -Fq "$token" <<<"$surplus_tpl"; then
       echo "leak in config.tpl.yaml surplus: $token" >&2
       return 1
@@ -655,7 +655,7 @@ check_option1_executor_seal_all() {
     echo 'expected models: [] in config.tpl.yaml openrouter' >&2
     return 1
   fi
-  for token in __CLAUDE_HAIKU_OPENROUTER__ claude-haiku claude-haiku-5-5 __GPT_LUNA_OPENROUTER__ __GPT_LUNA__ deepseek-v4.1-flash __GLM_5_3_FLASH__ __QWEN_235B__ __QWEN3_NEXT_80B_A3B_INSTRUCT__ __QWEN3_CODER_30B_A3B_INSTRUCT__ __NVIDIA_NEMOTRON_3_SUPER_120B__; do
+  for token in __CLAUDE_HAIKU_OPENROUTER__ claude-haiku claude-haiku-5-5 __GPT_LUNA_OPENROUTER__ __GPT_LUNA__ __GEMMA_4_31B_IT__ deepseek-v4.1-flash __GLM_5_3_FLASH__ __QWEN_235B__ __QWEN3_NEXT_80B_A3B_INSTRUCT__ __QWEN3_CODER_30B_A3B_INSTRUCT__ __NVIDIA_NEMOTRON_3_SUPER_120B__; do
     if grep -Fq "$token" <<<"$openrouter_tpl"; then
       echo "leak in config.tpl.yaml openrouter: $token" >&2
       return 1
