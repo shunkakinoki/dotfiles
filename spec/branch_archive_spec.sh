@@ -59,4 +59,20 @@ The status should be success
 The output should include "archive refs/archive/heads/agent/idle/$OLD"
 The output should include 'head agent/checked-out'
 End
+
+It 'leaves a config lock held by another git process alone'
+run_locked() {
+  echo foreign >"$REPO/.git/config.lock"
+  BRANCH_ARCHIVE_LOCK_WAIT_SECONDS=1 bash "$SCRIPT" "$REPO"
+  cat "$REPO/.git/config.lock"
+  git -C "$REPO" for-each-ref --format='archive %(refname)' refs/archive
+  git -C "$REPO" config --get-regexp '^branch\.'
+}
+When call run_locked
+The status should be success
+The output should include 'stayed locked'
+The output should include 'foreign'
+The output should include "archive refs/archive/heads/agent/idle/$OLD"
+The output should include 'branch.agent/idle.remote origin'
+End
 End

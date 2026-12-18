@@ -6,6 +6,7 @@
 }:
 let
   servicePath = lib.makeBinPath [
+    pkgs.bash
     pkgs.coreutils
     pkgs.gawk
     pkgs.git
