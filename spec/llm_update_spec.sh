@@ -285,7 +285,7 @@ The status should be success
 End
 
 It 'registers the Surplus /min99 bulk pool and keeps GPT-OSS 120B off unfloored Surplus'
-When run bash -c "jq -e '.[\"gpt-oss-120b\"] == \"openai-gpt-oss-120b\" and .[\"qwen-27b\"] == \"qwen-3-8-27b\" and .[\"gemini-flash-lite\"] == \"gemini-3.1-flash-lite\" and .[\"gemma-26b\"] == \"gemma-4-26b-a4b-it\" and .[\"qwen3-next-80b-a3b-instruct\"] == \"qwen3-next-80b-a3b-instruct\" and .[\"nvidia-nemotron-3-super-120b\"] == \"nvidia-nemotron-3-super-120b\"' models.bulks.json >/dev/null && bulk=\$(sed -n '/name: \"surplus-bulk\"/,/name: \"surplus-bulk-min98\"/p' config/cliproxyapi/config.template.yaml) && printf '%s\n' \"\$bulk\" | grep -Fq 'base-url: \"https://api.surplusintelligence.ai/min99/v1\"' && for id in openai-gpt-oss-120b openai-gpt-oss-20b gemma-4-26b-a4b-it qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b qwen3-coder-30b-a3b-instruct; do printf '%s\n' \"\$bulk\" | grep -A 1 \"name: \\\"\$id\\\"\" | grep -Fq 'alias: \"surplus-bulk\"' || exit 1; printf '%s\n' \"\$bulk\" | grep -A 1 \"name: \\\"\$id\\\"\" | grep -Fq \"alias: \\\"\$id\\\"\" || exit 1; done && ! grep -Fq 'glm-5.3-flash' <<<\"\$bulk\" && ! grep -Fq 'gpt-6-luna' <<<\"\$bulk\" && ! sed -n '/^  - name: \"surplus\"\$/,/^  - name: /p' config/cliproxyapi/config.template.yaml | grep -Fq 'openai-gpt-oss-120b'"
+When run bash -c "jq -e '.[\"gpt-oss-120b\"] == \"openai-gpt-oss-120b\" and .[\"qwen-27b\"] == \"qwen-3-8-27b\" and .[\"gemini-flash-lite\"] == \"gemini-3.1-flash-lite\" and .[\"gemma-4-31b-it\"] == \"gemma-4-31b-it\" and .[\"gemma-26b\"] == \"gemma-4-26b-a4b-it\" and .[\"qwen3-next-80b-a3b-instruct\"] == \"qwen3-next-80b-a3b-instruct\" and .[\"nvidia-nemotron-3-super-120b\"] == \"nvidia-nemotron-3-super-120b\"' models.bulks.json >/dev/null && bulk=\$(sed -n '/name: \"surplus-bulk\"/,/name: \"surplus-bulk-min98\"/p' config/cliproxyapi/config.template.yaml) && printf '%s\n' \"\$bulk\" | grep -Fq 'base-url: \"https://api.surplusintelligence.ai/min99/v1\"' && for id in openai-gpt-oss-120b openai-gpt-oss-20b gemma-4-31b-it gemma-4-26b-a4b-it qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b qwen3-coder-30b-a3b-instruct; do printf '%s\n' \"\$bulk\" | grep -A 1 \"name: \\\"\$id\\\"\" | grep -Fq 'alias: \"surplus-bulk\"' || exit 1; printf '%s\n' \"\$bulk\" | grep -A 1 \"name: \\\"\$id\\\"\" | grep -Fq \"alias: \\\"\$id\\\"\" || exit 1; done && ! grep -Fq 'glm-5.3-flash' <<<\"\$bulk\" && ! grep -Fq 'gpt-6-luna' <<<\"\$bulk\" && ! sed -n '/^  - name: \"surplus\"\$/,/^  - name: /p' config/cliproxyapi/config.template.yaml | grep -Fq 'openai-gpt-oss-120b'"
 The status should be success
 End
 
@@ -344,6 +344,7 @@ expected_contexts = {
     "devstral-2-123b": 256000,
     "gemini-3-flash-preview": 256000,
     "qwen3.6-27b": 256000,
+    "gemma-4-31b-it": 262144,
     "gemma-4-26b-a4b-it": 262144,
     "qwen-3-8-27b": 262144,
     "gemini-3.1-flash-lite": 1000000,
@@ -358,12 +359,12 @@ for model, ctx in expected_contexts.items():
     assert model in prices, f"missing in tokscale custom-pricing.json: {model}"
     for provider in ("cliproxyapi", "shunkakinoki"):
         assert model in providers[provider]["models"], f"missing in opencode {provider}: {model}"
-for eol_model in ("gemma-4-31b-it", "glm-5.3-flash"):
+for eol_model in ("glm-5.3-flash",):
     assert eol_model not in bulk, f"EOL {eol_model} still in models.bulks.json"
     assert eol_model not in pi, f"EOL {eol_model} still in pi models.json"
     assert eol_model not in prices, f"EOL {eol_model} still in tokscale custom-pricing.json"
 for provider in ("cliproxyapi", "shunkakinoki"):
-    for eol_model in ("gemma-4-31b-it", "glm-5.3-flash"):
+    for eol_model in ("glm-5.3-flash",):
         assert eol_model not in providers[provider]["models"], f"EOL {eol_model} still in opencode {provider}"
     n30 = providers[provider]["models"]["nvidia-nemotron-3-nano-30b-a3b"]
     assert n30["reasoning"] is True and n30["tool_call"] is True, (provider, n30)

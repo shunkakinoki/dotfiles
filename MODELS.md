@@ -111,7 +111,8 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
      `nvidia-nemotron-3-nano-30b-a3b` (`$0.78`), `glm-4.7-flash` (`$0.94`).
    - **`/min99/v1` named exceptions above the cap** (required deep pools kept
      routable by operator decision; the spec warns on them and fails on any
-     other over-cap route): `gemma-4-31b` (`$1.42`), `gemma-4-26b-a4b-it`
+     other over-cap route): `gemma-4-31b-it` (`$1.44` 0%-cache, `$0.88`
+     blended), `gemma-4-31b` (`$1.42`), `gemma-4-26b-a4b-it`
      (`$1.16`), `nvidia-nemotron-3-super-120b` (`$1.08`),
      `voxtral-small-24b-2507` (`$1.20`), `openai-gpt-oss-safeguard-20b`
      (`$1.36`), `qwen3-coder-30b-a3b-instruct` (`$1.43`),

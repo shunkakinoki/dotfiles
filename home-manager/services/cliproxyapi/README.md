@@ -171,7 +171,7 @@ keys. The same suffixed `*_API_KEY_*` expansion pattern applies to
 `OPENCODE_API_KEY_*` and `NVIDIA_API_KEY_*`.
 
 NVIDIA is configured at priority 120 with the `nvidia/` prefix (currently
-`models: []` after retiring EOL `gemma-4-31b-it`). Set `NVIDIA_API_KEY` in the
+`models: []` after retiring EOL `google/gemma-4-31b-it`). Set `NVIDIA_API_KEY` in the
 host's dotenv; for a pool, set comma-separated `NVIDIA_API_KEYS`, which takes
 precedence over the singular value. Empty and duplicate entries are ignored,
 and each key connects directly to `https://integrate.api.nvidia.com/v1`.

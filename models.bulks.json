@@ -25,6 +25,7 @@
   "gpt-oss-safeguard-20b": "openai-gpt-oss-safeguard-20b",
   "gpt-oss-safeguard-120b": "openai-gpt-oss-safeguard-120b",
   "gemma-4-31b": "gemma-4-31b",
+  "gemma-4-31b-it": "gemma-4-31b-it",
   "gemma-3-12b": "gemma-3-12b-it",
   "gemma-3-4b": "gemma-3-4b-it",
   "devstral-2-123b": "devstral-2-123b",
