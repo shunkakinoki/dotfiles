@@ -820,6 +820,30 @@
           }
         },
         {
+          "id": "gemma-4-31b-it",
+          "name": "Gemma 4 31b It",
+          "api": "openai-completions",
+          "reasoning": false,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0.12,
+            "output": 0.36,
+            "cacheRead": 0.05,
+            "cacheWrite": 0.12
+          },
+          "contextWindow": 262144,
+          "maxTokens": 131072,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
           "id": "gemma-3-12b-it",
           "name": "Gemma 3 12b It",
           "api": "openai-completions",
