@@ -69,9 +69,7 @@ JSON
   {"name":"surplus-bulk-min98","base-url":"https://api.surplusintelligence.ai/min98/v1","models":[
     {"name":"openai-gpt-oss-120b","alias":"surplus-bulk"},
     {"name":"openai-gpt-oss-120b","alias":"openai-gpt-oss-120b"}
-  ]},
-  {"name":"surplus-bulk-min97","base-url":"https://api.surplusintelligence.ai/min97/v1","models":[]},
-  {"name":"surplus-bulk-min96","base-url":"https://api.surplusintelligence.ai/min96/v1","models":[]}
+  ]}
 ]}
 JSON
   elif [ "${FAKE_ALL_PRESENT:-0}" = "1" ]; then
@@ -114,14 +112,13 @@ cleanup_sync() {
 BeforeEach 'setup_sync'
 AfterEach 'cleanup_sync'
 
-It 'patches surplus-bulk with only missing eligible coding models'
+It 'patches surplus-bulk with only missing eligible coding models under the /min99 worst-case cap'
 When run bash -c 'HOME="$1" bash "$1/sync-surplus-models.sh"' _ "$TEMP_SYNC"
 The status should be success
-The output should include 'Added 3 Surplus model(s) to surplus-bulk: glm-4.7-flash, qwen-3-8-27b, qwen3.6-27b'
+The output should include 'Added 2 Surplus model(s) to surplus-bulk: qwen-3-8-27b, qwen3.6-27b'
 The contents of file "$CURL_LOG" should include 'PATCH http://127.0.0.1:8317/v0/management/openai-compatibility'
 The contents of file "$CURL_LOG" should include '"base-url":"https://api.surplusintelligence.ai/min99/v1"'
-The contents of file "$CURL_LOG" should include '"name":"glm-4.7-flash","alias":"surplus-bulk"'
-The contents of file "$CURL_LOG" should include '"name":"glm-4.7-flash","alias":"glm-4.7-flash"'
+The contents of file "$CURL_LOG" should not include 'glm-4.7-flash'
 The contents of file "$CURL_LOG" should include '"name":"qwen-3-8-27b","alias":"surplus-bulk"'
 The contents of file "$CURL_LOG" should include '"name":"qwen-3-8-27b","alias":"qwen-3-8-27b"'
 The contents of file "$CURL_LOG" should include '"name":"qwen3.6-27b","alias":"surplus-bulk"'
@@ -134,38 +131,36 @@ The contents of file "$CURL_LOG" should not include 'kimi-k2.5'
 The contents of file "$CURL_LOG" should not include 'devstral-2-123b'
 End
 
-It 'is an idempotent no-op when all eligible models are already advertised'
+It 'is an idempotent no-op that keeps already-advertised over-cap models'
 When run bash -c 'FAKE_ALL_PRESENT=1 HOME="$1" bash "$1/sync-surplus-models.sh"' _ "$TEMP_SYNC"
 The status should be success
-The output should include 'All 4 eligible Surplus models are already advertised in surplus-bulk.'
+The output should include 'All 3 eligible Surplus models are already advertised in surplus-bulk.'
 The contents of file "$CURL_LOG" should not include 'PATCH '
 End
 
 It 'reports eligible and pending models in --dry-run without calling PATCH'
 When run bash -c 'HOME="$1" bash "$1/sync-surplus-models.sh" --dry-run' _ "$TEMP_SYNC"
 The status should be success
-The output should include 'Eligible Surplus models for surplus-bulk (min99, 4):'
-The output should include 'Dry run: would add 3 model(s) to surplus-bulk:'
-The output should include '+ glm-4.7-flash'
+The output should include 'Eligible Surplus models for surplus-bulk (min99, 3):'
+The output should include 'Dry run: would add 2 model(s) to surplus-bulk:'
+The output should not include 'glm-4.7-flash'
 The output should include '+ qwen-3-8-27b'
 The output should include '+ qwen3.6-27b'
 The output should include 'Eligible Surplus models for surplus-bulk-min98 (min98, 3):'
 The contents of file "$CURL_LOG" should not include 'PATCH '
 End
 
-It 'syncs price-capped models into lower floor tiers and keeps high-direct models min99-only'
+It 'syncs price-capped models into /min98 and keeps high-direct models min99-only'
 When run bash -c 'FAKE_MULTI_FLOOR=1 HOME="$1" bash "$1/sync-surplus-models.sh"' _ "$TEMP_SYNC"
 The status should be success
-The output should include 'Added 3 Surplus model(s) to surplus-bulk: glm-4.7-flash, qwen-3-8-27b, qwen3.6-27b'
+The output should include 'Added 2 Surplus model(s) to surplus-bulk: qwen-3-8-27b, qwen3.6-27b'
 The output should include 'Added 2 Surplus model(s) to surplus-bulk-min98: deepseek-v3.2, qwen-3-8-27b'
-The output should include 'Added 1 Surplus model(s) to surplus-bulk-min97: qwen-3-8-27b'
-The output should include 'Added 1 Surplus model(s) to surplus-bulk-min96: qwen-3-8-27b'
+The output should not include 'min97'
+The output should not include 'min96'
 The contents of file "$CURL_LOG" should include '"name":"surplus-bulk-min98"'
 The contents of file "$CURL_LOG" should include '"base-url":"https://api.surplusintelligence.ai/min98/v1"'
 The contents of file "$CURL_LOG" should include '"name":"deepseek-v3.2","alias":"surplus-bulk"'
 The contents of file "$CURL_LOG" should include '"name":"deepseek-v3.2","alias":"deepseek-v3.2"'
-The contents of file "$CURL_LOG" should include '"name":"surplus-bulk-min97"'
-The contents of file "$CURL_LOG" should include '"name":"surplus-bulk-min96"'
 End
 
 It 'keeps high-direct-price models out of surplus-bulk-min98 PATCH payloads and fetches markets once'
