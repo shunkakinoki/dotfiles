@@ -64,7 +64,7 @@
     inherit (prev.stdenv.hostPlatform) system;
   })
   (_: prev: {
-    # The orchestration repo pins `bun@1.4.4` and its bootstrap
+    # The orchestration repo pins `bun@1.5.0` and its bootstrap
     # (`scripts/orchestration-bootstrap.ts`) refuses to run without
     # `process.execve`, which the locked nixpkgs-unstable bun (1.3.13) lacks.
     # Every fleet lane shells out to `$HOME/.bun/bin/bun`, so a stale bun fails
@@ -72,21 +72,21 @@
     # declares; the derivation only installs the released binary.
     bun = prev.bun.overrideAttrs (
       finalAttrs: old: {
-        version = "1.4.4";
+        version = "1.5.0";
         __intentionallyOverridingVersion = true;
         passthru = old.passthru // {
           sources = {
             "aarch64-darwin" = prev.fetchurl {
               url = "https://github.com/oven-sh/bun/releases/download/bun-v${finalAttrs.version}/bun-darwin-aarch64.zip";
-              hash = "sha256-wkDX8My5DCY6hJ/NsJt+5iYw2SE0jtaq/ahrnVd7xRA=";
+              hash = "sha256-8ZTCyXwYzzseVbW+hrzG8x2PthThltomaYbfRAJ+bmc=";
             };
             "aarch64-linux" = prev.fetchurl {
               url = "https://github.com/oven-sh/bun/releases/download/bun-v${finalAttrs.version}/bun-linux-aarch64.zip";
-              hash = "sha256-uqa7NvUdblhWHgK76oJQOKnfRU9nPW13bou/hvjHhQ4=";
+              hash = "sha256-JPAjC8twdHz0iSAZeiK6TgV9Z2NjgaOnZLanf3Bi8Vk=";
             };
             "x86_64-linux" = prev.fetchurl {
               url = "https://github.com/oven-sh/bun/releases/download/bun-v${finalAttrs.version}/bun-linux-x64-baseline.zip";
-              hash = "sha256-4ERutVmVdy65iUvrrppr42jZhai5Jx7hJEhvmUbu3XY=";
+              hash = "sha256-leV+7L4V1FcLA1O60Onu4zZWyKTlM67oZ3ga2+LacB0=";
             };
           };
         };
