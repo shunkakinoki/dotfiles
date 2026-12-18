@@ -373,7 +373,7 @@ When run bash -c '
   grep -Fq "priority: 305" <<<"$bulk99" &&
   grep -Fq "base-url: \"https://api.surplusintelligence.ai/min99/v1\"" <<<"$bulk99" &&
   grep -Fq "disable-cooling: false" <<<"$bulk99" &&
-  grep -Fq "request-retry: 4" <<<"$bulk99" &&
+  grep -Fq "request-retry: 2" <<<"$bulk99" &&
   grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" <<<"$bulk99" &&
   ! grep -Fq '\''name: "surplus-bulk-min95"'\'' "$PWD/config/cliproxyapi/config.template.yaml" &&
   for model in openai-gpt-oss-120b openai-gpt-oss-20b openai-gpt-oss-safeguard-20b gemma-4-26b-a4b-it qwen3-235b-a22b-2507 qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b qwen3-coder-30b-a3b-instruct; do
@@ -392,10 +392,17 @@ surplus_known_over_cap_min99() {
   echo "gemma-4-31b gemma-4-26b-a4b-it nvidia-nemotron-3-super-120b voxtral-small-24b-2507 openai-gpt-oss-safeguard-20b qwen3-coder-30b-a3b-instruct ministral-3-8b-instruct qwen3-235b-a22b-2507 qwen3-coder-next qwen3-next-80b-a3b-instruct"
 }
 
+# Approved /min98 additions that stay <= $1.00 / 1B cache-blended (<= $1.50 / 1B
+# at 0%-cache) even though the strict 90/10 0%-cache formula exceeds $1.00 / 1B.
+surplus_known_over_cap_min98() {
+  echo "openai-gpt-oss-120b glm-4.7-flash nvidia-nemotron-3-nano-30b-a3b"
+}
+
 check_surplus_bulk_cost_cap() {
   local config_path="${1:-config/cliproxyapi/config.template.yaml}"
-  KNOWN_OVER_CAP_MIN99="$(surplus_known_over_cap_min99)" ruby -ryaml -rjson - "$config_path" <<'RUBY'
+  KNOWN_OVER_CAP_MIN99="$(surplus_known_over_cap_min99)" KNOWN_OVER_CAP_MIN98="$(surplus_known_over_cap_min98)" ruby -ryaml -rjson - "$config_path" <<'RUBY'
 known_over_cap_min99 = ENV.fetch("KNOWN_OVER_CAP_MIN99").split
+known_over_cap_min98 = ENV.fetch("KNOWN_OVER_CAP_MIN98").split
 pricing = JSON.parse(File.read("config/tokscale/custom-pricing.json")).fetch("models")
 doc = YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true)
 banned = %w[
@@ -435,6 +442,9 @@ doc.fetch("openai-compatibility").each do |provider|
         warn format("warning: known over-cap /min99 pool %s = $%.3f / 1B (> $1.00 / 1B)", upstream, worst_case_usd_per_1b)
         warned[upstream] = true
       end
+      next
+    end
+    if min_pct == 98 && known_over_cap_min98.include?(upstream)
       next
     end
     abort format(
@@ -523,8 +533,9 @@ End
 
 check_option1_executor_seal() {
   local config_path="${1:-config/cliproxyapi/config.template.yaml}"
-  KNOWN_OVER_CAP_MIN99="$(surplus_known_over_cap_min99)" ruby -ryaml -rjson - "$config_path" <<'RUBY'
+  KNOWN_OVER_CAP_MIN99="$(surplus_known_over_cap_min99)" KNOWN_OVER_CAP_MIN98="$(surplus_known_over_cap_min98)" ruby -ryaml -rjson - "$config_path" <<'RUBY'
 known_over_cap_min99 = ENV.fetch("KNOWN_OVER_CAP_MIN99").split
+known_over_cap_min98 = ENV.fetch("KNOWN_OVER_CAP_MIN98").split
 pricing = JSON.parse(File.read("config/tokscale/custom-pricing.json")).fetch("models")
 doc = YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true)
 executor_models = %w[
@@ -573,6 +584,7 @@ doc.fetch("openai-compatibility").each do |provider|
         out_m = rate.fetch("output_cost_per_million_tokens").to_f
         worst = (((0.9 * in_m) + (0.1 * out_m)) * scale).round(6)
         next if min_pct == 99 && known_over_cap_min99.include?(upstream)
+        next if min_pct == 98 && known_over_cap_min98.include?(upstream)
         if worst > 1.00
           abort format("Option-1 floor violated on %s (/min%d): %s (alias=%s) worst=$%.3f/1B", name, min_pct, upstream, alias_id, worst)
         end
@@ -701,6 +713,7 @@ min99_eligible = %w[
   voxtral-small-24b-2507 nvidia-nemotron-nano-9b-v2 glm-4.7-flash
 ]
 min98_eligible = %w[
+  openai-gpt-oss-120b glm-4.7-flash nvidia-nemotron-3-nano-30b-a3b
   openai-gpt-oss-20b gemma-3-4b-it
 ]
 isolated_coding = []
@@ -867,7 +880,11 @@ When run bash -c '
   grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" <<<"$min98" &&
   ! grep -Fq "prefix:" <<<"$min98" &&
   ! grep -Fq "nvidia-nemotron-3-super-120b" <<<"$min98" &&
-  ! grep -Fq "openai-gpt-oss-120b" <<<"$min98" &&
+  ! grep -Fq "gemma-4-31b" <<<"$min98" &&
+  ! grep -Fq "gemma-4-26b-a4b-it" <<<"$min98" &&
+  grep -Fq "openai-gpt-oss-120b" <<<"$min98" &&
+  grep -Fq "glm-4.7-flash" <<<"$min98" &&
+  grep -Fq "nvidia-nemotron-3-nano-30b-a3b" <<<"$min98" &&
   for file in config.tpl.yaml config.template.yaml; do
     ! grep -Eq "min9[0-7]/v1|surplus-bulk-min9[0-7]|surplus-bulk-min98-fallback" "$PWD/config/cliproxyapi/$file" || exit 1
   done
@@ -1756,7 +1773,12 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
   for provider in surplus-bulk surplus-bulk-cooled surplus-bulk-min98 surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-fallback-3 surplus-bulk-fallback-4 surplus-bulk-peer-fallback surplus-deepseek-bulk-fallback surplus-deepseek-bulk-fallback-2; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     grep -Fq "disable-cooling: false" <<<"$section" || { echo "missing disable-cooling: false in $file $provider"; exit 1; }
-    grep -Fq "request-retry: 4" <<<"$section" || { echo "missing request-retry: 4 in $file $provider"; exit 1; }
+    case "$provider" in
+      surplus-bulk-min98) expected_retry=4 ;;
+      surplus-bulk|surplus-bulk-cooled) expected_retry=2 ;;
+      *) expected_retry=1 ;;
+    esac
+    grep -Fq "request-retry: $expected_retry" <<<"$section" || { echo "missing request-retry: $expected_retry in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 402" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 402 rule in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A3 "status: 403" | grep -Fq "model_not_in_key_scope" || { echo "missing 403 scope match in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A3 "status: 403" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 403 rule in $file $provider"; exit 1; }
@@ -1845,7 +1867,7 @@ min99_core = %w[
   openai-gpt-oss-20b openai-gpt-oss-120b openai-gpt-oss-safeguard-20b
   gemma-4-26b-a4b-it
 ]
-min98_core = %w[openai-gpt-oss-20b gemma-3-4b-it]
+min98_core = %w[openai-gpt-oss-120b glm-4.7-flash nvidia-nemotron-3-nano-30b-a3b openai-gpt-oss-20b gemma-3-4b-it]
 removed_over_cap = %w[
   gemini-3-flash-preview devstral-2-123b qwen3.6-27b
   gemini-3-5-flash-lite qwen3-coder gemini-3.1-flash-lite gpt-5.6-luna
@@ -1872,7 +1894,7 @@ min98_models = by_name.fetch("surplus-bulk-min98").fetch("models")
 min98_core.each do |id|
   abort "missing exact #{id} in surplus-bulk-min98" unless min98_models.any? { |m| m["name"] == id && m["alias"] == id }
 end
-%w[openai-gpt-oss-120b gemma-3-12b-it nvidia-nemotron-nano-9b-v2 gpt-6-luna glm-5.3-flash glm-4.7-flash nvidia-nemotron-3-super-120b nvidia-nemotron-3-nano-30b-a3b qwen3-235b-a22b-2507 qwen3-next-80b-a3b-instruct qwen3-coder-30b-a3b-instruct gemma-4-26b-a4b-it openai-gpt-oss-safeguard-20b qwen-3-8-27b].each do |id|
+%w[gemma-4-31b gemma-3-12b-it nvidia-nemotron-nano-9b-v2 gpt-6-luna glm-5.3-flash nvidia-nemotron-3-super-120b qwen3-235b-a22b-2507 qwen3-next-80b-a3b-instruct qwen3-coder-30b-a3b-instruct gemma-4-26b-a4b-it openai-gpt-oss-safeguard-20b qwen-3-8-27b].each do |id|
   abort "cost guardrail violated: #{id} in surplus-bulk-min98" if min98_models.any? { |m| m["name"] == id || m["alias"] == id }
 end
 %w[surplus-bulk-min97 surplus-bulk-min96 surplus-bulk-min98-fallback-2 surplus-bulk-min95 surplus-bulk-min98-fallback surplus-bulk-min95-fallback surplus-deepseek-bulk-min98-fallback surplus-deepseek-bulk-min95-fallback].each do |removed_tier|
