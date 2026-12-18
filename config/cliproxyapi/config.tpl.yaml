@@ -1181,9 +1181,12 @@ openai-compatibility:
         alias: "__NEMOTRON_9B__"
       - name: "__QWEN3_NEXT_80B_A3B_INSTRUCT__"
         alias: "__GLM_4_7_FLASH__"
-  # Same-tier /min99 peer fallback pool across <= $1.00 / 1B bulk models so a
-  # model whose 5 shards all fail immediately fails over to healthy peer models
-  # without dropping the in-flight turn (zero coding downgrades).
+  # Same-tier /min99 peer fallback pool across bulk models targeting only
+  # /min99-liquid peers so a model whose 5 shards all fail immediately fails
+  # over without hitting 404 minimum_discount_not_met dead-ends (zero coding
+  # downgrades; dry /min99 models like openai-gpt-oss-120b and gemma-4-31b
+  # remain aliases here but are never peer targets, and /min95-/min96 remain
+  # excluded by the <= $1.00 / 1B cap).
   - name: "surplus-bulk-peer-fallback"
     priority: 290
     base-url: "https://api.surplusintelligence.ai/min99/v1"
@@ -1250,22 +1253,14 @@ openai-compatibility:
     models:
       - name: "__GEMMA_26B__"
         alias: "__GEMMA_4_31B__"
-      - name: "__GPT_OSS_120B__"
-        alias: "__GEMMA_4_31B__"
       - name: "__GPT_OSS_20B__"
         alias: "__GEMMA_4_31B__"
       - name: "__GPT_OSS_SAFEGUARD_20B__"
         alias: "__GEMMA_4_31B__"
-      - name: "__GEMMA_4_31B__"
-        alias: "__GEMMA_26B__"
-      - name: "__GPT_OSS_120B__"
-        alias: "__GEMMA_26B__"
       - name: "__GPT_OSS_20B__"
         alias: "__GEMMA_26B__"
       - name: "__GPT_OSS_SAFEGUARD_20B__"
         alias: "__GEMMA_26B__"
-      - name: "__GEMMA_4_31B__"
-        alias: "__GPT_OSS_120B__"
       - name: "__GEMMA_26B__"
         alias: "__GPT_OSS_120B__"
       - name: "__GPT_OSS_20B__"
@@ -1276,17 +1271,9 @@ openai-compatibility:
         alias: "__GPT_OSS_20B__"
       - name: "__GEMMA_26B__"
         alias: "__GPT_OSS_20B__"
-      - name: "__GEMMA_4_31B__"
-        alias: "__GPT_OSS_20B__"
-      - name: "__GPT_OSS_120B__"
-        alias: "__GPT_OSS_20B__"
       - name: "__GPT_OSS_20B__"
         alias: "__GPT_OSS_SAFEGUARD_20B__"
       - name: "__GEMMA_26B__"
-        alias: "__GPT_OSS_SAFEGUARD_20B__"
-      - name: "__GEMMA_4_31B__"
-        alias: "__GPT_OSS_SAFEGUARD_20B__"
-      - name: "__GPT_OSS_120B__"
         alias: "__GPT_OSS_SAFEGUARD_20B__"
   # Split from "surplus" so DeepSeek can outrank the OAuth tier (pinned to 300)
   # without also moving gpt-6-luna off Codex OAuth. Disabled while live /min99
