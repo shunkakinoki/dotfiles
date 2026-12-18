@@ -742,6 +742,8 @@ let
         # session environment there; command substitutions cannot be expressed.
         assert cfg.systemd.user.sessionVariables.BASH_ENV == "$HOME/.bash_env";
         assert !(cfg.systemd.user.sessionVariables ? TMUX_TMPDIR);
+        assert cfg.home.sessionVariables ? FZF_CTRL_R_COMMAND;
+        assert !(cfg.systemd.user.sessionVariables ? FZF_CTRL_R_COMMAND);
         assert lib.hasInfix ".bun/bin/t3" cfg.home.activation.provisionKaminoT3Connect.data;
         assert lib.hasInfix (builtins.unsafeDiscardStringContext "${pkgs.nodejs}/bin")
           cfg.home.activation.provisionKaminoT3Connect.data;
