@@ -26,6 +26,7 @@ in
       [
         "codexConfig"
         "linkGeneration"
+        "opencodeTuiConfig"
       ]
       ''
         $DRY_RUN_CMD ${pkgs.bash}/bin/bash "${installHerdrIntegrations}" "${pkgs.llm-agents.herdr}/bin/herdr"

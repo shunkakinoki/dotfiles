@@ -46,9 +46,12 @@ in
     source = ./hooks.json;
   };
 
-  home.file.".config/opencode/tui.json" = {
-    source = ./tui.json;
-  };
+  # Herdr's OpenCode integration refuses to update a tui.json with several hard
+  # links, and Nix store optimisation hardlinks identical store files, so a
+  # store symlink here aborts activation before systemd units reload.
+  home.activation.opencodeTuiConfig = config.lib.dag.entryAfter [ "linkGeneration" ] ''
+    $DRY_RUN_CMD ${pkgs.coreutils}/bin/install -D -m 0644 ${./tui.json} "$HOME/.config/opencode/tui.json"
+  '';
 
   home.file.".config/opencode/themes/transparent.json" = {
     source = ./themes/transparent.json;
