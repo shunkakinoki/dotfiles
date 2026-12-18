@@ -117,7 +117,10 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
      `ministral-3-8b-instruct` (`$1.50`), `qwen3-235b-a22b-2507` (`$1.69`),
      `qwen3-coder-next` (`$1.88`), `qwen3-next-80b-a3b-instruct` (`$1.96`).
    - **`/min98/v1`**: `openai-gpt-oss-20b` (`$0.84`) and `gemma-3-4b-it`
-     (`$0.99`) only.
+     (`$0.99`) under the 90/10 0%-cache cap, plus named cache-blended
+     `<= $1.00 / 1B` (`<= $1.50 / 1B` 0%-cache) exceptions:
+     `openai-gpt-oss-120b` (`$0.91` blended), `glm-4.7-flash` (`$0.84`
+     blended), and `nvidia-nemotron-3-nano-30b-a3b` (`$0.80` blended).
 4. Never silently downgrade high/medium coding models (including
    `qwen3-235b-a22b-2507`, `deepseek-v4.1-flash*`, `qwen3-coder-next`,
    `qwen3-next-80b-a3b-instruct`, `nvidia-nemotron-3-super-120b`, and

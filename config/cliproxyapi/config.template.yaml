@@ -553,7 +553,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 4
+    request-retry: 2
     request-scoped-errors:
       - status: 400
         match:
@@ -664,7 +664,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 4
+    request-retry: 2
     request-scoped-errors:
       - status: 400
         match:
@@ -796,10 +796,22 @@ openai-compatibility:
         action: "continue"
     api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
+      - name: "openai-gpt-oss-120b"
+        alias: "surplus-bulk"
+      - name: "glm-4.7-flash"
+        alias: "surplus-bulk"
+      - name: "nvidia-nemotron-3-nano-30b-a3b"
+        alias: "surplus-bulk"
       - name: "openai-gpt-oss-20b"
         alias: "surplus-bulk"
       - name: "gemma-3-4b-it"
         alias: "surplus-bulk"
+      - name: "openai-gpt-oss-120b"
+        alias: "openai-gpt-oss-120b"
+      - name: "glm-4.7-flash"
+        alias: "glm-4.7-flash"
+      - name: "nvidia-nemotron-3-nano-30b-a3b"
+        alias: "nvidia-nemotron-3-nano-30b-a3b"
       - name: "openai-gpt-oss-20b"
         alias: "openai-gpt-oss-20b"
       - name: "gemma-3-4b-it"
@@ -812,7 +824,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 4
+    request-retry: 1
     request-scoped-errors:
       - status: 400
         match:
@@ -908,7 +920,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 4
+    request-retry: 1
     request-scoped-errors:
       - status: 400
         match:
@@ -1004,7 +1016,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 4
+    request-retry: 1
     request-scoped-errors:
       - status: 400
         match:
@@ -1095,7 +1107,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 4
+    request-retry: 1
     request-scoped-errors:
       - status: 400
         match:
@@ -1192,7 +1204,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 4
+    request-retry: 1
     request-scoped-errors:
       - status: 400
         match:
@@ -1610,7 +1622,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 4
+    request-retry: 1
     request-scoped-errors:
       - status: 400
         match:
@@ -1680,7 +1692,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 4
+    request-retry: 1
     request-scoped-errors:
       - status: 400
         match:
