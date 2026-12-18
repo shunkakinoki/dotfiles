@@ -227,7 +227,6 @@ with pkgs;
   gnome-disk-utility
   gnome-font-viewer
   gnome-power-manager
-  gnome-screenshot
   gnome-system-monitor
   gnome-text-editor
   gnome-tweaks
