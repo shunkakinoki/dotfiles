@@ -88,7 +88,8 @@ substitutions.
 ### Bulk routing rules
 
 Every active Surplus bulk provider (`surplus-bulk*`, `surplus-deepseek*`)
-follows one cost rule: the **worst-case blended price** (90% input + 10% output
+follows one cost rule, except the named over-cap `/min99/v1` deep pools below,
+which the cross-model fallback tiers and DeepSeek spillover route to: the **worst-case blended price** (90% input + 10% output
 at the tier's discount floor) must be **`<= $1.00 / 1B`**. Surplus only accepts
 whole-number floors, so `/min99/v1` is the tightest tier; only `/min99/v1` and
 `/min98/v1` are used. `spec/cliproxyapi_spec.sh` verifies it:

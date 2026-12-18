@@ -539,6 +539,8 @@ openai-compatibility:
         alias: "__FREE_JEV__"
   # Surplus cost rule: worst-case blended price (90% input + 10% output at the
   # tier's discount floor) must be <= $1.00 / 1B; /min99 is the tightest floor.
+  # Exception: the named over-cap /min99 deep pools listed in MODELS.md stay
+  # routable on /min99 and in the cross-model fallbacks.
   # Exact same-model step-down (/min99 -> /min98) runs strictly ahead of any
   # cross-model fallback.
   # Liquid /min99 bulk pool: models with active /min99 sellers keep transient
