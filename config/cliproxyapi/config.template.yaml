@@ -556,7 +556,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 0
+    request-retry: 2
     request-scoped-errors:
       - status: 400
         match:
@@ -602,13 +602,15 @@ openai-compatibility:
         match:
           - "secret_masking_failed"
         action: "stop"
+      - status: 500
+        action: "continue"
       - status: 502
         action: "continue"
       - status: 503
         action: "continue"
       - status: 504
         action: "continue"
-    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
+    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
       - name: "openai-gpt-oss-120b"
         alias: "surplus-bulk"
@@ -665,7 +667,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 0
+    request-retry: 2
     request-scoped-errors:
       - status: 400
         match:
@@ -706,6 +708,8 @@ openai-compatibility:
         match:
           - "secret_masking_failed"
         action: "stop"
+      - status: 500
+        action: "continue"
       - status: 502
         action: "continue"
       - status: 503
@@ -742,7 +746,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min98/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 0
+    request-retry: 2
     request-scoped-errors:
       - status: 400
         match:
@@ -786,13 +790,15 @@ openai-compatibility:
         match:
           - "secret_masking_failed"
         action: "stop"
+      - status: 500
+        action: "continue"
       - status: 502
         action: "continue"
       - status: 503
         action: "continue"
       - status: 504
         action: "continue"
-    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
+    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
       - name: "openai-gpt-oss-20b"
         alias: "surplus-bulk"
@@ -821,7 +827,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min97/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 0
+    request-retry: 2
     request-scoped-errors:
       - status: 400
         match:
@@ -865,13 +871,15 @@ openai-compatibility:
         match:
           - "secret_masking_failed"
         action: "stop"
+      - status: 500
+        action: "continue"
       - status: 502
         action: "continue"
       - status: 503
         action: "continue"
       - status: 504
         action: "continue"
-    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
+    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
       - name: "openai-gpt-oss-20b"
         alias: "surplus-bulk"
@@ -888,7 +896,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min96/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 0
+    request-retry: 2
     request-scoped-errors:
       - status: 400
         match:
@@ -932,13 +940,15 @@ openai-compatibility:
         match:
           - "secret_masking_failed"
         action: "stop"
+      - status: 500
+        action: "continue"
       - status: 502
         action: "continue"
       - status: 503
         action: "continue"
       - status: 504
         action: "continue"
-    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
+    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
       - name: "openai-gpt-oss-20b"
         alias: "surplus-bulk"
@@ -959,7 +969,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 0
+    request-retry: 2
     request-scoped-errors:
       - status: 400
         match:
@@ -1008,13 +1018,15 @@ openai-compatibility:
         match:
           - "secret_masking_failed"
         action: "stop"
+      - status: 500
+        action: "continue"
       - status: 502
         action: "continue"
       - status: 503
         action: "continue"
       - status: 504
         action: "continue"
-    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
+    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
       - name: "qwen3-235b-a22b-2507"
         alias: "openai-gpt-oss-120b"
@@ -1053,7 +1065,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 0
+    request-retry: 2
     request-scoped-errors:
       - status: 400
         match:
@@ -1102,13 +1114,15 @@ openai-compatibility:
         match:
           - "secret_masking_failed"
         action: "stop"
+      - status: 500
+        action: "continue"
       - status: 502
         action: "continue"
       - status: 503
         action: "continue"
       - status: 504
         action: "continue"
-    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
+    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
       - name: "qwen3-coder-30b-a3b-instruct"
         alias: "openai-gpt-oss-120b"
@@ -1147,7 +1161,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 0
+    request-retry: 2
     request-scoped-errors:
       - status: 400
         match:
@@ -1191,6 +1205,8 @@ openai-compatibility:
         match:
           - "secret_masking_failed"
         action: "stop"
+      - status: 500
+        action: "continue"
       - status: 502
         action: "continue"
       - status: 503
@@ -1236,7 +1252,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 0
+    request-retry: 2
     request-scoped-errors:
       - status: 400
         match:
@@ -1280,6 +1296,8 @@ openai-compatibility:
         match:
           - "secret_masking_failed"
         action: "stop"
+      - status: 500
+        action: "continue"
       - status: 502
         action: "continue"
       - status: 503
@@ -1325,7 +1343,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min98/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 0
+    request-retry: 2
     request-scoped-errors:
       - status: 400
         match:
@@ -1372,13 +1390,15 @@ openai-compatibility:
         match:
           - "secret_masking_failed"
         action: "stop"
+      - status: 500
+        action: "continue"
       - status: 502
         action: "continue"
       - status: 503
         action: "continue"
       - status: 504
         action: "continue"
-    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
+    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
       - name: "openai-gpt-oss-120b"
         alias: "openai-gpt-oss-20b"
@@ -1464,6 +1484,8 @@ openai-compatibility:
         match:
           - "secret_masking_failed"
         action: "stop"
+      - status: 500
+        action: "continue"
       - status: 502
         action: "continue"
       - status: 503
@@ -1698,6 +1720,8 @@ openai-compatibility:
         match:
           - "secret_masking_failed"
         action: "stop"
+      - status: 500
+        action: "continue"
       - status: 502
         action: "continue"
       - status: 503
@@ -1739,7 +1763,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 0
+    request-retry: 2
     request-scoped-errors:
       - status: 400
         match:
@@ -1788,13 +1812,15 @@ openai-compatibility:
         match:
           - "secret_masking_failed"
         action: "stop"
+      - status: 500
+        action: "continue"
       - status: 502
         action: "continue"
       - status: 503
         action: "continue"
       - status: 504
         action: "continue"
-    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
+    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
       - name: "qwen3-235b-a22b-2507"
         alias: "deepseek-v4.1-flash-1017"
@@ -1807,7 +1833,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 0
+    request-retry: 2
     request-scoped-errors:
       - status: 400
         match:
@@ -1856,13 +1882,15 @@ openai-compatibility:
         match:
           - "secret_masking_failed"
         action: "stop"
+      - status: 500
+        action: "continue"
       - status: 502
         action: "continue"
       - status: 503
         action: "continue"
       - status: 504
         action: "continue"
-    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
+    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
     models:
       - name: "qwen3-coder-30b-a3b-instruct"
         alias: "deepseek-v4.1-flash-1017"
