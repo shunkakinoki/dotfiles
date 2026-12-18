@@ -169,6 +169,10 @@ It 'has spec file for home-manager/services/docker-postgres/start-postgres-wrapp
 The path "spec/start_postgres_wrapper_spec.sh" should be exist
 End
 
+It 'has spec file for home-manager/services/branch-archive/archive.sh'
+The path "spec/branch_archive_spec.sh" should be exist
+End
+
 It 'has spec file for home-manager/services/disk-cleanup/cleanup.sh'
 The path "spec/disk_cleanup_spec.sh" should be exist
 End
@@ -822,6 +826,7 @@ home-manager/programs/ssh/pin-known-hosts.sh
 home-manager/programs/starship/starship-prompt.sh
 home-manager/programs/tmux/session-logger.sh
 home-manager/services/audio-priority/enforce.sh
+home-manager/services/branch-archive/archive.sh
 home-manager/services/brew-upgrader/upgrade.sh
 home-manager/services/caam/setup.sh
 home-manager/services/caam/sync.sh

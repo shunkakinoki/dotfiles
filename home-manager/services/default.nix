@@ -7,6 +7,7 @@
 }:
 let
   audioPriority = ./audio-priority;
+  branchArchive = ./branch-archive;
   brewUpgrader = ./brew-upgrader;
   caam = import ./caam;
   cass = ./cass;
@@ -48,6 +49,7 @@ let
 in
 [
   audioPriority
+  branchArchive
   brewUpgrader
   caam
   cass
