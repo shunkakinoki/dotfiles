@@ -8,6 +8,7 @@
 set -uo pipefail
 
 max_age_days="${BRANCH_ARCHIVE_AGE_DAYS:-3}"
+lock_wait_seconds="${BRANCH_ARCHIVE_LOCK_WAIT_SECONDS:-60}"
 cutoff=$(($(date +%s) - max_age_days * 86400))
 status=0
 
@@ -40,11 +41,24 @@ archive_repo() {
 # it once under Git's own lockfile. Dropped sections are appended verbatim to
 # archived-branch-config so tracking state can be pasted back on restore.
 drop_orphan_branch_config() {
-  local repo="$1" common live rc
+  local repo="$1" common live rc tries=0
   common=$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir) || return 1
+  # Lanes deleting branches in bulk take and release this lock once per branch.
+  until (set -C && : >"$common/config.lock") 2>/dev/null; do
+    if [ "$((tries += 1))" -ge "$lock_wait_seconds" ]; then
+      echo "Config of $repo stayed locked; retrying next run."
+      return 0
+    fi
+    sleep 1
+  done
+  held_lock="$common/config.lock"
+  # Listed under the lock so a branch created meanwhile cannot lose its section.
   # A failed listing must not read as "no branches" and drop every section.
-  live=$(git -C "$repo" for-each-ref refs/heads --format='%(refname:strip=2)') || return 1
-  (set -C && : >"$common/config.lock") 2>/dev/null || return 1
+  if ! live=$(git -C "$repo" for-each-ref refs/heads --format='%(refname:strip=2)'); then
+    rm -f "$common/config.lock"
+    held_lock=""
+    return 1
+  fi
   awk -v dropped="$common/archived-branch-config" '
     FNR == NR { live[$0] = 1; next }
     /^[ \t]*\[/ {
@@ -62,13 +76,18 @@ drop_orphan_branch_config() {
     END { exit changed ? 0 : 3 }
   ' <(printf '%s\n' "$live") "$common/config" >"$common/config.lock"
   rc=$?
-  if [ "$rc" -eq 0 ]; then
-    mv -f "$common/config.lock" "$common/config" || return 1
-  else
+  if [ "$rc" -ne 0 ] || ! mv -f "$common/config.lock" "$common/config"; then
+    [ "$rc" -ne 0 ] || rc=1
     rm -f "$common/config.lock"
-    [ "$rc" -eq 3 ] || return 1
   fi
+  held_lock=""
+  [ "$rc" -eq 0 ] || [ "$rc" -eq 3 ]
 }
+
+held_lock=""
+# A leftover config.lock blocks every `git config` write in the repo.
+trap '[ -z "$held_lock" ] || rm -f "$held_lock"' EXIT
+trap 'exit 1' INT TERM
 
 if [ "$#" -eq 0 ]; then
   set -- "$HOME"/ghq/*/*/* "$HOME/dotfiles"
