@@ -1686,11 +1686,12 @@ liquid_floors = min99_liquid_floors + %w[
     rules = provider.fetch("request-scoped-errors")
     cool = "continue-and-cooldown"
     dry_action = liquid_floors.include?(name) ? "continue" : cool
+    rate_action = name.start_with?("surplus-bulk", "surplus-deepseek-bulk-fallback") ? "continue" : cool
     expected = [[400, "request_rejected", "continue"], [400, "Organization has been restricted", "continue"],
                 [402, nil, cool], [403, "model_not_in_key_scope", cool],
                 [404, "model_not_found", cool], [404, "does not exist", cool],
                 [404, "unknown model", cool], [404, "Invalid model", cool],
-                [410, nil, cool], [429, nil, cool],
+                [410, nil, cool], [429, nil, rate_action],
                 [404, "minimum_discount_not_met", dry_action], [404, "no_healthy_sellers", dry_action],
                 [404, "no_healthy_trusted_sellers", dry_action],
                 [502, nil, "continue"],
@@ -1765,7 +1766,7 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     printf "%s\n" "$section" | grep -A3 "status: 403" | grep -Fq "model_not_in_key_scope" || { echo "missing 403 scope match in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A3 "status: 403" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 403 rule in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 410" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 410 rule in $file $provider"; exit 1; }
-    printf "%s\n" "$section" | grep -A1 "status: 429" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 429 rule in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A1 "status: 429" | grep -Fq "action: \"continue\"" || { echo "missing 429 continue in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 500" | grep -Fq "action: \"continue\"" || { echo "missing generic 500 continue in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 502" | grep -Fq "action: \"continue\"" || { echo "missing 502 continue in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 503" | grep -Fq "action: \"continue\"" || { echo "missing generic 503 continue in $file $provider"; exit 1; }
