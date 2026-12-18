@@ -835,11 +835,11 @@ abort "unexpected /min95 shared pool routes: #{pools["min95"]}" unless pools["mi
           %w[qwen3-235b-a22b-2507 qwen3-coder-30b-a3b-instruct]
         else
           peer_order = {
-            "gemma-4-31b" => %w[gemma-4-26b-a4b-it openai-gpt-oss-120b openai-gpt-oss-20b openai-gpt-oss-safeguard-20b],
-            "gemma-4-26b-a4b-it" => %w[gemma-4-31b openai-gpt-oss-120b openai-gpt-oss-20b openai-gpt-oss-safeguard-20b],
-            "openai-gpt-oss-120b" => %w[gemma-4-31b gemma-4-26b-a4b-it openai-gpt-oss-20b openai-gpt-oss-safeguard-20b],
-            "openai-gpt-oss-20b" => %w[openai-gpt-oss-safeguard-20b gemma-4-26b-a4b-it gemma-4-31b openai-gpt-oss-120b],
-            "openai-gpt-oss-safeguard-20b" => %w[openai-gpt-oss-20b gemma-4-26b-a4b-it gemma-4-31b openai-gpt-oss-120b],
+            "gemma-4-31b" => %w[gemma-4-26b-a4b-it openai-gpt-oss-20b openai-gpt-oss-safeguard-20b],
+            "gemma-4-26b-a4b-it" => %w[openai-gpt-oss-20b openai-gpt-oss-safeguard-20b],
+            "openai-gpt-oss-120b" => %w[gemma-4-26b-a4b-it openai-gpt-oss-20b openai-gpt-oss-safeguard-20b],
+            "openai-gpt-oss-20b" => %w[openai-gpt-oss-safeguard-20b gemma-4-26b-a4b-it],
+            "openai-gpt-oss-safeguard-20b" => %w[openai-gpt-oss-20b gemma-4-26b-a4b-it],
           }
           (%w[qwen3-235b-a22b-2507 qwen3-coder-30b-a3b-instruct nvidia-nemotron-3-super-120b qwen3-next-80b-a3b-instruct] - [id]) + peer_order.fetch(id, [])
         end
@@ -1906,14 +1906,16 @@ end
 peer_fb = by_name.fetch("surplus-bulk-peer-fallback")
 abort "surplus-bulk-peer-fallback priority must be 290" unless peer_fb["priority"] == 290
 abort "surplus-bulk-peer-fallback must use /min99/v1" unless peer_fb["base-url"] == "https://api.surplusintelligence.ai/min99/v1"
-peer_models = %w[gemma-4-31b gemma-4-26b-a4b-it openai-gpt-oss-120b openai-gpt-oss-20b openai-gpt-oss-safeguard-20b]
+peer_aliases = %w[gemma-4-31b gemma-4-26b-a4b-it openai-gpt-oss-120b openai-gpt-oss-20b openai-gpt-oss-safeguard-20b]
+peer_targets = %w[gemma-4-26b-a4b-it openai-gpt-oss-20b openai-gpt-oss-safeguard-20b]
 peer_fb.fetch("models").each do |m|
   abort "surplus-bulk-peer-fallback must not self-alias #{m["alias"]}" if m["name"] == m["alias"]
-  abort "surplus-bulk-peer-fallback unexpected model #{m.inspect}" unless peer_models.include?(m["name"]) && peer_models.include?(m["alias"])
+  abort "surplus-bulk-peer-fallback unexpected model #{m.inspect}" unless peer_targets.include?(m["name"]) && peer_aliases.include?(m["alias"])
 end
-peer_models.each do |al|
+peer_aliases.each do |al|
   targets = peer_fb.fetch("models").select { |m| m["alias"] == al }.map { |m| m["name"] }
-  abort "surplus-bulk-peer-fallback missing peer targets for #{al}: #{targets.inspect}" unless (peer_models - [al]).all? { |t| targets.include?(t) }
+  expected_targets = peer_targets - [al]
+  abort "surplus-bulk-peer-fallback unexpected peer targets for #{al}: #{targets.inspect} (expected #{expected_targets.inspect})" unless targets.sort == expected_targets.sort
 end
 abort "missing deepseek-v4.1-flash -> qwen3-235b-a22b-2507 in surplus-deepseek-bulk-fallback" unless by_name.fetch("surplus-deepseek-bulk-fallback").fetch("models").any? { |m| m["name"] == "qwen3-235b-a22b-2507" && m["alias"] == "deepseek-v4.1-flash" }
 abort "missing deepseek-v4.1-flash -> qwen3-coder-30b-a3b-instruct in surplus-deepseek-bulk-fallback-2" unless by_name.fetch("surplus-deepseek-bulk-fallback-2").fetch("models").any? { |m| m["name"] == "qwen3-coder-30b-a3b-instruct" && m["alias"] == "deepseek-v4.1-flash" }
