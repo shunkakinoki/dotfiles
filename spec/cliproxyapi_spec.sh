@@ -373,8 +373,8 @@ When run bash -c '
   grep -Fq "priority: 305" <<<"$bulk99" &&
   grep -Fq "base-url: \"https://api.surplusintelligence.ai/min99/v1\"" <<<"$bulk99" &&
   grep -Fq "disable-cooling: false" <<<"$bulk99" &&
-  grep -Fq "request-retry: 0" <<<"$bulk99" &&
-  grep -Fq "api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__" <<<"$bulk99" &&
+  grep -Fq "request-retry: 2" <<<"$bulk99" &&
+  grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" <<<"$bulk99" &&
   ! grep -Fq '\''name: "surplus-bulk-min95"'\'' "$PWD/config/cliproxyapi/config.template.yaml" &&
   for model in openai-gpt-oss-120b openai-gpt-oss-20b openai-gpt-oss-safeguard-20b gemma-4-26b-a4b-it qwen3-235b-a22b-2507 qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b qwen3-coder-30b-a3b-instruct; do
     printf "%s\n" "$bulk99" | grep -A 1 "name: \"$model\"" | grep -Fq "alias: \"surplus-bulk\"" || exit 1
@@ -856,19 +856,19 @@ When run bash -c '
   grep -Fq "priority: 304" <<<"$min98" &&
   grep -Fq "base-url: \"https://api.surplusintelligence.ai/min98/v1\"" <<<"$min98" &&
   grep -Fq "support-prompt-cache-key: false" <<<"$min98" &&
-  grep -Fq "api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__" <<<"$min98" &&
+  grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" <<<"$min98" &&
   ! grep -Fq "prefix:" <<<"$min98" &&
   ! grep -Fq "nvidia-nemotron-3-super-120b" <<<"$min98" &&
   grep -Fq "priority: 303" <<<"$min97" &&
   grep -Fq "base-url: \"https://api.surplusintelligence.ai/min97/v1\"" <<<"$min97" &&
   grep -Fq "support-prompt-cache-key: false" <<<"$min97" &&
-  grep -Fq "api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__" <<<"$min97" &&
+  grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" <<<"$min97" &&
   ! grep -Fq "prefix:" <<<"$min97" &&
   ! grep -Fq "openai-gpt-oss-120b" <<<"$min97" &&
   grep -Fq "priority: 302" <<<"$min96" &&
   grep -Fq "base-url: \"https://api.surplusintelligence.ai/min96/v1\"" <<<"$min96" &&
   grep -Fq "support-prompt-cache-key: false" <<<"$min96" &&
-  grep -Fq "api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__" <<<"$min96" &&
+  grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" <<<"$min96" &&
   ! grep -Fq "prefix:" <<<"$min96" &&
   ! grep -Fq "gemma-3-4b-it" <<<"$min96" &&
   ! grep -Fq '\''name: "surplus-bulk-min95"'\'' "$PWD/config/cliproxyapi/config.template.yaml"
@@ -876,9 +876,13 @@ When run bash -c '
 The status should be success
 End
 
-It 'pins all Surplus bulk primary, cooled, step-down, and fallback tiers to the single-key primary pool to cut fanout'
+It 'shards liquid Surplus bulk tiers across all bulk keys and keeps dry /min99 cooled pools on the primary key'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
-  for provider in surplus-bulk surplus-bulk-cooled surplus-bulk-min98 surplus-bulk-min97 surplus-bulk-min96 surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-fallback-3 surplus-bulk-fallback-4 surplus-bulk-min98-fallback-2 surplus-deepseek-bulk-fallback surplus-deepseek-bulk-fallback-2; do
+  for provider in surplus-bulk surplus-bulk-min98 surplus-bulk-min97 surplus-bulk-min96 surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-min98-fallback-2 surplus-deepseek-bulk-fallback surplus-deepseek-bulk-fallback-2; do
+    section=$(sed -n "/^  - name: \"$provider\"$/,/^  - name:/p" "$PWD/$file")
+    grep -Fq "api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__" <<<"$section" || { echo "expected sharded bulk placeholder on $file $provider"; exit 1; }
+  done
+  for provider in surplus-bulk-cooled surplus-bulk-fallback-3 surplus-bulk-fallback-4; do
     section=$(sed -n "/^  - name: \"$provider\"$/,/^  - name:/p" "$PWD/$file")
     grep -Fq "api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__" <<<"$section" || { echo "expected primary placeholder on $file $provider"; exit 1; }
   done
@@ -1604,7 +1608,7 @@ print("free-only alias and zero-price boundary verified")
 PY
 }
 
-It 'caps render_api_key_entries to max_keys deduplicated entries and renders exactly one primary key on uncooled Surplus bulk tiers'
+It 'caps render_api_key_entries to max_keys deduplicated entries and renders sharded keys on liquid Surplus bulk tiers and one primary key on dry cooled tiers'
 When run bash -c '
   source <(sed -n "/^render_api_key_entries() {/,/^}/p" "'"$SCRIPT"'" | sed "s|@jq@|jq|g; s|@awk@|awk|g")
   out1=$(render_api_key_entries __TEST_KEYS__ " , first-key , first-key , second-key , third-key " "" "" "" 1 <<<'\''    api-key-entries: __TEST_KEYS__'\'')
@@ -1620,11 +1624,16 @@ When run bash -c '
   ruby -ryaml -e '\''
     doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
     by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
-    %w[surplus-bulk surplus-bulk-cooled surplus-bulk-min98 surplus-bulk-min97 surplus-bulk-min96 surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-fallback-3 surplus-bulk-fallback-4 surplus-bulk-min98-fallback-2 surplus-deepseek-bulk-fallback surplus-deepseek-bulk-fallback-2].each do |name|
+    %w[surplus-bulk surplus-bulk-min98 surplus-bulk-min97 surplus-bulk-min96 surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-min98-fallback-2 surplus-deepseek-bulk-fallback surplus-deepseek-bulk-fallback-2].each do |name|
+      keys = by_name.fetch(name).fetch("api-key-entries").map { |e| e.fetch("api-key") }
+      abort "#{name} expected 5 sharded keys, got #{keys.inspect}" unless keys == %w[BULK_1 BULK_2 BULK_3 BULK_4 BULK_5]
+    end
+    %w[surplus-bulk-cooled surplus-bulk-fallback-3 surplus-bulk-fallback-4].each do |name|
       keys = by_name.fetch(name).fetch("api-key-entries").map { |e| e.fetch("api-key") }
       abort "#{name} expected [BULK_1], got #{keys.inspect}" unless keys == ["BULK_1"]
     end
   '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
+  ! grep -Fq "__SURPLUS_BULK_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml" &&
   ! grep -Fq "__SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml"
 ' _ "$TEMP_HOME"
 The status should be success
@@ -1742,24 +1751,32 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     printf "%s\n" "$section" | grep -A3 "status: 403" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 403 rule in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 410" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 410 rule in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 429" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 429 rule in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A1 "status: 500" | grep -Fq "action: \"continue\"" || { echo "missing generic 500 continue in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 502" | grep -Fq "action: \"continue\"" || { echo "missing 502 continue in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 503" | grep -Fq "action: \"continue\"" || { echo "missing generic 503 continue in $file $provider"; exit 1; }
     if printf "%s\n" "$section" | grep -A4 "status: 503" | grep -Fq "continue-and-cooldown"; then echo "unexpected 503 cooldown in $file $provider"; exit 1; fi
     printf "%s\n" "$section" | grep -A1 "status: 504" | grep -Fq "action: \"continue\"" || { echo "missing 504 continue in $file $provider"; exit 1; }
   done
-  for provider in surplus-bulk surplus-bulk-cooled surplus-bulk-min98 surplus-bulk-min97 surplus-bulk-min96 surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-fallback-3 surplus-bulk-fallback-4 surplus-bulk-min98-fallback-2 surplus-deepseek surplus-deepseek-bulk-fallback surplus-deepseek-bulk-fallback-2; do
+  for provider in surplus-bulk surplus-bulk-cooled surplus-bulk-min98 surplus-bulk-min97 surplus-bulk-min96 surplus-bulk-fallback surplus-bulk-fallback-2 surplus-bulk-fallback-3 surplus-bulk-fallback-4 surplus-bulk-min98-fallback-2 surplus-deepseek-bulk-fallback surplus-deepseek-bulk-fallback-2; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     grep -Fq "disable-cooling: false" <<<"$section" || { echo "missing disable-cooling: false in $file $provider"; exit 1; }
-    grep -Fq "request-retry: 0" <<<"$section" || { echo "missing request-retry: 0 in $file $provider"; exit 1; }
+    grep -Fq "request-retry: 2" <<<"$section" || { echo "missing request-retry: 2 in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 402" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 402 rule in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A3 "status: 403" | grep -Fq "model_not_in_key_scope" || { echo "missing 403 scope match in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A3 "status: 403" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 403 rule in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 410" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 410 rule in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 429" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 429 rule in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A1 "status: 500" | grep -Fq "action: \"continue\"" || { echo "missing generic 500 continue in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 502" | grep -Fq "action: \"continue\"" || { echo "missing 502 continue in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 503" | grep -Fq "action: \"continue\"" || { echo "missing generic 503 continue in $file $provider"; exit 1; }
     if printf "%s\n" "$section" | grep -A4 "status: 503" | grep -Fq "continue-and-cooldown"; then echo "unexpected 503 cooldown in $file $provider"; exit 1; fi
     printf "%s\n" "$section" | grep -A1 "status: 504" | grep -Fq "action: \"continue\"" || { echo "missing 504 continue in $file $provider"; exit 1; }
+  done
+  for provider in surplus-deepseek; do
+    section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
+    grep -Fq "disable-cooling: false" <<<"$section" || { echo "missing disable-cooling: false in $file $provider"; exit 1; }
+    grep -Fq "request-retry: 0" <<<"$section" || { echo "missing request-retry: 0 in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A1 "status: 500" | grep -Fq "action: \"continue\"" || { echo "missing generic 500 continue in $file $provider"; exit 1; }
   done
   presets=$(sed -n "/name: \"openrouter-presets\"/,/^  - name:/p" "$PWD/$file")
   grep -Fq "disabled: true" <<<"$presets" || { echo "missing disabled: true in $file openrouter-presets"; exit 1; }
