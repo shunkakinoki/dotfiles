@@ -279,13 +279,12 @@ let
       assert hm.programs.atuin.settings.sync.mode == "upload";
       assert hm.systemd.user.timers ? atuin-push;
       assert hm.systemd.user.timers ? atuin-prune-foreign;
-      assert hm.home.sessionVariables.CLIPROXY_BASE_URL == "https://beskar.tail950b36.ts.net:8317";
-      assert
-        hm.systemd.user.sessionVariables.CLIPROXY_BASE_URL == "https://beskar.tail950b36.ts.net:8317";
-      assert lib.hasInfix "https://beskar.tail950b36.ts.net:8317/v1" (
+      assert !(hm.home.sessionVariables ? CLIPROXY_BASE_URL);
+      assert !(hm.systemd.user.sessionVariables ? CLIPROXY_BASE_URL);
+      assert lib.hasInfix "https://cliproxy.shunkakinoki.com/v1" (
         builtins.readFile hm.home.file.".pi/agent/models.json".source
       );
-      assert lib.hasInfix "https://beskar.tail950b36.ts.net:8317/v1" (
+      assert lib.hasInfix "https://cliproxy.shunkakinoki.com/v1" (
         builtins.readFile hm.home.file.".config/opencode/opencode.jsonc".source
       );
       mkEvalCheck "nixos-matic" cfg.system.build.toplevel;
