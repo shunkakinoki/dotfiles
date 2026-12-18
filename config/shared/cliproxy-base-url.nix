@@ -24,7 +24,6 @@ let
       (host.isKyber or false)
       || (host.isKamino or false)
       || (host.isAndor or false)
-      || (host.isMatic or false)
       || (host.isGalactica or false)
       || (host.isViper or false)
     );
