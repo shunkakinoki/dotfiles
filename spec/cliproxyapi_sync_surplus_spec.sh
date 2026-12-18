@@ -282,7 +282,7 @@ End
 
 It 'skips cooled models and 0/thin-offer models, prunes cooled duplicates, and preserves valid routes'
 When run bash -c '
-  FAKE_COOLED_SCENARIO=1 FAKE_COOLED_DUPLICATES=1 HOME="$1" bash "$1/sync-surplus-models.sh"
+  FAKE_COOLED_SCENARIO=1 FAKE_COOLED_DUPLICATES=1 HOME="$1" bash "$1/sync-surplus-models.sh" || exit 1
   bulk_patch=$(grep "^BODY .*\"name\":\"surplus-bulk\"" "$CURL_LOG" | sed "s/^BODY //")
   min98_patch=$(grep "^BODY .*\"name\":\"surplus-bulk-min98\"" "$CURL_LOG" | sed "s/^BODY //")
   echo "bulk_has_gpt_oss_120b=$(printf "%s" "$bulk_patch" | jq -r "[.value.models[].name] | index(\"openai-gpt-oss-120b\") != null")"
@@ -334,5 +334,19 @@ The output should include '- nvidia-nemotron-3-nano-30b-a3b'
 The output should include 'Dry run: would add 1 model(s) to surplus-bulk:'
 The output should include '+ qwen3-liquid-new'
 The contents of file "$CURL_LOG" should not include 'PATCH '
+End
+
+It 'skips per-model offer depth checks when CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS is 0'
+When run bash -c 'CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS=0 FAKE_COOLED_SCENARIO=1 FAKE_COOLED_CLEAN=1 HOME="$1" bash "$1/sync-surplus-models.sh"' _ "$TEMP_SYNC"
+The status should be success
+The output should include 'Added 2 Surplus model(s) to surplus-bulk: qwen3-thin-offer, qwen3-zero-offer'
+The contents of file "$CURL_LOG" should not include '/api/markets/qwen3-zero-offer'
+The contents of file "$CURL_LOG" should not include '/api/markets/qwen3-thin-offer'
+End
+
+It 'rejects non-integer CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS values'
+When run bash -c 'CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS=abc HOME="$1" bash "$1/sync-surplus-models.sh"' _ "$TEMP_SYNC"
+The status should be failure
+The stderr should include 'CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS must be a non-negative integer: abc'
 End
 End

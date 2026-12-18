@@ -15,7 +15,6 @@ JQ="${CLIPROXY_SYNC_JQ:-@jq@}"
 CURL="${CLIPROXY_SYNC_CURL:-@curl@}"
 DEFAULT_MANAGEMENT_URL="@management_url@"
 SURPLUS_MARKETS_URL="${CLIPROXY_SURPLUS_MARKETS_URL:-https://api.surplusintelligence.ai/api/markets}"
-MIN_HEALTHY_FLOOR_OFFERS="${CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS:-3}"
 PRIMARY_PROVIDER_NAME="surplus-bulk"
 COOLED_SUFFIX="-cooled"
 POOL_ALIAS="surplus-bulk"
@@ -63,12 +62,6 @@ die() {
   exit 1
 }
 
-case "$MIN_HEALTHY_FLOOR_OFFERS" in
-'' | *[!0-9]*)
-  die "CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS must be a non-negative integer: $MIN_HEALTHY_FLOOR_OFFERS"
-  ;;
-esac
-
 for arg in "$@"; do
   case "$arg" in
   --dry-run) DRY_RUN=1 ;;
@@ -92,6 +85,13 @@ fi
 
 MANAGEMENT_URL="${CLIPROXY_MANAGEMENT_URL:-$DEFAULT_MANAGEMENT_URL}"
 MANAGEMENT_KEY="${CLIPROXY_MANAGEMENT_PASSWORD:-${CLIPROXY_MANAGEMENT_KEY:-}}"
+MIN_HEALTHY_FLOOR_OFFERS="${CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS:-3}"
+
+case "$MIN_HEALTHY_FLOOR_OFFERS" in
+'' | *[!0-9]*)
+  die "CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS must be a non-negative integer: $MIN_HEALTHY_FLOOR_OFFERS"
+  ;;
+esac
 
 # Keys go to curl through a config file descriptor, never through argv.
 curl_bearer() {
@@ -128,14 +128,13 @@ fetch_markets() {
 }
 
 fetch_market_detail() {
-  local model="$1" safe_name cache_file encoded
-  safe_name="${model//[^A-Za-z0-9._-]/_}"
-  cache_file="${DETAIL_CACHE_DIR}/${safe_name}.json"
+  local model="$1" encoded cache_file
+  encoded="$("$JQ" -rn --arg m "$model" '$m | @uri')"
+  cache_file="${DETAIL_CACHE_DIR}/${encoded}.json"
   if [ -f "$cache_file" ]; then
     cat "$cache_file"
     return 0
   fi
-  encoded="$("$JQ" -rn --arg m "$model" '$m | @uri')"
   if "$CURL" -sS --fail --max-time 15 "${SURPLUS_MARKETS_URL%/}/${encoded}" >"$cache_file"; then
     cat "$cache_file"
     return 0
@@ -153,8 +152,8 @@ healthy_floor_offer_count() {
         | select(
             (.discount_pct // 0) >= $min_disc
             and .healthy == true
-            and (.available == true or (has("available") | not))
-            and (.trusted == true or (has("trusted") | not))
+            and .available == true
+            and .trusted == true
           )
       ] | length
     else

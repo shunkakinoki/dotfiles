@@ -128,10 +128,12 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
    `openai-gpt-oss-20b`.
 
 `cliproxy-sync-surplus-models` applies the same rule to live `/api/markets`
-list prices on both floors and verifies live healthy trusted offers at the
-tier's discount floor before advertising new models. It skips models already
-managed in `surplus-bulk-cooled`, prunes any cooled-sibling duplicates from
-uncooled `surplus-bulk`, and never removes other already-advertised models.
+list prices on both floors and verifies live healthy available trusted offer
+depth (`CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS`, default `3`; set to `0` to skip
+detail offer checks) at the tier's discount floor before advertising new
+models. It skips models already managed in `surplus-bulk-cooled`, prunes any
+cooled-sibling duplicates from uncooled `surplus-bulk`, and never removes
+other already-advertised models.
 
 Remaining eligible bulk models and DeepSeek spillover use `/min99/v1`
 cross-model fallbacks in this order:
