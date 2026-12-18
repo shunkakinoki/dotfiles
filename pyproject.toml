@@ -12,7 +12,7 @@ tools = [
   "claude-swap>=1.5.0",
   "git-remote-s3>=0.4.2",
   "graphifyy>=0.9.129",
-  "huggingface-hub[mcp]>=2.6.0",
+  "huggingface-hub[mcp]>=2.7.0",
   "marker-pdf>=2.2.1",
   "mempalace>=3.12.0",
   "mistral-vibe>=3.2.2",
@@ -27,7 +27,7 @@ tools = [
 hermes = [
   "python-telegram-bot[webhooks]>=22.8,<23",
   "croniter>=7.0.0,<8",
-  "fastapi[standard]>=0.166.0",
+  "fastapi[standard]>=0.167.0",
   "uvicorn>=0.56.0",
 ]
 
