@@ -1801,6 +1801,8 @@ openai-compatibility:
   # Isolated last-resort openrouter/free router fallback when all 4 explicit
   # NVIDIA :free tiers fail. Separate auth prevents upstream model 403/429/502
   # from poisoning paid openrouter or the NVIDIA free tiers; never serves priority:free.
+  # Keep 403 as action: "continue" because openrouter/free fans out across multiple
+  # backends and a single backend 403 must not quarantine the whole router auth.
   - name: "openrouter-free-fallback"
     priority: 95
     base-url: "__OPENROUTER_BASE_URL__"
@@ -1811,7 +1813,7 @@ openai-compatibility:
         match: ["Model is unavailable"]
         action: "continue-and-cooldown"
       - status: 403
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 404
         action: "continue-and-cooldown"
       - status: 410

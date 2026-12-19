@@ -1856,10 +1856,14 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
   grep -Fq "request-retry: 0" <<<"$presets" || { echo "missing request-retry: 0 in $file openrouter-presets"; exit 1; }
   printf "%s\n" "$presets" | grep -A1 "status: 401" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 401 cooldown in $file openrouter-presets"; exit 1; }
   or_free_fb=$(sed -n "/name: \"openrouter-free-fallback\"/,/^  - name:/p" "$PWD/$file")
+  printf "%s\n" "$or_free_fb" | grep -A1 "status: 403" | grep -Fq "action: \"continue\"" || { echo "missing 403 continue in $file openrouter-free-fallback"; exit 1; }
   printf "%s\n" "$or_free_fb" | grep -A1 "status: 404" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 404 cooldown in $file openrouter-free-fallback"; exit 1; }
-  for provider in openrouter-presets openrouter-free openrouter-free-2 openrouter-free-3 openrouter-free-4 openrouter openrouter-free-fallback; do
+  for provider in openrouter-presets openrouter-free openrouter-free-2 openrouter-free-3 openrouter-free-4 openrouter; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     printf "%s\n" "$section" | grep -A1 "status: 403" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 403 cooldown in $file $provider"; exit 1; }
+  done
+  for provider in openrouter-presets openrouter-free openrouter-free-2 openrouter-free-3 openrouter-free-4 openrouter openrouter-free-fallback; do
+    section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     printf "%s\n" "$section" | grep -A1 "status: 410" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 410 cooldown in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 429" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 429 cooldown in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 502" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 502 cooldown in $file $provider"; exit 1; }
