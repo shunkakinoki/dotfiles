@@ -468,6 +468,32 @@
             }
           ]
         },
+        "qwen3-32b": {
+          "name": "Qwen3 32b (via shunkakinoki's CLIProxy)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 32000,
+            "output": 8000
+          },
+          "cost": [
+            {
+              "input": 0.12,
+              "output": 0.4,
+              "cache": {
+                "read": 0.09,
+                "write": 0.12
+              }
+            }
+          ]
+        },
         "qwen3-next-80b-a3b-instruct": {
           "name": "Qwen3 Next 80b A3b Instruct (via shunkakinoki's CLIProxy)",
           "capabilities": {
@@ -597,6 +623,9 @@
         "gemma-4-31b-it": {
           "name": "Gemma 4 31b It (via shunkakinoki's CLIProxy)"
         },
+        "gemma-3-27b-it": {
+          "name": "Gemma 3 27b It (via shunkakinoki's CLIProxy)"
+        },
         "gemma-3-12b-it": {
           "name": "Gemma 3 12b It (via shunkakinoki's CLIProxy)"
         },
@@ -637,6 +666,9 @@
         },
         "ministral-3-8b-instruct": {
           "name": "Ministral 3 8b Instruct (via shunkakinoki's CLIProxy)"
+        },
+        "ministral-3-3b-instruct": {
+          "name": "Ministral 3 3b Instruct (via shunkakinoki's CLIProxy)"
         },
         "voxtral-small-24b-2507": {
           "name": "Voxtral Small 24b.2507 (via shunkakinoki's CLIProxy)"
@@ -986,6 +1018,32 @@
             }
           ]
         },
+        "qwen3-32b": {
+          "name": "Qwen3 32b (via local CLIProxyAPI)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 32000,
+            "output": 8000
+          },
+          "cost": [
+            {
+              "input": 0.12,
+              "output": 0.4,
+              "cache": {
+                "read": 0.09,
+                "write": 0.12
+              }
+            }
+          ]
+        },
         "qwen3-next-80b-a3b-instruct": {
           "name": "Qwen3 Next 80b A3b Instruct (via local CLIProxyAPI)",
           "capabilities": {
@@ -1115,6 +1173,9 @@
         "gemma-4-31b-it": {
           "name": "Gemma 4 31b It (via local CLIProxyAPI)"
         },
+        "gemma-3-27b-it": {
+          "name": "Gemma 3 27b It (via local CLIProxyAPI)"
+        },
         "gemma-3-12b-it": {
           "name": "Gemma 3 12b It (via local CLIProxyAPI)"
         },
@@ -1155,6 +1216,9 @@
         },
         "ministral-3-8b-instruct": {
           "name": "Ministral 3 8b Instruct (via local CLIProxyAPI)"
+        },
+        "ministral-3-3b-instruct": {
+          "name": "Ministral 3 3b Instruct (via local CLIProxyAPI)"
         },
         "voxtral-small-24b-2507": {
           "name": "Voxtral Small 24b.2507 (via local CLIProxyAPI)"

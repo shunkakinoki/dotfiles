@@ -215,7 +215,7 @@ eligible_models_for_tier() {
           )
         | select(((.best_input_per_1m // 999999) * 0.9 + (.best_output_per_1m // 999999) * 0.1) <= 1000)
         | select((((.direct_input_per_1m // 999999999) * 0.9 + (.direct_output_per_1m // 999999999) * 0.1) * $multiplier) <= 1000)
-        | select((.model // "") | test("^(qwen|gemma-4|openai-gpt-oss|nvidia-nemotron-3|deepseek|devstral|kimi|glm)"; "i"))
+        | select((.model // "") | test("^(qwen|gemma-[34]|openai-gpt-oss|nvidia-nemotron|ministral|deepseek|devstral|kimi|glm)"; "i"))
         | select((.model // "") | test("(image|video|t2v|i2v|vision|\\bvl\\b|uncensored|embed|tts|asr|audio|speech|whisper|realtime|e2ee|thinking-only)"; "i") | not)
         | .model
       ]

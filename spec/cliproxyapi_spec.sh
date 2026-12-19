@@ -389,7 +389,7 @@ End
 # Over-cap /min99 pools kept routable by operator decision. The cap check warns
 # on these; any other over-cap route fails.
 surplus_known_over_cap_min99() {
-  echo "gemma-4-31b-it gemma-4-26b-a4b-it nvidia-nemotron-3-super-120b voxtral-small-24b-2507 openai-gpt-oss-safeguard-20b qwen3-coder-30b-a3b-instruct ministral-3-8b-instruct qwen3-235b-a22b-2507 qwen3-coder-next qwen3-next-80b-a3b-instruct"
+  echo "gemma-4-31b-it gemma-4-26b-a4b-it nvidia-nemotron-3-super-120b voxtral-small-24b-2507 openai-gpt-oss-safeguard-20b qwen3-coder-30b-a3b-instruct qwen3-32b ministral-3-8b-instruct qwen3-235b-a22b-2507 qwen3-coder-next qwen3-next-80b-a3b-instruct"
 }
 
 # Approved /min98 step-downs whose agent-blended cost (98% input at 50% cache
@@ -731,10 +731,10 @@ core = JSON.parse(File.read("models.json"))
 deepseek = [core.fetch("deepseek-flash"), "deepseek-v4.1-flash", "deepseek-v4-flash"]
 min99_eligible = %w[
   openai-gpt-oss-120b qwen3-235b-a22b-2507 qwen3-coder-next
-  qwen3-coder-30b-a3b-instruct qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b
+  qwen3-coder-30b-a3b-instruct qwen3-32b qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b
   nvidia-nemotron-3-nano-30b-a3b gemma-4-26b-a4b-it
   openai-gpt-oss-20b openai-gpt-oss-safeguard-20b
-  gemma-4-31b-it gemma-4-31b gemma-3-12b-it gemma-3-4b-it ministral-3-8b-instruct
+  gemma-4-31b-it gemma-4-31b gemma-3-27b-it gemma-3-12b-it gemma-3-4b-it ministral-3-8b-instruct ministral-3-3b-instruct
   voxtral-small-24b-2507 nvidia-nemotron-nano-9b-v2 glm-4.7-flash
 ]
 min98_eligible = %w[
