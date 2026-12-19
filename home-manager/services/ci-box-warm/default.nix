@@ -21,7 +21,7 @@ let
       "kamino15"
     ];
   runWarm = pkgs.replaceVars ./run.sh {
-    inherit (pkgs) findutils jq;
+    inherit (pkgs) findutils git jq;
     bunBin = "${homeDir}/.bun/bin/bun";
   };
 in
