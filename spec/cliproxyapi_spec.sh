@@ -1707,6 +1707,11 @@ liquid_floors = min99_liquid_floors + %w[
   surplus-bulk-min98
   surplus-bulk-min97
 ]
+supply_cooldown_503_tiers = %w[
+  surplus-bulk-cooled
+  surplus-bulk-fallback
+  surplus-deepseek-bulk-fallback
+]
 %w[config.tpl.yaml config.template.yaml].each do |file|
   config = YAML.safe_load(File.read("config/cliproxyapi/#{file}"), aliases: true)
   config.fetch("openai-compatibility").each do |provider|
@@ -1724,7 +1729,15 @@ liquid_floors = min99_liquid_floors + %w[
                 [404, "no_healthy_trusted_sellers", dry_action],
                 [502, nil, "continue"],
                 [503, nil, "continue"], [504, nil, "continue"]]
-    if rules.any? { |r| r["status"] == 503 && r["action"] == cool }
+    if supply_cooldown_503_tiers.include?(name)
+      expected << [503, "minimum_discount_supply_cooldown", cool]
+      supply_503_idx = rules.index { |r| r["status"] == 503 && r["match"] == ["minimum_discount_supply_cooldown"] && r["action"] == cool }
+      gen_503_idx = rules.index { |r| r["status"] == 503 && r["match"].nil? && r["action"] == "continue" }
+      abort "#{file} #{name}: expected 503 minimum_discount_supply_cooldown cooldown ahead of generic 503 continue" unless supply_503_idx && gen_503_idx && supply_503_idx < gen_503_idx
+      if rules.any? { |r| r["status"] == 503 && r["action"] == cool && r["match"] != ["minimum_discount_supply_cooldown"] }
+        abort "#{file} #{name}: only 503 minimum_discount_supply_cooldown may cool down"
+      end
+    elsif rules.any? { |r| r["status"] == 503 && r["action"] == cool }
       abort "#{file} #{name}: 503 must never cool down provider auth"
     end
     if min99_liquid_floors.include?(name)
@@ -1769,7 +1782,7 @@ When call check_surplus_errors
 The status should be success
 End
 
-It 'avoids generic 502/503/504 blackouts and 503 auth cooldowns while cooling dry 404 Surplus tiers and OpenRouter spend limits'
+It 'avoids generic 502/503/504 blackouts while cooling dry 404/503 supply-cooldown Surplus tiers and OpenRouter spend limits'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
   for provider in surplus; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
@@ -1798,7 +1811,15 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     printf "%s\n" "$section" | grep -A1 "status: 500" | grep -Fq "action: \"continue\"" || { echo "missing generic 500 continue in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 502" | grep -Fq "action: \"continue\"" || { echo "missing 502 continue in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 503" | grep -Fq "action: \"continue\"" || { echo "missing generic 503 continue in $file $provider"; exit 1; }
-    if printf "%s\n" "$section" | grep -A4 "status: 503" | grep -Fq "continue-and-cooldown"; then echo "unexpected 503 cooldown in $file $provider"; exit 1; fi
+    case "$provider" in
+      surplus-bulk-cooled|surplus-bulk-fallback|surplus-deepseek-bulk-fallback)
+        printf "%s\n" "$section" | grep -A3 "status: 503" | grep -Fq "minimum_discount_supply_cooldown" || { echo "missing 503 supply cooldown match in $file $provider"; exit 1; }
+        printf "%s\n" "$section" | grep -A3 "status: 503" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 503 supply cooldown action in $file $provider"; exit 1; }
+        ;;
+      *)
+        if printf "%s\n" "$section" | grep -A4 "status: 503" | grep -Fq "continue-and-cooldown"; then echo "unexpected 503 cooldown in $file $provider"; exit 1; fi
+        ;;
+    esac
     printf "%s\n" "$section" | grep -A1 "status: 504" | grep -Fq "action: \"continue\"" || { echo "missing 504 continue in $file $provider"; exit 1; }
   done
   for provider in surplus-deepseek; do
@@ -1940,9 +1961,12 @@ end
   rules = provider.fetch("request-scoped-errors")
   expected_404_action = cool_404 ? "continue-and-cooldown" : "continue"
   has_404 = rules.any? { |r| r["status"] == 404 && r["action"] == expected_404_action && Array(r["match"]).include?("minimum_discount_not_met") && Array(r["match"]).include?("no_healthy_sellers") }
-  has_503_cool = rules.any? { |r| r["status"] == 503 && r["action"] == "continue-and-cooldown" }
+  supply_503_idx = rules.index { |r| r["status"] == 503 && r["match"] == ["minimum_discount_supply_cooldown"] && r["action"] == "continue-and-cooldown" }
+  gen_503_idx = rules.index { |r| r["status"] == 503 && r["match"].nil? && r["action"] == "continue" }
+  has_other_503_cool = rules.any? { |r| r["status"] == 503 && r["action"] == "continue-and-cooldown" && r["match"] != ["minimum_discount_supply_cooldown"] }
   abort "#{tier} expected 404 dry action #{expected_404_action}" unless has_404
-  abort "#{tier} must not cool down on 503" if has_503_cool
+  abort "#{tier} must cool down on 503 minimum_discount_supply_cooldown ahead of generic 503 continue" unless supply_503_idx && gen_503_idx && supply_503_idx < gen_503_idx
+  abort "#{tier} must not cool down on other 503 errors" if has_other_503_cool
   models = provider.fetch("models")
   abort "#{tier} must target only #{target}" unless models.map { |m| m["name"] }.uniq == [target]
   abort "#{tier} must not self-alias #{target}" if models.any? { |m| m["alias"] == target }
@@ -1995,6 +2019,13 @@ doc.fetch("openai-compatibility").each do |provider|
         %w[minimum_discount_not_met no_healthy_sellers no_healthy_trusted_sellers].all? { |m| Array(r["match"]).include?(m) }
     end
     abort "anti-amplification violated on #{name}: cross-model fallback must cool down on dry 404 errors" unless cools_dry_404
+    supply_503_idx = rules.index do |r|
+      r["status"] == 503 &&
+        r["action"] == "continue-and-cooldown" &&
+        Array(r["match"]).include?("minimum_discount_supply_cooldown")
+    end
+    gen_503_idx = rules.index { |r| r["status"] == 503 && r["match"].nil? && r["action"] == "continue" }
+    abort "anti-amplification violated on #{name}: cross-model fallback must cool down on 503 minimum_discount_supply_cooldown ahead of generic 503 continue" unless supply_503_idx && gen_503_idx && supply_503_idx < gen_503_idx
   end
 
   per_route_attempts = key_fanout * (1 + retry_count)
@@ -2031,7 +2062,7 @@ End
 
 It 'rejects Surplus configs that reintroduce sharded keys, non-zero retries, uncooled fallbacks, or stacked fan-out'
 check_surplus_anti_amplification_rejection() {
-  local tmp_cfg rc1=0 rc2=0 rc3=0 rc4=0
+  local tmp_cfg rc1=0 rc2=0 rc3=0 rc4=0 rc5=0
   tmp_cfg=$(mktemp)
   cat >"$tmp_cfg" <<'YAML'
 openai-compatibility:
@@ -2062,6 +2093,11 @@ openai-compatibility:
       - status: 404
         match: ["minimum_discount_not_met", "no_healthy_sellers", "no_healthy_trusted_sellers"]
         action: "continue"
+      - status: 503
+        match: ["minimum_discount_supply_cooldown"]
+        action: "continue-and-cooldown"
+      - status: 503
+        action: "continue"
     models:
       - name: "qwen3-235b-a22b-2507"
         alias: "openai-gpt-oss-120b"
@@ -2076,6 +2112,11 @@ openai-compatibility:
       - status: 404
         match: ["minimum_discount_not_met", "no_healthy_sellers", "no_healthy_trusted_sellers"]
         action: "continue-and-cooldown"
+      - status: 503
+        match: ["minimum_discount_supply_cooldown"]
+        action: "continue-and-cooldown"
+      - status: 503
+        action: "continue"
     models:
       - name: "qwen3-235b-a22b-2507"
         alias: "openai-gpt-oss-120b"
@@ -2086,13 +2127,34 @@ openai-compatibility:
       - status: 404
         match: ["minimum_discount_not_met", "no_healthy_sellers", "no_healthy_trusted_sellers"]
         action: "continue-and-cooldown"
+      - status: 503
+        match: ["minimum_discount_supply_cooldown"]
+        action: "continue-and-cooldown"
+      - status: 503
+        action: "continue"
     models:
       - name: "gemma-4-31b-it"
         alias: "openai-gpt-oss-120b"
 YAML
   check_surplus_anti_amplification "$tmp_cfg" || rc4=$?
+  cat >"$tmp_cfg" <<'YAML'
+openai-compatibility:
+  - name: "surplus-bulk-fallback"
+    request-retry: 0
+    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
+    request-scoped-errors:
+      - status: 404
+        match: ["minimum_discount_not_met", "no_healthy_sellers", "no_healthy_trusted_sellers"]
+        action: "continue-and-cooldown"
+      - status: 503
+        action: "continue"
+    models:
+      - name: "qwen3-235b-a22b-2507"
+        alias: "openai-gpt-oss-120b"
+YAML
+  check_surplus_anti_amplification "$tmp_cfg" || rc5=$?
   rm -f "$tmp_cfg"
-  [ "$rc1" -ne 0 ] && [ "$rc2" -ne 0 ] && [ "$rc3" -ne 0 ] && [ "$rc4" -ne 0 ]
+  [ "$rc1" -ne 0 ] && [ "$rc2" -ne 0 ] && [ "$rc3" -ne 0 ] && [ "$rc4" -ne 0 ] && [ "$rc5" -ne 0 ]
 }
 When call check_surplus_anti_amplification_rejection
 The status should be success
@@ -2100,6 +2162,7 @@ The stderr should include 'must bind single primary key'
 The stderr should include 'request-retry must be 0'
 The stderr should include 'cross-model fallback must cool down on dry 404 errors'
 The stderr should include '2 cross-model fallback routes > 1'
+The stderr should include 'cross-model fallback must cool down on 503 minimum_discount_supply_cooldown ahead of generic 503 continue'
 End
 
 It 'renders FreeLLMAPI credentials with default loopback base URL and direct proxy when configured'

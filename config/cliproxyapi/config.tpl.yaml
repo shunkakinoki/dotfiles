@@ -660,8 +660,9 @@ openai-compatibility:
       - name: "__NEMOTRON_9B__"
         alias: "__NEMOTRON_9B__"
   # Dry/thin /min99 bulk pool: chronically dry or restricted /min99 models cool
-  # down on 404 minimum_discount_not_met so they do not storm, while 503 stays
-  # continue so no-seller responses never black out the provider auth for hours.
+  # down on 404 minimum_discount_not_met and 503 minimum_discount_supply_cooldown
+  # so they do not storm, while generic 503 stays continue so no-seller
+  # responses never black out the provider auth for hours.
   - name: "surplus-bulk-cooled"
     priority: 305
     prefix: "surplus-bulk"
@@ -713,6 +714,10 @@ openai-compatibility:
         action: "continue"
       - status: 502
         action: "continue"
+      - status: 503
+        match:
+          - "minimum_discount_supply_cooldown"
+        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
       - status: 504
@@ -886,10 +891,10 @@ openai-compatibility:
       - name: "__GPT_OSS_20B__"
         alias: "__GPT_OSS_20B__"
   # Single cooled cross-model /min99 fallback strictly below same-model
-  # step-down (<= 295). Keeping one primary-key, request-retry: 0, 404-cooled
-  # fallback avoids stacked /min99 retry amplification against the shared
-  # Surplus account rate limit. gpt-6-luna is excluded from all Surplus bulk
-  # tiers and served exclusively via Codex OAuth.
+  # step-down (<= 295). Keeping one primary-key, request-retry: 0, 404/503
+  # supply-cooldown fallback avoids stacked /min99 retry amplification against
+  # the shared Surplus account rate limit. gpt-6-luna is excluded from all
+  # Surplus bulk tiers and served exclusively via Codex OAuth.
   - name: "surplus-bulk-fallback"
     priority: 295
     base-url: "https://api.surplusintelligence.ai/min99/v1"
@@ -943,6 +948,10 @@ openai-compatibility:
         action: "continue"
       - status: 502
         action: "continue"
+      - status: 503
+        match:
+          - "minimum_discount_supply_cooldown"
+        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
       - status: 504
@@ -1366,6 +1375,10 @@ openai-compatibility:
         action: "continue"
       - status: 502
         action: "continue"
+      - status: 503
+        match:
+          - "minimum_discount_supply_cooldown"
+        action: "continue-and-cooldown"
       - status: 503
         action: "continue"
       - status: 504
