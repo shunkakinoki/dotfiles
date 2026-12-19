@@ -91,17 +91,23 @@ Every active Surplus bulk provider (`surplus-bulk*`, `surplus-deepseek*`)
 follows one cost rule, except the named over-cap `/min99/v1` deep pools below,
 which the cross-model fallback tiers and DeepSeek spillover route to: the **worst-case blended price** (90% input + 10% output
 at the tier's discount floor) must be **`<= $1.00 / 1B`**. Surplus only accepts
-whole-number floors, so `/min99/v1` is the tightest tier; only `/min99/v1` and
-`/min98/v1` are used. `spec/cliproxyapi_spec.sh` verifies it:
+whole-number floors, so `/min99/v1` is the tightest tier; `/min99/v1`,
+`/min98/v1`, and `/min97/v1` are used. `scripts/llm-update.sh` automatically
+derives the `/min98/v1` and `/min97/v1` model lists from `surplus-bulk` +
+`surplus-bulk-cooled` and `config/tokscale/custom-pricing.json` so every
+step-down model satisfies agent-blended cost (`98%` input at `50%` cache read +
+`2%` output) `<= $1.00 / 1B` and `0%`-cache (`98/2`) cost `<= $1.50 / 1B`.
+`spec/cliproxyapi_spec.sh` verifies it:
 
 ```
 worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1 - min_pct / 100)
 ```
 
 1. Try the exact model on `/min99/v1` (`surplus-bulk` / `surplus-bulk-cooled`,
-   priority `305`), with `/min98/v1` (`surplus-bulk-min98`, priority `304`,
-   currently disabled while `[98%, 99%)` offers are dry) reserved for models
-   without redundant identical `/min99` offer pools.
+   priority `305`), then automatically step down to `/min98/v1`
+   (`surplus-bulk-min98`, priority `304`) and `/min97/v1`
+   (`surplus-bulk-min97`, priority `303`) for models whose exact pricing proves
+   `<= $1.00 / 1B` agent-blended and `<= $1.50 / 1B` `0%`-cache (`98/2`).
    Cross-model fallbacks run strictly below same-model step-down (`<= 295`).
 2. Keep native Claude, Grok, and flagship GPT models out of the bulk catalog.
    `gpt-6-luna` is served only via Codex OAuth.
@@ -119,13 +125,17 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
      (`$1.36`), `qwen3-coder-30b-a3b-instruct` (`$1.43`),
      `ministral-3-8b-instruct` (`$1.50`), `qwen3-235b-a22b-2507` (`$1.69`),
      `qwen3-coder-next` (`$1.88`), `qwen3-next-80b-a3b-instruct` (`$1.96`).
-   - **`/min98/v1`**: `gemma-3-4b-it` (`$0.99`) under the 90/10 0%-cache cap,
-     plus named cache-blended `<= $1.00 / 1B` exceptions `glm-4.7-flash`
-     (`$0.84` blended) and `nvidia-nemotron-3-nano-30b-a3b` (`$0.80` blended).
-     `openai-gpt-oss-120b` (`$1.86 / 1B` 0%-cache) and `openai-gpt-oss-20b` stay
-     `/min99/v1`-only because their `>=99%`, `>=98%`, and `>=97%` seller pools
-     are identical and lower floors only multiply `503` RPM into account-wide
-     `429` cooldowns.
+   - **`/min98/v1`** (auto-derived by `scripts/llm-update.sh`, agent-blended
+     `<= $1.00 / 1B` and `0%`-cache `98/2` `<= $1.50 / 1B`):
+     `openai-gpt-oss-120b` (`$0.909` blended / `$1.492` 0%-cache),
+     `openai-gpt-oss-20b` (`$0.526` / `$0.648`),
+     `gemma-3-4b-it` (`$0.673` / `$0.918`),
+     `nvidia-nemotron-nano-9b-v2` (`$0.768` / `$1.268`),
+     `nvidia-nemotron-3-nano-30b-a3b` (`$0.802` / `$1.272`), and
+     `glm-4.7-flash` (`$0.842` / `$1.346`).
+   - **`/min97/v1`** (auto-derived by `scripts/llm-update.sh`, agent-blended
+     `<= $1.00 / 1B` and `0%`-cache `98/2` `<= $1.50 / 1B`):
+     `openai-gpt-oss-20b` (`$0.788` blended / `$0.972` 0%-cache) only.
 4. Never silently downgrade high/medium coding models (including
    `qwen3-235b-a22b-2507`, `qwen3-coder-next`,
    `qwen3-next-80b-a3b-instruct`, `nvidia-nemotron-3-super-120b`, and
@@ -154,10 +164,10 @@ It skips models already managed in `surplus-bulk-cooled`, prunes any
 cooled-sibling duplicates from uncooled `surplus-bulk`, and never removes
 other already-advertised models.
 
-`surplus-bulk-min98` and `surplus-bulk-fallback` (`qwen3-235b-a22b-2507`) are
-disabled while live `[98%, 99%)` step-down and `/min99/v1` fallback offers are
-dry, so bulk requests route directly through `surplus-bulk` and
-`surplus-bulk-cooled` at `1.0x` upstream RPM without amplifying `503`s.
+`surplus-bulk-min98` and `surplus-bulk-min97` are active with
+`disable-cooling: true` and `action: "continue"` on transient capacity 404/503s
+within the `<= 3` active-route anti-amplification bound; `surplus-bulk-fallback`
+(`qwen3-235b-a22b-2507`) remains disabled while its `/min99/v1` sellers are dry.
 DeepSeek spillover (`surplus-deepseek-bulk-fallback`) targets liquid `/min99/v1`
 `openai-gpt-oss-120b` so dry `/min99` windows cool down immediately instead of
 amplifying `404` requests into account-wide `429` cooldowns.
@@ -339,7 +349,8 @@ above it is cooling down or unavailable.
 | Provider | Priority | DeepSeek / Surplus models served |
 | --- | --- | --- |
 | `surplus-bulk`, `surplus-bulk-cooled` | 305 | `/min99/v1` exact bulk IDs and shared `surplus-bulk` alias (`<= $1.00 / 1B` worst case, plus the named over-cap deep pools) |
-| `surplus-bulk-min98` | 304 | Disabled; `/min98/v1` step-down for `gemma-3-4b-it`, `glm-4.7-flash`, and `nvidia-nemotron-3-nano-30b-a3b` only |
+| `surplus-bulk-min98` | 304 | Auto-derived `/min98/v1` step-down (`<= $1.00/1B` blended, `<= $1.50/1B` 0%-cache): `openai-gpt-oss-120b`, `openai-gpt-oss-20b`, `gemma-3-4b-it`, `nvidia-nemotron-nano-9b-v2`, `nvidia-nemotron-3-nano-30b-a3b`, `glm-4.7-flash` |
+| `surplus-bulk-min97` | 303 | Auto-derived `/min97/v1` step-down (`<= $1.00/1B` blended, `<= $1.50/1B` 0%-cache): `openai-gpt-oss-20b` only |
 | `morph-deepseek` | 304 | `morph-dsv41flash-abliterated` -> `deepseek-v4.1-flash-uncensored` only |
 | `surplus-deepseek` | 301 | Disabled; `/min99/v1` `deepseek-v4.1-flash-1214` and `deepseek-v4-flash` aliased to `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1017`, `deepseek-v4-flash` |
 | `surplus-bulk-fallback` | 295 | Disabled; cross-model `/min99/v1` fallback (`qwen3-235b-a22b-2507`) for eligible bulk IDs |
