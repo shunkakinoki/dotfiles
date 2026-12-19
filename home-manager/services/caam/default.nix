@@ -15,6 +15,7 @@ in
   # On every home-manager activation: discover SSH peers into the sync pool
   # and enable auto-sync after backup/refresh.
   home.activation.caamSyncSetup = config.lib.dag.entryAfter [ "writeBoundary" ] ''
+    export PATH="${pkgs.jq}/bin:$PATH"
     $DRY_RUN_CMD ${pkgs.bash}/bin/bash "${./setup.sh}"
   '';
 

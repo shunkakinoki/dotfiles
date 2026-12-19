@@ -1228,10 +1228,10 @@ The output should include 'force-mapping: true'
 The status should be success
 End
 
-It 'keeps provider selection sticky for one hour per client session'
+It 'keeps provider selection sticky per client session'
 When run bash -c "sed -n '/^routing:/,/^[a-z]/p' '$PWD/config/cliproxyapi/config.template.yaml'"
 The output should include 'session-affinity: true'
-The output should include 'session-affinity-ttl: "15m"'
+The output should include 'session-affinity-ttl: "30m"'
 The output should include 'strategy: "round-robin"'
 The status should be success
 End
