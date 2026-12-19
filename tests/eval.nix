@@ -700,6 +700,11 @@ let
           && lib.hasInfix " disabled" candidate.home.activation.startKaminoHerdrServer.data
           && lib.hasInfix " disabled " candidate.home.activation.provisionKaminoT3Connect.data
           && !(candidate.systemd.user.timers ? t3-connect)
+          && !(candidate.systemd.user.services ? t3-connect)
+          && !(candidate.systemd.user.services ? t3-tmp-sweep)
+          && !(candidate.systemd.user.timers ? t3-tmp-sweep)
+          && !(candidate.systemd.user.services ? t3code)
+          && !(candidate.xdg.configFile ? "systemd/user/t3code.service.d/native-runtime.conf")
         ) ([ cfg ] ++ otherWarmConfigs);
         mkEvalCheck "home-kamino8" kamino.activationPackage;
       eval-home-kamino100 =

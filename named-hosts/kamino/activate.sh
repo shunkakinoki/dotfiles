@@ -223,6 +223,14 @@ start-herdr)
   "$systemctl_bin" --user daemon-reload || true
   if [ "$herdr_mode" = enabled ]; then
     "$systemctl_bin" --user enable --now herdr-server.service || true
+  else
+    # Removing a unit file leaves an already-running or failed unit loaded, so
+    # CI boxes stop, disable and clear every agent unit by name.
+    for unit in herdr-server.service t3code.service t3-connect.timer t3-connect.service t3-tmp-sweep.timer t3-tmp-sweep.service; do
+      "$systemctl_bin" --user stop -- "$unit" 2>/dev/null || true
+      "$systemctl_bin" --user disable -- "$unit" 2>/dev/null || true
+      "$systemctl_bin" --user reset-failed -- "$unit" 2>/dev/null || true
+    done
   fi
   if units=$("$systemctl_bin" --user list-unit-files --type=timer --state=enabled --no-legend 2>/dev/null); then
     while read -r unit _; do

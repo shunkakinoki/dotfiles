@@ -131,9 +131,10 @@ while IFS= read -r machine; do
     continue
   fi
   if [ "$(jq -r '.ci_box // false' <<<"$machine")" = true ]; then
-    # CI boxes must run no agent services, so a live Herdr server fails them.
-    probe='export XDG_RUNTIME_DIR=/run/user/0; id -un && hostname && /root/.nix-profile/bin/tmux -V && /root/.nix-profile/bin/zellij --version && ! /usr/bin/systemctl --user is-active --quiet herdr-server'
-    expected_lines=4
+    # CI boxes must run no agent services. The state is printed rather than
+    # negated so a failed user-bus query fails verify instead of passing it.
+    probe='export XDG_RUNTIME_DIR=/run/user/0; id -un && hostname && /root/.nix-profile/bin/tmux -V && /root/.nix-profile/bin/zellij --version && { /usr/bin/systemctl --user is-active herdr-server || true; }'
+    expected_lines=5
     version_count=2
     pass_reason='identity, tmux and Zellij verified; no Herdr server'
   else
@@ -161,6 +162,10 @@ while IFS= read -r machine; do
     reason='SSH hostname differs from declaration'
   elif "$missing_version" || { [ "$expected_lines" -eq 6 ] && [ "${lines[5]}" != active ]; }; then
     reason='tools or Herdr service not healthy'
+  elif [ "$expected_lines" -eq 5 ] && [ "${lines[4]}" = active ]; then
+    reason='CI box runs a Herdr server; it must run no agent services'
+  elif [ "$expected_lines" -eq 5 ] && [ "${lines[4]}" != inactive ] && [ "${lines[4]}" != unknown ]; then
+    reason='CI box Herdr server not confirmed stopped'
   else
     jq -c '. + {status: "pass", node_id: $id, reason: $reason, versions: $versions}' \
       --arg id "$node_id" --arg reason "$pass_reason" --argjson versions "$(printf '%s\n' "${versions[@]}" | jq -Rsc 'split("\n")[:-1]')" <<<"$result" >>"$results"

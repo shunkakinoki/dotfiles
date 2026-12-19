@@ -158,6 +158,9 @@ kamino-fleet verify 'kamino*'              # all declared names must be present
 Verification requires an authenticated Tailscale client with visibility/access to
 the targets. It checks unique device IDs, exact tailnet DNS names, online state,
 trusted SSH, root login, the OS hostname, tool versions and the Herdr server.
+CI boxes (`ci_box` in the inventory, kamino8-15) run no agent services: verify
+checks tmux and Zellij there and fails the box if `herdr-server` is active or its
+state cannot be queried.
 Checks run with at most eight concurrent SSH probes. Missing, offline, duplicate,
 untrusted, or unhealthy machines fail; an empty selector also fails. With only a
 few machines deployed, select those names rather than verifying all 101 declared
@@ -426,7 +429,7 @@ tailscale ssh root@kamino1 -t 'zellij attach -c work'
 | `tailnet policy does not permit you to SSH as user` | Connect as `root@kamino1`; the policy only grants root. |
 | SSH timeout or refused connection | Device online status, `--ssh=true` on the node, and the tailnet SSH policy. |
 | Changed host key | The node was re-enrolled or its state cloned; investigate before trusting it. |
-| SSH works but fleet verification fails | Exact root/hostname identity, Herdr service, tool versions and duplicate Tailscale IDs. |
+| SSH works but fleet verification fails | Exact root/hostname identity, Herdr service (stopped on CI boxes, running elsewhere), tool versions and duplicate Tailscale IDs. |
 
 ## Runtime and persistence proof
 
