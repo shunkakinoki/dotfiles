@@ -250,11 +250,12 @@ The output should include 'Eligible Surplus models for surplus-bulk-min98 (min98
 The contents of file "$CURL_LOG" should not include 'PATCH '
 End
 
-It 'syncs price-capped models into /min98 and keeps high-direct models min99-only'
+It 'syncs price-capped models into /min98 only with incremental offers and keeps high-direct models min99-only'
 When run bash -c 'FAKE_MULTI_FLOOR=1 HOME="$1" bash "$1/sync-surplus-models.sh"' _ "$TEMP_SYNC"
 The status should be success
 The output should include 'Added 2 Surplus model(s) to surplus-bulk: qwen-3-8-27b, qwen3.6-27b'
-The output should include 'Added 2 Surplus model(s) to surplus-bulk-min98: deepseek-v3.2, qwen-3-8-27b'
+The output should include 'Added 1 Surplus model(s) to surplus-bulk-min98: deepseek-v3.2'
+The output should include 'Skipped 1 Surplus model(s) for surplus-bulk-min98 (<3 healthy >=98% offers): qwen-3-8-27b'
 The output should not include 'min97'
 The output should not include 'min96'
 The contents of file "$CURL_LOG" should not include '"name":"surplus-bulk-min97"'
@@ -265,7 +266,7 @@ The contents of file "$CURL_LOG" should include '"name":"deepseek-v3.2","alias":
 The contents of file "$CURL_LOG" should include '"name":"deepseek-v3.2","alias":"deepseek-v3.2"'
 End
 
-It 'keeps high-direct-price models out of surplus-bulk-min98 PATCH payloads and fetches markets once'
+It 'keeps high-direct-price and identical-pool /min99 models out of surplus-bulk-min98 PATCH payloads and fetches markets once'
 When run bash -c '
   FAKE_MULTI_FLOOR=1 HOME="$1" bash "$1/sync-surplus-models.sh" >/dev/null
   markets_fetches=$(grep -c "^GET .*/api/markets$" "$CURL_LOG")
@@ -273,18 +274,20 @@ When run bash -c '
   echo "markets_fetches=${markets_fetches}"
   echo "min98_has_deepseek=$(printf "%s" "$min98_patch" | jq -r "[.value.models[].name] | index(\"deepseek-v3.2\") != null")"
   echo "min98_has_qwen36=$(printf "%s" "$min98_patch" | jq -r "[.value.models[].name] | index(\"qwen3.6-27b\") != null")"
+  echo "min98_has_qwen27b=$(printf "%s" "$min98_patch" | jq -r "[.value.models[].name] | index(\"qwen-3-8-27b\") != null")"
 ' _ "$TEMP_SYNC"
 The status should be success
 The output should include 'markets_fetches=1'
 The output should include 'min98_has_deepseek=true'
 The output should include 'min98_has_qwen36=false'
+The output should include 'min98_has_qwen27b=false'
 End
 
-It 'skips cooled models and 0/thin-offer models, prunes cooled duplicates, and preserves valid routes'
+It 'skips cooled models and 0/thin-offer models, prunes cooled duplicates, and avoids redundant min98 duplication'
 When run bash -c '
   FAKE_COOLED_SCENARIO=1 FAKE_COOLED_DUPLICATES=1 HOME="$1" bash "$1/sync-surplus-models.sh" || exit 1
   bulk_patch=$(grep "^BODY .*\"name\":\"surplus-bulk\"" "$CURL_LOG" | sed "s/^BODY //")
-  min98_patch=$(grep "^BODY .*\"name\":\"surplus-bulk-min98\"" "$CURL_LOG" | sed "s/^BODY //")
+  min98_patch=$(grep "^BODY .*\"name\":\"surplus-bulk-min98\"" "$CURL_LOG" | sed "s/^BODY //" || true)
   echo "bulk_has_gpt_oss_120b=$(printf "%s" "$bulk_patch" | jq -r "[.value.models[].name] | index(\"openai-gpt-oss-120b\") != null")"
   echo "bulk_has_qwen235b=$(printf "%s" "$bulk_patch" | jq -r "[.value.models[].name] | index(\"qwen3-235b-a22b-2507\") != null")"
   echo "bulk_has_liquid_new=$(printf "%s" "$bulk_patch" | jq -r "[.value.models[].name] | index(\"qwen3-liquid-new\") != null")"
@@ -294,14 +297,13 @@ When run bash -c '
   echo "bulk_has_thin_offer=$(printf "%s" "$bulk_patch" | jq -r "[.value.models[].name] | index(\"qwen3-thin-offer\") != null")"
   echo "bulk_has_no_provider=$(printf "%s" "$bulk_patch" | jq -r "[.value.models[].name] | index(\"qwen3-no-provider-ge99\") != null")"
   echo "bulk_has_untrusted_provider=$(printf "%s" "$bulk_patch" | jq -r "[.value.models[].name] | index(\"qwen3-untrusted-provider-ge99\") != null")"
-  echo "min98_has_glm47=$(printf "%s" "$min98_patch" | jq -r "[.value.models[].name] | index(\"glm-4.7-flash\") != null")"
-  echo "min98_has_nemotron30b=$(printf "%s" "$min98_patch" | jq -r "[.value.models[].name] | index(\"nvidia-nemotron-3-nano-30b-a3b\") != null")"
-  echo "min98_has_liquid_new=$(printf "%s" "$min98_patch" | jq -r "[.value.models[].name] | index(\"qwen3-liquid-new\") != null")"
+  echo "min98_patched=$([ -n "$min98_patch" ] && echo true || echo false)"
 ' _ "$TEMP_SYNC"
 The status should be success
 The output should include 'Removed 2 cooled duplicate model(s) from surplus-bulk: glm-4.7-flash, nvidia-nemotron-3-nano-30b-a3b'
 The output should include 'Added 1 Surplus model(s) to surplus-bulk: qwen3-liquid-new'
 The output should include 'Skipped 2 Surplus model(s) for surplus-bulk (<3 healthy >=99% offers): qwen3-thin-offer, qwen3-zero-offer'
+The output should include 'Skipped 3 Surplus model(s) for surplus-bulk-min98 (<3 healthy >=98% offers): qwen3-liquid-new, qwen3-thin-offer, qwen3-zero-offer'
 The output should include 'bulk_has_gpt_oss_120b=true'
 The output should include 'bulk_has_qwen235b=true'
 The output should include 'bulk_has_liquid_new=true'
@@ -311,9 +313,7 @@ The output should include 'bulk_has_zero_offer=false'
 The output should include 'bulk_has_thin_offer=false'
 The output should include 'bulk_has_no_provider=false'
 The output should include 'bulk_has_untrusted_provider=false'
-The output should include 'min98_has_glm47=true'
-The output should include 'min98_has_nemotron30b=true'
-The output should include 'min98_has_liquid_new=true'
+The output should include 'min98_patched=false'
 End
 
 It 'does not re-add cooled models or patch when surplus-bulk is already clean'

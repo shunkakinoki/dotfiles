@@ -91,16 +91,16 @@ Every active Surplus bulk provider (`surplus-bulk*`, `surplus-deepseek*`)
 follows one cost rule, except the named over-cap `/min99/v1` deep pools below,
 which the cross-model fallback tiers and DeepSeek spillover route to: the **worst-case blended price** (90% input + 10% output
 at the tier's discount floor) must be **`<= $1.00 / 1B`**. Surplus only accepts
-whole-number floors, so `/min99/v1` is the tightest tier; only `/min99/v1`,
-`/min98/v1`, and `/min97/v1` are used. `spec/cliproxyapi_spec.sh` verifies it:
+whole-number floors, so `/min99/v1` is the tightest tier; only `/min99/v1` and
+`/min98/v1` are used. `spec/cliproxyapi_spec.sh` verifies it:
 
 ```
 worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1 - min_pct / 100)
 ```
 
 1. Try the exact model on `/min99/v1` (`surplus-bulk` / `surplus-bulk-cooled`,
-   priority `305`), then on `/min98/v1` (`surplus-bulk-min98`, priority `304`),
-   then on `/min97/v1` (`surplus-bulk-min97`, priority `300`).
+   priority `305`), then on cooled `/min98/v1` (`surplus-bulk-min98`, priority
+   `304`) only for models without redundant identical `/min99` offer pools.
    Cross-model fallbacks run strictly below same-model step-down (`<= 295`).
 2. Keep native Claude, Grok, and flagship GPT models out of the bulk catalog.
    `gpt-6-luna` is served only via Codex OAuth.
@@ -118,14 +118,13 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
      (`$1.36`), `qwen3-coder-30b-a3b-instruct` (`$1.43`),
      `ministral-3-8b-instruct` (`$1.50`), `qwen3-235b-a22b-2507` (`$1.69`),
      `qwen3-coder-next` (`$1.88`), `qwen3-next-80b-a3b-instruct` (`$1.96`).
-   - **`/min98/v1`**: `openai-gpt-oss-20b` (`$0.84`) and `gemma-3-4b-it`
-     (`$0.99`) under the 90/10 0%-cache cap, plus named cache-blended
-     `<= $1.00 / 1B` (`<= $1.50 / 1B` 0%-cache) exceptions:
-     `openai-gpt-oss-120b` (`$0.91` blended), `glm-4.7-flash` (`$0.84`
-     blended), and `nvidia-nemotron-3-nano-30b-a3b` (`$0.80` blended).
-   - **`/min97/v1`**: named cache-blended `<= $1.00 / 1B` (`<= $1.50 / 1B`
-     0%-cache) exception `openai-gpt-oss-20b` (`$0.79` blended, `$0.97`
-     0%-cache) only.
+   - **`/min98/v1`**: `gemma-3-4b-it` (`$0.99`) under the 90/10 0%-cache cap,
+     plus named cache-blended `<= $1.00 / 1B` exceptions `glm-4.7-flash`
+     (`$0.84` blended) and `nvidia-nemotron-3-nano-30b-a3b` (`$0.80` blended).
+     `openai-gpt-oss-120b` (`$1.86 / 1B` 0%-cache) and `openai-gpt-oss-20b` stay
+     `/min99/v1`-only because their `>=99%`, `>=98%`, and `>=97%` seller pools
+     are identical and lower floors only multiply `503` RPM into account-wide
+     `429` cooldowns.
 4. Never silently downgrade high/medium coding models (including
    `qwen3-235b-a22b-2507`, `deepseek-v4.1-flash*`, `qwen3-coder-next`,
    `qwen3-next-80b-a3b-instruct`, `nvidia-nemotron-3-super-120b`, and
@@ -135,18 +134,21 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
    spillover provider (`surplus-bulk*`, `surplus-deepseek-bulk*`) must bind
    only the single primary bulk key (`__SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__`,
    never multi-key sharding against the same account rate limit) with
-   `request-retry: 0`, keep at most **1** cross-model `/min99/v1` fallback
-   route per concrete model (cooled on `404 minimum_discount_not_met` /
-   `no_healthy_sellers` / `no_healthy_trusted_sellers`), and bound total active
-   Surplus routes per concrete model to **`<= 4`** (at most 1 exact attempt per
-   approved floor plus 1 cooled cross-model fallback). `spec/cliproxyapi_spec.sh`
-   enforces these bounds.
+   `request-retry: 0`, keep at most **1** uncooled Surplus route and at most
+   **1** cross-model `/min99/v1` fallback route per concrete model (with
+   `surplus-bulk-min98`, `surplus-bulk-cooled`, and fallback tiers cooling on
+   dry `404` and `503` supply/seller shortages), and bound total active Surplus
+   routes per concrete model to **`<= 3`**. `spec/cliproxyapi_spec.sh` enforces
+   these bounds.
 
 `cliproxy-sync-surplus-models` applies the same rule to live `/api/markets`
 list prices on both floors and verifies live healthy available trusted offer
 depth (`CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS`, default `3`; set to `0` to skip
 detail offer checks) at the tier's discount floor before advertising new
-models. It skips models already managed in `surplus-bulk-cooled`, prunes any
+models. For `/min98/v1`, models already managed on `/min99/v1` require at least
+`CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS` incremental healthy offers strictly below
+`99%` (`[98%, 99%)`) so identical offer pools are never duplicated onto `/min98`.
+It skips models already managed in `surplus-bulk-cooled`, prunes any
 cooled-sibling duplicates from uncooled `surplus-bulk`, and never removes
 other already-advertised models.
 
@@ -332,8 +334,7 @@ above it is cooling down or unavailable.
 | Provider | Priority | DeepSeek / Surplus models served |
 | --- | --- | --- |
 | `surplus-bulk`, `surplus-bulk-cooled` | 305 | `/min99/v1` exact bulk IDs and shared `surplus-bulk` alias (`<= $1.00 / 1B` worst case, plus the named over-cap deep pools) |
-| `surplus-bulk-min98` | 304 | `/min98/v1` `openai-gpt-oss-20b`, `gemma-3-4b-it`, `openai-gpt-oss-120b`, `glm-4.7-flash`, and `nvidia-nemotron-3-nano-30b-a3b` (`<= $1.00 / 1B` blended, `<= $1.50 / 1B` 0%-cache) |
-| `surplus-bulk-min97` | 300 | `/min97/v1` `openai-gpt-oss-20b` (`$0.79/1B` blended, `$0.97/1B` 0%-cache) only |
+| `surplus-bulk-min98` | 304 | Cooled `/min98/v1` step-down for `gemma-3-4b-it`, `glm-4.7-flash`, and `nvidia-nemotron-3-nano-30b-a3b` only |
 | `morph-deepseek` | 304 | `morph-dsv41flash-abliterated` -> `deepseek-v4.1-flash-uncensored` only |
 | `surplus-deepseek` | 301 | Disabled; `/min99/v1` `deepseek-v4.1-flash-1214` and `deepseek-v4-flash` aliased to `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1017`, `deepseek-v4-flash` |
 | `surplus-bulk-fallback` to `surplus-bulk-fallback-4` | 295-292 | Cross-model `/min99/v1` fallbacks (`qwen3-235b-a22b-2507`, `qwen3-coder-30b-a3b-instruct`, `nvidia-nemotron-3-super-120b`, `qwen3-next-80b-a3b-instruct`) for eligible bulk IDs |

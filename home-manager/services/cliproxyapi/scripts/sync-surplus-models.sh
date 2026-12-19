@@ -144,13 +144,14 @@ fetch_market_detail() {
 }
 
 healthy_floor_offer_count() {
-  local detail="$1" min_disc="$2"
-  "$JQ" -r --argjson min_disc "$min_disc" '
+  local detail="$1" min_disc="$2" max_disc_excl="${3:-}"
+  "$JQ" -r --argjson min_disc "$min_disc" --arg max_disc_excl "$max_disc_excl" '
     if (.offers | type) == "array" then
       [
         .offers[]
         | select(
             (.discount_pct // 0) >= $min_disc
+            and ($max_disc_excl == "" or (.discount_pct // 0) < ($max_disc_excl | tonumber))
             and .healthy == true
             and .available == true
             and .trusted == true
@@ -163,8 +164,8 @@ healthy_floor_offer_count() {
 }
 
 filter_healthy_floor_models() {
-  local candidates="$1" min_disc="$2"
-  local model detail offer_count
+  local candidates="$1" min_disc="$2" upper_managed="${3:-[]}"
+  local model detail offer_count is_upper_managed max_disc_excl
   local admitted="[]" skipped="[]"
 
   while IFS= read -r model; do
@@ -177,7 +178,14 @@ filter_healthy_floor_models() {
       skipped="$("$JQ" -c --arg m "$model" '. + [$m]' <<<"$skipped")"
       continue
     fi
-    if ! offer_count="$(healthy_floor_offer_count "$detail" "$min_disc" 2>/dev/null)"; then
+    max_disc_excl=""
+    if [ "$min_disc" -lt 99 ]; then
+      is_upper_managed="$("$JQ" -r --arg m "$model" 'index($m) != null' <<<"$upper_managed")"
+      if [ "$is_upper_managed" = "true" ]; then
+        max_disc_excl="99"
+      fi
+    fi
+    if ! offer_count="$(healthy_floor_offer_count "$detail" "$min_disc" "$max_disc_excl" 2>/dev/null)"; then
       offer_count=0
     fi
     if [ "$offer_count" -ge "$MIN_HEALTHY_FLOOR_OFFERS" ]; then
@@ -219,6 +227,7 @@ main() {
   local markets compat="" tier provider_name cooled_name min_disc multiplier
   local eligible eligible_count provider cooled_models cooled_duplicates duplicate_count
   local candidate_missing candidate_missing_count offer_check missing missing_count skipped skipped_count
+  local min99_managed="[]"
   local patch_body
   local any_eligible=0 any_changed=0
 
@@ -283,9 +292,14 @@ main() {
     missing="[]"
     skipped="[]"
     if [ "$candidate_missing_count" -gt 0 ]; then
-      offer_check="$(filter_healthy_floor_models "$candidate_missing" "$min_disc")"
+      offer_check="$(filter_healthy_floor_models "$candidate_missing" "$min_disc" "$min99_managed")"
       missing="$("$JQ" -c '.admitted' <<<"$offer_check")"
       skipped="$("$JQ" -c '.skipped' <<<"$offer_check")"
+    fi
+    if [ "$min_disc" -eq 99 ]; then
+      min99_managed="$("$JQ" -c --argjson cooled "$cooled_models" --argjson added "$missing" '
+        (([.models[]?.name] + $cooled + $added) | unique)
+      ' <<<"$provider")"
     fi
     missing_count="$("$JQ" -r 'length' <<<"$missing")"
     skipped_count="$("$JQ" -r 'length' <<<"$skipped")"
