@@ -340,7 +340,7 @@ above it is cooling down or unavailable.
 | `morph-deepseek` | 304 | `morph-dsv41flash-abliterated` -> `deepseek-v4.1-flash-uncensored` only |
 | `surplus-deepseek` | 301 | Disabled; `/min99/v1` `deepseek-v4.1-flash-1214` and `deepseek-v4-flash` aliased to `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1017`, `deepseek-v4-flash` |
 | `surplus-bulk-fallback` to `surplus-bulk-fallback-4` | 295-292 | Cross-model `/min99/v1` fallbacks (`qwen3-235b-a22b-2507`, `qwen3-coder-30b-a3b-instruct`, `nvidia-nemotron-3-super-120b`, `qwen3-next-80b-a3b-instruct`) for eligible bulk IDs |
-| `surplus-deepseek-bulk-*` | 134, 133 | DeepSeek spillover through `/min99/v1` `qwen3-235b-a22b-2507` and `qwen3-coder-30b-a3b-instruct` only |
+| `surplus-deepseek-bulk-fallback` | 134 | DeepSeek spillover (`deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash`, `deepseek-v4-flash`) through `/min99/v1` `openai-gpt-oss-120b` only |
 | `freellmapi`, `freellmapi-fallback` | 98-97 | Optional local FreeLLMAPI (`auto:smart` / `auto:balanced`) `$0` spillover between OpenRouter NVIDIA `:free` tiers and `openrouter/free` |
 | `ollama-cloud` | 300 | `deepseek-v4.1-flash` aliased to `deepseek-v4.1-flash-1017` |
 | `aliyun` | 200 | `deepseek-v4-flash-0731` aliased to `deepseek-v4.1-flash-1017` |

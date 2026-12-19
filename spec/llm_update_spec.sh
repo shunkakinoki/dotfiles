@@ -260,8 +260,8 @@ End
 
 Describe 'OpenCode runtime fallback'
 It 'uses GPT-OSS 120B as the explicit default and code-reviewer model'
-When run bash -c "grep '\"model\": \"shunkakinoki/openai-gpt-oss-120b\"' config/opencode/opencode.jsonc | wc -l | tr -d ' '"
-The output should equal '2'
+When run bash -c "sed -E '/^[[:space:]]*\\/\\//d' config/opencode/opencode.jsonc | jq -e '.model == \"shunkakinoki/openai-gpt-oss-120b\" and .agent[\"code-reviewer\"].model == \"shunkakinoki/openai-gpt-oss-120b\"' >/dev/null"
+The status should be success
 End
 
 It 'omits unsupported prompt cache keys for both CLIProxy providers'
