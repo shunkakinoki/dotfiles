@@ -23,6 +23,7 @@ let
     }
 
     ${cliproxyUrl.localFailoverUrl} {
+    	bind 127.0.0.1
     	reverse_proxy ${cliproxyUrl.beskarTailnetUrl} ${cliproxyUrl.publicBaseUrl} {
     		lb_policy first
     		lb_retries 1
@@ -30,7 +31,6 @@ let
     		lb_try_interval 250ms
     		fail_duration 15s
     		max_fails 1
-    		unhealthy_status 502 503 504
     		health_uri /healthz
     		health_interval 5s
     		health_timeout 2s
