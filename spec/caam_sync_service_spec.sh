@@ -93,8 +93,8 @@ setup_peer_filtering() {
 #!/usr/bin/env bash
 set -euo pipefail
 printf '%s\n' "$*" >>"$MOCK_LOG"
-if [[ "${1:-}" == "sync" && "${2:-}" == "status" && "${3:-}" == "--json" && -n "${MOCK_CAAM_STATUS_JSON:-}" ]]; then
-  printf '%s\n' "$MOCK_CAAM_STATUS_JSON"
+if [[ "${1:-}" == "sync" && "${2:-}" == "status" && "${3:-}" == "--json" && -n "${MOCK_CAAM_STATUS_FILE:-}" && -f "${MOCK_CAAM_STATUS_FILE}" ]]; then
+  cat "$MOCK_CAAM_STATUS_FILE"
 fi
 EOF
   chmod +x "$MOCK_BIN/caam"
@@ -138,9 +138,10 @@ The status should be success
 End
 
 It 'prunes numbered worker peers and never-synced error peers while keeping healthy peers'
-MOCK_CAAM_STATUS_JSON='{"machines":[{"name":"worker1","status":"online"},{"name":"deadhost","status":"error"},{"name":"primary","status":"online","last_sync":"2026-12-20T00:00:00Z"},{"name":"sleeping","status":"error","last_sync":"2026-12-19T00:00:00Z"}]}'
-export MOCK_CAAM_STATUS_JSON
-When run bash -c 'HOME="$1" CAAM="$2" MOCK_HOSTNAME_VALUE=local.example bash "$3" >/dev/null; cat "$4"' _ "$TEMP_HOME" "$MOCK_BIN/caam" "$SETUP" "$MOCK_LOG"
+cat >"$TEMP_HOME/status.json" <<'EOF'
+{"machines":[{"name":"worker1","status":"online"},{"name":"deadhost","status":"error"},{"name":"primary","status":"online","last_sync":"2026-12-20T00:00:00Z"},{"name":"sleeping","status":"error","last_sync":"2026-12-19T00:00:00Z"}]}
+EOF
+When run bash -c 'HOME="$1" CAAM="$2" MOCK_HOSTNAME_VALUE=local.example MOCK_CAAM_STATUS_FILE="$1/status.json" bash "$3" >/dev/null; cat "$4"' _ "$TEMP_HOME" "$MOCK_BIN/caam" "$SETUP" "$MOCK_LOG"
 The output should include 'sync remove worker1 --force'
 The output should include 'sync remove deadhost --force'
 The output should not include 'sync remove primary --force'
