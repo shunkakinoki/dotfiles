@@ -227,20 +227,20 @@
 
     blacksmith-testbox-cli = prev.stdenvNoCC.mkDerivation rec {
       pname = "blacksmith-testbox-cli";
-      version = "0.7.196";
+      version = "0.7.199";
       src = prev.fetchurl {
         url = "https://clireleases.blacksmith.sh/cli/v${version}/${
           if prev.stdenv.hostPlatform.isDarwin then "darwin" else "linux"
         }/${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "amd64"}/blacksmith";
         sha256 =
           if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isx86_64 then
-            "9bd7335e5dce83455346778a38ad3e4c1e1ff3ea7fff479671600085de16457a"
+            "c6011519099e321f60be27401582c8a23b51c172813398487e2590ae8cb8bf9e"
           else if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isAarch64 then
-            "a95e13fcffa02c61211450c25dce98f4416f52e49e528fbb367ba61a6279f5c2"
+            "6ac607c04331c05577cda56204f9b0cb9dc222869a48b3dedee4cbdd73caa63b"
           else if prev.stdenv.hostPlatform.isDarwin && prev.stdenv.hostPlatform.isAarch64 then
-            "346586953ffbf07bafa727dad260930bc30719112d1056c463c3bdb01aff8bc4"
+            "358bc25b54349e69d5bb97f8e1410987c63c3a928c48f74b3ea486e5c216fadd"
           else
-            "2f56e1f6b65374a2f5f5a1d7ffa1cd611c35c2a94c9bb0aeaa5b3537e30fac51";
+            "a97e5c65e2d54d5880a9ccc4a221f7ae8ad793f92eb9bd9131bd05fd8aa58985";
       };
       dontUnpack = true;
       installPhase = ''
