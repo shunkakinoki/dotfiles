@@ -280,7 +280,7 @@ Hermes also runs a Mixture-of-Agents preset: reference models
 
 | Harness | Role | Model | Config |
 | --- | --- | --- | --- |
-| OpenCode | `small_model` | `shunkakinoki/openai-gpt-oss-20b` | [opencode.tpl.jsonc](config/opencode/opencode.tpl.jsonc) |
+| OpenCode | `title` agent | `shunkakinoki/openai-gpt-oss-20b` | [opencode.tpl.jsonc](config/opencode/opencode.tpl.jsonc) |
 | OpenCode | `code-reviewer` agent | `shunkakinoki/openai-gpt-oss-120b` | [opencode.tpl.jsonc](config/opencode/opencode.tpl.jsonc) |
 | OMP | `smol`, `commit`, `task` | `cliproxyapi/free` | [config.tpl.yml](config/omp/config.tpl.yml) |
 | OMP | `slow`, `vision`, `plan` | `cliproxyapi/deepseek-v4.1-flash-1017` | |
