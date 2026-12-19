@@ -46,7 +46,7 @@ if command -v jq >/dev/null 2>&1; then
       printf '%s\n' "$status_json" | jq -r '
         .machines[]?
         | select(
-            (.name | test("^[a-zA-Z_-]+[0-9]+$"))
+            ((.name | test("^[a-zA-Z_-]+[0-9]+$")) and (.status != "online"))
             or (.status == "error" and ((.last_sync // "") == ""))
           )
         | .name
