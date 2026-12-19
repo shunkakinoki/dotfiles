@@ -5,38 +5,45 @@
 # do not expose experimental.hooks or the `fx hook` CLI and refuse to start if
 # experimental.hooks remains in settings.json; builds that support them advertise
 # experimental.hooks in `fx config schema` and `hook` in `fx --help`.
-# Usage: activate.sh <hooks_json> <fx_bin> [jq_bin]
+# Usage: activate.sh <hooks_json> <fx_bin> [jq_bin] [flock_bin]
 set -euo pipefail
 umask 077
 HOOKS_JSON="$1"
 FX_BIN="$2"
 JQ_BIN="${3:-jq}"
+FLOCK_BIN="${4:-flock}"
 FX_DIR="${FX_HOME:-$HOME/.fx}"
 
 install -d -m 700 "$FX_DIR"
 # Replace atomically so a running fx session never reads a partial file without the guards.
 tmp=$(mktemp "$FX_DIR/hooks.json.XXXXXX")
-settings_tmp=""
 trust_dir=""
-trap 'rm -f "$tmp"; [ -z "$settings_tmp" ] || rm -f "$settings_tmp"; [ -z "$trust_dir" ] || rm -rf "$trust_dir"' EXIT
+trap 'rm -f "$tmp"; [ -z "$trust_dir" ] || rm -rf "$trust_dir"' EXIT
 cp -f "$HOOKS_JSON" "$tmp"
 chmod 600 "$tmp"
 mv -f "$tmp" "$FX_DIR/hooks.json"
 
 # Enable experimental.hooks only when this fx build exposes the setting; otherwise
-# prune any stale experimental.hooks left by older builds so stable fx can start.
+# prune any stale experimental.hooks left by older builds under fx's settings.lock
+# so concurrent fx settings writes are never lost and stable fx can start.
 fx_schema=$(FX_HOME="$FX_DIR" "$FX_BIN" config schema 2>/dev/null || true)
 if [ -n "$fx_schema" ] && "$JQ_BIN" -e '.properties.experimental.properties.hooks != null' <<<"$fx_schema" >/dev/null 2>&1; then
   # fx config set merges into settings.json under fx's own settings lock.
   FX_HOME="$FX_DIR" "$FX_BIN" config set experimental.hooks true >/dev/null
 elif [ -f "$FX_DIR/settings.json" ] && "$JQ_BIN" -e '(.experimental | type) == "object" and (.experimental | has("hooks"))' "$FX_DIR/settings.json" >/dev/null 2>&1; then
-  settings_tmp=$(mktemp "$FX_DIR/settings.json.XXXXXX")
-  "$JQ_BIN" '
-    .experimental |= del(.hooks)
-    | if (.experimental | length) == 0 then del(.experimental) else . end
-  ' "$FX_DIR/settings.json" >"$settings_tmp"
-  chmod 600 "$settings_tmp"
-  mv -f "$settings_tmp" "$FX_DIR/settings.json"
+  (
+    "$FLOCK_BIN" -w 10 9
+    if [ -f "$FX_DIR/settings.json" ] && "$JQ_BIN" -e '(.experimental | type) == "object" and (.experimental | has("hooks"))' "$FX_DIR/settings.json" >/dev/null 2>&1; then
+      settings_tmp=$(mktemp "$FX_DIR/settings.json.XXXXXX")
+      trap 'rm -f "$settings_tmp"' EXIT
+      "$JQ_BIN" '
+        .experimental |= del(.hooks)
+        | if (.experimental | length) == 0 then del(.experimental) else . end
+      ' "$FX_DIR/settings.json" >"$settings_tmp"
+      chmod 600 "$settings_tmp"
+      mv -f "$settings_tmp" "$FX_DIR/settings.json"
+    fi
+  ) 9>>"$FX_DIR/settings.lock"
 fi
 
 # `fx hook trust` also trusts the current folder's repo hooks; an empty non-repo

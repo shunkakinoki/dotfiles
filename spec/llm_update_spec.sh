@@ -265,7 +265,7 @@ The output should include 'shunkakinoki/deepseek-v4.1-flash-1017'
 End
 
 It 'omits unsupported prompt cache keys for both CLIProxy providers'
-When run bash -c "sed -n '/\"shunkakinoki\"/,/\"cliproxyapi\"/p' config/opencode/opencode.jsonc | grep -q '\"setCacheKey\": false' && sed -n '/\"cliproxyapi\"/,/\"lmstudio\"/p' config/opencode/opencode.jsonc | grep -q '\"setCacheKey\": false'"
+When run bash -c "sed -n '/\"shunkakinoki\"/,/\"cliproxyapi\"/p' config/opencode/opencode.jsonc | grep -F '\"setCacheKey\": false' >/dev/null && sed -n '/\"cliproxyapi\"/,/\"lmstudio\"/p' config/opencode/opencode.jsonc | grep -F '\"setCacheKey\": false' >/dev/null"
 The status should be success
 End
 

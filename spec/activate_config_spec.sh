@@ -618,8 +618,49 @@ The line 3 of output should not start with "$PWD "
 The line 4 of output should equal '0'
 End
 
-It 'prunes stale experimental.hooks and skips hook CLI when stable fx drops them'
-fx_install_stable() {
+It 'prunes only experimental.hooks under settings.lock and preserves sibling experimental keys'
+fx_install_stable_sibling() {
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  mkdir -p "$tmp/fx-home"
+  printf '%s\n' '{"theme":"dark","experimental":{"hooks":true,"monitor":true}}' >"$tmp/fx-home/settings.json"
+  cat >"$tmp/fx" <<'EOF'
+#!/bin/sh
+if [ "$1" = "config" ] && [ "$2" = "schema" ]; then
+  printf '%s\n' '{"properties":{"theme":{"type":"string"}}}'
+  exit 0
+fi
+if [ "$1" = "--help" ]; then
+  printf 'Commands:\n  config   Show and change fx settings\n'
+  exit 0
+fi
+printf '%s\n' "unexpected: $*" >&2
+exit 2
+EOF
+  chmod +x "$tmp/fx"
+  cat >"$tmp/flock-spy" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >>"$FX_HOME/flock-args"
+exec flock "$@"
+EOF
+  chmod +x "$tmp/flock-spy"
+  FX_HOME="$tmp/fx-home" bash "$SCRIPT" "$HOOKS_JSON" "$tmp/fx" jq "$tmp/flock-spy" || return 1
+  cmp -s "$HOOKS_JSON" "$tmp/fx-home/hooks.json" || return 1
+  { stat -c '%a' "$tmp/fx-home/settings.json" 2>/dev/null || stat -f '%Lp' "$tmp/fx-home/settings.json"; } || return 1
+  jq -c . "$tmp/fx-home/settings.json"
+  cat "$tmp/fx-home/flock-args"
+  test -f "$tmp/fx-home/settings.lock" || return 1
+  find "$tmp/fx-home" \( -name 'hooks.json.*' -o -name 'settings.json.*' \) | wc -l | tr -d ' '
+}
+When run fx_install_stable_sibling
+The line 1 of output should equal '600'
+The line 2 of output should equal '{"theme":"dark","experimental":{"monitor":true}}'
+The line 3 of output should equal '-w 10 9'
+The line 4 of output should equal '0'
+End
+
+It 'drops the empty experimental object after pruning experimental.hooks on stable fx'
+fx_install_stable_empty() {
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
   mkdir -p "$tmp/fx-home"
@@ -644,7 +685,7 @@ EOF
   jq -c . "$tmp/fx-home/settings.json"
   find "$tmp/fx-home" \( -name 'hooks.json.*' -o -name 'settings.json.*' \) | wc -l | tr -d ' '
 }
-When run fx_install_stable
+When run fx_install_stable_empty
 The line 1 of output should equal '600'
 The line 2 of output should equal '{"theme":"dark"}'
 The line 3 of output should equal '0'
