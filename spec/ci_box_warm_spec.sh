@@ -7,7 +7,9 @@ setup() {
   mkdir -p "$TEST_ROOT/bin" "$TEST_ROOT/home/ghq/github.com/org/a-first" "$TEST_ROOT/home/ghq/github.com/org/b-second"
   jq_root=$(dirname "$(dirname "$(command -v jq)")")
   find_root=$(dirname "$(dirname "$(command -v find)")")
+  git_root=$(dirname "$(dirname "$(command -v git)")")
   sed \
+    -e "s#@git@#$git_root#g" \
     -e "s#@jq@#$jq_root#g" \
     -e "s#@findutils@#$find_root#g" \
     -e "s#@bunBin@#$TEST_ROOT/bin/bun#g" \
@@ -15,7 +17,7 @@ setup() {
   chmod +x "$TEST_ROOT/run.sh"
   cat >"$TEST_ROOT/bin/bun" <<'BUN'
 #!/usr/bin/env bash
-printf '%s|%s\n' "$PWD" "$*" >>"$BUN_LOG"
+printf '%s|%s|%s\n' "$PWD" "$*" "$(git rev-parse HEAD 2>/dev/null)" >>"$BUN_LOG"
 if [ "${FAIL_FIRST:-0}" = 1 ]; then
   count=$(wc -l <"$BUN_LOG")
   if [ "$count" -eq 1 ]; then
@@ -31,6 +33,26 @@ BUN
 }
 
 cleanup() { rm -rf "$TEST_ROOT"; }
+
+git_quiet() { git -c user.name=t -c user.email=t@example.com -c init.defaultBranch=main -c commit.gpgsign=false "$@" >/dev/null 2>&1; }
+
+# A shallow clone one commit behind its upstream, like a box checkout that
+# predates the warm command's own self-heal.
+stale_checkout() {
+  upstream="$TEST_ROOT/upstream"
+  checkout="$TEST_ROOT/home/ghq/github.com/org/b-second"
+  rm -rf "$checkout"
+  git_quiet init "$upstream"
+  printf '{"scripts":{"ci:box-warm":"echo warm"}}\n' >"$upstream/package.json"
+  git_quiet -C "$upstream" add package.json
+  git_quiet -C "$upstream" commit -m one
+  git_quiet clone --depth=1 "file://$upstream" "$checkout"
+  printf 'two\n' >"$upstream/two"
+  git_quiet -C "$upstream" add two
+  git_quiet -C "$upstream" commit -m two
+  latest=$(git -C "$upstream" rev-parse HEAD)
+  stale=$(git -C "$checkout" rev-parse HEAD)
+}
 Before setup
 After cleanup
 
@@ -75,5 +97,32 @@ JSON
 When run env HOME="$TEST_ROOT/home" BUN_LOG="$TEST_ROOT/bun.log" FAIL_ALL=1 "$TEST_ROOT/run.sh"
 The status should be failure
 The error should include 'all ghq checkouts exposing ci:box-warm failed'
+End
+
+It 'fast-forwards a stale clean main checkout before running the warm command'
+stale_checkout
+mkdir -p "$checkout/.git/objects/info/commit-graphs"
+: >"$checkout/.git/objects/info/commit-graphs/commit-graph-chain"
+When run env HOME="$TEST_ROOT/home" BUN_LOG="$TEST_ROOT/bun.log" "$TEST_ROOT/run.sh"
+The status should be success
+The contents of file "$TEST_ROOT/bun.log" should include "$checkout|run ci:box-warm|$latest"
+The path "$checkout/.git/objects/info/commit-graphs" should not be exist
+End
+
+It 'leaves a main checkout with tracked changes at its commit'
+stale_checkout
+printf '{"scripts":{"ci:box-warm":"echo local"}}\n' >"$checkout/package.json"
+When run env HOME="$TEST_ROOT/home" BUN_LOG="$TEST_ROOT/bun.log" "$TEST_ROOT/run.sh"
+The status should be success
+The contents of file "$TEST_ROOT/bun.log" should include "$checkout|run ci:box-warm|$stale"
+End
+
+It 'never moves a checkout off main'
+stale_checkout
+git_quiet -C "$checkout" switch -c feature
+When run env HOME="$TEST_ROOT/home" BUN_LOG="$TEST_ROOT/bun.log" "$TEST_ROOT/run.sh"
+The status should be success
+The contents of file "$TEST_ROOT/bun.log" should include "$checkout|run ci:box-warm|$stale"
+The value "$(git -C "$checkout" rev-parse --abbrev-ref HEAD)" should equal feature
 End
 End
