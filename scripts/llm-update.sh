@@ -301,7 +301,7 @@ for src in "${!TEMPLATES[@]}"; do
     render_surplus_floor_models 97 "$surplus_min97_file"
   fi
   expanded_tmp="$(mktemp "$ROOT/.llm-update.XXXXXX")"
-  if ! awk -v marker='__GEMINI_NEON_ANTIGRAVITY_ALIASES__' -v block="$neon_aliases_file"     -v m98='__SURPLUS_BULK_MIN98_MODELS__' -v b98="$surplus_min98_file"     -v m97='__SURPLUS_BULK_MIN97_MODELS__' -v b97="$surplus_min97_file" '
+  if ! awk -v marker='__GEMINI_NEON_ANTIGRAVITY_ALIASES__' -v block="$neon_aliases_file" -v m98='__SURPLUS_BULK_MIN98_MODELS__' -v b98="$surplus_min98_file" -v m97='__SURPLUS_BULK_MIN97_MODELS__' -v b97="$surplus_min97_file" '
     index($0, m98) {
       while ((getline line < b98) > 0) print line
       close(b98)
