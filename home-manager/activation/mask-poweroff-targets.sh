@@ -32,8 +32,19 @@ if is_masked halt.target && is_masked poweroff.target; then
   exit 0
 fi
 
+SUDO=""
+for candidate in /usr/bin/sudo /run/wrappers/bin/sudo /usr/local/bin/sudo; do
+  if [ -x "$candidate" ]; then
+    SUDO="$candidate"
+    break
+  fi
+done
+if [ -z "$SUDO" ] && command -v sudo >/dev/null 2>&1; then
+  SUDO="$(command -v sudo)"
+fi
+
 if [ "$(id -u)" -eq 0 ]; then
   "$SYSTEMCTL" mask halt.target poweroff.target >/dev/null 2>&1 || true
-elif command -v sudo >/dev/null 2>&1 && sudo -n true >/dev/null 2>&1; then
-  sudo -n "$SYSTEMCTL" mask halt.target poweroff.target >/dev/null 2>&1 || true
+elif [ -n "$SUDO" ] && "$SUDO" -n true >/dev/null 2>&1; then
+  "$SUDO" -n "$SYSTEMCTL" mask halt.target poweroff.target >/dev/null 2>&1 || true
 fi
