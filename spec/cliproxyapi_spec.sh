@@ -824,7 +824,7 @@ end
 free_only_tiers.each do |tier|
   abort "unexpected bulk spillover on #{tier}: #{free_by_tier[tier].inspect}" unless free_by_tier[tier] == ["priority:free", "free"]
 end
-%w[surplus-deepseek openrouter-free openrouter-free-2 openrouter-free-4 aliyun verboo commandcode].each do |tier|
+%w[surplus-bulk-fallback surplus-deepseek openrouter-free openrouter-free-2 openrouter-free-4 aliyun verboo commandcode].each do |tier|
   abort "#{tier} must be disabled" unless disabled_by_name[tier]
 end
 %w[openrouter-free-3].each do |tier|
@@ -1816,6 +1816,8 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
   grep -Fq "disabled: true" <<<"$or_free4" || { echo "missing disabled: true in $file openrouter-free-4"; exit 1; }
   ds=$(sed -n "/name: \"surplus-deepseek\"/,/^  - name:/p" "$PWD/$file")
   grep -Fq "disabled: true" <<<"$ds" || { echo "missing disabled: true in $file surplus-deepseek"; exit 1; }
+  bulk_fb=$(sed -n "/name: \"surplus-bulk-fallback\"/,/^  - name:/p" "$PWD/$file")
+  grep -Fq "disabled: true" <<<"$bulk_fb" || { echo "missing disabled: true in $file surplus-bulk-fallback"; exit 1; }
   grep -Fq "request-retry: 0" <<<"$presets" || { echo "missing request-retry: 0 in $file openrouter-presets"; exit 1; }
   printf "%s\n" "$presets" | grep -A1 "status: 401" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 401 cooldown in $file openrouter-presets"; exit 1; }
   or_free_fb=$(sed -n "/name: \"openrouter-free-fallback\"/,/^  - name:/p" "$PWD/$file")
@@ -1926,6 +1928,7 @@ end
   "surplus-bulk-fallback" => [295, "qwen3-235b-a22b-2507", false],
 }.each do |tier, (expected_prio, target, cool_404)|
   provider = by_name.fetch(tier)
+  abort "#{tier} must be disabled while /min99 #{target} sellers are dry" unless provider["disabled"] == true
   abort "#{tier} priority #{provider["priority"]} != #{expected_prio}" unless provider["priority"] == expected_prio
   abort "#{tier} must use /min99/v1" unless provider["base-url"] == "https://api.surplusintelligence.ai/min99/v1"
   rules = provider.fetch("request-scoped-errors")

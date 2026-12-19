@@ -819,13 +819,14 @@ openai-compatibility:
         alias: "nvidia-nemotron-3-nano-30b-a3b"
       - name: "gemma-3-4b-it"
         alias: "gemma-3-4b-it"
-  # Single cooled cross-model /min99 fallback strictly below same-model
-  # step-down (<= 295). Keeping one primary-key, request-retry: 0, 404/503
-  # supply-cooldown fallback avoids stacked /min99 retry amplification against
-  # the shared Surplus account rate limit. gpt-6-luna is excluded from all
-  # Surplus bulk tiers and served exclusively via Codex OAuth.
+  # Cross-model /min99 fallback strictly below same-model step-down (<= 295).
+  # Disabled while live /min99 sellers for qwen3-235b-a22b-2507 are dry so
+  # failed bulk requests do not amplify 503 RPM against the shared Surplus
+  # account rate limit. gpt-6-luna is excluded from all Surplus bulk tiers and
+  # served exclusively via Codex OAuth.
   - name: "surplus-bulk-fallback"
     priority: 295
+    disabled: true
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: true
