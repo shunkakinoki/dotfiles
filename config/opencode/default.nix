@@ -33,9 +33,14 @@ in
     $DRY_RUN_CMD ${pkgs.bash}/bin/bash ${./service-env.sh}
   '';
 
-  home.file.".config/opencode/opencode.jsonc" = {
-    source = opencodeJsonc;
-  };
+  # Install opencode.jsonc as a writable file seeded from the declarative Nix
+  # store base so cliproxyapi-sync-surplus-models can automatically register
+  # newly discovered Surplus bulk models without breaking Home Manager activation.
+  home.activation.opencodeConfigJsonc = config.lib.dag.entryAfter [ "writeBoundary" ] ''
+    mkdir -p "$HOME/.config/opencode"
+    rm -f "$HOME/.config/opencode/opencode.jsonc"
+    install -m 0644 "${opencodeJsonc}" "$HOME/.config/opencode/opencode.jsonc"
+  '';
 
   home.file.".config/opencode/opencode-fallback.jsonc" = {
     source = opencodeFallbackJsonc;

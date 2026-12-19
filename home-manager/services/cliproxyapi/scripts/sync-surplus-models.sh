@@ -87,6 +87,7 @@ MANAGEMENT_URL="${CLIPROXY_MANAGEMENT_URL:-$DEFAULT_MANAGEMENT_URL}"
 MANAGEMENT_KEY="${CLIPROXY_MANAGEMENT_PASSWORD:-${CLIPROXY_MANAGEMENT_KEY:-}}"
 MIN_HEALTHY_FLOOR_OFFERS="${CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS:-3}"
 PI_MODELS_FILE="${CLIPROXY_SYNC_PI_MODELS_FILE:-${HOME}/.pi/agent/models.json}"
+OPENCODE_CONFIG_FILE="${CLIPROXY_SYNC_OPENCODE_CONFIG_FILE:-${HOME}/.config/opencode/opencode.jsonc}"
 
 case "$MIN_HEALTHY_FLOOR_OFFERS" in
 '' | *[!0-9]*)
@@ -290,6 +291,64 @@ sync_pi_models_json() {
   fi
 }
 
+sync_opencode_config_jsonc() {
+  local managed_models="$1"
+  local clean_json missing missing_count tmp_file
+
+  [ -f "$OPENCODE_CONFIG_FILE" ] || return 0
+  [ ! -L "$OPENCODE_CONFIG_FILE" ] || return 0
+  [ -w "$OPENCODE_CONFIG_FILE" ] || return 0
+
+  clean_json="$(sed '/^[[:space:]]*\/\//d' "$OPENCODE_CONFIG_FILE")"
+  missing="$("$JQ" -c --argjson managed "$managed_models" '
+    (.providers // {}) as $p |
+    [
+      $managed[] as $id |
+      select($id | test("^(voxtral|whisper|tts|embed|flux)-"; "i") | not) |
+      select(
+        (($p.shunkakinoki.models // {}) | has($id) | not)
+        or (($p.cliproxyapi.models // {}) | has($id) | not)
+      ) |
+      $id
+    ] | unique
+  ' <<<"$clean_json" 2>/dev/null)" || return 0
+
+  missing_count="$("$JQ" -r 'length' <<<"$missing")"
+  if [ "$missing_count" -eq 0 ]; then
+    return 0
+  fi
+
+  if [ "$DRY_RUN" = "1" ]; then
+    echo "Dry run: would sync ${missing_count} Surplus model(s) into ${OPENCODE_CONFIG_FILE}:"
+    "$JQ" -r '.[] | "  + \(.)"' <<<"$missing"
+    return 0
+  fi
+
+  tmp_file="$(mktemp "$(dirname "$OPENCODE_CONFIG_FILE")/.opencode.jsonc.XXXXXX")"
+  if "$JQ" --argjson missing "$missing" '
+    reduce $missing[] as $id (.;
+      if (.providers.shunkakinoki.models // null) != null and ((.providers.shunkakinoki.models | has($id)) | not) then
+        .providers.shunkakinoki.models[$id] = {name: ($id + " (via CLIProxy)")}
+      else . end
+      | if (.providers.cliproxyapi.models // null) != null and ((.providers.cliproxyapi.models | has($id)) | not) then
+        .providers.cliproxyapi.models[$id] = {name: ($id + " (via local CLIProxyAPI)")}
+      else . end
+    )
+  ' <<<"$clean_json" >"$tmp_file"; then
+    mv -f "$tmp_file" "$OPENCODE_CONFIG_FILE"
+    echo "Synced ${missing_count} Surplus model(s) into ${OPENCODE_CONFIG_FILE}: $("$JQ" -r 'join(", ")' <<<"$missing")"
+  else
+    rm -f "$tmp_file"
+    return 1
+  fi
+}
+
+sync_harness_configs() {
+  local markets="$1" managed_models="$2"
+  sync_pi_models_json "$markets" "$managed_models"
+  sync_opencode_config_jsonc "$managed_models"
+}
+
 main() {
   local markets compat="" tier provider_name cooled_name min_disc multiplier
   local eligible eligible_count provider cooled_models cooled_duplicates duplicate_count
@@ -301,15 +360,34 @@ main() {
   DETAIL_CACHE_DIR="$(mktemp -d)"
   markets="$(fetch_markets)"
 
-  if [ "$DRY_RUN" = "1" ] && [ -z "$MANAGEMENT_KEY" ]; then
-    for tier in "${TIERS[@]}"; do
-      IFS=':' read -r provider_name min_disc multiplier <<<"$tier"
-      eligible="$(eligible_models_for_tier "$markets" "$min_disc" "$multiplier")"
-      eligible_count="$("$JQ" -r 'length' <<<"$eligible")"
-      echo "Eligible Surplus models for ${provider_name} (min${min_disc}, ${eligible_count}):"
-      "$JQ" -r '.[] | "  - \(.)"' <<<"$eligible"
-    done
-    echo "Dry run: CLIPROXY_MANAGEMENT_PASSWORD unset; skipping management API diff."
+  if [ -z "$MANAGEMENT_KEY" ]; then
+    if [ "$DRY_RUN" = "1" ]; then
+      for tier in "${TIERS[@]}"; do
+        IFS=':' read -r provider_name min_disc multiplier <<<"$tier"
+        eligible="$(eligible_models_for_tier "$markets" "$min_disc" "$multiplier")"
+        eligible_count="$("$JQ" -r 'length' <<<"$eligible")"
+        echo "Eligible Surplus models for ${provider_name} (min${min_disc}, ${eligible_count}):"
+        "$JQ" -r '.[] | "  - \(.)"' <<<"$eligible"
+      done
+      echo "Dry run: CLIPROXY_MANAGEMENT_PASSWORD unset; skipping management API diff."
+      return 0
+    fi
+    # Client/worker hosts without a local CLIProxyAPI management key still sync
+    # eligible Surplus models into local harness configs (pi, opencode).
+    min99_managed="$(eligible_models_for_tier "$markets" 99 0.01)"
+    if [ "$min99_managed" != "[]" ]; then
+      sync_harness_configs "$markets" "$min99_managed"
+    fi
+    return 0
+  fi
+
+  if ! compat="$(management GET /openai-compatibility 2>/dev/null)"; then
+    # Local CLIProxyAPI management API unreachable (e.g. non-router host); fall
+    # back to syncing local harness configs from live Surplus markets.
+    min99_managed="$(eligible_models_for_tier "$markets" 99 0.01)"
+    if [ "$min99_managed" != "[]" ]; then
+      sync_harness_configs "$markets" "$min99_managed"
+    fi
     return 0
   fi
 
@@ -414,7 +492,7 @@ main() {
   done
 
   if [ "$min99_managed" != "[]" ]; then
-    sync_pi_models_json "$markets" "$min99_managed"
+    sync_harness_configs "$markets" "$min99_managed"
   fi
 
   if [ "$any_eligible" -eq 0 ] && [ "$any_changed" -eq 0 ] && [ "$DRY_RUN" = "0" ]; then

@@ -621,7 +621,7 @@ in
 
     systemd.user.services.cliproxyapi-sync-surplus-models = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
       Unit = {
-        Description = "Sync eligible Surplus coding models into CLIProxyAPI";
+        Description = "Sync eligible Surplus coding models into CLIProxyAPI, pi, and opencode";
         After = [
           "network-online.target"
           "cliproxyapi.service"
@@ -636,6 +636,7 @@ in
           lib.makeBinPath [
             pkgs.bash
             pkgs.coreutils
+            pkgs.gnused
           ]
         }";
         UMask = "0077";
@@ -650,7 +651,7 @@ in
     };
 
     systemd.user.timers.cliproxyapi-sync-surplus-models = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
-      Unit.Description = "Periodically sync eligible Surplus coding models into CLIProxyAPI and pi";
+      Unit.Description = "Periodically sync eligible Surplus coding models into CLIProxyAPI, pi, and opencode";
       Timer = {
         OnBootSec = "3min";
         OnUnitActiveSec = "15min";

@@ -350,15 +350,25 @@ The status should be failure
 The stderr should include 'CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS must be a non-negative integer: abc'
 End
 
-It 'syncs newly discovered Surplus models into writable pi models.json with direct market rates and stays idempotent'
+It 'syncs newly discovered Surplus models into writable pi models.json and opencode.jsonc with direct market rates and stays idempotent'
 When run bash -c '
-  mkdir -p "$1/.pi/agent"
+  mkdir -p "$1/.pi/agent" "$1/.config/opencode"
   cat >"$1/.pi/agent/models.json" <<JSON
 {"providers":{"cliproxyapi":{"models":[{"id":"openai-gpt-oss-120b","name":"GPT OSS 120B"}]}}}
+JSON
+  cat >"$1/.config/opencode/opencode.jsonc" <<JSON
+{
+  // comment line
+  "providers": {
+    "shunkakinoki": { "models": { "openai-gpt-oss-120b": { "name": "GPT OSS 120B" } } },
+    "cliproxyapi": { "models": { "openai-gpt-oss-120b": { "name": "GPT OSS 120B" } } }
+  }
+}
 JSON
   HOME="$1" bash "$1/sync-surplus-models.sh"
   jq -r "[.providers.cliproxyapi.models[].id] | sort | join(\",\")" "$1/.pi/agent/models.json"
   jq -r ".providers.cliproxyapi.models[] | select(.id == \"qwen3.6-27b\") | \"\(.cost.input),\(.cost.output)\"" "$1/.pi/agent/models.json"
+  jq -r "[.providers.shunkakinoki.models | keys[]] | sort | join(\",\")" "$1/.config/opencode/opencode.jsonc"
   echo "---second-run---"
   out2=$(FAKE_ALREADY_SYNCED=1 HOME="$1" bash "$1/sync-surplus-models.sh")
   printf "second_sync_count=%s\n" "$(grep -c "Synced " <<<"$out2" || true)"
@@ -368,5 +378,24 @@ The output should include 'Synced 2 Surplus model(s) into'
 The output should include 'openai-gpt-oss-120b,qwen-3-8-27b,qwen3.6-27b'
 The output should include '0.06,0.2'
 The output should include 'second_sync_count=0'
+End
+
+It 'syncs local pi and opencode configs on non-management hosts when CLIPROXY_MANAGEMENT_PASSWORD is unset'
+When run bash -c '
+  rm -f "$1/dotfiles/.env"
+  mkdir -p "$1/.pi/agent" "$1/.config/opencode"
+  cat >"$1/.pi/agent/models.json" <<JSON
+{"providers":{"cliproxyapi":{"models":[{"id":"openai-gpt-oss-120b","name":"GPT OSS 120B"}]}}}
+JSON
+  cat >"$1/.config/opencode/opencode.jsonc" <<JSON
+{"providers":{"shunkakinoki":{"models":{"openai-gpt-oss-120b":{"name":"GPT OSS 120B"}}},"cliproxyapi":{"models":{"openai-gpt-oss-120b":{"name":"GPT OSS 120B"}}}}}
+JSON
+  HOME="$1" bash "$1/sync-surplus-models.sh"
+  jq -r "[.providers.cliproxyapi.models[].id] | sort | join(\",\")" "$1/.pi/agent/models.json"
+  jq -r "[.providers.shunkakinoki.models | keys[]] | sort | join(\",\")" "$1/.config/opencode/opencode.jsonc"
+' _ "$TEMP_SYNC"
+The status should be success
+The output should include 'openai-gpt-oss-120b,qwen-3-8-27b,qwen3.6-27b'
+The contents of file "$CURL_LOG" should not include 'PATCH '
 End
 End
