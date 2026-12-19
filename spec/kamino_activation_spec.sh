@@ -159,9 +159,50 @@ The contents of file "$TEST_ROOT/commands" should equal $'hostnamectl set-hostna
 End
 
 It 'starts the Herdr server after reloading user units'
-When run run_phase start-herdr "$TEST_ROOT/bin/systemctl"
+When run run_phase start-herdr "$TEST_ROOT/bin/systemctl" enabled
 The status should be success
 The contents of file "$TEST_ROOT/commands" should equal $'systemctl --user daemon-reload\nsystemctl --user enable --now herdr-server.service\nsystemctl --user list-unit-files --type=timer --state=enabled --no-legend'
+End
+
+It 'stops, disables and clears every agent unit on CI boxes'
+cat >"$TEST_ROOT/bin/systemctl" <<'EOF'
+#!/usr/bin/env bash
+printf 'systemctl %s\n' "$*" >>"$COMMAND_LOG"
+case "$*" in
+  *'list-unit-files --type=timer --state=enabled --no-legend')
+    printf 'ci-box-warm.timer enabled enabled\n'
+    ;;
+  *'is-active'*) exit 3 ;;
+esac
+EOF
+chmod +x "$TEST_ROOT/bin/systemctl"
+When run run_phase start-herdr "$TEST_ROOT/bin/systemctl" disabled
+The status should be success
+The contents of file "$TEST_ROOT/commands" should include 'systemctl --user is-active --quiet -- herdr-server.service'
+The contents of file "$TEST_ROOT/commands" should not include 'enable --now'
+The contents of file "$TEST_ROOT/commands" should include 'systemctl --user stop -- herdr-server.service'
+The contents of file "$TEST_ROOT/commands" should include 'systemctl --user disable -- herdr-server.service'
+The contents of file "$TEST_ROOT/commands" should include 'systemctl --user stop -- t3-connect.timer'
+The contents of file "$TEST_ROOT/commands" should include 'systemctl --user disable -- t3-connect.timer'
+The contents of file "$TEST_ROOT/commands" should include 'systemctl --user reset-failed -- t3-connect.service'
+The contents of file "$TEST_ROOT/commands" should include 'systemctl --user stop -- t3code.service'
+The line 1 of contents of file "$TEST_ROOT/commands" should equal 'systemctl --user daemon-reload'
+The contents of file "$TEST_ROOT/commands" should include 'systemctl --user start -- ci-box-warm.timer'
+End
+
+It 'fails CI-box activation when an agent unit survives the stop'
+cat >"$TEST_ROOT/bin/systemctl" <<'EOF'
+#!/usr/bin/env bash
+printf 'systemctl %s\n' "$*" >>"$COMMAND_LOG"
+case "$*" in
+  *'is-active --quiet -- herdr-server.service') exit 0 ;;
+  *'is-active'*) exit 3 ;;
+esac
+EOF
+chmod +x "$TEST_ROOT/bin/systemctl"
+When run run_phase start-herdr "$TEST_ROOT/bin/systemctl" disabled
+The status should equal 1
+The error should include 'still active after stop: herdr-server.service'
 End
 
 It 'starts every enabled user timer after reloading user units'
@@ -175,7 +216,7 @@ case "$*" in
 esac
 EOF
 chmod +x "$TEST_ROOT/bin/systemctl"
-When run run_phase start-herdr "$TEST_ROOT/bin/systemctl"
+When run run_phase start-herdr "$TEST_ROOT/bin/systemctl" enabled
 The status should be success
 The contents of file "$TEST_ROOT/commands" should equal $'systemctl --user daemon-reload\nsystemctl --user enable --now herdr-server.service\nsystemctl --user list-unit-files --type=timer --state=enabled --no-legend\nsystemctl --user start -- disk-cleanup.timer\nsystemctl --user start -- dotfiles-updater.timer'
 End
@@ -194,7 +235,7 @@ case "$*" in
 esac
 EOF
 chmod +x "$TEST_ROOT/bin/systemctl"
-When run run_phase start-herdr "$TEST_ROOT/bin/systemctl"
+When run run_phase start-herdr "$TEST_ROOT/bin/systemctl" enabled
 The status should be success
 The error should include 'Warning: could not start disk-cleanup.timer'
 The contents of file "$TEST_ROOT/commands" should include 'systemctl --user start -- dotfiles-updater.timer'

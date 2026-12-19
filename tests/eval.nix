@@ -693,6 +693,19 @@ let
           candidate:
           lib.hasInfix "sshd-key-only /etc/ssh/sshd_config.d/10-kamino-key-only.conf" candidate.home.activation.setKaminoSshdKeyOnly.data
         ) ([ cfg ] ++ otherWarmConfigs);
+        # CI boxes run no agent services across switches.
+        assert builtins.all (
+          candidate:
+          !(candidate.systemd.user.services ? herdr-server)
+          && lib.hasInfix " disabled" candidate.home.activation.startKaminoHerdrServer.data
+          && lib.hasInfix " disabled " candidate.home.activation.provisionKaminoT3Connect.data
+          && !(candidate.systemd.user.timers ? t3-connect)
+          && !(candidate.systemd.user.services ? t3-connect)
+          && !(candidate.systemd.user.services ? t3-tmp-sweep)
+          && !(candidate.systemd.user.timers ? t3-tmp-sweep)
+          && !(candidate.systemd.user.services ? t3code)
+          && !(candidate.xdg.configFile ? "systemd/user/t3code.service.d/native-runtime.conf")
+        ) ([ cfg ] ++ otherWarmConfigs);
         mkEvalCheck "home-kamino8" kamino.activationPackage;
       eval-home-kamino100 =
         let
@@ -755,6 +768,7 @@ let
         # activation must start it after the user manager is up.
         assert activationPosition "startKaminoUserManager" < activationPosition "startKaminoHerdrServer";
         assert lib.hasInfix "start-herdr" cfg.home.activation.startKaminoHerdrServer.data;
+        assert lib.hasInfix " enabled" cfg.home.activation.startKaminoHerdrServer.data;
         assert lib.hasInfix "enable --now herdr-server.service" (
           builtins.readFile ../named-hosts/kamino/activate.sh
         );
