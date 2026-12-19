@@ -242,7 +242,8 @@ Rules:
 
 | Harness | Default | Fallback chain | Config |
 | --- | --- | --- | --- |
-| OpenCode | `shunkakinoki/openai-gpt-oss-120b` | shared chain, `shunkakinoki/` prefix | [opencode-fallback.tpl.jsonc](config/opencode/opencode-fallback.tpl.jsonc) |
+| OpenCode | `shunkakinoki/openai-gpt-oss-120b` | Surplus bulk chain (no `free`), `shunkakinoki/` prefix | [opencode-fallback.tpl.jsonc](config/opencode/opencode-fallback.tpl.jsonc) |
+| Pi | `cliproxyapi/free` (`defaultModel`) | Surplus bulk chain (no `free`), `cliproxyapi/` prefix | [fallback.tpl.json](config/pi/fallback.tpl.json) |
 | OpenClaw | `cliproxy/deepseek-v4.1-flash-1017` | shared chain, `cliproxy/` prefix | [openclaw.tpl.json](config/openclaw/openclaw.tpl.json) |
 | Hermes | `cliproxy/deepseek-v4.1-flash-1017` | shared chain via `fallback_providers` | [config.tpl.yaml](config/hermes/config.tpl.yaml) |
 | OMP | `cliproxyapi/deepseek-v4.1-flash-1017` | shared chain, `cliproxyapi/` prefix | [config.tpl.yml](config/omp/config.tpl.yml) |
@@ -278,7 +279,6 @@ Hermes also runs a Mixture-of-Agents preset: reference models
 | Claude Code | subagents, `opus` alias | `claude-opus-5-5` | [settings.tpl.json](config/claude/settings.tpl.json) |
 | Claude Code | `sonnet`, `haiku` aliases | `claude-sonnet-5-5` | |
 | Antigravity | default | `gemini-3.8-flash` (native Antigravity provider) | [settings.tpl.json](config/antigravity/settings.tpl.json) |
-| Pi | `defaultModel` | `free` (provider `cliproxyapi`) | [settings.tpl.json](config/pi/settings.tpl.json) |
 | Factory (droid) | session default | `deepseek-v4-flash-0731` (Droid Core) | [settings.tpl.json](config/factory/settings.tpl.json) |
 | Factory (droid) | custom models | `custom:deepseek-v4.1-flash-1017-0`, `custom:free-1` via `https://cliproxy.shunkakinoki.com/v1` | [settings.tpl.json](config/factory/settings.tpl.json) |
 | aichat | default | `cliproxy:deepseek-v4.1-flash-1017` | [config.tpl.yaml](config/aichat/config.tpl.yaml) |
