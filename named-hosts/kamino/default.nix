@@ -30,6 +30,7 @@ let
   # `exit-status`, which fails Crabbox workspace-owner calls closed.
   inherit (import ./fleet.nix { }) ciBoxHosts;
   isCiBox = builtins.elem name ciBoxHosts;
+  herdrMode = if isCiBox then "disabled" else "enabled";
   tailscaleUpArgs = [
     "--hostname=${name}"
     "--accept-dns=true"
@@ -248,9 +249,7 @@ inputs.home-manager.lib.homeManagerConfiguration {
         # CI boxes still need the phase for its enabled-timer starts.
         home.activation.startKaminoHerdrServer = config.lib.dag.entryAfter [ "startKaminoUserManager" ] ''
           export XDG_RUNTIME_DIR=/run/user/0
-          $DRY_RUN_CMD ${pkgs.bash}/bin/bash ${./activate.sh} start-herdr ${pkgs.systemd}/bin/systemctl ${
-            if isCiBox then "disabled" else "enabled"
-          }
+          $DRY_RUN_CMD ${pkgs.bash}/bin/bash ${./activate.sh} start-herdr ${pkgs.systemd}/bin/systemctl ${herdrMode}
         '';
 
         # The profile path survives bash upgrades and garbage collection, unlike
