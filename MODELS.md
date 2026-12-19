@@ -131,6 +131,16 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
    `qwen3-next-80b-a3b-instruct`, `nvidia-nemotron-3-super-120b`, and
    `qwen3-coder-30b-a3b-instruct`) onto `openai-gpt-oss-120b` or
    `openai-gpt-oss-20b`.
+5. **Anti-amplification invariant**: every active Surplus bulk and DeepSeek
+   spillover provider (`surplus-bulk*`, `surplus-deepseek-bulk*`) must bind
+   only the single primary bulk key (`__SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__`,
+   never multi-key sharding against the same account rate limit) with
+   `request-retry: 0`, keep at most **1** cross-model `/min99/v1` fallback
+   route per concrete model (cooled on `404 minimum_discount_not_met` /
+   `no_healthy_sellers` / `no_healthy_trusted_sellers`), and bound total active
+   Surplus routes per concrete model to **`<= 4`** (at most 1 exact attempt per
+   approved floor plus 1 cooled cross-model fallback). `spec/cliproxyapi_spec.sh`
+   enforces these bounds.
 
 `cliproxy-sync-surplus-models` applies the same rule to live `/api/markets`
 list prices on both floors and verifies live healthy available trusted offer
@@ -140,12 +150,10 @@ models. It skips models already managed in `surplus-bulk-cooled`, prunes any
 cooled-sibling duplicates from uncooled `surplus-bulk`, and never removes
 other already-advertised models.
 
-Remaining eligible bulk models and DeepSeek spillover use `/min99/v1`
-cross-model fallbacks in this order:
-
-```
-qwen3-235b-a22b-2507 -> qwen3-coder-30b-a3b-instruct -> nvidia-nemotron-3-super-120b -> qwen3-next-80b-a3b-instruct
-```
+Remaining eligible bulk models and DeepSeek spillover use a single cooled
+`/min99/v1` cross-model fallback (`qwen3-235b-a22b-2507`) so dry `/min99`
+windows cool down immediately instead of amplifying `404` requests into
+account-wide `429` cooldowns.
 
 A fallback can have a shorter context window or output limit than the requested
 model. On bulk and DeepSeek spillover routes, HTTP 400 responses matching
