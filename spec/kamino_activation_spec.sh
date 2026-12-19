@@ -172,11 +172,13 @@ case "$*" in
   *'list-unit-files --type=timer --state=enabled --no-legend')
     printf 'ci-box-warm.timer enabled enabled\n'
     ;;
+  *'is-active'*) exit 3 ;;
 esac
 EOF
 chmod +x "$TEST_ROOT/bin/systemctl"
 When run run_phase start-herdr "$TEST_ROOT/bin/systemctl" disabled
 The status should be success
+The contents of file "$TEST_ROOT/commands" should include 'systemctl --user is-active --quiet -- herdr-server.service'
 The contents of file "$TEST_ROOT/commands" should not include 'enable --now'
 The contents of file "$TEST_ROOT/commands" should include 'systemctl --user stop -- herdr-server.service'
 The contents of file "$TEST_ROOT/commands" should include 'systemctl --user disable -- herdr-server.service'
@@ -186,6 +188,21 @@ The contents of file "$TEST_ROOT/commands" should include 'systemctl --user rese
 The contents of file "$TEST_ROOT/commands" should include 'systemctl --user stop -- t3code.service'
 The line 1 of contents of file "$TEST_ROOT/commands" should equal 'systemctl --user daemon-reload'
 The contents of file "$TEST_ROOT/commands" should include 'systemctl --user start -- ci-box-warm.timer'
+End
+
+It 'fails CI-box activation when an agent unit survives the stop'
+cat >"$TEST_ROOT/bin/systemctl" <<'EOF'
+#!/usr/bin/env bash
+printf 'systemctl %s\n' "$*" >>"$COMMAND_LOG"
+case "$*" in
+  *'is-active --quiet -- herdr-server.service') exit 0 ;;
+  *'is-active'*) exit 3 ;;
+esac
+EOF
+chmod +x "$TEST_ROOT/bin/systemctl"
+When run run_phase start-herdr "$TEST_ROOT/bin/systemctl" disabled
+The status should equal 1
+The error should include 'still active after stop: herdr-server.service'
 End
 
 It 'starts every enabled user timer after reloading user units'

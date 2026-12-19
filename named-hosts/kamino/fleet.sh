@@ -164,7 +164,7 @@ while IFS= read -r machine; do
     reason='tools or Herdr service not healthy'
   elif [ "$expected_lines" -eq 5 ] && [ "${lines[4]}" = active ]; then
     reason='CI box runs a Herdr server; it must run no agent services'
-  elif [ "$expected_lines" -eq 5 ] && [ "${lines[4]}" != inactive ] && [ "${lines[4]}" != unknown ]; then
+  elif [ "$expected_lines" -eq 5 ] && [ "${lines[4]}" != inactive ]; then
     reason='CI box Herdr server not confirmed stopped'
   else
     jq -c '. + {status: "pass", node_id: $id, reason: $reason, versions: $versions}' \

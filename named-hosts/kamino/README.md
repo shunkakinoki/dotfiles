@@ -16,8 +16,9 @@ name does **not** create or allocate a VPS/container. Give each machine a unique
 name at provisioning time; the installer does not allocate names automatically.
 
 Every profile installs the shared Herdr, tmux and Zellij binaries/configuration,
-sets the OS hostname, starts the root Herdr user service with login lingering,
-and keeps its named profile in the automatic dotfiles upgrade path. Reinstallation
+sets the OS hostname, starts the root Herdr user service with login lingering
+(CI boxes instead stop every Herdr and T3 unit and fail activation if one stays
+active), and keeps its named profile in the automatic dotfiles upgrade path. Reinstallation
 refuses to change an already-installed Kamino identity. Plain Docker containers
 without systemd are rejected; this is not a container deployment command.
 
@@ -159,15 +160,16 @@ Verification requires an authenticated Tailscale client with visibility/access t
 the targets. It checks unique device IDs, exact tailnet DNS names, online state,
 trusted SSH, root login, the OS hostname, tool versions and the Herdr server.
 CI boxes (`ci_box` in the inventory, kamino8-15) run no agent services: verify
-checks tmux and Zellij there and fails the box if `herdr-server` is active or its
-state cannot be queried.
+checks tmux and Zellij there and fails the box unless `herdr-server` reports
+`inactive`.
 Checks run with at most eight concurrent SSH probes. Missing, offline, duplicate,
 untrusted, or unhealthy machines fail; an empty selector also fails. With only a
 few machines deployed, select those names rather than verifying all 101 declared
 names. Inspect returned IDs against your enrollment records if checking whether a
 machine was replaced: the verifier does not maintain a device-ID registry.
 
-Local service checks on each machine:
+Local service checks on each machine (on CI boxes expect `herdr-server` to be
+`inactive` and skip `herdr status server`):
 
 ```sh
 hostname
@@ -441,7 +443,8 @@ home-manager generations
 readlink -f /root/dotfiles/result
 ```
 
-Expect an active/running Herdr unit and nonzero PID. Compare the activated
+Expect an active/running Herdr unit and nonzero PID, or `inactive/dead` with PID 0
+on CI boxes. Compare the activated
 generation with the built result. Attach interactively with Herdr, tmux and
 Zellij to test real sessions. Later, with permission to restart that machine,
 verify its Tailscale device ID and SSH host key remain unchanged and services

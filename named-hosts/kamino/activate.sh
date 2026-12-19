@@ -230,6 +230,9 @@ start-herdr)
       "$systemctl_bin" --user stop -- "$unit" 2>/dev/null || true
       "$systemctl_bin" --user disable -- "$unit" 2>/dev/null || true
       "$systemctl_bin" --user reset-failed -- "$unit" 2>/dev/null || true
+      if "$systemctl_bin" --user is-active --quiet -- "$unit"; then
+        still_active="${still_active:-} $unit"
+      fi
     done
   fi
   if units=$("$systemctl_bin" --user list-unit-files --type=timer --state=enabled --no-legend 2>/dev/null); then
@@ -239,6 +242,10 @@ start-herdr)
     done <<<"$units"
   else
     echo "Warning: could not list enabled user timers." >&2
+  fi
+  if [ -n "${still_active:-}" ]; then
+    echo "CI box agent units still active after stop:$still_active" >&2
+    exit 1
   fi
   ;;
 login-shell)
