@@ -12,15 +12,13 @@ test("a Surplus coding model fails over across Surplus models without free or th
   const config = loadFallbackConfig(resolve("config/pi/fallback.json"));
   expect(config.enabled).toBe(true);
   expect(config.retry_on_errors).toContain(524);
-  expect(config.max_fallback_attempts).toBe(11);
+  expect(config.max_fallback_attempts).toBe(9);
   expect(config.fallback_models).toEqual([
     "cliproxyapi/gemma-4-26b-a4b-it",
     "cliproxyapi/gemma-4-31b",
     "cliproxyapi/openai-gpt-oss-120b",
     "cliproxyapi/openai-gpt-oss-safeguard-20b",
     "cliproxyapi/openai-gpt-oss-20b",
-    "cliproxyapi/glm-4.7-flash",
-    "cliproxyapi/nvidia-nemotron-3-nano-30b-a3b",
     "cliproxyapi/qwen3-coder-next",
     "cliproxyapi/nvidia-nemotron-3-super-120b",
     "cliproxyapi/qwen3-235b-a22b-2507",
@@ -28,6 +26,10 @@ test("a Surplus coding model fails over across Surplus models without free or th
   ]);
   expect(config.fallback_models).not.toContain("cliproxyapi/free");
   expect(config.fallback_models).not.toContain("shunkakinoki/free");
+  expect(config.fallback_models).not.toContain("cliproxyapi/glm-4.7-flash");
+  expect(config.fallback_models).not.toContain(
+    "cliproxyapi/nvidia-nemotron-3-nano-30b-a3b"
+  );
   expect(config.fallback_models.length).toBeGreaterThan(1);
 
   const policy = createFallbackPolicy(config);

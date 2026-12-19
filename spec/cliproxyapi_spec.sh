@@ -824,7 +824,7 @@ end
 free_only_tiers.each do |tier|
   abort "unexpected bulk spillover on #{tier}: #{free_by_tier[tier].inspect}" unless free_by_tier[tier] == ["priority:free", "free"]
 end
-%w[surplus-bulk-fallback surplus-deepseek openrouter-free openrouter-free-2 openrouter-free-4 aliyun verboo commandcode].each do |tier|
+%w[surplus-bulk-min98 surplus-bulk-fallback surplus-deepseek openrouter-free openrouter-free-2 openrouter-free-4 aliyun verboo commandcode].each do |tier|
   abort "#{tier} must be disabled" unless disabled_by_name[tier]
 end
 %w[openrouter-free-3].each do |tier|
@@ -881,6 +881,7 @@ It 'keeps /min98 below /min99 with unprefixed bulk aliases and no lower bulk flo
 When run bash -c '
   min98=$(sed -n '\''/name: "surplus-bulk-min98"/,/^  - name:/p'\'' "$PWD/config/cliproxyapi/config.template.yaml" | grep -v '\''^[[:space:]]*#'\'')
   grep -Fq "priority: 304" <<<"$min98" &&
+  grep -Fq "disabled: true" <<<"$min98" &&
   grep -Fq "base-url: \"https://api.surplusintelligence.ai/min98/v1\"" <<<"$min98" &&
   grep -Fq "support-prompt-cache-key: false" <<<"$min98" &&
   grep -Fq "api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__" <<<"$min98" &&
@@ -1816,6 +1817,8 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
   grep -Fq "disabled: true" <<<"$or_free4" || { echo "missing disabled: true in $file openrouter-free-4"; exit 1; }
   ds=$(sed -n "/name: \"surplus-deepseek\"/,/^  - name:/p" "$PWD/$file")
   grep -Fq "disabled: true" <<<"$ds" || { echo "missing disabled: true in $file surplus-deepseek"; exit 1; }
+  bulk_min98=$(sed -n "/name: \"surplus-bulk-min98\"/,/^  - name:/p" "$PWD/$file")
+  grep -Fq "disabled: true" <<<"$bulk_min98" || { echo "missing disabled: true in $file surplus-bulk-min98"; exit 1; }
   bulk_fb=$(sed -n "/name: \"surplus-bulk-fallback\"/,/^  - name:/p" "$PWD/$file")
   grep -Fq "disabled: true" <<<"$bulk_fb" || { echo "missing disabled: true in $file surplus-bulk-fallback"; exit 1; }
   grep -Fq "request-retry: 0" <<<"$presets" || { echo "missing request-retry: 0 in $file openrouter-presets"; exit 1; }
@@ -1902,7 +1905,9 @@ end
   abort "liquid /min99 model #{id} must stay uncooled in surplus-bulk" unless min99_liquid_models.any? { |m| m["name"] == id && m["alias"] == id }
   abort "liquid /min99 model #{id} must not be cooled in surplus-bulk-cooled" if min99_cooled_models.any? { |m| m["name"] == id || m["alias"] == id }
 end
-min98_models = by_name.fetch("surplus-bulk-min98").fetch("models")
+min98_provider = by_name.fetch("surplus-bulk-min98")
+abort "surplus-bulk-min98 must be disabled while [98%, 99%) offers are dry" unless min98_provider["disabled"] == true
+min98_models = min98_provider.fetch("models")
 min98_core.each do |id|
   abort "missing exact #{id} in surplus-bulk-min98" unless min98_models.any? { |m| m["name"] == id && m["alias"] == id }
 end

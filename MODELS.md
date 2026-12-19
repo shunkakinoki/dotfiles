@@ -99,8 +99,9 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
 ```
 
 1. Try the exact model on `/min99/v1` (`surplus-bulk` / `surplus-bulk-cooled`,
-   priority `305`), then on cooled `/min98/v1` (`surplus-bulk-min98`, priority
-   `304`) only for models without redundant identical `/min99` offer pools.
+   priority `305`), with `/min98/v1` (`surplus-bulk-min98`, priority `304`,
+   currently disabled while `[98%, 99%)` offers are dry) reserved for models
+   without redundant identical `/min99` offer pools.
    Cross-model fallbacks run strictly below same-model step-down (`<= 295`).
 2. Keep native Claude, Grok, and flagship GPT models out of the bulk catalog.
    `gpt-6-luna` is served only via Codex OAuth.
@@ -153,13 +154,13 @@ It skips models already managed in `surplus-bulk-cooled`, prunes any
 cooled-sibling duplicates from uncooled `surplus-bulk`, and never removes
 other already-advertised models.
 
-`surplus-bulk-fallback` (`qwen3-235b-a22b-2507`) is disabled while live
-`/min99/v1` sellers are dry, so bulk requests route directly through
-`surplus-bulk`, `surplus-bulk-cooled`, and `surplus-bulk-min98` without
-amplifying `503` RPM. DeepSeek spillover (`surplus-deepseek-bulk-fallback`)
-targets liquid `/min99/v1` `openai-gpt-oss-120b` so dry `/min99` windows cool
-down immediately instead of amplifying `404` requests into account-wide `429`
-cooldowns.
+`surplus-bulk-min98` and `surplus-bulk-fallback` (`qwen3-235b-a22b-2507`) are
+disabled while live `[98%, 99%)` step-down and `/min99/v1` fallback offers are
+dry, so bulk requests route directly through `surplus-bulk` and
+`surplus-bulk-cooled` at `1.0x` upstream RPM without amplifying `503`s.
+DeepSeek spillover (`surplus-deepseek-bulk-fallback`) targets liquid `/min99/v1`
+`openai-gpt-oss-120b` so dry `/min99` windows cool down immediately instead of
+amplifying `404` requests into account-wide `429` cooldowns.
 
 A fallback can have a shorter context window or output limit than the requested
 model. On bulk and DeepSeek spillover routes, HTTP 400 responses matching
@@ -242,8 +243,8 @@ Rules:
 
 | Harness | Default | Fallback chain | Config |
 | --- | --- | --- | --- |
-| OpenCode | `shunkakinoki/openai-gpt-oss-120b` | Surplus bulk chain (no `free`), `shunkakinoki/` prefix | [opencode-fallback.tpl.jsonc](config/opencode/opencode-fallback.tpl.jsonc) |
-| Pi | `cliproxyapi/free` (`defaultModel`) | Surplus bulk chain (no `free`), `cliproxyapi/` prefix | [fallback.tpl.json](config/pi/fallback.tpl.json) |
+| OpenCode | `shunkakinoki/openai-gpt-oss-120b` | Surplus bulk chain (no `free`, `glm-4.7-flash`, or `nvidia-nemotron-3-nano-30b-a3b`), `shunkakinoki/` prefix | [opencode-fallback.tpl.jsonc](config/opencode/opencode-fallback.tpl.jsonc) |
+| Pi | `cliproxyapi/free` (`defaultModel`) | Surplus bulk chain (no `free`, `glm-4.7-flash`, or `nvidia-nemotron-3-nano-30b-a3b`), `cliproxyapi/` prefix | [fallback.tpl.json](config/pi/fallback.tpl.json) |
 | OpenClaw | `cliproxy/deepseek-v4.1-flash-1017` | shared chain, `cliproxy/` prefix | [openclaw.tpl.json](config/openclaw/openclaw.tpl.json) |
 | Hermes | `cliproxy/deepseek-v4.1-flash-1017` | shared chain via `fallback_providers` | [config.tpl.yaml](config/hermes/config.tpl.yaml) |
 | OMP | `cliproxyapi/deepseek-v4.1-flash-1017` | shared chain, `cliproxyapi/` prefix | [config.tpl.yml](config/omp/config.tpl.yml) |
@@ -254,7 +255,7 @@ OpenCode fallback is driven by the `opencode-runtime-fallback@0.2.3` plugin:
 | --- | --- |
 | `retry_on_errors` | `401, 404, 429, 500, 502, 503, 504, 524` |
 | `retryable_error_patterns` | `unknown provider for model`, `Model is unavailable` |
-| `max_fallback_attempts` | `11` |
+| `max_fallback_attempts` | `9` |
 | `cooldown_seconds` | `60` |
 | `timeout_seconds` | `30` |
 
@@ -338,7 +339,7 @@ above it is cooling down or unavailable.
 | Provider | Priority | DeepSeek / Surplus models served |
 | --- | --- | --- |
 | `surplus-bulk`, `surplus-bulk-cooled` | 305 | `/min99/v1` exact bulk IDs and shared `surplus-bulk` alias (`<= $1.00 / 1B` worst case, plus the named over-cap deep pools) |
-| `surplus-bulk-min98` | 304 | Cooled `/min98/v1` step-down for `gemma-3-4b-it`, `glm-4.7-flash`, and `nvidia-nemotron-3-nano-30b-a3b` only |
+| `surplus-bulk-min98` | 304 | Disabled; `/min98/v1` step-down for `gemma-3-4b-it`, `glm-4.7-flash`, and `nvidia-nemotron-3-nano-30b-a3b` only |
 | `morph-deepseek` | 304 | `morph-dsv41flash-abliterated` -> `deepseek-v4.1-flash-uncensored` only |
 | `surplus-deepseek` | 301 | Disabled; `/min99/v1` `deepseek-v4.1-flash-1214` and `deepseek-v4-flash` aliased to `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1017`, `deepseek-v4-flash` |
 | `surplus-bulk-fallback` | 295 | Disabled; cross-model `/min99/v1` fallback (`qwen3-235b-a22b-2507`) for eligible bulk IDs |
