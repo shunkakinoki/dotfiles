@@ -12,14 +12,13 @@ test("a Surplus coding model fails over to the next Surplus model before free wi
   const config = loadFallbackConfig(resolve("config/pi/fallback.json"));
   expect(config.enabled).toBe(true);
   expect(config.retry_on_errors).toContain(524);
-  expect(config.max_fallback_attempts).toBe(14);
-  expect(config.fallback_models.slice(0, 9)).toEqual([
+  expect(config.max_fallback_attempts).toBe(13);
+  expect(config.fallback_models.slice(0, 8)).toEqual([
     "cliproxyapi/gemma-4-26b-a4b-it",
     "cliproxyapi/gemma-4-31b",
     "cliproxyapi/openai-gpt-oss-120b",
     "cliproxyapi/openai-gpt-oss-safeguard-20b",
     "cliproxyapi/openai-gpt-oss-20b",
-    "cliproxyapi/qwen-3-8-27b",
     "cliproxyapi/glm-4.7-flash",
     "cliproxyapi/nvidia-nemotron-3-nano-30b-a3b",
     "cliproxyapi/free",

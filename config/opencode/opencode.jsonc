@@ -120,9 +120,6 @@
         "openai-gpt-oss-120b": {
           "name": "Openai GPT Oss 120b (via shunkakinoki's CLIProxy)"
         },
-        "qwen-3-8-27b": {
-          "name": "Qwen 3.8 27b (via shunkakinoki's CLIProxy)"
-        },
         "gemma-4-26b-a4b-it": {
           "name": "Gemma 4 26b A4b It (via shunkakinoki's CLIProxy)"
         },
@@ -363,9 +360,6 @@
         },
         "openai-gpt-oss-120b": {
           "name": "Openai GPT Oss 120b (via local CLIProxyAPI)"
-        },
-        "qwen-3-8-27b": {
-          "name": "Qwen 3.8 27b (via local CLIProxyAPI)"
         },
         "gemma-4-26b-a4b-it": {
           "name": "Gemma 4 26b A4b It (via local CLIProxyAPI)"

@@ -621,10 +621,6 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "openai-gpt-oss-safeguard-20b"
         alias: "surplus-bulk"
-      - name: "gemma-4-31b-it"
-        alias: "surplus-bulk"
-      - name: "gemma-4-31b"
-        alias: "surplus-bulk"
       - name: "gemma-3-12b-it"
         alias: "surplus-bulk"
       - name: "gemma-3-4b-it"
@@ -645,10 +641,6 @@ openai-compatibility:
         alias: "openai-gpt-oss-20b"
       - name: "openai-gpt-oss-safeguard-20b"
         alias: "openai-gpt-oss-safeguard-20b"
-      - name: "gemma-4-31b-it"
-        alias: "gemma-4-31b-it"
-      - name: "gemma-4-31b"
-        alias: "gemma-4-31b"
       - name: "gemma-3-12b-it"
         alias: "gemma-3-12b-it"
       - name: "gemma-3-4b-it"
@@ -660,9 +652,10 @@ openai-compatibility:
       - name: "nvidia-nemotron-nano-9b-v2"
         alias: "nvidia-nemotron-nano-9b-v2"
   # Dry/thin /min99 bulk pool: chronically dry or restricted /min99 models cool
-  # down on 404 minimum_discount_not_met and 503 minimum_discount_supply_cooldown
-  # so they do not storm, while generic 503 stays continue so no-seller
-  # responses never black out the provider auth for hours.
+  # down on 404 minimum_discount_not_met/no_healthy_sellers and 503
+  # minimum_discount_supply_cooldown/no_healthy_sellers so they do not storm,
+  # while generic 503 stays continue so transient upstream errors never black
+  # out the provider auth for hours.
   - name: "surplus-bulk-cooled"
     priority: 305
     prefix: "surplus-bulk"
@@ -717,6 +710,8 @@ openai-compatibility:
       - status: 503
         match:
           - "minimum_discount_supply_cooldown"
+          - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
         action: "continue-and-cooldown"
       - status: 503
         action: "continue"
@@ -734,6 +729,10 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "glm-4.7-flash"
         alias: "surplus-bulk"
+      - name: "gemma-4-31b-it"
+        alias: "surplus-bulk"
+      - name: "gemma-4-31b"
+        alias: "surplus-bulk"
       - name: "qwen3-coder-next"
         alias: "qwen3-coder-next"
       - name: "qwen3-next-80b-a3b-instruct"
@@ -744,6 +743,10 @@ openai-compatibility:
         alias: "nvidia-nemotron-3-nano-30b-a3b"
       - name: "glm-4.7-flash"
         alias: "glm-4.7-flash"
+      - name: "gemma-4-31b-it"
+        alias: "gemma-4-31b-it"
+      - name: "gemma-4-31b"
+        alias: "gemma-4-31b"
   # Cooled /min98 step-down strictly for approved models without redundant
   # identical /min99 offer pools. Dry 404s and 503 supply/seller shortages cool
   # down immediately so lower floors never multiply 503 RPM into account-wide
@@ -1366,8 +1369,6 @@ openai-compatibility:
       - name: "nvidia/nemotron-3-ultra-550b-a55b:free"
         alias: "surplus-bulk"
       - name: "nvidia/nemotron-3-ultra-550b-a55b:free"
-        alias: "qwen-3-8-27b"
-      - name: "nvidia/nemotron-3-ultra-550b-a55b:free"
         alias: "openai-gpt-oss-120b"
       - name: "nvidia/nemotron-3-ultra-550b-a55b:free"
         alias: "gemini-3.1-flash-lite"
@@ -1592,8 +1593,6 @@ openai-compatibility:
       - name: "auto:smart"
         alias: "surplus-bulk"
       - name: "auto:smart"
-        alias: "qwen-3-8-27b"
-      - name: "auto:smart"
         alias: "openai-gpt-oss-120b"
       - name: "auto:smart"
         alias: "gemini-3.1-flash-lite"
@@ -1681,8 +1680,6 @@ openai-compatibility:
         alias: "free"
       - name: "auto:balanced"
         alias: "surplus-bulk"
-      - name: "auto:balanced"
-        alias: "qwen-3-8-27b"
       - name: "auto:balanced"
         alias: "openai-gpt-oss-120b"
       - name: "auto:balanced"
@@ -2034,8 +2031,6 @@ payload:
     # prompt_cache_key with HTTP 400 ("property 'prompt_cache_key' is unsupported"),
     # killing long-running pi sessions mid-run on seller rotation.
     - models:
-        - name: "qwen-3-8-27b"
-          protocol: "openai"
         - name: "openai-gpt-oss-120b"
           protocol: "openai"
         - name: "gemini-3.1-flash-lite"

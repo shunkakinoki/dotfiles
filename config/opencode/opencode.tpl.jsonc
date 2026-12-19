@@ -120,9 +120,6 @@
         "__GPT_OSS_120B__": {
           "name": "__GPT_OSS_120B_PRETTY__ (via shunkakinoki's CLIProxy)"
         },
-        "__QWEN_27B__": {
-          "name": "__QWEN_27B_PRETTY__ (via shunkakinoki's CLIProxy)"
-        },
         "__GEMMA_26B__": {
           "name": "__GEMMA_26B_PRETTY__ (via shunkakinoki's CLIProxy)"
         },
@@ -363,9 +360,6 @@
         },
         "__GPT_OSS_120B__": {
           "name": "__GPT_OSS_120B_PRETTY__ (via local CLIProxyAPI)"
-        },
-        "__QWEN_27B__": {
-          "name": "__QWEN_27B_PRETTY__ (via local CLIProxyAPI)"
         },
         "__GEMMA_26B__": {
           "name": "__GEMMA_26B_PRETTY__ (via local CLIProxyAPI)"

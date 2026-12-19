@@ -33,11 +33,6 @@
       "cache_creation_input_token_cost_per_million_tokens": 0,
       "source": "https://models.dev/api.json"
     },
-    "qwen-3-8-27b": {
-      "input_cost_per_million_tokens": 0.2,
-      "output_cost_per_million_tokens": 0.6,
-      "source": "https://models.dev/api.json"
-    },
     "openai-gpt-oss-120b": {
       "input_cost_per_million_tokens": 0.07,
       "output_cost_per_million_tokens": 0.3,

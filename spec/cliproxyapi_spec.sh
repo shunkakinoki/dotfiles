@@ -714,6 +714,7 @@ check_bulk_routes() {
 bulk = JSON.parse(File.read("models.bulks.json")).values
 abort "invalid bulk catalog" if bulk.empty? || bulk.any? { |id| !id.is_a?(String) || id.strip.empty? }
 abort "EOL glm-5.3-flash must be removed from models.bulks.json" if bulk.include?("glm-5.3-flash")
+abort "unrouted qwen-3-8-27b must be removed from models.bulks.json" if bulk.include?("qwen-3-8-27b")
 core = JSON.parse(File.read("models.json"))
 deepseek = [core.fetch("deepseek-flash"), "deepseek-v4.1-flash", "deepseek-v4-flash"]
 min99_eligible = %w[
@@ -734,7 +735,7 @@ high_medium_coding = %w[
   qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b qwen3-coder-30b-a3b-instruct
 ] + isolated_coding + deepseek
 free_ids = %w[
-  surplus-bulk qwen-3-8-27b openai-gpt-oss-120b qwen3-235b-a22b-2507 nvidia-nemotron-3-nano-30b-a3b
+  surplus-bulk openai-gpt-oss-120b qwen3-235b-a22b-2507 nvidia-nemotron-3-nano-30b-a3b
   gemini-3.1-flash-lite gemma-4-26b-a4b-it glm-4.7-flash qwen3-coder-next glm-4.5-air deepseek-v3.1
   qwen3-coder devstral-2-123b gpt-5.6-luna qwen3-coder-30b-a3b-instruct
   qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b
@@ -915,10 +916,11 @@ When run bash -c '
   filter=$(sed -n '\''/^  filter:/,/^# Optional payload configuration/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
   grep -Fq "support-prompt-cache-key: false" <<<"$bulk99" &&
   grep -Fq "\"prompt_cache_key\"" <<<"$filter" &&
-  for model in qwen-3-8-27b openai-gpt-oss-120b gemini-3.1-flash-lite gemma-4-31b-it gemma-4-26b-a4b-it gemini-3-flash-preview gemini-3.8-flash glm-5.3 qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b qwen3-coder-30b-a3b-instruct openai-gpt-oss-20b openai-gpt-oss-safeguard-20b qwen3.6-27b gpt-5.6-luna gemini-3-5-flash-lite qwen3-coder devstral-2-123b; do
+  for model in openai-gpt-oss-120b gemini-3.1-flash-lite gemma-4-31b-it gemma-4-26b-a4b-it gemini-3-flash-preview gemini-3.8-flash glm-5.3 qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b qwen3-coder-30b-a3b-instruct openai-gpt-oss-20b openai-gpt-oss-safeguard-20b qwen3.6-27b gpt-5.6-luna gemini-3-5-flash-lite qwen3-coder devstral-2-123b; do
     grep -Fq "name: \"$model\"" <<<"$filter" || exit 1
   done
-  ! grep -Fq "name: \"glm-5.3-flash\"" <<<"$filter"
+  ! grep -Fq "name: \"glm-5.3-flash\"" <<<"$filter" &&
+  ! grep -Fq "name: \"qwen-3-8-27b\"" <<<"$filter"
 '
 The status should be success
 End
@@ -1678,7 +1680,7 @@ min99_liquid_floors = %w[
 ]
 liquid_floors = min99_liquid_floors
 supply_cooldown_503_matches = {
-  "surplus-bulk-cooled" => %w[minimum_discount_supply_cooldown],
+  "surplus-bulk-cooled" => %w[minimum_discount_supply_cooldown no_healthy_sellers no_healthy_trusted_sellers],
   "surplus-bulk-min98" => %w[minimum_discount_supply_cooldown no_healthy_sellers no_healthy_trusted_sellers],
   "surplus-bulk-fallback" => %w[minimum_discount_supply_cooldown],
   "surplus-deepseek-bulk-fallback" => %w[minimum_discount_supply_cooldown],
@@ -1858,8 +1860,8 @@ done'
 The status should be success
 End
 
-It 'removes EOL NVIDIA google/gemma-4-31b-it and glm-5.3-flash routes across all providers'
-When run bash -c '! grep -Fq "google/gemma-4-31b-it" "$PWD/config/cliproxyapi/config.tpl.yaml" && ! grep -Fq "google/gemma-4-31b-it" "$PWD/config/cliproxyapi/config.template.yaml" && ! grep -Fq "glm-5.3-flash" "$PWD/config/cliproxyapi/config.tpl.yaml" && ! grep -Fq "glm-5.3-flash" "$PWD/config/cliproxyapi/config.template.yaml"'
+It 'removes EOL NVIDIA google/gemma-4-31b-it, glm-5.3-flash, and qwen-3-8-27b routes across all providers'
+When run bash -c '! grep -Fq "google/gemma-4-31b-it" "$PWD/config/cliproxyapi/config.tpl.yaml" && ! grep -Fq "google/gemma-4-31b-it" "$PWD/config/cliproxyapi/config.template.yaml" && ! grep -Fq "glm-5.3-flash" "$PWD/config/cliproxyapi/config.tpl.yaml" && ! grep -Fq "glm-5.3-flash" "$PWD/config/cliproxyapi/config.template.yaml" && ! grep -Fq "qwen-3-8-27b" "$PWD/config/cliproxyapi/config.tpl.yaml" && ! grep -Fq "qwen-3-8-27b" "$PWD/config/cliproxyapi/config.template.yaml" && ! grep -Fq "__QWEN_27B__" "$PWD/config/cliproxyapi/config.tpl.yaml"'
 The status should be success
 End
 
@@ -1886,11 +1888,11 @@ min99_models = min99_liquid_models + min99_cooled_models
 min99_core.each do |id|
   abort "missing exact #{id} in surplus-bulk/surplus-bulk-cooled" unless min99_models.any? { |m| m["name"] == id && m["alias"] == id }
 end
-%w[qwen3-coder-next qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b nvidia-nemotron-3-nano-30b-a3b glm-4.7-flash].each do |id|
+%w[qwen3-coder-next qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b nvidia-nemotron-3-nano-30b-a3b glm-4.7-flash gemma-4-31b-it gemma-4-31b].each do |id|
   abort "dry/demoted /min99 model #{id} must live in surplus-bulk-cooled" unless min99_cooled_models.any? { |m| m["name"] == id && m["alias"] == id }
   abort "dry/demoted /min99 model #{id} must not stay uncooled in surplus-bulk" if min99_liquid_models.any? { |m| m["name"] == id || m["alias"] == id }
 end
-%w[openai-gpt-oss-120b qwen3-235b-a22b-2507 qwen3-coder-30b-a3b-instruct openai-gpt-oss-20b openai-gpt-oss-safeguard-20b gemma-4-31b-it gemma-4-26b-a4b-it].each do |id|
+%w[openai-gpt-oss-120b qwen3-235b-a22b-2507 qwen3-coder-30b-a3b-instruct openai-gpt-oss-20b openai-gpt-oss-safeguard-20b gemma-4-26b-a4b-it].each do |id|
   abort "liquid /min99 model #{id} must stay uncooled in surplus-bulk" unless min99_liquid_models.any? { |m| m["name"] == id && m["alias"] == id }
   abort "liquid /min99 model #{id} must not be cooled in surplus-bulk-cooled" if min99_cooled_models.any? { |m| m["name"] == id || m["alias"] == id }
 end

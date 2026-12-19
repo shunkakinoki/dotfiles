@@ -20,7 +20,6 @@
   "qwen3-coder-30b-a3b-instruct": "qwen3-coder-30b-a3b-instruct",
   "qwen3-next-80b-a3b-instruct": "qwen3-next-80b-a3b-instruct",
   "nvidia-nemotron-3-super-120b": "nvidia-nemotron-3-super-120b",
-  "qwen-27b": "qwen-3-8-27b",
   "gpt-oss-20b": "openai-gpt-oss-20b",
   "gpt-oss-safeguard-20b": "openai-gpt-oss-safeguard-20b",
   "gpt-oss-safeguard-120b": "openai-gpt-oss-safeguard-120b",

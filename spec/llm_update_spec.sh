@@ -280,12 +280,12 @@ The status should be success
 End
 
 It 'generates the Surplus-first OpenCode fallback chain'
-When run bash -c "jq -e '.model == null and .retry_on_errors == [401,404,429,500,502,503,504,524] and .retryable_error_patterns == [\"unknown provider for model\",\"Model is unavailable\"] and .max_fallback_attempts == 14 and .fallback_models == [\"shunkakinoki/gemma-4-26b-a4b-it\",\"shunkakinoki/gemma-4-31b\",\"shunkakinoki/openai-gpt-oss-120b\",\"shunkakinoki/openai-gpt-oss-safeguard-20b\",\"shunkakinoki/openai-gpt-oss-20b\",\"shunkakinoki/qwen-3-8-27b\",\"shunkakinoki/glm-4.7-flash\",\"shunkakinoki/nvidia-nemotron-3-nano-30b-a3b\",\"shunkakinoki/free\",\"cliproxyapi/free\",\"shunkakinoki/qwen3-coder-next\",\"shunkakinoki/nvidia-nemotron-3-super-120b\",\"shunkakinoki/qwen3-235b-a22b-2507\",\"shunkakinoki/qwen3-next-80b-a3b-instruct\"]' config/opencode/opencode-fallback.jsonc >/dev/null"
+When run bash -c "jq -e '.model == null and .retry_on_errors == [401,404,429,500,502,503,504,524] and .retryable_error_patterns == [\"unknown provider for model\",\"Model is unavailable\"] and .max_fallback_attempts == 13 and .fallback_models == [\"shunkakinoki/gemma-4-26b-a4b-it\",\"shunkakinoki/gemma-4-31b\",\"shunkakinoki/openai-gpt-oss-120b\",\"shunkakinoki/openai-gpt-oss-safeguard-20b\",\"shunkakinoki/openai-gpt-oss-20b\",\"shunkakinoki/glm-4.7-flash\",\"shunkakinoki/nvidia-nemotron-3-nano-30b-a3b\",\"shunkakinoki/free\",\"cliproxyapi/free\",\"shunkakinoki/qwen3-coder-next\",\"shunkakinoki/nvidia-nemotron-3-super-120b\",\"shunkakinoki/qwen3-235b-a22b-2507\",\"shunkakinoki/qwen3-next-80b-a3b-instruct\"]' config/opencode/opencode-fallback.jsonc >/dev/null"
 The status should be success
 End
 
 It 'registers the Surplus /min99 bulk pool and keeps GPT-OSS 120B off unfloored Surplus'
-When run bash -c "jq -e '.[\"gpt-oss-120b\"] == \"openai-gpt-oss-120b\" and .[\"qwen-27b\"] == \"qwen-3-8-27b\" and .[\"gemini-flash-lite\"] == \"gemini-3.1-flash-lite\" and .[\"gemma-4-31b-it\"] == \"gemma-4-31b-it\" and .[\"gemma-26b\"] == \"gemma-4-26b-a4b-it\" and .[\"qwen3-next-80b-a3b-instruct\"] == \"qwen3-next-80b-a3b-instruct\" and .[\"nvidia-nemotron-3-super-120b\"] == \"nvidia-nemotron-3-super-120b\"' models.bulks.json >/dev/null && bulk=\$(sed -n '/name: \"surplus-bulk\"/,/name: \"surplus-bulk-min98\"/p' config/cliproxyapi/config.template.yaml) && printf '%s\n' \"\$bulk\" | grep -Fq 'base-url: \"https://api.surplusintelligence.ai/min99/v1\"' && for id in openai-gpt-oss-120b openai-gpt-oss-20b gemma-4-31b-it gemma-4-26b-a4b-it qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b qwen3-coder-30b-a3b-instruct; do printf '%s\n' \"\$bulk\" | grep -A 1 \"name: \\\"\$id\\\"\" | grep -Fq 'alias: \"surplus-bulk\"' || exit 1; printf '%s\n' \"\$bulk\" | grep -A 1 \"name: \\\"\$id\\\"\" | grep -Fq \"alias: \\\"\$id\\\"\" || exit 1; done && ! grep -Fq 'glm-5.3-flash' <<<\"\$bulk\" && ! grep -Fq 'gpt-6-luna' <<<\"\$bulk\" && ! sed -n '/^  - name: \"surplus\"\$/,/^  - name: /p' config/cliproxyapi/config.template.yaml | grep -Fq 'openai-gpt-oss-120b'"
+When run bash -c "jq -e '.[\"gpt-oss-120b\"] == \"openai-gpt-oss-120b\" and (has(\"qwen-27b\") | not) and .[\"gemini-flash-lite\"] == \"gemini-3.1-flash-lite\" and .[\"gemma-4-31b-it\"] == \"gemma-4-31b-it\" and .[\"gemma-26b\"] == \"gemma-4-26b-a4b-it\" and .[\"qwen3-next-80b-a3b-instruct\"] == \"qwen3-next-80b-a3b-instruct\" and .[\"nvidia-nemotron-3-super-120b\"] == \"nvidia-nemotron-3-super-120b\"' models.bulks.json >/dev/null && bulk=\$(sed -n '/name: \"surplus-bulk\"/,/name: \"surplus-bulk-min98\"/p' config/cliproxyapi/config.template.yaml) && printf '%s\n' \"\$bulk\" | grep -Fq 'base-url: \"https://api.surplusintelligence.ai/min99/v1\"' && for id in openai-gpt-oss-120b openai-gpt-oss-20b gemma-4-31b-it gemma-4-26b-a4b-it qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b qwen3-coder-30b-a3b-instruct; do printf '%s\n' \"\$bulk\" | grep -A 1 \"name: \\\"\$id\\\"\" | grep -Fq 'alias: \"surplus-bulk\"' || exit 1; printf '%s\n' \"\$bulk\" | grep -A 1 \"name: \\\"\$id\\\"\" | grep -Fq \"alias: \\\"\$id\\\"\" || exit 1; done && ! grep -Fq 'glm-5.3-flash' <<<\"\$bulk\" && ! grep -Fq 'gpt-6-luna' <<<\"\$bulk\" && ! grep -Fq 'qwen-3-8-27b' <<<\"\$bulk\" && ! sed -n '/^  - name: \"surplus\"\$/,/^  - name: /p' config/cliproxyapi/config.template.yaml | grep -Fq 'openai-gpt-oss-120b'"
 The status should be success
 End
 
@@ -346,7 +346,6 @@ expected_contexts = {
     "qwen3.6-27b": 256000,
     "gemma-4-31b-it": 262144,
     "gemma-4-26b-a4b-it": 262144,
-    "qwen-3-8-27b": 262144,
     "gemini-3.1-flash-lite": 1000000,
     "gemini-3-5-flash-lite": 1000000,
     "gpt-6-luna": 1050000,
@@ -440,7 +439,7 @@ The status should be success
 End
 
 It 'generates the Surplus-first CLIProxy Pi fallback chain'
-When run bash -c "jq -e '.enabled == true and .retry_on_errors == [401,404,429,500,502,503,504,524] and .max_fallback_attempts == 14 and .fallback_models == [\"cliproxyapi/gemma-4-26b-a4b-it\",\"cliproxyapi/gemma-4-31b\",\"cliproxyapi/openai-gpt-oss-120b\",\"cliproxyapi/openai-gpt-oss-safeguard-20b\",\"cliproxyapi/openai-gpt-oss-20b\",\"cliproxyapi/qwen-3-8-27b\",\"cliproxyapi/glm-4.7-flash\",\"cliproxyapi/nvidia-nemotron-3-nano-30b-a3b\",\"cliproxyapi/free\",\"cliproxyapi/qwen3-coder-next\",\"cliproxyapi/nvidia-nemotron-3-super-120b\",\"cliproxyapi/qwen3-235b-a22b-2507\",\"cliproxyapi/qwen3-next-80b-a3b-instruct\"]' config/pi/fallback.json >/dev/null"
+When run bash -c "jq -e '.enabled == true and .retry_on_errors == [401,404,429,500,502,503,504,524] and .max_fallback_attempts == 13 and .fallback_models == [\"cliproxyapi/gemma-4-26b-a4b-it\",\"cliproxyapi/gemma-4-31b\",\"cliproxyapi/openai-gpt-oss-120b\",\"cliproxyapi/openai-gpt-oss-safeguard-20b\",\"cliproxyapi/openai-gpt-oss-20b\",\"cliproxyapi/glm-4.7-flash\",\"cliproxyapi/nvidia-nemotron-3-nano-30b-a3b\",\"cliproxyapi/free\",\"cliproxyapi/qwen3-coder-next\",\"cliproxyapi/nvidia-nemotron-3-super-120b\",\"cliproxyapi/qwen3-235b-a22b-2507\",\"cliproxyapi/qwen3-next-80b-a3b-instruct\"]' config/pi/fallback.json >/dev/null"
 The status should be success
 End
 
