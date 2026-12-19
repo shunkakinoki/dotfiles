@@ -389,7 +389,7 @@ End
 # Over-cap /min99 pools kept routable by operator decision. The cap check warns
 # on these; any other over-cap route fails.
 surplus_known_over_cap_min99() {
-  echo "gemma-4-31b-it gemma-4-31b gemma-4-26b-a4b-it nvidia-nemotron-3-super-120b voxtral-small-24b-2507 openai-gpt-oss-safeguard-20b qwen3-coder-30b-a3b-instruct ministral-3-8b-instruct qwen3-235b-a22b-2507 qwen3-coder-next qwen3-next-80b-a3b-instruct"
+  echo "gemma-4-31b-it gemma-4-26b-a4b-it nvidia-nemotron-3-super-120b voxtral-small-24b-2507 openai-gpt-oss-safeguard-20b qwen3-coder-30b-a3b-instruct ministral-3-8b-instruct qwen3-235b-a22b-2507 qwen3-coder-next qwen3-next-80b-a3b-instruct"
 }
 
 # Approved /min98 step-downs whose agent-blended cost (98% input at 50% cache
@@ -476,7 +476,7 @@ When call check_surplus_bulk_cost_cap
 The status should be success
 The output should be blank
 The stderr should include 'warning: known over-cap /min99 pool gemma-4-31b-it'
-The stderr should include 'warning: known over-cap /min99 pool gemma-4-31b'
+The stderr should not include 'warning: known over-cap /min99 pool gemma-4-31b ='
 The stderr should include 'warning: known over-cap /min99 pool gemma-4-26b-a4b-it'
 The stderr should not include 'openai-gpt-oss-20b'
 End
@@ -847,7 +847,7 @@ end
   abort "#{tier} must stay enabled" if disabled_by_name[tier]
 end
 expected_pools = {
-  "min99" => min99_eligible - %w[voxtral-small-24b-2507],
+  "min99" => min99_eligible - %w[voxtral-small-24b-2507 gemma-4-31b],
   "min98" => min98_eligible,
   "min97" => min97_eligible,
 }
@@ -862,6 +862,8 @@ abort "unexpected /min95 shared pool routes: #{pools["min95"]}" unless pools["mi
     expected_exact =
       if deepseek.include?(id)
         []
+      elsif floor == "min99" && id == "gemma-4-31b"
+        %w[gemma-4-31b-it]
       elsif (floor == "min99" && min99_eligible.include?(id)) ||
             (floor == "min98" && min98_eligible.include?(id)) ||
             (floor == "min97" && min97_eligible.include?(id))
@@ -1928,10 +1930,13 @@ min99_models = min99_liquid_models + min99_cooled_models
 min99_core.each do |id|
   abort "missing exact #{id} in surplus-bulk/surplus-bulk-cooled" unless min99_models.any? { |m| m["name"] == id && m["alias"] == id }
 end
-%w[qwen3-coder-next qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b nvidia-nemotron-3-nano-30b-a3b glm-4.7-flash gemma-4-31b-it gemma-4-31b].each do |id|
+%w[qwen3-coder-next qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b nvidia-nemotron-3-nano-30b-a3b glm-4.7-flash gemma-4-31b-it].each do |id|
   abort "dry/demoted /min99 model #{id} must live in surplus-bulk-cooled" unless min99_cooled_models.any? { |m| m["name"] == id && m["alias"] == id }
   abort "dry/demoted /min99 model #{id} must not stay uncooled in surplus-bulk" if min99_liquid_models.any? { |m| m["name"] == id || m["alias"] == id }
 end
+abort "bare gemma-4-31b must alias to gemma-4-31b-it in surplus-bulk-cooled" unless min99_cooled_models.any? { |m| m["name"] == "gemma-4-31b-it" && m["alias"] == "gemma-4-31b" }
+abort "bare gemma-4-31b must not target upstream gemma-4-31b in surplus-bulk-cooled" if min99_cooled_models.any? { |m| m["name"] == "gemma-4-31b" }
+abort "bare gemma-4-31b must not stay uncooled in surplus-bulk" if min99_liquid_models.any? { |m| m["name"] == "gemma-4-31b" || m["alias"] == "gemma-4-31b" }
 %w[openai-gpt-oss-120b qwen3-235b-a22b-2507 qwen3-coder-30b-a3b-instruct openai-gpt-oss-20b openai-gpt-oss-safeguard-20b gemma-4-26b-a4b-it].each do |id|
   abort "liquid /min99 model #{id} must stay uncooled in surplus-bulk" unless min99_liquid_models.any? { |m| m["name"] == id && m["alias"] == id }
   abort "liquid /min99 model #{id} must not be cooled in surplus-bulk-cooled" if min99_cooled_models.any? { |m| m["name"] == id || m["alias"] == id }
