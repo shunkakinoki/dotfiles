@@ -728,8 +728,6 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "__GEMMA_4_31B_IT__"
         alias: "surplus-bulk"
-      - name: "__GEMMA_4_31B__"
-        alias: "surplus-bulk"
       - name: "__QWEN3_CODER_NEXT__"
         alias: "__QWEN3_CODER_NEXT__"
       - name: "__QWEN3_NEXT_80B_A3B_INSTRUCT__"
@@ -742,7 +740,7 @@ openai-compatibility:
         alias: "__GLM_4_7_FLASH__"
       - name: "__GEMMA_4_31B_IT__"
         alias: "__GEMMA_4_31B_IT__"
-      - name: "__GEMMA_4_31B__"
+      - name: "__GEMMA_4_31B_IT__"
         alias: "__GEMMA_4_31B__"
   # /min98 step-down strictly for approved models whose agent-blended cost
   # (98% input at 50% cache read + 2% output) is <= $1.00 / 1B and 0%-cache
