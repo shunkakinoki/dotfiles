@@ -587,11 +587,22 @@ Describe 'config/fx/activate.sh'
 SCRIPT="$PWD/config/fx/activate.sh"
 HOOKS_JSON="$PWD/config/fx/hooks.json"
 
-It 'installs hooks.json into FX_HOME with private permissions, enables and trusts hooks'
+It 'installs hooks.json into FX_HOME with private permissions, enables and trusts hooks when supported'
 fx_install() {
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
-  printf '#!/bin/sh\nprintf "%%s\\n" "$(pwd) $FX_HOME $*" >>"$FX_HOME/fx-args"\n' >"$tmp/fx"
+  cat >"$tmp/fx" <<'EOF'
+#!/bin/sh
+if [ "$1" = "config" ] && [ "$2" = "schema" ]; then
+  printf '%s\n' '{"properties":{"experimental":{"properties":{"hooks":{"type":"boolean"}}}}}'
+  exit 0
+fi
+if [ "$1" = "--help" ]; then
+  printf 'Commands:\n  hook <command> ...   Manage hooks\n'
+  exit 0
+fi
+printf '%s\n' "$(pwd) $FX_HOME $*" >>"$FX_HOME/fx-args"
+EOF
   chmod +x "$tmp/fx"
   FX_HOME="$tmp/fx-home" bash "$SCRIPT" "$HOOKS_JSON" "$tmp/fx" || return 1
   cmp -s "$HOOKS_JSON" "$tmp/fx-home/hooks.json" || return 1
@@ -605,6 +616,38 @@ The line 2 of output should end with 'fx-home config set experimental.hooks true
 The line 3 of output should end with 'fx-home hook trust'
 The line 3 of output should not start with "$PWD "
 The line 4 of output should equal '0'
+End
+
+It 'prunes stale experimental.hooks and skips hook CLI when stable fx drops them'
+fx_install_stable() {
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  mkdir -p "$tmp/fx-home"
+  printf '%s\n' '{"theme":"dark","experimental":{"hooks":true}}' >"$tmp/fx-home/settings.json"
+  cat >"$tmp/fx" <<'EOF'
+#!/bin/sh
+if [ "$1" = "config" ] && [ "$2" = "schema" ]; then
+  printf '%s\n' '{"properties":{"theme":{"type":"string"}}}'
+  exit 0
+fi
+if [ "$1" = "--help" ]; then
+  printf 'Commands:\n  config   Show and change fx settings\n'
+  exit 0
+fi
+printf '%s\n' "unexpected: $*" >&2
+exit 2
+EOF
+  chmod +x "$tmp/fx"
+  FX_HOME="$tmp/fx-home" bash "$SCRIPT" "$HOOKS_JSON" "$tmp/fx" || return 1
+  cmp -s "$HOOKS_JSON" "$tmp/fx-home/hooks.json" || return 1
+  { stat -c '%a' "$tmp/fx-home/settings.json" 2>/dev/null || stat -f '%Lp' "$tmp/fx-home/settings.json"; } || return 1
+  jq -c . "$tmp/fx-home/settings.json"
+  find "$tmp/fx-home" \( -name 'hooks.json.*' -o -name 'settings.json.*' \) | wc -l | tr -d ' '
+}
+When run fx_install_stable
+The line 1 of output should equal '600'
+The line 2 of output should equal '{"theme":"dark"}'
+The line 3 of output should equal '0'
 End
 
 It 'registers the shared Bash guards'
