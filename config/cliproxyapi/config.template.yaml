@@ -552,7 +552,7 @@ openai-compatibility:
     prefix: "surplus-bulk"
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
-    disable-cooling: false
+    disable-cooling: true
     request-retry: 0
     request-scoped-errors:
       - status: 400
@@ -661,7 +661,7 @@ openai-compatibility:
     prefix: "surplus-bulk"
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
-    disable-cooling: false
+    disable-cooling: true
     request-retry: 0
     request-scoped-errors:
       - status: 400
@@ -755,7 +755,7 @@ openai-compatibility:
     priority: 304
     base-url: "https://api.surplusintelligence.ai/min98/v1"
     support-prompt-cache-key: false
-    disable-cooling: false
+    disable-cooling: true
     request-retry: 0
     request-scoped-errors:
       - status: 400
@@ -834,7 +834,7 @@ openai-compatibility:
     priority: 295
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
-    disable-cooling: false
+    disable-cooling: true
     request-retry: 0
     request-scoped-errors:
       - status: 400

@@ -372,7 +372,7 @@ When run bash -c '
   surplus=$(sed -n '\''/name: "surplus"/,/name: "openrouter-free"/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
   grep -Fq "priority: 305" <<<"$bulk99" &&
   grep -Fq "base-url: \"https://api.surplusintelligence.ai/min99/v1\"" <<<"$bulk99" &&
-  grep -Fq "disable-cooling: false" <<<"$bulk99" &&
+  grep -Fq "disable-cooling: true" <<<"$bulk99" &&
   grep -Fq "request-retry: 0" <<<"$bulk99" &&
   grep -Fq "api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__" <<<"$bulk99" &&
   ! grep -Fq '\''name: "surplus-bulk-min95"'\'' "$PWD/config/cliproxyapi/config.template.yaml" &&
@@ -1775,7 +1775,9 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
   done
   for provider in surplus-bulk surplus-bulk-cooled surplus-bulk-min98 surplus-bulk-fallback surplus-deepseek-bulk-fallback; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
-    grep -Fq "disable-cooling: false" <<<"$section" || { echo "missing disable-cooling: false in $file $provider"; exit 1; }
+    expected_cooling="disable-cooling: true"
+    [ "$provider" = "surplus-deepseek-bulk-fallback" ] && expected_cooling="disable-cooling: false"
+    grep -Fq "$expected_cooling" <<<"$section" || { echo "missing $expected_cooling in $file $provider"; exit 1; }
     grep -Fq "request-retry: 0" <<<"$section" || { echo "missing request-retry: 0 in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 402" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 402 rule in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A3 "status: 403" | grep -Fq "model_not_in_key_scope" || { echo "missing 403 scope match in $file $provider"; exit 1; }
