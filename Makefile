@@ -1489,17 +1489,8 @@ systemctl-docker-postgres: ## Restart docker-postgres systemd user service.
 systemctl-dotfiles-updater: ## Restart dotfiles-updater systemd user service.
 	@echo "🔄 Restarting dotfiles-updater..."
 	@systemctl --user restart dotfiles-updater.service || true
-	@set -eu; \
-	if ! command -v systemctl >/dev/null 2>&1; then exit 0; fi; \
-	systemctl --user daemon-reload || true; \
-	if ! units="$$(systemctl --user list-unit-files --type=timer --state=enabled --no-legend 2>&1)"; then \
-		echo "Warning: could not list enabled user timers: $$units" >&2; \
-		exit 0; \
-	fi; \
-	while read -r unit _; do \
-		[ -n "$$unit" ] || continue; \
-		systemctl --user start -- "$$unit" || echo "Warning: could not start $$unit" >&2; \
-	done <<<"$$units"
+	@systemctl --user daemon-reload || true
+	@bash "$(CURDIR)/home-manager/services/disk-cleanup/start-enabled-user-timers.sh" systemctl
 	@echo "✅ dotfiles-updater restarted"
 
 .PHONY: systemctl-hermes

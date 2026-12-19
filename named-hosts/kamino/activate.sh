@@ -221,14 +221,8 @@ start-herdr)
   export XDG_RUNTIME_DIR=/run/user/0
   "$systemctl_bin" --user daemon-reload || true
   "$systemctl_bin" --user enable --now herdr-server.service || true
-  if units=$("$systemctl_bin" --user list-unit-files --type=timer --state=enabled --no-legend 2>/dev/null); then
-    while read -r unit _; do
-      [ -n "$unit" ] || continue
-      "$systemctl_bin" --user start -- "$unit" || echo "Warning: could not start $unit" >&2
-    done <<<"$units"
-  else
-    echo "Warning: could not list enabled user timers." >&2
-  fi
+  timer_helper="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../home-manager/services/disk-cleanup" && pwd)/start-enabled-user-timers.sh"
+  bash "$timer_helper" "$systemctl_bin"
   ;;
 login-shell)
   shell_bin="${2:?shell binary required}"
