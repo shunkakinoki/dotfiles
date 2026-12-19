@@ -200,7 +200,7 @@ routing:
   # OAuth/Ollama (300), Aliyun (200),
   # Verboo/CommandCode/Surplus (150), OpenRouter (100), OpenCode Go (90), and lower tiers.
   # Failover still rebinds when the bound plan 429s.
-  session-affinity-ttl: "15m"
+  session-affinity-ttl: "30m"
   # When true (default), subagents (child sessions with parent references) inherit and bind
   # to the parent's upstream credential across all providers, maximizing Prompt/KV Cache
   # reuse and minimizing TTFT. Ignored when routing.session-affinity is false.

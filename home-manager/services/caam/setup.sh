@@ -34,6 +34,27 @@ if [[
   "$CAAM" sync remove "$local_short_hostname" --force >/dev/null 2>&1 || true
 fi
 
+# Prune ephemeral numbered worker hosts (e.g. worker1..worker100) and peers
+# that are in error state and have never successfully synced.
+if command -v jq >/dev/null 2>&1; then
+  status_json="$("$CAAM" sync status --json 2>/dev/null || true)"
+  if [[ -n $status_json ]]; then
+    while IFS= read -r peer; do
+      [[ -n $peer ]] || continue
+      "$CAAM" sync remove "$peer" --force >/dev/null 2>&1 || true
+    done < <(
+      printf '%s\n' "$status_json" | jq -r '
+        .machines[]?
+        | select(
+            (.name | test("^[a-zA-Z_-]+[0-9]+$"))
+            or (.status == "error" and ((.last_sync // "") == ""))
+          )
+        | .name
+      ' 2>/dev/null || true
+    )
+  fi
+fi
+
 echo "Enabling CAAM auto-sync after backup/refresh..."
 "$CAAM" sync enable
 
