@@ -158,4 +158,21 @@ The contents of file "$CODEX_T" should include '[REDACTED:openrouter-key]'
 The contents of file "$CURSOR_T" should include '[REDACTED:openrouter-key]'
 The contents of file "$OPENCLAW_T" should include '[REDACTED:openrouter-key]'
 End
+
+It 'scrubs hyphenated pi-pass session filenames via --pi-session and orphaned sessions via --all'
+mkdir -p "$TEMP_HOME/.pi/agent/sessions/proj"
+PASS_T="$TEMP_HOME/.pi/agent/sessions/proj/pi-pass-abc12345-2.jsonl"
+ORPHAN_T="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-19T19-38-28-228Z_killed999.jsonl"
+printf '{"out":"dp.st.prd.SecretTokenValue1234567890abcdef"}\n' >"$PASS_T"
+printf '{"out":"sk-or-v1-orphanedsecret1234567890abcdef"}\n' >"$ORPHAN_T"
+When run bash -c "
+  HOME='$TEMP_HOME' bash '$SCRUB_SCRIPT' --pi-session abc12345
+  HOME='$TEMP_HOME' bash '$SCRUB_SCRIPT' --all
+"
+The status should be success
+The contents of file "$PASS_T" should include '[REDACTED:doppler-token]'
+The contents of file "$PASS_T" should not include 'SecretTokenValue1234567890abcdef'
+The contents of file "$ORPHAN_T" should include '[REDACTED:openrouter-key]'
+The contents of file "$ORPHAN_T" should not include 'orphanedsecret1234567890abcdef'
+End
 End

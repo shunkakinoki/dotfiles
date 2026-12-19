@@ -344,5 +344,6 @@ platforms:
   webhook:
     enabled: true
     extra:
+      host: 127.0.0.1
       port: 8644
       secret: __WEBHOOK_SECRET__
