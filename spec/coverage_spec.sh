@@ -177,6 +177,10 @@ It 'has spec file for home-manager/services/disk-cleanup/cleanup.sh'
 The path "spec/disk_cleanup_spec.sh" should be exist
 End
 
+It 'has spec file for home-manager/services/disk-cleanup/start-enabled-user-timers.sh'
+The path "spec/make_switch_spec.sh" should be exist
+End
+
 It 'has spec file for home-manager/services/dotfiles-updater/update.sh'
 The path "spec/dotfiles_updater_spec.sh" should be exist
 End
@@ -861,6 +865,7 @@ home-manager/services/screenshot-clipboard/copy-latest.sh
 home-manager/services/screenshot-clipboard/ensure-loaded.sh
 home-manager/services/screenshot-clipboard/watch.sh
 home-manager/services/disk-cleanup/cleanup.sh
+home-manager/services/disk-cleanup/start-enabled-user-timers.sh
 home-manager/services/docker-postgres/start-postgres-wrapper.sh
 home-manager/services/docker-postgres/start-postgres.sh
 home-manager/services/docker/docker-setup.sh
