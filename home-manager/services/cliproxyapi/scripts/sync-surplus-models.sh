@@ -230,8 +230,7 @@ sync_pi_models_json() {
   local missing missing_count tmp_file
 
   [ -f "$PI_MODELS_FILE" ] || return 0
-  [ ! -L "$PI_MODELS_FILE" ] || return 0
-  [ -w "$PI_MODELS_FILE" ] || return 0
+  [ -w "$(dirname "$PI_MODELS_FILE")" ] || return 0
 
   missing="$("$JQ" -c --argjson managed "$managed_models" '
     ([.providers.cliproxyapi.models[]?.id]) as $existing |
@@ -296,8 +295,7 @@ sync_opencode_config_jsonc() {
   local clean_json missing missing_count tmp_file
 
   [ -f "$OPENCODE_CONFIG_FILE" ] || return 0
-  [ ! -L "$OPENCODE_CONFIG_FILE" ] || return 0
-  [ -w "$OPENCODE_CONFIG_FILE" ] || return 0
+  [ -w "$(dirname "$OPENCODE_CONFIG_FILE")" ] || return 0
 
   clean_json="$(sed '/^[[:space:]]*\/\//d' "$OPENCODE_CONFIG_FILE")"
   missing="$("$JQ" -c --argjson managed "$managed_models" '
