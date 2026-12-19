@@ -139,8 +139,10 @@ let
       assert lib.hasInfix "--accept-dns=true" activation;
       assert lib.hasInfix "--accept-routes=true" activation;
       assert lib.hasInfix "--ssh=false" activation;
-      assert hm.home.sessionVariables.CLIPROXY_BASE_URL == "https://beskar.tail950b36.ts.net:8317";
-      assert lib.hasInfix "https://beskar.tail950b36.ts.net:8317/v1" (
+      assert hm.home.sessionVariables.CLIPROXY_BASE_URL == "http://127.0.0.1:8318";
+      assert hm.launchd.agents.cliproxyapi-failover-proxy.enable;
+      assert !(hm.home.activation ? maskPoweroffTargets);
+      assert lib.hasInfix "http://127.0.0.1:8318/v1" (
         builtins.readFile hm.home.file.".pi/agent/models.json".source
       );
       assert
@@ -279,13 +281,12 @@ let
       assert hm.programs.atuin.settings.sync.mode == "upload";
       assert hm.systemd.user.timers ? atuin-push;
       assert hm.systemd.user.timers ? atuin-prune-foreign;
-      assert hm.home.sessionVariables.CLIPROXY_BASE_URL == "https://beskar.tail950b36.ts.net:8317";
-      assert
-        hm.systemd.user.sessionVariables.CLIPROXY_BASE_URL == "https://beskar.tail950b36.ts.net:8317";
-      assert lib.hasInfix "https://beskar.tail950b36.ts.net:8317/v1" (
+      assert hm.home.sessionVariables.CLIPROXY_BASE_URL == "http://127.0.0.1:8318";
+      assert hm.systemd.user.sessionVariables.CLIPROXY_BASE_URL == "http://127.0.0.1:8318";
+      assert lib.hasInfix "http://127.0.0.1:8318/v1" (
         builtins.readFile hm.home.file.".pi/agent/models.json".source
       );
-      assert lib.hasInfix "https://beskar.tail950b36.ts.net:8317/v1" (
+      assert lib.hasInfix "http://127.0.0.1:8318/v1" (
         builtins.readFile hm.home.file.".config/opencode/opencode.jsonc".source
       );
       mkEvalCheck "nixos-matic" cfg.system.build.toplevel;
@@ -454,17 +455,15 @@ let
             "/etc/ssh/ssh_host_ed25519_key"
           ];
         assert cfg.programs.ssh.settings.galactica.data.IdentitiesOnly == "yes";
-        assert cfg.home.sessionVariables.CLIPROXY_BASE_URL == "https://beskar.tail950b36.ts.net:8317";
-        assert
-          cfg.systemd.user.sessionVariables.CLIPROXY_BASE_URL == "https://beskar.tail950b36.ts.net:8317";
-        assert lib.hasInfix "https://beskar.tail950b36.ts.net:8317/v1" (
+        assert cfg.home.sessionVariables.CLIPROXY_BASE_URL == "http://127.0.0.1:8318";
+        assert cfg.systemd.user.sessionVariables.CLIPROXY_BASE_URL == "http://127.0.0.1:8318";
+        assert lib.hasInfix "http://127.0.0.1:8318/v1" (
           builtins.readFile cfg.home.file.".pi/agent/models.json".source
         );
-        assert lib.hasInfix "https://beskar.tail950b36.ts.net:8317/v1" (
+        assert lib.hasInfix "http://127.0.0.1:8318/v1" (
           builtins.readFile cfg.home.file.".config/opencode/opencode.jsonc".source
         );
-        assert lib.hasInfix ''"https://beskar.tail950b36.ts.net:8317"''
-          cfg.home.activation.t3codeSettings.data;
+        assert lib.hasInfix ''"http://127.0.0.1:8318"'' cfg.home.activation.t3codeSettings.data;
         assert
           cfg.programs.ssh.settings.kyber.data.IdentityFile == [
             "/etc/ssh/ssh_host_ed25519_key"
@@ -877,6 +876,8 @@ let
         assert !(cfg.systemd.user.services.cliproxyapi-backup.Service ? IOReadBandwidthMax);
         assert !(cfg.systemd.user.services.cliproxyapi-backup.Service ? IOReadIOPSMax);
         assert !(cfg.systemd.user.services ? cliproxyapi-ingress);
+        assert !(cfg.systemd.user.services ? cliproxyapi-failover-proxy);
+        assert cfg.home.activation ? maskPoweroffTargets;
         assert cfg.systemd.user.services ? cloudflared-beskar-ingress;
         assert cfg.systemd.user.services ? cloudflared-beskar-ingress-2;
         assert
@@ -1008,15 +1009,14 @@ let
           cfg.home.activation.installNpmGlobals.data;
         assert lib.elem "T3_SYSTEMCTL=/usr/bin/systemctl"
           cfg.systemd.user.services.t3-connect.Service.Environment;
-        assert cfg.home.sessionVariables.CLIPROXY_BASE_URL == "https://beskar.tail950b36.ts.net:8317";
-        assert
-          cfg.systemd.user.sessionVariables.CLIPROXY_BASE_URL == "https://beskar.tail950b36.ts.net:8317";
+        assert cfg.home.sessionVariables.CLIPROXY_BASE_URL == "http://127.0.0.1:8318";
+        assert cfg.systemd.user.sessionVariables.CLIPROXY_BASE_URL == "http://127.0.0.1:8318";
         assert !(cfg.systemd.user.services ? cpa-manager-plus);
         assert !(cfg.systemd.user.services ? hermes-gateway);
-        assert lib.hasInfix "https://beskar.tail950b36.ts.net:8317/v1" (
+        assert lib.hasInfix "http://127.0.0.1:8318/v1" (
           builtins.readFile cfg.home.file.".pi/agent/models.json".source
         );
-        assert lib.hasInfix "https://beskar.tail950b36.ts.net:8317/v1" (
+        assert lib.hasInfix "http://127.0.0.1:8318/v1" (
           builtins.readFile cfg.home.file.".config/opencode/opencode.jsonc".source
         );
         assert
@@ -1055,6 +1055,12 @@ let
         assert !(cfg.systemd.user.services ? cliproxyapi-backup-auth);
         assert !(cfg.systemd.user.services ? kamino-tunnel-1);
         assert !(cfg.systemd.user.services ? cliproxyapi-ingress);
+        assert cfg.systemd.user.services ? cliproxyapi-failover-proxy;
+        assert cfg.systemd.user.services.cliproxyapi-failover-proxy.Service.Restart == "always";
+        assert cfg.systemd.user.services.cliproxyapi-failover-proxy.Service.RestartSec == "1s";
+        assert
+          cfg.systemd.user.services.cliproxyapi-failover-proxy.Install.WantedBy == [ "default.target" ];
+        assert cfg.home.activation ? maskPoweroffTargets;
         assert
           cfg.systemd.user.paths.cliproxyapi-env-reload.Path.PathChanged == [
             "%h/.cli-proxy-api/config.template.yaml"

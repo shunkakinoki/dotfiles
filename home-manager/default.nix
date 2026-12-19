@@ -30,6 +30,14 @@ let
       inputs
       ;
   };
+  isHeadlessFleetHost =
+    (inputs.host.isBeskar or false)
+    || (inputs.host.isKyber or false)
+    || (inputs.host.isKamino or false)
+    || (inputs.host.isMatic or false)
+    || (inputs.host.isAndor or false)
+    || (inputs.host.isGalactica or false)
+    || (inputs.host.isViper or false);
 in
 {
   imports =
@@ -66,6 +74,14 @@ in
         config.lib.dag.entryBefore [ "backupExistingFiles" "checkLinkTargets" "writeBoundary" ] ''
           export PATH=${hostIdentityPath}:$PATH
           ${pkgs.bash}/bin/bash ${./activation/check-host-identity.sh} ${lib.escapeShellArg inputs.host.nodeName}
+        ''
+      );
+
+  home.activation.maskPoweroffTargets =
+    lib.mkIf (pkgs.stdenv.hostPlatform.isLinux && isHeadlessFleetHost)
+      (
+        config.lib.dag.entryAfter [ "writeBoundary" ] ''
+          $DRY_RUN_CMD ${pkgs.bash}/bin/bash ${./activation/mask-poweroff-targets.sh}
         ''
       );
 

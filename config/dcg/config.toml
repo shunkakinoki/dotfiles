@@ -143,4 +143,7 @@ enabled = [
   "system.disk",
   "system.permissions",
   "system.services",
+
+  # Custom
+  "custom.poweroff_guard",
 ]

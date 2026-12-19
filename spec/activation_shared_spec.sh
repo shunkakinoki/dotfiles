@@ -132,3 +132,17 @@ When run cat "$PWD/home-manager/programs/gpg/default.nix"
 The output should include '"${config.home.homeDirectory}/dotfiles/named-hosts/galactica/keys/gpg.age"'
 End
 End
+
+Describe 'home-manager/activation/mask-poweroff-targets.sh'
+SCRIPT="$PWD/home-manager/activation/mask-poweroff-targets.sh"
+
+It 'uses bash shebang'
+When run bash -c "head -1 '$SCRIPT'"
+The output should include '#!/usr/bin/env bash'
+End
+
+It 'masks halt.target and poweroff.target'
+When run bash -c "grep 'mask halt.target poweroff.target' '$SCRIPT'"
+The output should include 'mask halt.target poweroff.target'
+End
+End

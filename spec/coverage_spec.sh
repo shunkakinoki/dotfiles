@@ -424,6 +424,10 @@ It 'has spec file for home-manager/activation/import-gpg-key.sh'
 The path "spec/activation_shared_spec.sh" should be exist
 End
 
+It 'has spec file for home-manager/activation/mask-poweroff-targets.sh'
+The path "spec/activation_shared_spec.sh" should be exist
+End
+
 It 'has spec file for config/rex/hosts.sh'
 The path "spec/rex_hosts_spec.sh" should be exist
 End
@@ -780,6 +784,7 @@ home-manager/activation/ensure-directory.sh
 home-manager/activation/ensure-tailscale-serve.sh
 home-manager/activation/atuin-login.sh
 home-manager/activation/import-gpg-key.sh
+home-manager/activation/mask-poweroff-targets.sh
 home-manager/activation/remove-stale-gh-credential-helpers.sh
 home-manager/modules/bin-shells/activate.sh
 home-manager/modules/cargo-globals/install-cargo-globals.sh
