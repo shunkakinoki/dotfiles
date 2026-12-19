@@ -404,11 +404,13 @@ End
 It 'blocks reading host secret stores and doppler secrets in OpenCode configs'
 When run bash -c '
       for f in config/opencode/opencode.tpl.jsonc config/opencode/opencode.jsonc; do
-        grep -Fq "\"**/.cli-proxy-api/**\": \"deny\"" "'"$PWD"'/$f" || exit 1
-        grep -Fq "\"**/.config/agenix/**\": \"deny\"" "'"$PWD"'/$f" || exit 2
-        grep -Fq "\"**/.config/opencode/service.json\": \"deny\"" "'"$PWD"'/$f" || exit 3
-        grep -Fq "\"**/.t3/userdata/secrets/**\": \"deny\"" "'"$PWD"'/$f" || exit 4
-        grep -Fq "\"doppler secrets*\": \"deny\"" "'"$PWD"'/$f" || exit 5
+        sed -E "/^[[:space:]]*\\/\\//d" "'"$PWD"'/$f" | jq -e "
+          any(.permissions[]; .action == \"read\" and .resource == \"**/.cli-proxy-api/**\" and .effect == \"deny\") and
+          any(.permissions[]; .action == \"read\" and .resource == \"**/.config/agenix/**\" and .effect == \"deny\") and
+          any(.permissions[]; .action == \"read\" and .resource == \"**/.config/opencode/service.json\" and .effect == \"deny\") and
+          any(.permissions[]; .action == \"read\" and .resource == \"**/.t3/userdata/secrets/**\" and .effect == \"deny\") and
+          any(.permissions[]; .action == \"shell\" and .resource == \"doppler secrets*\" and .effect == \"deny\")
+        " >/dev/null || exit 1
       done
       echo ok
     '
@@ -612,8 +614,8 @@ When run bash -c '
       done
       grep -Fq "\"Bash(git clean:*)\"" "'"$PWD"'/config/claude/settings.tpl.json" || exit 3
       grep -Fq "\"Bash(git clean:*)\"" "'"$PWD"'/config/claude/settings.json" || exit 4
-      grep -Fq "\"git clean*\": \"deny\"" "'"$PWD"'/config/opencode/opencode.tpl.jsonc" || exit 5
-      grep -Fq "\"git clean*\": \"deny\"" "'"$PWD"'/config/opencode/opencode.jsonc" || exit 6
+      sed -E "/^[[:space:]]*\\/\\//d" "'"$PWD"'/config/opencode/opencode.tpl.jsonc" | jq -e "any(.permissions[]; .action == \"shell\" and .resource == \"git clean*\" and .effect == \"deny\")" >/dev/null || exit 5
+      sed -E "/^[[:space:]]*\\/\\//d" "'"$PWD"'/config/opencode/opencode.jsonc" | jq -e "any(.permissions[]; .action == \"shell\" and .resource == \"git clean*\" and .effect == \"deny\")" >/dev/null || exit 6
       echo ok
     '
 The status should be success

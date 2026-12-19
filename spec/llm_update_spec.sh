@@ -260,18 +260,18 @@ End
 
 Describe 'OpenCode runtime fallback'
 It 'uses GPT-OSS 120B as the explicit default and code-reviewer model'
-When run bash -c "sed -E '/^[[:space:]]*\\/\\//d' config/opencode/opencode.jsonc | jq -e '.model == \"shunkakinoki/openai-gpt-oss-120b\" and .agent[\"code-reviewer\"].model == \"shunkakinoki/openai-gpt-oss-120b\"' >/dev/null"
+When run bash -c "sed -E '/^[[:space:]]*\\/\\//d' config/opencode/opencode.jsonc | jq -e '.model == {providerID: \"shunkakinoki\", model: \"openai-gpt-oss-120b\"} and .agents[\"code-reviewer\"].model == {providerID: \"shunkakinoki\", model: \"openai-gpt-oss-120b\"}' >/dev/null"
 The status should be success
 End
 
-It 'omits unsupported prompt cache keys for both CLIProxy providers'
-When run bash -c "sed -n '/\"shunkakinoki\"/,/\"cliproxyapi\"/p' config/opencode/opencode.jsonc | grep -F '\"setCacheKey\": false' >/dev/null && sed -n '/\"cliproxyapi\"/,/\"lmstudio\"/p' config/opencode/opencode.jsonc | grep -F '\"setCacheKey\": false' >/dev/null"
+It 'defaults prompt cache keys off for CLIProxy providers and enables them per non-bulk model'
+When run bash -c "sed -E '/^[[:space:]]*\\/\\//d' config/opencode/opencode.jsonc | jq -e '.providers.shunkakinoki.compatibility.supportsPromptCacheKey == false and .providers.cliproxyapi.compatibility.supportsPromptCacheKey == false and .providers.shunkakinoki.models[\"gpt-6-luna\"].compatibility.supportsPromptCacheKey == true and .providers.shunkakinoki.models[\"claude-opus-5-5\"].compatibility == {supportsPromptCacheKey: true, cacheFormat: \"anthropic\"} and .providers.shunkakinoki.models[\"openai-gpt-oss-120b\"].compatibility == null' >/dev/null"
 The status should be success
 End
 
-It 'uses GPT-OSS 20B for the small model'
-When run bash -c "grep '\"small_model\": \"shunkakinoki/openai-gpt-oss-20b\"' config/opencode/opencode.jsonc"
-The output should include 'shunkakinoki/openai-gpt-oss-20b'
+It 'uses GPT-OSS 20B for the title agent model'
+When run bash -c "sed -E '/^[[:space:]]*\\/\\//d' config/opencode/opencode.jsonc | jq -e '.agents.title.model == {providerID: \"shunkakinoki\", model: \"openai-gpt-oss-20b\"}' >/dev/null"
+The status should be success
 End
 
 It 'pins the audited OpenCode runtime fallback plugin release'
@@ -300,7 +300,7 @@ known = bulk | core
 pi = {m["id"]: m for m in json.loads(Path("config/pi/models.json").read_text())["providers"]["cliproxyapi"]["models"]}
 prices = json.loads(Path("config/tokscale/custom-pricing.json").read_text())["models"]
 config = Path("config/opencode/opencode.jsonc").read_text()
-providers = json.loads(re.sub(r"(?m)^\s*//.*$", "", config))["provider"]
+providers = json.loads(re.sub(r"(?m)^\s*//.*$", "", config))["providers"]
 tools = {
     "glm-5.4",
     "glm-4.5-air",
@@ -318,20 +318,21 @@ for model in tools | {"qwen3-coder-next", "deepseek-v3.1", "qwen3-coder-30b-a3b-
     entry, rate = pi[model], prices[model]
     for provider in ("cliproxyapi", "shunkakinoki"):
         client = providers[provider]["models"][model]
-        assert client["tool_call"] == (model in tools), model
+        assert client["capabilities"]["tools"] == (model in tools), model
         if model == "glm-5.4":
             inputs = ["text", "image", "video"]
         elif model in multimodal_models:
             inputs = ["text", "image"]
         else:
             inputs = ["text"]
-        assert client["modalities"]["input"] == inputs, model
+        assert client["capabilities"]["input"] == inputs, model
         assert entry["input"] == [kind for kind in inputs if kind != "video"], model
         assert client["limit"] == {"context": entry["contextWindow"], "output": entry["maxTokens"]}, model
-        assert client["cost"]["input"] == entry["cost"]["input"] == rate["input_cost_per_million_tokens"], model
-        assert client["cost"]["output"] == entry["cost"]["output"] == rate["output_cost_per_million_tokens"], model
-        assert client["cost"]["cache_read"] == entry["cost"]["cacheRead"] == rate["cache_read_input_token_cost_per_million_tokens"], model
-        assert client["cost"]["cache_write"] == entry["cost"]["cacheWrite"] == rate["cache_creation_input_token_cost_per_million_tokens"], model
+        cost = client["cost"][0]
+        assert cost["input"] == entry["cost"]["input"] == rate["input_cost_per_million_tokens"], model
+        assert cost["output"] == entry["cost"]["output"] == rate["output_cost_per_million_tokens"], model
+        assert cost["cache"]["read"] == entry["cost"]["cacheRead"] == rate["cache_read_input_token_cost_per_million_tokens"], model
+        assert cost["cache"]["write"] == entry["cost"]["cacheWrite"] == rate["cache_creation_input_token_cost_per_million_tokens"], model
 
 expected_contexts = {
     "openai-gpt-oss-20b": 128000,
@@ -366,10 +367,9 @@ for provider in ("cliproxyapi", "shunkakinoki"):
     for eol_model in ("glm-5.3-flash",):
         assert eol_model not in providers[provider]["models"], f"EOL {eol_model} still in opencode {provider}"
     n30 = providers[provider]["models"]["nvidia-nemotron-3-nano-30b-a3b"]
-    assert n30["reasoning"] is True and n30["tool_call"] is True, (provider, n30)
-    assert n30["modalities"] == {"input": ["text"], "output": ["text"]}, (provider, n30)
+    assert n30["capabilities"] == {"tools": True, "input": ["text"], "output": ["text"]}, (provider, n30)
     assert n30["limit"] == {"context": 131072, "output": 32768}, (provider, n30)
-    assert n30["cost"] == {"input": 0.06, "output": 0.24, "cache_read": 0.012, "cache_write": 0.06}, (provider, n30)
+    assert n30["cost"] == [{"input": 0.06, "output": 0.24, "cache": {"read": 0.012, "write": 0.06}}], (provider, n30)
 PY
 }
 
