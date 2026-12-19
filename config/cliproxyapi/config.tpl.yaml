@@ -1320,11 +1320,11 @@ openai-compatibility:
         action: "continue"
     api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     models:
-      - name: "__QWEN_235B__"
+      - name: "__GPT_OSS_120B__"
         alias: "__DEEPSEEK_FLASH__"
-      - name: "__QWEN_235B__"
+      - name: "__GPT_OSS_120B__"
         alias: "deepseek-v4.1-flash"
-      - name: "__QWEN_235B__"
+      - name: "__GPT_OSS_120B__"
         alias: "deepseek-v4-flash"
   # Ordered $0/$0 OpenRouter NVIDIA free tiers (1M context flagship first).
   # Separate provider entries isolate per-model cooldowns from each other and

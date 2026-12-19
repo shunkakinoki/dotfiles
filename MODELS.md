@@ -126,9 +126,10 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
      are identical and lower floors only multiply `503` RPM into account-wide
      `429` cooldowns.
 4. Never silently downgrade high/medium coding models (including
-   `qwen3-235b-a22b-2507`, `deepseek-v4.1-flash*`, `qwen3-coder-next`,
+   `qwen3-235b-a22b-2507`, `qwen3-coder-next`,
    `qwen3-next-80b-a3b-instruct`, `nvidia-nemotron-3-super-120b`, and
    `qwen3-coder-30b-a3b-instruct`) onto `openai-gpt-oss-120b` or
+   `openai-gpt-oss-20b`, and never downgrade `deepseek-v4.1-flash*` onto
    `openai-gpt-oss-20b`.
 5. **Anti-amplification invariant**: every active Surplus bulk and DeepSeek
    spillover provider (`surplus-bulk*`, `surplus-deepseek-bulk*`) must bind
@@ -152,10 +153,11 @@ It skips models already managed in `surplus-bulk-cooled`, prunes any
 cooled-sibling duplicates from uncooled `surplus-bulk`, and never removes
 other already-advertised models.
 
-Remaining eligible bulk models and DeepSeek spillover use a single cooled
-`/min99/v1` cross-model fallback (`qwen3-235b-a22b-2507`) so dry `/min99`
-windows cool down immediately instead of amplifying `404` requests into
-account-wide `429` cooldowns.
+Remaining eligible bulk models use a single cooled `/min99/v1` cross-model
+fallback (`qwen3-235b-a22b-2507`), while DeepSeek spillover
+(`surplus-deepseek-bulk-fallback`) targets liquid `/min99/v1`
+`openai-gpt-oss-120b` so dry `/min99` windows cool down immediately instead of
+amplifying `404` requests into account-wide `429` cooldowns.
 
 A fallback can have a shorter context window or output limit than the requested
 model. On bulk and DeepSeek spillover routes, HTTP 400 responses matching
@@ -238,7 +240,7 @@ Rules:
 
 | Harness | Default | Fallback chain | Config |
 | --- | --- | --- | --- |
-| OpenCode | `shunkakinoki/deepseek-v4.1-flash-1017` | shared chain, `shunkakinoki/` prefix | [opencode-fallback.tpl.jsonc](config/opencode/opencode-fallback.tpl.jsonc) |
+| OpenCode | `shunkakinoki/openai-gpt-oss-120b` | shared chain, `shunkakinoki/` prefix | [opencode-fallback.tpl.jsonc](config/opencode/opencode-fallback.tpl.jsonc) |
 | OpenClaw | `cliproxy/deepseek-v4.1-flash-1017` | shared chain, `cliproxy/` prefix | [openclaw.tpl.json](config/openclaw/openclaw.tpl.json) |
 | Hermes | `cliproxy/deepseek-v4.1-flash-1017` | shared chain via `fallback_providers` | [config.tpl.yaml](config/hermes/config.tpl.yaml) |
 | OMP | `cliproxyapi/deepseek-v4.1-flash-1017` | shared chain, `cliproxyapi/` prefix | [config.tpl.yml](config/omp/config.tpl.yml) |
@@ -264,8 +266,8 @@ Hermes also runs a Mixture-of-Agents preset: reference models
 
 | Harness | Role | Model | Config |
 | --- | --- | --- | --- |
-| OpenCode | `small_model` | `shunkakinoki/deepseek-v4.1-flash-1017` | [opencode.tpl.jsonc](config/opencode/opencode.tpl.jsonc) |
-| OpenCode | `code-reviewer` agent | `shunkakinoki/deepseek-v4.1-flash-1017` | [opencode.tpl.jsonc](config/opencode/opencode.tpl.jsonc) |
+| OpenCode | `small_model` | `shunkakinoki/openai-gpt-oss-20b` | [opencode.tpl.jsonc](config/opencode/opencode.tpl.jsonc) |
+| OpenCode | `code-reviewer` agent | `shunkakinoki/openai-gpt-oss-120b` | [opencode.tpl.jsonc](config/opencode/opencode.tpl.jsonc) |
 | OMP | `smol`, `commit`, `task` | `cliproxyapi/free` | [config.tpl.yml](config/omp/config.tpl.yml) |
 | OMP | `slow`, `vision`, `plan` | `cliproxyapi/deepseek-v4.1-flash-1017` | |
 | Codex | default | `gpt-6.2-sol` | [config.tpl.toml](config/codex/config.tpl.toml) |
