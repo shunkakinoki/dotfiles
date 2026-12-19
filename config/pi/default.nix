@@ -1,4 +1,5 @@
 {
+  lib,
   pkgs,
   inputs,
   ...
@@ -13,9 +14,14 @@ let
   };
 in
 {
-  home.file.".pi/agent/models.json" = {
-    source = modelsJson;
-  };
+  # Install models.json as a writable file seeded from the declarative Nix store
+  # base so cliproxyapi-sync-surplus-models can automatically register newly
+  # discovered Surplus bulk models without breaking Home Manager activation.
+  home.activation.piModelsJson = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    mkdir -p "$HOME/.pi/agent"
+    rm -f "$HOME/.pi/agent/models.json"
+    install -m 0644 "${modelsJson}" "$HOME/.pi/agent/models.json"
+  '';
   home.file.".pi/agent/settings.json" = {
     source = ./settings.json;
   };

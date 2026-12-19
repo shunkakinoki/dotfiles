@@ -86,6 +86,7 @@ fi
 MANAGEMENT_URL="${CLIPROXY_MANAGEMENT_URL:-$DEFAULT_MANAGEMENT_URL}"
 MANAGEMENT_KEY="${CLIPROXY_MANAGEMENT_PASSWORD:-${CLIPROXY_MANAGEMENT_KEY:-}}"
 MIN_HEALTHY_FLOOR_OFFERS="${CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS:-3}"
+PI_MODELS_FILE="${CLIPROXY_SYNC_PI_MODELS_FILE:-${HOME}/.pi/agent/models.json}"
 
 case "$MIN_HEALTHY_FLOOR_OFFERS" in
 '' | *[!0-9]*)
@@ -223,6 +224,72 @@ eligible_models_for_tier() {
   ' <<<"$markets"
 }
 
+sync_pi_models_json() {
+  local markets="$1" managed_models="$2"
+  local missing missing_count tmp_file
+
+  [ -f "$PI_MODELS_FILE" ] || return 0
+  [ ! -L "$PI_MODELS_FILE" ] || return 0
+  [ -w "$PI_MODELS_FILE" ] || return 0
+
+  missing="$("$JQ" -c --argjson managed "$managed_models" '
+    ([.providers.cliproxyapi.models[]?.id]) as $existing |
+    [
+      $managed[] |
+      select(test("^(voxtral|whisper|tts|embed|flux)-"; "i") | not) |
+      select(. as $id | ($existing | index($id)) == null)
+    ] | unique
+  ' "$PI_MODELS_FILE" 2>/dev/null)" || return 0
+
+  missing_count="$("$JQ" -r 'length' <<<"$missing")"
+  if [ "$missing_count" -eq 0 ]; then
+    return 0
+  fi
+
+  if [ "$DRY_RUN" = "1" ]; then
+    echo "Dry run: would sync ${missing_count} Surplus model(s) into ${PI_MODELS_FILE}:"
+    "$JQ" -r '.[] | "  + \(.)"' <<<"$missing"
+    return 0
+  fi
+
+  tmp_file="$(mktemp "$(dirname "$PI_MODELS_FILE")/.models.json.XXXXXX")"
+  if "$JQ" --argjson missing "$missing" --argjson markets "$markets" '
+    ((if ($markets | type) == "object" then $markets.markets else $markets end) // []) as $mlist |
+    (reduce $mlist[] as $m ({}; if ($m.model // "") != "" then .[$m.model] = $m else . end)) as $by_id |
+    .providers.cliproxyapi.models += [
+      $missing[] as $id |
+      ($by_id[$id] // {}) as $m |
+      {
+        id: $id,
+        name: $id,
+        api: "openai-completions",
+        reasoning: false,
+        input: ["text"],
+        cost: {
+          input: ((($m.direct_input_per_1m // 0) | tonumber) / 1000000),
+          output: ((($m.direct_output_per_1m // 0) | tonumber) / 1000000),
+          cacheRead: 0,
+          cacheWrite: 0
+        },
+        contextWindow: 128000,
+        maxTokens: 8192,
+        compat: {
+          supportsDeveloperRole: false,
+          supportsReasoningEffort: false,
+          supportsStore: false,
+          maxTokensField: "max_tokens"
+        }
+      }
+    ]
+  ' "$PI_MODELS_FILE" >"$tmp_file"; then
+    mv -f "$tmp_file" "$PI_MODELS_FILE"
+    echo "Synced ${missing_count} Surplus model(s) into ${PI_MODELS_FILE}: $("$JQ" -r 'join(", ")' <<<"$missing")"
+  else
+    rm -f "$tmp_file"
+    return 1
+  fi
+}
+
 main() {
   local markets compat="" tier provider_name cooled_name min_disc multiplier
   local eligible eligible_count provider cooled_models cooled_duplicates duplicate_count
@@ -345,6 +412,10 @@ main() {
       echo "Added ${missing_count} Surplus model(s) to ${provider_name}: $("$JQ" -r 'join(", ")' <<<"$missing")"
     fi
   done
+
+  if [ "$min99_managed" != "[]" ]; then
+    sync_pi_models_json "$markets" "$min99_managed"
+  fi
 
   if [ "$any_eligible" -eq 0 ] && [ "$any_changed" -eq 0 ] && [ "$DRY_RUN" = "0" ]; then
     echo "No eligible Surplus models found; nothing to sync."
