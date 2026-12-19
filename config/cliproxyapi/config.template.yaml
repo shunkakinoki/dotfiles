@@ -744,12 +744,13 @@ openai-compatibility:
         alias: "gemma-4-31b-it"
       - name: "gemma-4-31b"
         alias: "gemma-4-31b"
-  # Cooled /min98 step-down strictly for approved models without redundant
-  # identical /min99 offer pools. Dry 404s and 503 supply/seller shortages cool
-  # down immediately so lower floors never multiply 503 RPM into account-wide
-  # 429s, while generic 503 stays continue.
+  # /min98 step-down strictly for approved models without redundant identical
+  # /min99 offer pools. Disabled while live [98%, 99%) offers for
+  # glm-4.7-flash, nvidia-nemotron-3-nano-30b-a3b, and gemma-3-4b-it are dry so
+  # requests do not 2x upstream Surplus RPM after surplus-bulk-cooled.
   - name: "surplus-bulk-min98"
     priority: 304
+    disabled: true
     base-url: "https://api.surplusintelligence.ai/min98/v1"
     support-prompt-cache-key: false
     disable-cooling: true
