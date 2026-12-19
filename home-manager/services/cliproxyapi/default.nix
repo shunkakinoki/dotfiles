@@ -650,10 +650,11 @@ in
     };
 
     systemd.user.timers.cliproxyapi-sync-surplus-models = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
-      Unit.Description = "Periodically sync eligible Surplus coding models into CLIProxyAPI";
+      Unit.Description = "Periodically sync eligible Surplus coding models into CLIProxyAPI and pi";
       Timer = {
         OnBootSec = "3min";
         OnUnitActiveSec = "15min";
+        Persistent = true;
         Unit = "cliproxyapi-sync-surplus-models.service";
       };
       Install.WantedBy = [ "timers.target" ];
