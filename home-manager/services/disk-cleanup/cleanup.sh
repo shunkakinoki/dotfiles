@@ -87,7 +87,7 @@ find_recent_entry() {
 git_tree_is_safe_to_remove() {
   local entry="$1"
   [ -e "$entry/.git" ] || return 0
-  [ -z "$(git -C "$entry" status --porcelain 2>/dev/null || echo dirty)" ] || return 1
+  [ -z "$(GIT_OPTIONAL_LOCKS=0 git -C "$entry" status --porcelain --untracked-files=all 2>/dev/null || echo dirty)" ] || return 1
   [ -z "$(git -C "$entry" ls-files --others --ignored --exclude-standard -- ':(glob)**/.env*' 2>/dev/null || echo kept)" ] || return 1
   [ -n "$(git -C "$entry" branch -r --contains HEAD 2>/dev/null)" ] || return 1
 }
