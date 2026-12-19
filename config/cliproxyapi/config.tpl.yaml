@@ -744,13 +744,12 @@ openai-compatibility:
         alias: "__GEMMA_4_31B_IT__"
       - name: "__GEMMA_4_31B__"
         alias: "__GEMMA_4_31B__"
-  # /min98 step-down strictly for approved models without redundant identical
-  # /min99 offer pools. Disabled while live [98%, 99%) offers for
-  # glm-4.7-flash, nvidia-nemotron-3-nano-30b-a3b, and gemma-3-4b-it are dry so
-  # requests do not 2x upstream Surplus RPM after surplus-bulk-cooled.
+  # /min98 step-down strictly for approved models whose agent-blended cost
+  # (98% input at 50% cache read + 2% output) is <= $1.00 / 1B and 0%-cache
+  # (98/2) cost is <= $1.50 / 1B. Transient capacity 404/503s stay uncooled
+  # (action: "continue") so requests step down cleanly without blackholing auth.
   - name: "surplus-bulk-min98"
     priority: 304
-    disabled: true
     base-url: "https://api.surplusintelligence.ai/min98/v1"
     support-prompt-cache-key: false
     disable-cooling: true
@@ -807,19 +806,69 @@ openai-compatibility:
       - status: 504
         action: "continue"
     api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
-    models:
-      - name: "__GLM_4_7_FLASH__"
-        alias: "surplus-bulk"
-      - name: "__NEMOTRON_30B__"
-        alias: "surplus-bulk"
-      - name: "__GEMMA_3_4B__"
-        alias: "surplus-bulk"
-      - name: "__GLM_4_7_FLASH__"
-        alias: "__GLM_4_7_FLASH__"
-      - name: "__NEMOTRON_30B__"
-        alias: "__NEMOTRON_30B__"
-      - name: "__GEMMA_3_4B__"
-        alias: "__GEMMA_3_4B__"
+    models: [] # __SURPLUS_BULK_MIN98_MODELS__
+  # /min97 step-down strictly for approved models whose agent-blended cost is
+  # <= $1.00 / 1B and 0%-cache cost is <= $1.50 / 1B at 3% of list price
+  # (openai-gpt-oss-20b only: $0.788 / 1B blended, $0.972 / 1B 0%-cache).
+  - name: "surplus-bulk-min97"
+    priority: 303
+    base-url: "https://api.surplusintelligence.ai/min97/v1"
+    support-prompt-cache-key: false
+    disable-cooling: true
+    request-retry: 0
+    request-scoped-errors:
+      - status: 400
+        match:
+          - "Model is unavailable"
+          - "is deprecated and no longer available"
+          - "Tool call id"
+          - "request_rejected"
+          - "Organization has been restricted"
+        action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
+      - status: 402
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "model_not_in_key_scope"
+        action: "continue-and-cooldown"
+      - status: 404
+        match:
+          - "minimum_discount_not_met"
+          - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
+        action: "continue"
+      - status: 404
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
+      - status: 410
+        action: "continue-and-cooldown"
+      - status: 429
+        action: "continue-and-cooldown"
+      - status: 500
+        match:
+          - "secret_masking_failed"
+        action: "stop"
+      - status: 500
+        action: "continue"
+      - status: 502
+        action: "continue"
+      - status: 503
+        action: "continue"
+      - status: 504
+        action: "continue"
+    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
+    models: [] # __SURPLUS_BULK_MIN97_MODELS__
   # Cross-model /min99 fallback strictly below same-model step-down (<= 295).
   # Disabled while live /min99 sellers for qwen3-235b-a22b-2507 are dry so
   # failed bulk requests do not amplify 503 RPM against the shared Surplus
