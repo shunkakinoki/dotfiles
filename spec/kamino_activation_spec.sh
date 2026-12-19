@@ -159,9 +159,15 @@ The contents of file "$TEST_ROOT/commands" should equal $'hostnamectl set-hostna
 End
 
 It 'starts the Herdr server after reloading user units'
-When run run_phase start-herdr "$TEST_ROOT/bin/systemctl"
+When run run_phase start-herdr "$TEST_ROOT/bin/systemctl" enabled
 The status should be success
 The contents of file "$TEST_ROOT/commands" should equal $'systemctl --user daemon-reload\nsystemctl --user enable --now herdr-server.service\nsystemctl --user list-unit-files --type=timer --state=enabled --no-legend'
+End
+
+It 'leaves the Herdr server alone on CI boxes'
+When run run_phase start-herdr "$TEST_ROOT/bin/systemctl" disabled
+The status should be success
+The contents of file "$TEST_ROOT/commands" should equal $'systemctl --user daemon-reload\nsystemctl --user list-unit-files --type=timer --state=enabled --no-legend'
 End
 
 It 'starts every enabled user timer after reloading user units'
@@ -175,7 +181,7 @@ case "$*" in
 esac
 EOF
 chmod +x "$TEST_ROOT/bin/systemctl"
-When run run_phase start-herdr "$TEST_ROOT/bin/systemctl"
+When run run_phase start-herdr "$TEST_ROOT/bin/systemctl" enabled
 The status should be success
 The contents of file "$TEST_ROOT/commands" should equal $'systemctl --user daemon-reload\nsystemctl --user enable --now herdr-server.service\nsystemctl --user list-unit-files --type=timer --state=enabled --no-legend\nsystemctl --user start -- disk-cleanup.timer\nsystemctl --user start -- dotfiles-updater.timer'
 End
@@ -194,7 +200,7 @@ case "$*" in
 esac
 EOF
 chmod +x "$TEST_ROOT/bin/systemctl"
-When run run_phase start-herdr "$TEST_ROOT/bin/systemctl"
+When run run_phase start-herdr "$TEST_ROOT/bin/systemctl" enabled
 The status should be success
 The error should include 'Warning: could not start disk-cleanup.timer'
 The contents of file "$TEST_ROOT/commands" should include 'systemctl --user start -- dotfiles-updater.timer'

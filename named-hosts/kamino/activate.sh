@@ -218,9 +218,12 @@ user-manager)
   ;;
 start-herdr)
   systemctl_bin="${2:?systemctl binary required}"
+  herdr_mode="${3:?herdr mode required}"
   export XDG_RUNTIME_DIR=/run/user/0
   "$systemctl_bin" --user daemon-reload || true
-  "$systemctl_bin" --user enable --now herdr-server.service || true
+  if [ "$herdr_mode" = enabled ]; then
+    "$systemctl_bin" --user enable --now herdr-server.service || true
+  fi
   if units=$("$systemctl_bin" --user list-unit-files --type=timer --state=enabled --no-legend 2>/dev/null); then
     while read -r unit _; do
       [ -n "$unit" ] || continue

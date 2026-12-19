@@ -21,6 +21,8 @@ elif [ "$1" = ssh ]; then
   [ "${FLEET_MODE:-healthy}" != sshfail ] || exit 1
   if [ "${FLEET_MODE:-healthy}" = wrongprobe ]; then
     printf '%s\n' ubuntu kamino2.example.ts.net 'private-data'
+  elif [[ $3 == *'! /usr/bin/systemctl --user is-active --quiet herdr-server'* ]]; then
+    printf '%s\n' root kamino1.example.ts.net 'tmux 3' 'zellij 1'
   else
     printf '%s\n' root kamino1.example.ts.net 'herdr 1' 'tmux 3' 'zellij 1' active
   fi
@@ -43,6 +45,14 @@ When run env PATH="$TEST_ROOT/bin:$PATH" bash "$SCRIPT" --inventory "$TEST_ROOT/
 The status should be success
 The output should include '"status": "pass"'
 The output should include '"node_id": "node-1"'
+End
+
+It 'verifies a CI box without a Herdr server'
+jq -n '{machines: [{name: "kamino1", hostname: "kamino1.example.ts.net", user: "root", ci_box: true}]}' >"$TEST_ROOT/inventory.json"
+When run env PATH="$TEST_ROOT/bin:$PATH" bash "$SCRIPT" --inventory "$TEST_ROOT/inventory.json" verify --json
+The status should be success
+The output should include '"status": "pass"'
+The output should include 'no Herdr server'
 End
 
 It 'fails closed when no machine matches the pattern'
