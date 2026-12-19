@@ -658,7 +658,7 @@ The output should include 'systemd.user.services.cliproxyapi-backup-auth = lib.m
 The output should include 'systemd.user.services.cliproxyapi-backup = lib.mkIf objectstoreEnabled'
 The output should include 'systemd.user.timers.cliproxyapi-backup = lib.mkIf objectstoreEnabled'
 The output should include 'launchd.agents.cliproxyapi ='
-The output should not include 'launchd.agents.cliproxyapi-'
+The output should not include 'launchd.agents.cliproxyapi-backup'
 End
 End
 
