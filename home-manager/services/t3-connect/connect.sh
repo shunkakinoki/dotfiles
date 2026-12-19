@@ -101,6 +101,10 @@ fi
 # the workspaces orchestration lanes run from. Matching on that marker keeps
 # repository scope out of this public file; `ghq` is not on the service PATH,
 # so its default root is assumed rather than resolved through the binary.
+#
+# Registration goes through the service CLI, which runs the release that is
+# serving. The warmed npx spec can be a newer nightly whose schema migration
+# the live server's database ownership refuses (ServerOwnsDatabaseError).
 projects=("${T3_CONNECT_PROJECT:-${HOME}/dotfiles}")
 for repo in "${GHQ_ROOT:-${HOME}/ghq}"/github.com/*/*; do
   [ -d "$repo/.git" ] && [ -d "$repo/orchestration" ] || continue
@@ -108,7 +112,7 @@ for repo in "${GHQ_ROOT:-${HOME}/ghq}"/github.com/*/*; do
 done
 for project in "${projects[@]}"; do
   if [ -e "$project/.git" ]; then
-    if ! output="$(npx --yes "$spec" project add "$project" --title "$(basename "$project")" 2>&1)"; then
+    if ! output="$("${T3_SERVICE_CLI:?}" project add "$project" --title "$(basename "$project")" 2>&1)"; then
       case "$output" in
       *ProjectAlreadyExistsError*) ;;
       *)
