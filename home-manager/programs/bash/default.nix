@@ -65,6 +65,7 @@
 
     shellAliases = {
       copy = "clipboard-copy";
+      g = "git";
       paste = "clipboard-paste";
       rm = if pkgs.stdenv.hostPlatform.isDarwin then "trash" else "gomi";
     };
@@ -76,6 +77,15 @@
 
       # Allow aliases defined in the managed bashrc to expand in non-interactive shells.
       shopt -s expand_aliases
+
+      gco() {
+        if command -v fish >/dev/null 2>&1; then
+          fish -c '_gco_function $argv' -- "$@"
+        else
+          echo "gco: fish is required to run _gco_function" >&2
+          return 127
+        fi
+      }
 
       _hm_caller_codex_profile="''${CAAM_CODEX_PROFILE:-}"
       if [ -f "$HOME/.config/shell/load-env-file.sh" ]; then

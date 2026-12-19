@@ -1238,12 +1238,12 @@ launchctl-screenshot-clipboard: ## Restore and verify screenshot clipboard auto-
 	@bash home-manager/services/screenshot-clipboard/ensure-loaded.sh
 
 .PHONY: launchctl-brew-upgrader
-launchctl-brew-upgrader: ## Restart brew-updater launchd agent.
-	@echo "🔄 Restarting brew-updater..."
-	@launchctl unload ~/Library/LaunchAgents/org.nix-community.home.brew-updater.plist 2>/dev/null || true
+launchctl-brew-upgrader: ## Restart brew-upgrader launchd agent.
+	@echo "🔄 Restarting brew-upgrader..."
+	@launchctl unload ~/Library/LaunchAgents/org.nix-community.home.brew-upgrader.plist 2>/dev/null || true
 	@sleep 3
-	@launchctl load ~/Library/LaunchAgents/org.nix-community.home.brew-updater.plist
-	@echo "✅ brew-updater restarted"
+	@launchctl load ~/Library/LaunchAgents/org.nix-community.home.brew-upgrader.plist
+	@echo "✅ brew-upgrader restarted"
 
 .PHONY: launchctl-cliproxyapi
 launchctl-cliproxyapi: ## Restart cliproxyapi launchd agent.
@@ -1271,11 +1271,15 @@ launchctl-dotfiles-updater: ## Restart dotfiles-updater launchd agent.
 
 .PHONY: launchctl-openclaw
 launchctl-openclaw: ## Restart OpenClaw gateway launchd agent.
-	@echo "🔄 Restarting openclaw..."
-	@launchctl unload ~/Library/LaunchAgents/bot.molt.gateway.plist 2>/dev/null || true
-	@sleep 3
-	@launchctl load ~/Library/LaunchAgents/bot.molt.gateway.plist
-	@echo "✅ openclaw restarted"
+	@if [ -f ~/Library/LaunchAgents/bot.molt.gateway.plist ]; then \
+		echo "🔄 Restarting openclaw..."; \
+		launchctl unload ~/Library/LaunchAgents/bot.molt.gateway.plist 2>/dev/null || true; \
+		sleep 3; \
+		launchctl load ~/Library/LaunchAgents/bot.molt.gateway.plist; \
+		echo "✅ openclaw restarted"; \
+	else \
+		echo "⏭️ Skipping openclaw (plist not installed)"; \
+	fi
 
 .PHONY: launchctl-neverssl-keepalive
 launchctl-neverssl-keepalive: ## Restart neverssl-keepalive launchd agent.

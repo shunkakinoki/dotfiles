@@ -225,27 +225,38 @@
       if !isRunner && (builtins.getEnv "NIX_OFFLINE" != "1") then
         ''
           # Agent worktrees churn millions of files; Spotlight indexing them burns CPU and disk.
-          # Search Privacy has no defaults key, so the exclusion list is edited in place.
+          # Touch .metadata_never_index in each existing directory (works without Full Disk Access)
+          # and also update VolumeConfiguration.plist when TCC allows access.
+          spotlight_dirs=(
+            /Users/${username}/dotfiles/.worktrees
+            /Users/${username}/dotfiles/.claude/worktrees
+            /Users/${username}/.codex/worktrees
+            /Users/${username}/.Trash
+          )
+          for dir in "''${spotlight_dirs[@]}"; do
+            [ -d "$dir" ] || continue
+            touch "$dir/.metadata_never_index" 2>/dev/null || true
+          done
           spotlight_plist=/System/Volumes/Data/.Spotlight-V100/VolumeConfiguration.plist
-          if ! (
-            # PlistBuddy exits 0 and creates the file when it cannot open it.
-            [ -r "$spotlight_plist" ] && [ -w "$spotlight_plist" ] || exit 1
-            spotlight_changed=0
-            /usr/libexec/PlistBuddy -c "Print :Exclusions" "$spotlight_plist" >/dev/null 2>&1 \
-              || /usr/libexec/PlistBuddy -c "Add :Exclusions array" "$spotlight_plist" \
-              || exit 1
-            for dir in /Users/${username}/dotfiles/.worktrees /Users/${username}/dotfiles/.claude/worktrees /Users/${username}/.codex/worktrees /Users/${username}/.Trash; do
-              [ -d "$dir" ] || continue
-              if ! /usr/libexec/PlistBuddy -c "Print :Exclusions" "$spotlight_plist" | sed 's/^ *//' | grep -qxF "$dir"; then
-                /usr/libexec/PlistBuddy -c "Add :Exclusions: string $dir" "$spotlight_plist" || exit 1
-                spotlight_changed=1
+          if [ -r "$spotlight_plist" ] && [ -w "$spotlight_plist" ]; then
+            if ! (
+              spotlight_changed=0
+              /usr/libexec/PlistBuddy -c "Print :Exclusions" "$spotlight_plist" >/dev/null 2>&1 \
+                || /usr/libexec/PlistBuddy -c "Add :Exclusions array" "$spotlight_plist" \
+                || exit 1
+              for dir in "''${spotlight_dirs[@]}"; do
+                [ -d "$dir" ] || continue
+                if ! /usr/libexec/PlistBuddy -c "Print :Exclusions" "$spotlight_plist" | sed 's/^ *//' | grep -qxF "$dir"; then
+                  /usr/libexec/PlistBuddy -c "Add :Exclusions: string $dir" "$spotlight_plist" || exit 1
+                  spotlight_changed=1
+                fi
+              done
+              if [ "$spotlight_changed" = 1 ]; then
+                killall mds 2>/dev/null || true
               fi
-            done
-            if [ "$spotlight_changed" = 1 ]; then
-              killall mds 2>/dev/null || true
+            ); then
+              echo "⚠️ Spotlight index exclusions not applied; continuing activation" >&2
             fi
-          ); then
-            echo "⚠️ Spotlight index exclusions not applied; continuing activation" >&2
           fi
 
           if ! softwareupdate --all --install; then

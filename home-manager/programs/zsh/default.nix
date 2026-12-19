@@ -89,11 +89,21 @@
 
       # Define aliases in .zshenv so non-interactive zsh invocations can use them.
       alias copy='clipboard-copy'
+      alias g='git'
       alias paste='clipboard-paste'
       alias rm='${if pkgs.stdenv.hostPlatform.isDarwin then "trash" else "gomi"}'
     '';
 
     initContent = ''
+      gco() {
+        if command -v fish >/dev/null 2>&1; then
+          fish -c '_gco_function $argv' -- "$@"
+        else
+          echo "gco: fish is required to run _gco_function" >&2
+          return 127
+        fi
+      }
+
       # Go configuration
       export GOPATH="$HOME/go"
 
