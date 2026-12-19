@@ -36,4 +36,10 @@ It 'keeps the switch steps behind the lock'
 When run bash -c "grep '^apply-switch:' '$MAKEFILE'"
 The output should include 'nix-switch services nvim-plugins-install dotagents-switch-sync'
 End
+
+It 'starts enabled user timers after restarting the updater'
+When run bash -c "sed -n '/^systemctl-dotfiles-updater:/,/^systemctl-hermes:/p' '$MAKEFILE'"
+The output should include 'list-unit-files --type=timer --state=enabled --no-legend'
+The output should include 'systemctl --user start --'
+End
 End
