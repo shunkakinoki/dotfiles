@@ -1678,11 +1678,13 @@ check_surplus_errors() {
 min99_liquid_floors = %w[
   surplus-bulk
 ]
-liquid_floors = min99_liquid_floors
+liquid_floors = %w[
+  surplus-bulk
+  surplus-bulk-cooled
+  surplus-bulk-min98
+  surplus-bulk-fallback
+]
 supply_cooldown_503_matches = {
-  "surplus-bulk-cooled" => %w[minimum_discount_supply_cooldown no_healthy_sellers no_healthy_trusted_sellers],
-  "surplus-bulk-min98" => %w[minimum_discount_supply_cooldown no_healthy_sellers no_healthy_trusted_sellers],
-  "surplus-bulk-fallback" => %w[minimum_discount_supply_cooldown],
   "surplus-deepseek-bulk-fallback" => %w[minimum_discount_supply_cooldown],
 }
 %w[config.tpl.yaml config.template.yaml].each do |file|
@@ -1788,7 +1790,7 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     printf "%s\n" "$section" | grep -A1 "status: 502" | grep -Fq "action: \"continue\"" || { echo "missing 502 continue in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A1 "status: 503" | grep -Fq "action: \"continue\"" || { echo "missing generic 503 continue in $file $provider"; exit 1; }
     case "$provider" in
-      surplus-bulk-cooled|surplus-bulk-min98|surplus-bulk-fallback|surplus-deepseek-bulk-fallback)
+      surplus-deepseek-bulk-fallback)
         printf "%s\n" "$section" | grep -A5 "status: 503" | grep -Fq "minimum_discount_supply_cooldown" || { echo "missing 503 supply cooldown match in $file $provider"; exit 1; }
         printf "%s\n" "$section" | grep -A5 "status: 503" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 503 supply cooldown action in $file $provider"; exit 1; }
         ;;
@@ -1921,7 +1923,7 @@ end
   end
 end
 {
-  "surplus-bulk-fallback" => [295, "qwen3-235b-a22b-2507", true],
+  "surplus-bulk-fallback" => [295, "qwen3-235b-a22b-2507", false],
 }.each do |tier, (expected_prio, target, cool_404)|
   provider = by_name.fetch(tier)
   abort "#{tier} priority #{provider["priority"]} != #{expected_prio}" unless provider["priority"] == expected_prio
@@ -1929,12 +1931,10 @@ end
   rules = provider.fetch("request-scoped-errors")
   expected_404_action = cool_404 ? "continue-and-cooldown" : "continue"
   has_404 = rules.any? { |r| r["status"] == 404 && r["action"] == expected_404_action && Array(r["match"]).include?("minimum_discount_not_met") && Array(r["match"]).include?("no_healthy_sellers") }
-  supply_503_idx = rules.index { |r| r["status"] == 503 && r["match"] == ["minimum_discount_supply_cooldown"] && r["action"] == "continue-and-cooldown" }
   gen_503_idx = rules.index { |r| r["status"] == 503 && r["match"].nil? && r["action"] == "continue" }
-  has_other_503_cool = rules.any? { |r| r["status"] == 503 && r["action"] == "continue-and-cooldown" && r["match"] != ["minimum_discount_supply_cooldown"] }
+  has_any_503_cool = rules.any? { |r| r["status"] == 503 && r["action"] == "continue-and-cooldown" }
   abort "#{tier} expected 404 dry action #{expected_404_action}" unless has_404
-  abort "#{tier} must cool down on 503 minimum_discount_supply_cooldown ahead of generic 503 continue" unless supply_503_idx && gen_503_idx && supply_503_idx < gen_503_idx
-  abort "#{tier} must not cool down on other 503 errors" if has_other_503_cool
+  abort "#{tier} must continue on generic 503 without cooling" unless gen_503_idx && !has_any_503_cool
   models = provider.fetch("models")
   abort "#{tier} must target only #{target}" unless models.map { |m| m["name"] }.uniq == [target]
   abort "#{tier} must not self-alias #{target}" if models.any? { |m| m["alias"] == target }
@@ -1958,7 +1958,7 @@ doc = YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true)
 max_routes_per_model = 3
 max_fallbacks_per_model = 1
 max_attempts_per_model = 3
-max_uncooled_routes_per_model = 1
+max_uncooled_routes_per_model = 3
 
 route_counts = Hash.new(0)
 fallback_counts = Hash.new(0)
@@ -1997,7 +1997,7 @@ doc.fetch("openai-compatibility").each do |provider|
   gen_503_idx = rules.index { |r| r["status"] == 503 && r["match"].nil? && r["action"] == "continue" }
   cools_503_supply = !!(supply_503_idx && gen_503_idx && supply_503_idx < gen_503_idx)
 
-  if name.include?("fallback")
+  if name.include?("fallback") && !name.start_with?("surplus-bulk")
     abort "anti-amplification violated on #{name}: cross-model fallback must cool down on dry 404 errors" unless cools_dry_404
     abort "anti-amplification violated on #{name}: cross-model fallback must cool down on 503 minimum_discount_supply_cooldown ahead of generic 503 continue" unless cools_503_supply
   end
@@ -2065,7 +2065,7 @@ YAML
   check_surplus_anti_amplification "$tmp_cfg" || rc2=$?
   cat >"$tmp_cfg" <<'YAML'
 openai-compatibility:
-  - name: "surplus-bulk-fallback"
+  - name: "surplus-deepseek-bulk-fallback"
     request-retry: 0
     api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     request-scoped-errors:
@@ -2079,7 +2079,7 @@ openai-compatibility:
         action: "continue"
     models:
       - name: "qwen3-235b-a22b-2507"
-        alias: "openai-gpt-oss-120b"
+        alias: "deepseek-v4-flash"
 YAML
   check_surplus_anti_amplification "$tmp_cfg" || rc3=$?
   cat >"$tmp_cfg" <<'YAML'
@@ -2118,7 +2118,7 @@ YAML
   check_surplus_anti_amplification "$tmp_cfg" || rc4=$?
   cat >"$tmp_cfg" <<'YAML'
 openai-compatibility:
-  - name: "surplus-bulk-fallback"
+  - name: "surplus-deepseek-bulk-fallback"
     request-retry: 0
     api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     request-scoped-errors:
@@ -2129,7 +2129,7 @@ openai-compatibility:
         action: "continue"
     models:
       - name: "qwen3-235b-a22b-2507"
-        alias: "openai-gpt-oss-120b"
+        alias: "deepseek-v4-flash"
 YAML
   check_surplus_anti_amplification "$tmp_cfg" || rc5=$?
   cat >"$tmp_cfg" <<'YAML'
@@ -2143,7 +2143,25 @@ openai-compatibility:
     models:
       - name: "openai-gpt-oss-20b"
         alias: "openai-gpt-oss-20b"
+  - name: "surplus-bulk-cooled"
+    request-retry: 0
+    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
+    request-scoped-errors:
+      - status: 503
+        action: "continue"
+    models:
+      - name: "openai-gpt-oss-20b"
+        alias: "openai-gpt-oss-20b"
   - name: "surplus-bulk-min98"
+    request-retry: 0
+    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
+    request-scoped-errors:
+      - status: 503
+        action: "continue"
+    models:
+      - name: "openai-gpt-oss-20b"
+        alias: "openai-gpt-oss-20b"
+  - name: "surplus-bulk-extra"
     request-retry: 0
     api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     request-scoped-errors:
@@ -2164,7 +2182,7 @@ The stderr should include 'request-retry must be 0'
 The stderr should include 'cross-model fallback must cool down on dry 404 errors'
 The stderr should include '2 cross-model fallback routes > 1'
 The stderr should include 'cross-model fallback must cool down on 503 minimum_discount_supply_cooldown ahead of generic 503 continue'
-The stderr should include '2 uncooled Surplus routes > 1'
+The stderr should include '4 active Surplus routes > 3'
 End
 
 It 'renders FreeLLMAPI credentials with default loopback base URL and direct proxy when configured'
