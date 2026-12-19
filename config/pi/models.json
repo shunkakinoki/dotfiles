@@ -262,29 +262,6 @@
           }
         },
         {
-          "id": "qwen-3-8-27b",
-          "name": "Qwen 3.8 27b",
-          "api": "openai-completions",
-          "reasoning": true,
-          "input": [
-            "text"
-          ],
-          "cost": {
-            "input": 0.2,
-            "output": 0.6,
-            "cacheRead": 0,
-            "cacheWrite": 0
-          },
-          "contextWindow": 262144,
-          "maxTokens": 65536,
-          "compat": {
-            "supportsDeveloperRole": false,
-            "supportsReasoningEffort": false,
-            "supportsStore": false,
-            "maxTokensField": "max_tokens"
-          }
-        },
-        {
           "id": "gemma-4-26b-a4b-it",
           "name": "Gemma 4 26b A4b It",
           "api": "openai-completions",

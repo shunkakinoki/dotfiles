@@ -262,29 +262,6 @@
           }
         },
         {
-          "id": "__QWEN_27B__",
-          "name": "__QWEN_27B_PRETTY__",
-          "api": "openai-completions",
-          "reasoning": true,
-          "input": [
-            "text"
-          ],
-          "cost": {
-            "input": 0.2,
-            "output": 0.6,
-            "cacheRead": 0,
-            "cacheWrite": 0
-          },
-          "contextWindow": 262144,
-          "maxTokens": 65536,
-          "compat": {
-            "supportsDeveloperRole": false,
-            "supportsReasoningEffort": false,
-            "supportsStore": false,
-            "maxTokensField": "max_tokens"
-          }
-        },
-        {
           "id": "__GEMMA_26B__",
           "name": "__GEMMA_26B_PRETTY__",
           "api": "openai-completions",

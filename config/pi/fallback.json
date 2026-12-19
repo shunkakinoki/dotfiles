@@ -13,7 +13,7 @@
   "retryable_error_patterns": [
     "unknown provider for model"
   ],
-  "max_fallback_attempts": 14,
+  "max_fallback_attempts": 13,
   "cooldown_seconds": 60,
   "notify_on_fallback": true,
   "fallback_models": [
@@ -22,7 +22,6 @@
     "cliproxyapi/openai-gpt-oss-120b",
     "cliproxyapi/openai-gpt-oss-safeguard-20b",
     "cliproxyapi/openai-gpt-oss-20b",
-    "cliproxyapi/qwen-3-8-27b",
     "cliproxyapi/glm-4.7-flash",
     "cliproxyapi/nvidia-nemotron-3-nano-30b-a3b",
     "cliproxyapi/free",
