@@ -38,6 +38,7 @@ case "$2" in
 *requires-python*) echo '>=3.13' ;;
 *dependency-groups*) printf '%s\n' 'ruff>=0.1.0' 'huggingface-hub[mcp]>=2.2.0' 'vllm>=0.32.0' 'vllm-mlx>=0.6.0' ;;
 *'.gpu[]'*) printf '%s\n' huggingface-hub vllm ;;
+*'.linux[]'*) echo vllm ;;
 *'.darwin[]'*) echo vllm-mlx ;;
 esac
 EOF
@@ -79,12 +80,15 @@ The contents of file "$MOCK_LOG" should include 'uv tool uninstall vllm-mlx'
 The output should not include 'Uninstalling vllm ('
 End
 
-It 'keeps MLX tools on macOS'
+It 'keeps MLX tools on macOS and drops Linux-only tools'
 printf '#!/usr/bin/env bash\necho Darwin\n' >"$MOCK_BIN/uname"
 When run env HOME="$UV_TEST_HOME" UV_GLOBALS_GPU=1 bash "$SCRIPT"
 The status should be success
 The output should include 'vllm-mlx 0.6.0 already installed, skipping'
-The contents of file "$MOCK_LOG" should not include 'uninstall'
+The output should include 'Uninstalling vllm (excluded on this host)'
+The contents of file "$MOCK_LOG" should include 'uv tool uninstall vllm'
+The contents of file "$MOCK_LOG" should not include 'uninstall vllm-mlx'
+The contents of file "$MOCK_LOG" should not include 'uv tool install vllm'
 End
 End
 

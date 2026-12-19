@@ -39,6 +39,8 @@ exclude-newer = "1 week"
 prerelease = ["serena-agent"]
 # Installed only where modules.uvGlobals.gpuTools is set; uninstalled elsewhere.
 gpu = ["huggingface-hub", "marker-pdf", "nvitop", "transformers", "vllm"]
+# Linux-only tools (no macOS wheels); uninstalled elsewhere.
+linux = ["vllm"]
 # Apple MLX: installed only on macOS; uninstalled elsewhere.
 darwin = ["vllm-mlx"]
 retired = ["agentsview"]
