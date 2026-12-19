@@ -553,7 +553,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 2
+    request-retry: 0
     request-scoped-errors:
       - status: 400
         match:
@@ -607,7 +607,7 @@ openai-compatibility:
         action: "continue"
       - status: 504
         action: "continue"
-    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
+    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     models:
       - name: "openai-gpt-oss-120b"
         alias: "surplus-bulk"
@@ -668,7 +668,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 2
+    request-retry: 0
     request-scoped-errors:
       - status: 400
         match:
@@ -746,7 +746,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min98/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 4
+    request-retry: 0
     request-scoped-errors:
       - status: 400
         match:
@@ -798,7 +798,7 @@ openai-compatibility:
         action: "continue"
       - status: 504
         action: "continue"
-    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
+    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     models:
       - name: "openai-gpt-oss-120b"
         alias: "surplus-bulk"
@@ -827,7 +827,7 @@ openai-compatibility:
     base-url: "https://api.surplusintelligence.ai/min97/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 4
+    request-retry: 0
     request-scoped-errors:
       - status: 400
         match:
@@ -879,217 +879,23 @@ openai-compatibility:
         action: "continue"
       - status: 504
         action: "continue"
-    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
+    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     models:
       - name: "openai-gpt-oss-20b"
         alias: "surplus-bulk"
       - name: "openai-gpt-oss-20b"
         alias: "openai-gpt-oss-20b"
-  # Cross-model fallbacks run strictly below same-model step-down (<= 295).
-  # gpt-6-luna is excluded from all Surplus bulk tiers and served exclusively
-  # via Codex OAuth.
+  # Single cooled cross-model /min99 fallback strictly below same-model
+  # step-down (<= 295). Keeping one primary-key, request-retry: 0, 404-cooled
+  # fallback avoids stacked /min99 retry amplification against the shared
+  # Surplus account rate limit. gpt-6-luna is excluded from all Surplus bulk
+  # tiers and served exclusively via Codex OAuth.
   - name: "surplus-bulk-fallback"
     priority: 295
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 1
-    request-scoped-errors:
-      - status: 400
-        match:
-          - "Model is unavailable"
-          - "is deprecated and no longer available"
-          - "Tool call id"
-          - "context_length_exceeded"
-          - "maximum context length"
-          - "max_tokens is too large"
-          - "request_rejected"
-          - "Organization has been restricted"
-        action: "continue"
-      - status: 400
-        match:
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-        action: "continue-and-cooldown"
-      - status: 402
-        action: "continue-and-cooldown"
-      - status: 403
-        match:
-          - "model_not_in_key_scope"
-        action: "continue-and-cooldown"
-      - status: 404
-        match:
-          - "minimum_discount_not_met"
-          - "no_healthy_sellers"
-          - "no_healthy_trusted_sellers"
-        action: "continue"
-      - status: 404
-        match:
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-        action: "continue-and-cooldown"
-      - status: 404
-        action: "continue"
-      - status: 410
-        action: "continue-and-cooldown"
-      - status: 429
-        action: "continue-and-cooldown"
-      - status: 500
-        match:
-          - "secret_masking_failed"
-        action: "stop"
-      - status: 500
-        action: "continue"
-      - status: 502
-        action: "continue"
-      - status: 503
-        action: "continue"
-      - status: 504
-        action: "continue"
-    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
-    models:
-      - name: "qwen3-235b-a22b-2507"
-        alias: "openai-gpt-oss-120b"
-      - name: "qwen3-235b-a22b-2507"
-        alias: "qwen3-coder-next"
-      - name: "qwen3-235b-a22b-2507"
-        alias: "qwen3-coder-30b-a3b-instruct"
-      - name: "qwen3-235b-a22b-2507"
-        alias: "qwen3-next-80b-a3b-instruct"
-      - name: "qwen3-235b-a22b-2507"
-        alias: "nvidia-nemotron-3-super-120b"
-      - name: "qwen3-235b-a22b-2507"
-        alias: "nvidia-nemotron-3-nano-30b-a3b"
-      - name: "qwen3-235b-a22b-2507"
-        alias: "gemma-4-26b-a4b-it"
-      - name: "qwen3-235b-a22b-2507"
-        alias: "openai-gpt-oss-20b"
-      - name: "qwen3-235b-a22b-2507"
-        alias: "openai-gpt-oss-safeguard-20b"
-      - name: "qwen3-235b-a22b-2507"
-        alias: "gemma-4-31b-it"
-      - name: "qwen3-235b-a22b-2507"
-        alias: "gemma-4-31b"
-      - name: "qwen3-235b-a22b-2507"
-        alias: "gemma-3-12b-it"
-      - name: "qwen3-235b-a22b-2507"
-        alias: "gemma-3-4b-it"
-      - name: "qwen3-235b-a22b-2507"
-        alias: "ministral-3-8b-instruct"
-      - name: "qwen3-235b-a22b-2507"
-        alias: "voxtral-small-24b-2507"
-      - name: "qwen3-235b-a22b-2507"
-        alias: "nvidia-nemotron-nano-9b-v2"
-      - name: "qwen3-235b-a22b-2507"
-        alias: "glm-4.7-flash"
-  - name: "surplus-bulk-fallback-2"
-    priority: 294
-    base-url: "https://api.surplusintelligence.ai/min99/v1"
-    support-prompt-cache-key: false
-    disable-cooling: false
-    request-retry: 1
-    request-scoped-errors:
-      - status: 400
-        match:
-          - "Model is unavailable"
-          - "is deprecated and no longer available"
-          - "Tool call id"
-          - "context_length_exceeded"
-          - "maximum context length"
-          - "max_tokens is too large"
-          - "request_rejected"
-          - "Organization has been restricted"
-        action: "continue"
-      - status: 400
-        match:
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-        action: "continue-and-cooldown"
-      - status: 402
-        action: "continue-and-cooldown"
-      - status: 403
-        match:
-          - "model_not_in_key_scope"
-        action: "continue-and-cooldown"
-      - status: 404
-        match:
-          - "minimum_discount_not_met"
-          - "no_healthy_sellers"
-          - "no_healthy_trusted_sellers"
-        action: "continue"
-      - status: 404
-        match:
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-        action: "continue-and-cooldown"
-      - status: 404
-        action: "continue"
-      - status: 410
-        action: "continue-and-cooldown"
-      - status: 429
-        action: "continue-and-cooldown"
-      - status: 500
-        match:
-          - "secret_masking_failed"
-        action: "stop"
-      - status: 500
-        action: "continue"
-      - status: 502
-        action: "continue"
-      - status: 503
-        action: "continue"
-      - status: 504
-        action: "continue"
-    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
-    models:
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "openai-gpt-oss-120b"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "qwen3-235b-a22b-2507"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "qwen3-coder-next"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "qwen3-next-80b-a3b-instruct"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "nvidia-nemotron-3-super-120b"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "nvidia-nemotron-3-nano-30b-a3b"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "gemma-4-26b-a4b-it"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "openai-gpt-oss-20b"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "openai-gpt-oss-safeguard-20b"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "gemma-4-31b-it"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "gemma-4-31b"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "gemma-3-12b-it"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "gemma-3-4b-it"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "ministral-3-8b-instruct"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "voxtral-small-24b-2507"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "nvidia-nemotron-nano-9b-v2"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "glm-4.7-flash"
-  - name: "surplus-bulk-fallback-3"
-    priority: 293
-    base-url: "https://api.surplusintelligence.ai/min99/v1"
-    support-prompt-cache-key: false
-    disable-cooling: false
-    request-retry: 1
+    request-retry: 0
     request-scoped-errors:
       - status: 400
         match:
@@ -1143,243 +949,40 @@ openai-compatibility:
         action: "continue"
     api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     models:
-      - name: "nvidia-nemotron-3-super-120b"
+      - name: "qwen3-235b-a22b-2507"
         alias: "openai-gpt-oss-120b"
-      - name: "nvidia-nemotron-3-super-120b"
-        alias: "qwen3-235b-a22b-2507"
-      - name: "nvidia-nemotron-3-super-120b"
+      - name: "qwen3-235b-a22b-2507"
         alias: "qwen3-coder-next"
-      - name: "nvidia-nemotron-3-super-120b"
+      - name: "qwen3-235b-a22b-2507"
         alias: "qwen3-coder-30b-a3b-instruct"
-      - name: "nvidia-nemotron-3-super-120b"
+      - name: "qwen3-235b-a22b-2507"
         alias: "qwen3-next-80b-a3b-instruct"
-      - name: "nvidia-nemotron-3-super-120b"
-        alias: "nvidia-nemotron-3-nano-30b-a3b"
-      - name: "nvidia-nemotron-3-super-120b"
-        alias: "gemma-4-26b-a4b-it"
-      - name: "nvidia-nemotron-3-super-120b"
-        alias: "openai-gpt-oss-20b"
-      - name: "nvidia-nemotron-3-super-120b"
-        alias: "openai-gpt-oss-safeguard-20b"
-      - name: "nvidia-nemotron-3-super-120b"
-        alias: "gemma-4-31b-it"
-      - name: "nvidia-nemotron-3-super-120b"
-        alias: "gemma-4-31b"
-      - name: "nvidia-nemotron-3-super-120b"
-        alias: "gemma-3-12b-it"
-      - name: "nvidia-nemotron-3-super-120b"
-        alias: "gemma-3-4b-it"
-      - name: "nvidia-nemotron-3-super-120b"
-        alias: "ministral-3-8b-instruct"
-      - name: "nvidia-nemotron-3-super-120b"
-        alias: "voxtral-small-24b-2507"
-      - name: "nvidia-nemotron-3-super-120b"
-        alias: "nvidia-nemotron-nano-9b-v2"
-      - name: "nvidia-nemotron-3-super-120b"
-        alias: "glm-4.7-flash"
-  - name: "surplus-bulk-fallback-4"
-    priority: 292
-    base-url: "https://api.surplusintelligence.ai/min99/v1"
-    support-prompt-cache-key: false
-    disable-cooling: false
-    request-retry: 1
-    request-scoped-errors:
-      - status: 400
-        match:
-          - "Model is unavailable"
-          - "is deprecated and no longer available"
-          - "Tool call id"
-          - "context_length_exceeded"
-          - "maximum context length"
-          - "max_tokens is too large"
-          - "request_rejected"
-          - "Organization has been restricted"
-        action: "continue"
-      - status: 400
-        match:
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-        action: "continue-and-cooldown"
-      - status: 402
-        action: "continue-and-cooldown"
-      - status: 403
-        match:
-          - "model_not_in_key_scope"
-        action: "continue-and-cooldown"
-      - status: 404
-        match:
-          - "minimum_discount_not_met"
-          - "no_healthy_sellers"
-          - "no_healthy_trusted_sellers"
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-        action: "continue-and-cooldown"
-      - status: 410
-        action: "continue-and-cooldown"
-      - status: 429
-        action: "continue-and-cooldown"
-      - status: 500
-        match:
-          - "secret_masking_failed"
-        action: "stop"
-      - status: 500
-        action: "continue"
-      - status: 502
-        action: "continue"
-      - status: 503
-        action: "continue"
-      - status: 504
-        action: "continue"
-    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
-    models:
-      - name: "qwen3-next-80b-a3b-instruct"
-        alias: "openai-gpt-oss-120b"
-      - name: "qwen3-next-80b-a3b-instruct"
-        alias: "qwen3-235b-a22b-2507"
-      - name: "qwen3-next-80b-a3b-instruct"
-        alias: "qwen3-coder-next"
-      - name: "qwen3-next-80b-a3b-instruct"
-        alias: "qwen3-coder-30b-a3b-instruct"
-      - name: "qwen3-next-80b-a3b-instruct"
+      - name: "qwen3-235b-a22b-2507"
         alias: "nvidia-nemotron-3-super-120b"
-      - name: "qwen3-next-80b-a3b-instruct"
+      - name: "qwen3-235b-a22b-2507"
         alias: "nvidia-nemotron-3-nano-30b-a3b"
-      - name: "qwen3-next-80b-a3b-instruct"
+      - name: "qwen3-235b-a22b-2507"
         alias: "gemma-4-26b-a4b-it"
-      - name: "qwen3-next-80b-a3b-instruct"
+      - name: "qwen3-235b-a22b-2507"
         alias: "openai-gpt-oss-20b"
-      - name: "qwen3-next-80b-a3b-instruct"
+      - name: "qwen3-235b-a22b-2507"
         alias: "openai-gpt-oss-safeguard-20b"
-      - name: "qwen3-next-80b-a3b-instruct"
+      - name: "qwen3-235b-a22b-2507"
         alias: "gemma-4-31b-it"
-      - name: "qwen3-next-80b-a3b-instruct"
+      - name: "qwen3-235b-a22b-2507"
         alias: "gemma-4-31b"
-      - name: "qwen3-next-80b-a3b-instruct"
+      - name: "qwen3-235b-a22b-2507"
         alias: "gemma-3-12b-it"
-      - name: "qwen3-next-80b-a3b-instruct"
+      - name: "qwen3-235b-a22b-2507"
         alias: "gemma-3-4b-it"
-      - name: "qwen3-next-80b-a3b-instruct"
+      - name: "qwen3-235b-a22b-2507"
         alias: "ministral-3-8b-instruct"
-      - name: "qwen3-next-80b-a3b-instruct"
+      - name: "qwen3-235b-a22b-2507"
         alias: "voxtral-small-24b-2507"
-      - name: "qwen3-next-80b-a3b-instruct"
+      - name: "qwen3-235b-a22b-2507"
         alias: "nvidia-nemotron-nano-9b-v2"
-      - name: "qwen3-next-80b-a3b-instruct"
+      - name: "qwen3-235b-a22b-2507"
         alias: "glm-4.7-flash"
-  # Same-tier /min99 peer fallback pool across bulk models targeting only
-  # /min99-liquid peers so a model whose 5 shards all fail immediately fails
-  # over without hitting 404 minimum_discount_not_met dead-ends (zero coding
-  # downgrades; dry /min99 models like openai-gpt-oss-120b and gemma-4-31b
-  # remain aliases here but are never peer targets, and /min95-/min96 remain
-  # excluded by the <= $1.00 / 1B cap).
-  - name: "surplus-bulk-peer-fallback"
-    priority: 290
-    base-url: "https://api.surplusintelligence.ai/min99/v1"
-    support-prompt-cache-key: false
-    disable-cooling: false
-    request-retry: 1
-    request-scoped-errors:
-      - status: 400
-        match:
-          - "Model is unavailable"
-          - "is deprecated and no longer available"
-          - "Tool call id"
-          - "context_length_exceeded"
-          - "maximum context length"
-          - "max_tokens is too large"
-          - "request_rejected"
-          - "Organization has been restricted"
-        action: "continue"
-      - status: 400
-        match:
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-        action: "continue-and-cooldown"
-      - status: 402
-        action: "continue-and-cooldown"
-      - status: 403
-        match:
-          - "model_not_in_key_scope"
-        action: "continue-and-cooldown"
-      - status: 404
-        match:
-          - "minimum_discount_not_met"
-          - "no_healthy_sellers"
-          - "no_healthy_trusted_sellers"
-        action: "continue"
-      - status: 404
-        match:
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-        action: "continue-and-cooldown"
-      - status: 404
-        action: "continue"
-      - status: 410
-        action: "continue-and-cooldown"
-      - status: 429
-        action: "continue-and-cooldown"
-      - status: 500
-        match:
-          - "secret_masking_failed"
-        action: "stop"
-      - status: 500
-        action: "continue"
-      - status: 502
-        action: "continue"
-      - status: 503
-        action: "continue"
-      - status: 504
-        action: "continue"
-    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
-    models:
-      - name: "gemma-4-31b-it"
-        alias: "gemma-4-31b"
-      - name: "gemma-4-26b-a4b-it"
-        alias: "gemma-4-31b"
-      - name: "openai-gpt-oss-20b"
-        alias: "gemma-4-31b"
-      - name: "openai-gpt-oss-safeguard-20b"
-        alias: "gemma-4-31b"
-      - name: "gemma-4-26b-a4b-it"
-        alias: "gemma-4-31b-it"
-      - name: "openai-gpt-oss-20b"
-        alias: "gemma-4-31b-it"
-      - name: "openai-gpt-oss-safeguard-20b"
-        alias: "gemma-4-31b-it"
-      - name: "gemma-4-31b-it"
-        alias: "gemma-4-26b-a4b-it"
-      - name: "openai-gpt-oss-20b"
-        alias: "gemma-4-26b-a4b-it"
-      - name: "openai-gpt-oss-safeguard-20b"
-        alias: "gemma-4-26b-a4b-it"
-      - name: "gemma-4-31b-it"
-        alias: "openai-gpt-oss-120b"
-      - name: "gemma-4-26b-a4b-it"
-        alias: "openai-gpt-oss-120b"
-      - name: "openai-gpt-oss-20b"
-        alias: "openai-gpt-oss-120b"
-      - name: "openai-gpt-oss-safeguard-20b"
-        alias: "openai-gpt-oss-120b"
-      - name: "openai-gpt-oss-safeguard-20b"
-        alias: "openai-gpt-oss-20b"
-      - name: "gemma-4-31b-it"
-        alias: "openai-gpt-oss-20b"
-      - name: "gemma-4-26b-a4b-it"
-        alias: "openai-gpt-oss-20b"
-      - name: "openai-gpt-oss-20b"
-        alias: "openai-gpt-oss-safeguard-20b"
-      - name: "gemma-4-31b-it"
-        alias: "openai-gpt-oss-safeguard-20b"
-      - name: "gemma-4-26b-a4b-it"
-        alias: "openai-gpt-oss-safeguard-20b"
   # Split from "surplus" so DeepSeek can outrank the OAuth tier (pinned to 300)
   # without also moving gpt-6-luna off Codex OAuth. Disabled while live /min99
   # sellers for both upstream DeepSeek IDs are dry (~75% max discount),
@@ -1708,14 +1311,14 @@ openai-compatibility:
         alias: "deepseek-v4.1-flash-uncensored"
         force-mapping: true
   # Dedicated Surplus spillover for DeepSeek aliases once the Surplus DeepSeek
-  # routes and flat-rate DeepSeek providers are exhausted; zero /min98 coding
-  # fallbacks.
+  # routes and flat-rate DeepSeek providers are exhausted; single cooled
+  # /min99 hop with primary key and zero retries so dry floors cannot amplify.
   - name: "surplus-deepseek-bulk-fallback"
     priority: 134
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
     disable-cooling: false
-    request-retry: 1
+    request-retry: 0
     request-scoped-errors:
       - status: 400
         match:
@@ -1746,16 +1349,11 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
           - "no_healthy_trusted_sellers"
-        action: "continue"
-      - status: 404
-        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
           - "Invalid model"
         action: "continue-and-cooldown"
-      - status: 404
-        action: "continue"
       - status: 410
         action: "continue-and-cooldown"
       - status: 429
@@ -1772,83 +1370,13 @@ openai-compatibility:
         action: "continue"
       - status: 504
         action: "continue"
-    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
+    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     models:
       - name: "qwen3-235b-a22b-2507"
         alias: "deepseek-v4.1-flash-1017"
       - name: "qwen3-235b-a22b-2507"
         alias: "deepseek-v4.1-flash"
       - name: "qwen3-235b-a22b-2507"
-        alias: "deepseek-v4-flash"
-  - name: "surplus-deepseek-bulk-fallback-2"
-    priority: 133
-    base-url: "https://api.surplusintelligence.ai/min99/v1"
-    support-prompt-cache-key: false
-    disable-cooling: false
-    request-retry: 1
-    request-scoped-errors:
-      - status: 400
-        match:
-          - "Model is unavailable"
-          - "is deprecated and no longer available"
-          - "Tool call id"
-          - "context_length_exceeded"
-          - "maximum context length"
-          - "max_tokens is too large"
-          - "request_rejected"
-          - "Organization has been restricted"
-        action: "continue"
-      - status: 400
-        match:
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-        action: "continue-and-cooldown"
-      - status: 402
-        action: "continue-and-cooldown"
-      - status: 403
-        match:
-          - "model_not_in_key_scope"
-        action: "continue-and-cooldown"
-      - status: 404
-        match:
-          - "minimum_discount_not_met"
-          - "no_healthy_sellers"
-          - "no_healthy_trusted_sellers"
-        action: "continue"
-      - status: 404
-        match:
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-        action: "continue-and-cooldown"
-      - status: 404
-        action: "continue"
-      - status: 410
-        action: "continue-and-cooldown"
-      - status: 429
-        action: "continue-and-cooldown"
-      - status: 500
-        match:
-          - "secret_masking_failed"
-        action: "stop"
-      - status: 500
-        action: "continue"
-      - status: 502
-        action: "continue"
-      - status: 503
-        action: "continue"
-      - status: 504
-        action: "continue"
-    api-key-entries: __SURPLUS_BULK_API_KEY_ENTRIES__
-    models:
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "deepseek-v4.1-flash-1017"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "deepseek-v4.1-flash"
-      - name: "qwen3-coder-30b-a3b-instruct"
         alias: "deepseek-v4-flash"
   # Ordered $0/$0 OpenRouter NVIDIA free tiers (1M context flagship first).
   # Separate provider entries isolate per-model cooldowns from each other and
