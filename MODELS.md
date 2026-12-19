@@ -153,11 +153,13 @@ It skips models already managed in `surplus-bulk-cooled`, prunes any
 cooled-sibling duplicates from uncooled `surplus-bulk`, and never removes
 other already-advertised models.
 
-Remaining eligible bulk models use a single cooled `/min99/v1` cross-model
-fallback (`qwen3-235b-a22b-2507`), while DeepSeek spillover
-(`surplus-deepseek-bulk-fallback`) targets liquid `/min99/v1`
-`openai-gpt-oss-120b` so dry `/min99` windows cool down immediately instead of
-amplifying `404` requests into account-wide `429` cooldowns.
+`surplus-bulk-fallback` (`qwen3-235b-a22b-2507`) is disabled while live
+`/min99/v1` sellers are dry, so bulk requests route directly through
+`surplus-bulk`, `surplus-bulk-cooled`, and `surplus-bulk-min98` without
+amplifying `503` RPM. DeepSeek spillover (`surplus-deepseek-bulk-fallback`)
+targets liquid `/min99/v1` `openai-gpt-oss-120b` so dry `/min99` windows cool
+down immediately instead of amplifying `404` requests into account-wide `429`
+cooldowns.
 
 A fallback can have a shorter context window or output limit than the requested
 model. On bulk and DeepSeek spillover routes, HTTP 400 responses matching
@@ -240,7 +242,8 @@ Rules:
 
 | Harness | Default | Fallback chain | Config |
 | --- | --- | --- | --- |
-| OpenCode | `shunkakinoki/openai-gpt-oss-120b` | shared chain, `shunkakinoki/` prefix | [opencode-fallback.tpl.jsonc](config/opencode/opencode-fallback.tpl.jsonc) |
+| OpenCode | `shunkakinoki/openai-gpt-oss-120b` | Surplus bulk chain (no `free`), `shunkakinoki/` prefix | [opencode-fallback.tpl.jsonc](config/opencode/opencode-fallback.tpl.jsonc) |
+| Pi | `cliproxyapi/free` (`defaultModel`) | Surplus bulk chain (no `free`), `cliproxyapi/` prefix | [fallback.tpl.json](config/pi/fallback.tpl.json) |
 | OpenClaw | `cliproxy/deepseek-v4.1-flash-1017` | shared chain, `cliproxy/` prefix | [openclaw.tpl.json](config/openclaw/openclaw.tpl.json) |
 | Hermes | `cliproxy/deepseek-v4.1-flash-1017` | shared chain via `fallback_providers` | [config.tpl.yaml](config/hermes/config.tpl.yaml) |
 | OMP | `cliproxyapi/deepseek-v4.1-flash-1017` | shared chain, `cliproxyapi/` prefix | [config.tpl.yml](config/omp/config.tpl.yml) |
@@ -251,7 +254,7 @@ OpenCode fallback is driven by the `opencode-runtime-fallback@0.2.3` plugin:
 | --- | --- |
 | `retry_on_errors` | `401, 404, 429, 500, 502, 503, 504, 524` |
 | `retryable_error_patterns` | `unknown provider for model`, `Model is unavailable` |
-| `max_fallback_attempts` | `5` |
+| `max_fallback_attempts` | `11` |
 | `cooldown_seconds` | `60` |
 | `timeout_seconds` | `30` |
 
@@ -276,7 +279,6 @@ Hermes also runs a Mixture-of-Agents preset: reference models
 | Claude Code | subagents, `opus` alias | `claude-opus-5-5` | [settings.tpl.json](config/claude/settings.tpl.json) |
 | Claude Code | `sonnet`, `haiku` aliases | `claude-sonnet-5-5` | |
 | Antigravity | default | `gemini-3.8-flash` (native Antigravity provider) | [settings.tpl.json](config/antigravity/settings.tpl.json) |
-| Pi | `defaultModel` | `free` (provider `cliproxyapi`) | [settings.tpl.json](config/pi/settings.tpl.json) |
 | Factory (droid) | session default | `deepseek-v4-flash-0731` (Droid Core) | [settings.tpl.json](config/factory/settings.tpl.json) |
 | Factory (droid) | custom models | `custom:deepseek-v4.1-flash-1017-0`, `custom:free-1` via `https://cliproxy.shunkakinoki.com/v1` | [settings.tpl.json](config/factory/settings.tpl.json) |
 | aichat | default | `cliproxy:deepseek-v4.1-flash-1017` | [config.tpl.yaml](config/aichat/config.tpl.yaml) |
@@ -339,7 +341,7 @@ above it is cooling down or unavailable.
 | `surplus-bulk-min98` | 304 | Cooled `/min98/v1` step-down for `gemma-3-4b-it`, `glm-4.7-flash`, and `nvidia-nemotron-3-nano-30b-a3b` only |
 | `morph-deepseek` | 304 | `morph-dsv41flash-abliterated` -> `deepseek-v4.1-flash-uncensored` only |
 | `surplus-deepseek` | 301 | Disabled; `/min99/v1` `deepseek-v4.1-flash-1214` and `deepseek-v4-flash` aliased to `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1017`, `deepseek-v4-flash` |
-| `surplus-bulk-fallback` to `surplus-bulk-fallback-4` | 295-292 | Cross-model `/min99/v1` fallbacks (`qwen3-235b-a22b-2507`, `qwen3-coder-30b-a3b-instruct`, `nvidia-nemotron-3-super-120b`, `qwen3-next-80b-a3b-instruct`) for eligible bulk IDs |
+| `surplus-bulk-fallback` | 295 | Disabled; cross-model `/min99/v1` fallback (`qwen3-235b-a22b-2507`) for eligible bulk IDs |
 | `surplus-deepseek-bulk-fallback` | 134 | DeepSeek spillover (`deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash`, `deepseek-v4-flash`) through `/min99/v1` `openai-gpt-oss-120b` only |
 | `freellmapi`, `freellmapi-fallback` | 98-97 | Optional local FreeLLMAPI (`auto:smart` / `auto:balanced`) `$0` spillover between OpenRouter NVIDIA `:free` tiers and `openrouter/free` |
 | `ollama-cloud` | 300 | `deepseek-v4.1-flash` aliased to `deepseek-v4.1-flash-1017` |
