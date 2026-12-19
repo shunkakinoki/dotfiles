@@ -468,6 +468,32 @@
             }
           ]
         },
+        "__QWEN3_32B__": {
+          "name": "__QWEN3_32B_PRETTY__ (via shunkakinoki's CLIProxy)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 32000,
+            "output": 8000
+          },
+          "cost": [
+            {
+              "input": 0.12,
+              "output": 0.4,
+              "cache": {
+                "read": 0.09,
+                "write": 0.12
+              }
+            }
+          ]
+        },
         "__QWEN3_NEXT_80B_A3B_INSTRUCT__": {
           "name": "__QWEN3_NEXT_80B_A3B_INSTRUCT_PRETTY__ (via shunkakinoki's CLIProxy)",
           "capabilities": {
@@ -597,6 +623,9 @@
         "__GEMMA_4_31B_IT__": {
           "name": "__GEMMA_4_31B_IT_PRETTY__ (via shunkakinoki's CLIProxy)"
         },
+        "__GEMMA_3_27B__": {
+          "name": "__GEMMA_3_27B_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
         "__GEMMA_3_12B__": {
           "name": "__GEMMA_3_12B_PRETTY__ (via shunkakinoki's CLIProxy)"
         },
@@ -637,6 +666,9 @@
         },
         "__MINISTRAL_8B__": {
           "name": "__MINISTRAL_8B_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
+        "__MINISTRAL_3B__": {
+          "name": "__MINISTRAL_3B_PRETTY__ (via shunkakinoki's CLIProxy)"
         },
         "__VOXTRAL_24B__": {
           "name": "__VOXTRAL_24B_PRETTY__ (via shunkakinoki's CLIProxy)"
@@ -986,6 +1018,32 @@
             }
           ]
         },
+        "__QWEN3_32B__": {
+          "name": "__QWEN3_32B_PRETTY__ (via local CLIProxyAPI)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 32000,
+            "output": 8000
+          },
+          "cost": [
+            {
+              "input": 0.12,
+              "output": 0.4,
+              "cache": {
+                "read": 0.09,
+                "write": 0.12
+              }
+            }
+          ]
+        },
         "__QWEN3_NEXT_80B_A3B_INSTRUCT__": {
           "name": "__QWEN3_NEXT_80B_A3B_INSTRUCT_PRETTY__ (via local CLIProxyAPI)",
           "capabilities": {
@@ -1115,6 +1173,9 @@
         "__GEMMA_4_31B_IT__": {
           "name": "__GEMMA_4_31B_IT_PRETTY__ (via local CLIProxyAPI)"
         },
+        "__GEMMA_3_27B__": {
+          "name": "__GEMMA_3_27B_PRETTY__ (via local CLIProxyAPI)"
+        },
         "__GEMMA_3_12B__": {
           "name": "__GEMMA_3_12B_PRETTY__ (via local CLIProxyAPI)"
         },
@@ -1155,6 +1216,9 @@
         },
         "__MINISTRAL_8B__": {
           "name": "__MINISTRAL_8B_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__MINISTRAL_3B__": {
+          "name": "__MINISTRAL_3B_PRETTY__ (via local CLIProxyAPI)"
         },
         "__VOXTRAL_24B__": {
           "name": "__VOXTRAL_24B_PRETTY__ (via local CLIProxyAPI)"

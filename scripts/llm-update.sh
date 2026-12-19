@@ -340,5 +340,99 @@ for src in "${!TEMPLATES[@]}"; do
   echo "OK: $dst"
 done
 
+# Guarantee that every exact text/LLM model registered in surplus-bulk /
+# surplus-bulk-cooled is callable via both pi (cliproxyapi provider) and
+# opencode (shunkakinoki + cliproxyapi providers).
+if [[ -f "$ROOT/config/cliproxyapi/config.template.yaml" ]]; then
+  surplus_bulk_text_models="$(
+    awk '
+      /^  - name: "surplus-bulk"$/ || /^  - name: "surplus-bulk-cooled"$/ { in_blk = 1; next }
+      /^  - name: / { in_blk = 0 }
+      in_blk && /^      - name: "/ {
+        line = $0
+        sub(/^      - name: "/, "", line)
+        sub(/".*$/, "", line)
+        last_name = line
+        next
+      }
+      in_blk && /^        alias: "/ {
+        line = $0
+        sub(/^        alias: "/, "", line)
+        sub(/".*$/, "", line)
+        if (line == last_name && !seen[line]++) print line
+      }
+    ' "$ROOT/config/cliproxyapi/config.template.yaml" |
+      awk '!/^(voxtral|whisper|tts|embed|flux)-/'
+  )"
+
+  if [[ -n $surplus_bulk_text_models && -f "$ROOT/config/pi/models.json" ]]; then
+    pi_tmp="$(mktemp "$ROOT/.llm-update.XXXXXX")"
+    pricing_arg=()
+    if [[ -f $CUSTOM_PRICING ]]; then
+      pricing_arg=(--slurpfile pricing "$CUSTOM_PRICING")
+    else
+      pricing_arg=(--argjson pricing '[{"models":{}}]')
+    fi
+    # shellcheck disable=SC2016
+    if jq --arg models "$surplus_bulk_text_models" "${pricing_arg[@]}" "$JQ_PRETTY"'
+      ($models | split("\n") | map(select(length > 0))) as $ids |
+      ([.providers.cliproxyapi.models[]?.id]) as $existing |
+      ($ids | map(select(. as $id | ($existing | index($id)) == null))) as $missing |
+      if ($missing | length) == 0 then .
+      else
+        .providers.cliproxyapi.models += [
+          $missing[] as $id |
+          ($pricing[0].models[$id] // {}) as $p |
+          {
+            id: $id,
+            name: ($id | pretty),
+            api: "openai-completions",
+            reasoning: false,
+            input: ["text"],
+            cost: {
+              input: ($p.input_cost_per_million_tokens // 0),
+              output: ($p.output_cost_per_million_tokens // 0),
+              cacheRead: ($p.cache_read_input_token_cost_per_million_tokens // 0),
+              cacheWrite: ($p.cache_creation_input_token_cost_per_million_tokens // 0)
+            },
+            contextWindow: 128000,
+            maxTokens: 8192,
+            compat: {
+              supportsDeveloperRole: false,
+              supportsReasoningEffort: false,
+              supportsStore: false,
+              maxTokensField: "max_tokens"
+            }
+          }
+        ]
+      end
+    ' "$ROOT/config/pi/models.json" >"$pi_tmp"; then
+      mv -f "$pi_tmp" "$ROOT/config/pi/models.json"
+    else
+      rm -f "$pi_tmp"
+      echo "ERROR: failed to sync surplus-bulk models into config/pi/models.json" >&2
+      exit 1
+    fi
+  fi
+
+  if [[ -n $surplus_bulk_text_models && -f "$ROOT/config/opencode/opencode.jsonc" ]]; then
+    oc_missing="$(
+      jq -rn --arg models "$surplus_bulk_text_models" --slurpfile oc <(sed '/^[[:space:]]*\/\//d' "$ROOT/config/opencode/opencode.jsonc") '
+        ($models | split("\n") | map(select(length > 0))) as $ids |
+        ($oc[0].providers // {}) as $p |
+        [
+          $ids[] as $id |
+          select((($p.shunkakinoki.models // {}) | has($id) | not) or (($p.cliproxyapi.models // {}) | has($id) | not)) |
+          $id
+        ] | join(", ")
+      '
+    )"
+    if [[ -n $oc_missing ]]; then
+      echo "ERROR: surplus-bulk text models missing from config/opencode/opencode.tpl.jsonc: $oc_missing" >&2
+      exit 1
+    fi
+  fi
+fi
+
 echo
 echo "All configs updated."

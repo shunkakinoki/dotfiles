@@ -482,6 +482,29 @@
           }
         },
         {
+          "id": "qwen3-32b",
+          "name": "Qwen3 32b",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.12,
+            "output": 0.4,
+            "cacheRead": 0.09,
+            "cacheWrite": 0.12
+          },
+          "contextWindow": 32000,
+          "maxTokens": 8000,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
           "id": "qwen3-next-80b-a3b-instruct",
           "name": "Qwen3 Next 80b A3b Instruct",
           "api": "openai-completions",
@@ -810,6 +833,29 @@
           }
         },
         {
+          "id": "gemma-3-27b-it",
+          "name": "Gemma 3 27b It",
+          "api": "openai-completions",
+          "reasoning": false,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.08,
+            "output": 0.2,
+            "cacheRead": 0.018,
+            "cacheWrite": 0.08
+          },
+          "contextWindow": 40000,
+          "maxTokens": 4096,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
           "id": "gemma-3-12b-it",
           "name": "Gemma 3 12b It",
           "api": "openai-completions",
@@ -942,6 +988,30 @@
             "output": 0.15,
             "cacheRead": 0.015,
             "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 8000,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
+          "id": "ministral-3-3b-instruct",
+          "name": "Ministral 3 3b Instruct",
+          "api": "openai-completions",
+          "reasoning": false,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0.1,
+            "output": 0.1,
+            "cacheRead": 0.01,
+            "cacheWrite": 0.1
           },
           "contextWindow": 128000,
           "maxTokens": 8000,
