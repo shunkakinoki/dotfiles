@@ -117,6 +117,37 @@ The status should be success
 The contents of file "$TEST_ROOT/bun.log" should include "$checkout|run ci:box-warm|$stale"
 End
 
+It 'fast-forwards past untracked files and keeps them'
+stale_checkout
+mkdir -p "$checkout/.beads"
+printf 'state\n' >"$checkout/.beads/state"
+When run env HOME="$TEST_ROOT/home" BUN_LOG="$TEST_ROOT/bun.log" "$TEST_ROOT/run.sh"
+The status should be success
+The contents of file "$TEST_ROOT/bun.log" should include "$checkout|run ci:box-warm|$latest"
+The contents of file "$checkout/.beads/state" should equal state
+End
+
+It 'warns, keeps the untracked file, and still warms when it blocks the fast-forward'
+stale_checkout
+printf 'local\n' >"$checkout/two"
+When run env HOME="$TEST_ROOT/home" BUN_LOG="$TEST_ROOT/bun.log" "$TEST_ROOT/run.sh"
+The status should be success
+The error should include "WARNING: $checkout stays at $stale"
+The error should include "Untracked working tree file 'two' would be overwritten"
+The contents of file "$TEST_ROOT/bun.log" should include "$checkout|run ci:box-warm|$stale"
+The contents of file "$checkout/two" should equal local
+End
+
+It 'skips a checkout whose fast-forwarded revision drops the warm command'
+stale_checkout
+printf '{"scripts":{}}\n' >"$upstream/package.json"
+git_quiet -C "$upstream" commit -am drop
+When run env HOME="$TEST_ROOT/home" BUN_LOG="$TEST_ROOT/bun.log" "$TEST_ROOT/run.sh"
+The status should be failure
+The error should include 'could not enter any ghq checkout exposing ci:box-warm'
+The path "$TEST_ROOT/bun.log" should not be exist
+End
+
 It 'never moves a checkout off main'
 stale_checkout
 git_quiet -C "$checkout" switch -c feature

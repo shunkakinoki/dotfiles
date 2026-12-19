@@ -28,27 +28,34 @@ fast_forward_clean_main() {
     return 0
   fi
   # A shallow origin moves its roots on each sync, so the fetched main can share
-  # no history with HEAD; a HEAD with no local commits moves anyway.
-  if [ "$head" = "$previous_main" ]; then
-    "${git[@]}" reset --quiet --keep origin/main ||
-      echo "ci-box-warm: skipped fast-forward of $repository_dir: reset refused" >&2
-  else
-    "${git[@]}" merge --quiet --ff-only origin/main ||
-      echo "ci-box-warm: skipped fast-forward of $repository_dir: not a fast-forward" >&2
+  # no history with HEAD; a HEAD with no local commits moves anyway. Untracked
+  # files stay out of the clean check because boxes keep untracked state in the
+  # checkout; git refuses to overwrite one, and that refusal is reported here.
+  local update=(merge --quiet --ff-only origin/main) refusal
+  [ "$head" = "$previous_main" ] && update=(reset --quiet --keep origin/main)
+  if ! refusal=$("${git[@]}" "${update[@]}" 2>&1); then
+    echo "ci-box-warm: WARNING: $repository_dir stays at $head; git ${update[0]} refused:" >&2
+    printf '%s\n' "$refusal" >&2
   fi
+}
+
+exposes_warm_command() {
+  local warm_command
+  warm_command=$("@jq@/bin/jq" -r '(.scripts? // {})["ci:box-warm"] | select(type == "string" and length > 0)' "$1") &&
+    [ -n "$warm_command" ]
 }
 
 found_checkout=false
 attempted_run=false
 while IFS= read -r -d '' package_json; do
-  if ! warm_command=$("@jq@/bin/jq" -r '(.scripts? // {})["ci:box-warm"] | select(type == "string" and length > 0)' "$package_json"); then
-    continue
-  fi
-  [ -n "$warm_command" ] || continue
+  exposes_warm_command "$package_json" || continue
   found_checkout=true
   repository_dir=${package_json%/package.json}
   cd "$repository_dir" || continue
   fast_forward_clean_main "$repository_dir" || true
+  # The fast-forward can change package.json, so the warm command is decided
+  # by the revision that will actually run.
+  exposes_warm_command "$package_json" || continue
   attempted_run=true
   if "@bunBin@" run ci:box-warm; then
     exit 0
