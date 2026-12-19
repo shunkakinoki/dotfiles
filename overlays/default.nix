@@ -336,20 +336,20 @@
 
     moshi-hook = prev.stdenv.mkDerivation rec {
       pname = "moshi-hook";
-      version = "0.4.86";
+      version = "0.4.87";
       src = prev.fetchurl {
         url = "https://cdn.getmoshi.app/hook/v${version}/moshi-hook_${
           if prev.stdenv.hostPlatform.isDarwin then "Darwin" else "Linux"
         }_${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "x86_64"}.tar.gz";
         sha256 =
           if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isx86_64 then
-            "6f77ed775dd4a13be89b06e51e55e8e95a6db4e81e9b0f09fd1dde150e1ddcbd"
+            "be5d9c5410ad1cbdf619aca6243bde22befc253c6d3c9d803e60a2a20db67c1a"
           else if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isAarch64 then
-            "99b1e47cca249a101f735ba1b8fdaabb361a42a48082eda82e956e95c5f5ef31"
+            "ad95acf3e54533840d4094a76b1949f654040faf15f2619afbd6b4026fba2b92"
           else if prev.stdenv.hostPlatform.isDarwin && prev.stdenv.hostPlatform.isAarch64 then
-            "623fe075a4ec333fdbaf1f2903d7189f9f30c9f88a8fa3375ee3934ea7dc34e9"
+            "6603eb644624ea62e99f350a086bbe0a12b5e82d3bf9439a6c450953ffd00d15"
           else
-            "f97e555ffe9445e3a36c0da2d1d7fc1d4288499788abb98e2a2d0dea326455c1";
+            "a4cb5d8cb5e046e1a25461e5d02cce6dfe31516410cd37a1691066b372d7f78d";
       };
       sourceRoot = ".";
       dontConfigure = true;
