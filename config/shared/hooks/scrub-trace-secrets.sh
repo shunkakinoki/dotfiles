@@ -142,7 +142,7 @@ scrub_pi_session_by_id() {
   local f=""
   while IFS= read -r -d '' f; do
     scrub_file "$f"
-  done < <(find "$sessions_dir" -type f -name "*_${session_id}.jsonl" -print0 2>/dev/null)
+  done < <(find "$sessions_dir" -type f -name "*${session_id}*.jsonl" -print0 2>/dev/null)
 }
 
 scrub_claude_session_by_id() {
@@ -179,8 +179,33 @@ scrub_openclaw_session_by_id() {
   done < <(find "$agents_dir" -maxdepth 3 -type f -name "*${session_id}*.jsonl" -print0 2>/dev/null)
 }
 
+scrub_all_traces() {
+  scrub_codex_snapshots
+  local dir f
+  for dir in \
+    "${PI_SESSIONS_DIR:-${HOME}/.pi/agent/sessions}" \
+    "${CLAUDE_PROJECTS_DIR:-${HOME}/.claude/projects}" \
+    "${CODEX_SESSIONS_DIR:-${HOME}/.codex/sessions}" \
+    "${OPENCLAW_STATE_DIR:-${HOME}/.openclaw}/agents"; do
+    [ -d "$dir" ] || continue
+    if [ "$HAS_RG" -eq 1 ]; then
+      while IFS= read -r -d '' f; do
+        scrub_file "$f"
+      done < <(rg -l -0 --no-config --no-messages -g '*.jsonl' -e "$SECRET_TRIGGER_REGEX" "$dir" 2>/dev/null || true)
+    else
+      while IFS= read -r -d '' f; do
+        scrub_file "$f"
+      done < <(find "$dir" -type f -name '*.jsonl' -print0 2>/dev/null)
+    fi
+  done
+}
+
 while [ "$#" -gt 0 ]; do
   case "$1" in
+  --all)
+    scrub_all_traces
+    shift
+    ;;
   --codex-snapshots)
     scrub_codex_snapshots
     shift

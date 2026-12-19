@@ -45,6 +45,7 @@ let
   t3Connect = import ./t3-connect { inherit config inputs pkgs; };
   tmuxSessionLogger = ./tmux-session-logger;
   tokscale = ./tokscale;
+  traceSecretScrub = ./trace-secret-scrub;
   tracesAgentUploads = ./traces-agent-uploads;
 in
 [
@@ -87,5 +88,6 @@ in
   t3Connect
   tmuxSessionLogger
   tokscale
+  traceSecretScrub
   tracesAgentUploads
 ]
