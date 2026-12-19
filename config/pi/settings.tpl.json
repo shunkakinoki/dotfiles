@@ -26,7 +26,9 @@
   "packages": [
     "https://github.com/davebcn87/pi-autoresearch"
   ],
-  "skills": [],
+  "skills": [
+    "!*"
+  ],
   "retry": {
     "enabled": true,
     "maxRetries": 3,

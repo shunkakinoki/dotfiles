@@ -4,6 +4,10 @@
       "baseUrl": "https://cliproxy.shunkakinoki.com/v1",
       "apiKey": "$CLIPROXY_API_KEY",
       "api": "openai-responses",
+      "compat": {
+        "sendSessionAffinityHeaders": true,
+        "sessionAffinityFormat": "openai"
+      },
       "models": [
         {
           "id": "gpt-6.2-sol",
@@ -166,7 +170,8 @@
             "supportsDeveloperRole": false,
             "supportsReasoningEffort": false,
             "supportsStore": false,
-            "maxTokensField": "max_tokens"
+            "maxTokensField": "max_tokens",
+            "promptCacheKeyMode": "enabled"
           }
         },
         {
@@ -583,7 +588,8 @@
             "supportsDeveloperRole": false,
             "supportsReasoningEffort": false,
             "supportsStore": false,
-            "maxTokensField": "max_tokens"
+            "maxTokensField": "max_tokens",
+            "promptCacheKeyMode": "enabled"
           }
         },
         {
