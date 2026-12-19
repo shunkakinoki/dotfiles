@@ -733,7 +733,7 @@ low_fallback = %w[openai-gpt-oss-120b openai-gpt-oss-20b]
 high_medium_coding = %w[
   qwen3-235b-a22b-2507 qwen3-coder-next
   qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b qwen3-coder-30b-a3b-instruct
-] + isolated_coding + deepseek
+] + isolated_coding
 free_ids = %w[
   surplus-bulk openai-gpt-oss-120b qwen3-235b-a22b-2507 nvidia-nemotron-3-nano-30b-a3b
   gemini-3.1-flash-lite gemma-4-26b-a4b-it glm-4.7-flash qwen3-coder-next glm-4.5-air deepseek-v3.1
@@ -789,9 +789,9 @@ providers.fetch("openai-compatibility").each do |provider|
     if name.include?("fallback")
       abort "isolated coding pool #{id} must not enter cross-model fallback #{name}" if isolated_coding.include?(id)
       abort "self-alias in cross-model fallback #{name}: #{id}" if id == upstream
-      abort "coding model #{id} must not hit /min95 fallback #{name}" if floor == "min95" && high_medium_coding.include?(id)
+      abort "coding model #{id} must not hit /min95 fallback #{name}" if floor == "min95" && (high_medium_coding.include?(id) || deepseek.include?(id))
     end
-    if high_medium_coding.include?(id) && low_fallback.include?(upstream)
+    if (high_medium_coding.include?(id) && low_fallback.include?(upstream)) || (deepseek.include?(id) && upstream == "openai-gpt-oss-20b")
       abort "silent downgrade of coding model #{id} -> #{upstream} in #{name}"
     end
     if id == "surplus-bulk"
@@ -858,7 +858,7 @@ abort "unexpected /min95 shared pool routes: #{pools["min95"]}" unless pools["mi
         []
       elsif floor == "min99"
         if deepseek.include?(id)
-          %w[qwen3-235b-a22b-2507]
+          %w[openai-gpt-oss-120b]
         else
           %w[qwen3-235b-a22b-2507] - [id]
         end
@@ -1937,7 +1937,9 @@ end
   abort "#{tier} must target only #{target}" unless models.map { |m| m["name"] }.uniq == [target]
   abort "#{tier} must not self-alias #{target}" if models.any? { |m| m["alias"] == target }
 end
-abort "missing deepseek-v4.1-flash -> qwen3-235b-a22b-2507 in surplus-deepseek-bulk-fallback" unless by_name.fetch("surplus-deepseek-bulk-fallback").fetch("models").any? { |m| m["name"] == "qwen3-235b-a22b-2507" && m["alias"] == "deepseek-v4.1-flash" }
+%w[deepseek-v4.1-flash-1017 deepseek-v4.1-flash deepseek-v4-flash].each do |ds_alias|
+  abort "missing #{ds_alias} -> openai-gpt-oss-120b in surplus-deepseek-bulk-fallback" unless by_name.fetch("surplus-deepseek-bulk-fallback").fetch("models").any? { |m| m["name"] == "openai-gpt-oss-120b" && m["alias"] == ds_alias }
+end
 RUBY
 }
 

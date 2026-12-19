@@ -259,9 +259,9 @@ End
 End
 
 Describe 'OpenCode runtime fallback'
-It 'keeps DeepSeek Flash as the explicit default model'
-When run bash -c "grep '\"model\": \"shunkakinoki/deepseek-v4.1-flash-1017\"' config/opencode/opencode.jsonc"
-The output should include 'shunkakinoki/deepseek-v4.1-flash-1017'
+It 'uses GPT-OSS 120B as the explicit default and code-reviewer model'
+When run bash -c "sed -E '/^[[:space:]]*\\/\\//d' config/opencode/opencode.jsonc | jq -e '.model == \"shunkakinoki/openai-gpt-oss-120b\" and .agent[\"code-reviewer\"].model == \"shunkakinoki/openai-gpt-oss-120b\"' >/dev/null"
+The status should be success
 End
 
 It 'omits unsupported prompt cache keys for both CLIProxy providers'
@@ -269,9 +269,9 @@ When run bash -c "sed -n '/\"shunkakinoki\"/,/\"cliproxyapi\"/p' config/opencode
 The status should be success
 End
 
-It 'uses the DeepSeek Flash alias for the small model'
-When run bash -c "grep '\"small_model\": \"shunkakinoki/deepseek-v4.1-flash-1017\"' config/opencode/opencode.jsonc"
-The output should include 'shunkakinoki/deepseek-v4.1-flash-1017'
+It 'uses GPT-OSS 20B for the small model'
+When run bash -c "grep '\"small_model\": \"shunkakinoki/openai-gpt-oss-20b\"' config/opencode/opencode.jsonc"
+The output should include 'shunkakinoki/openai-gpt-oss-20b'
 End
 
 It 'pins the audited OpenCode runtime fallback plugin release'
