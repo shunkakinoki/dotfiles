@@ -2667,6 +2667,13 @@ payload:
           protocol: "openai"
       params:
         "provider.only": '["google-ai-studio"]'
+    # Exclude Google AI Studio from openrouter/free auto-routing; it rejects
+    # free-router requests with 403 PERMISSION_DENIED (ACCESS_DENIED).
+    - models:
+        - name: "openrouter/free"
+          protocol: "openai"
+      params:
+        "provider.ignore": '["google-ai-studio"]'
   filter:
     - models: *priority-free-models
       params:
