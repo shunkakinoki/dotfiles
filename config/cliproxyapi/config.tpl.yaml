@@ -1166,6 +1166,12 @@ openai-compatibility:
       - status: 402
         action: "continue-and-cooldown"
       - status: 403
+        match:
+          - "Request blocked by content filter"
+          - "exceeds maximum size for content filtering"
+        action: "stop"
+      - status: 403
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 410
         action: "continue-and-cooldown"
@@ -1388,9 +1394,12 @@ openai-compatibility:
         alias: "deepseek-v4-flash"
   # Ordered $0/$0 OpenRouter NVIDIA free tiers (1M context flagship first).
   # Separate provider entries isolate per-model cooldowns from each other and
-  # from paid OpenRouter routes; 403, 410, and 429 cool down cleanly so rate-limited
-  # or retired upstreams do not storm. Bulk and DeepSeek $0 spillover stays single-tier
-  # on openrouter-free so Surplus dips do not multiply hits on the shared BYOK key.
+  # from paid OpenRouter routes; 410 and 429 cool down cleanly so rate-limited
+  # or retired upstreams do not storm, while matcher-backed 403 rules stop
+  # content-filter/max-size blocks and continue other 403s without cooling
+  # (CLIProxyAPI drops rules without match/match-regexr). Bulk and DeepSeek $0
+  # spillover stays single-tier on openrouter-free so Surplus dips do not
+  # multiply hits on the shared BYOK key.
   # Disabled: upstream returns recurring 429 rate limits and 502 timeouts.
   - name: "openrouter-free"
     priority: 104
@@ -1403,7 +1412,13 @@ openai-compatibility:
         match: ["Model is unavailable"]
         action: "continue-and-cooldown"
       - status: 403
-        action: "continue-and-cooldown"
+        match:
+          - "Request blocked by content filter"
+          - "exceeds maximum size for content filtering"
+        action: "stop"
+      - status: 403
+        match-regexr: [".*"]
+        action: "continue"
       - status: 404
         action: "continue-and-cooldown"
       - status: 410
@@ -1500,7 +1515,13 @@ openai-compatibility:
         match: ["Model is unavailable"]
         action: "continue-and-cooldown"
       - status: 403
-        action: "continue-and-cooldown"
+        match:
+          - "Request blocked by content filter"
+          - "exceeds maximum size for content filtering"
+        action: "stop"
+      - status: 403
+        match-regexr: [".*"]
+        action: "continue"
       - status: 404
         action: "continue-and-cooldown"
       - status: 410
@@ -1531,7 +1552,13 @@ openai-compatibility:
         match: ["Model is unavailable"]
         action: "continue-and-cooldown"
       - status: 403
-        action: "continue-and-cooldown"
+        match:
+          - "Request blocked by content filter"
+          - "exceeds maximum size for content filtering"
+        action: "stop"
+      - status: 403
+        match-regexr: [".*"]
+        action: "continue"
       - status: 404
         action: "continue-and-cooldown"
       - status: 410
@@ -1565,7 +1592,13 @@ openai-compatibility:
         match: ["Model is unavailable"]
         action: "continue-and-cooldown"
       - status: 403
-        action: "continue-and-cooldown"
+        match:
+          - "Request blocked by content filter"
+          - "exceeds maximum size for content filtering"
+        action: "stop"
+      - status: 403
+        match-regexr: [".*"]
+        action: "continue"
       - status: 404
         action: "continue-and-cooldown"
       - status: 410
@@ -1599,6 +1632,12 @@ openai-compatibility:
       - status: 402
         action: "continue-and-cooldown"
       - status: 403
+        match:
+          - "Request blocked by content filter"
+          - "exceeds maximum size for content filtering"
+        action: "stop"
+      - status: 403
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 410
         action: "continue-and-cooldown"
@@ -1801,8 +1840,9 @@ openai-compatibility:
   # Isolated last-resort openrouter/free router fallback when all 4 explicit
   # NVIDIA :free tiers fail. Separate auth prevents upstream model 403/429/502
   # from poisoning paid openrouter or the NVIDIA free tiers; never serves priority:free.
-  # Keep 403 as action: "continue" because openrouter/free fans out across multiple
-  # backends and a single backend 403 must not quarantine the whole router auth.
+  # Keep 403 rules matcher-backed (CLIProxyAPI drops rules without match/match-regexr):
+  # content-filter/max-size 403s stop immediately without cooling, and any other 403
+  # continues without cooling so a single backend 403 never quarantines the router auth.
   - name: "openrouter-free-fallback"
     priority: 95
     base-url: "__OPENROUTER_BASE_URL__"
@@ -1813,6 +1853,12 @@ openai-compatibility:
         match: ["Model is unavailable"]
         action: "continue-and-cooldown"
       - status: 403
+        match:
+          - "Request blocked by content filter"
+          - "exceeds maximum size for content filtering"
+        action: "stop"
+      - status: 403
+        match-regexr: [".*"]
         action: "continue"
       - status: 404
         action: "continue-and-cooldown"
