@@ -1766,10 +1766,53 @@ supply_cooldown_503_matches = {
       abort "#{file} #{name} #{status} #{message}: expected #{action}" unless rule && rule["action"] == action
     end
   end
+  content_filter_403 = [
+    "Request blocked by content filter",
+    "exceeds maximum size for content filtering",
+  ]
+  %w[openrouter-free openrouter-free-2 openrouter-free-3 openrouter-free-4 openrouter-free-fallback].each do |name|
+    provider = config.fetch("openai-compatibility").find { |p| p.fetch("name") == name }
+    abort "#{file}: missing provider #{name}" unless provider
+    rules = provider.fetch("request-scoped-errors")
+    r403 = rules.select { |r| r["status"] == 403 }
+    abort "#{file} #{name}: expected matcher-backed 403 rules" if r403.empty?
+    if r403.any? { |r| Array(r["match"]).empty? && Array(r["match-regexr"]).empty? }
+      abort "#{file} #{name}: bare status 403 rule without match/match-regexr is silently dropped by CLIProxyAPI"
+    end
+    if r403.any? { |r| %w[continue-and-cooldown stop-and-cooldown].include?(r["action"]) }
+      abort "#{file} #{name}: 403 must never cool down openrouter-free provider auth"
+    end
+    cf_idx = rules.index do |r|
+      r["status"] == 403 &&
+        content_filter_403.all? { |m| Array(r["match"]).include?(m) } &&
+        r["action"] == "stop"
+    end
+    catchall_idx = rules.index do |r|
+      r["status"] == 403 &&
+        Array(r["match-regexr"]).include?(".*") &&
+        r["action"] == "continue"
+    end
+    abort "#{file} #{name}: expected content-filter 403 stop ahead of catch-all 403 continue" unless cf_idx && catchall_idx && cf_idx < catchall_idx
+  end
   %w[openrouter openrouter-presets].each do |name|
     provider = config.fetch("openai-compatibility").find { |p| p.fetch("name") == name }
     abort "#{file}: missing provider #{name}" unless provider
     rules = provider.fetch("request-scoped-errors")
+    r403 = rules.select { |r| r["status"] == 403 }
+    if r403.any? { |r| Array(r["match"]).empty? && Array(r["match-regexr"]).empty? }
+      abort "#{file} #{name}: bare status 403 rule without match/match-regexr is silently dropped by CLIProxyAPI"
+    end
+    cf_idx = rules.index do |r|
+      r["status"] == 403 &&
+        content_filter_403.all? { |m| Array(r["match"]).include?(m) } &&
+        r["action"] == "stop"
+    end
+    catchall_idx = rules.index do |r|
+      r["status"] == 403 &&
+        Array(r["match-regexr"]).include?(".*") &&
+        r["action"] == "continue-and-cooldown"
+    end
+    abort "#{file} #{name}: expected content-filter 403 stop ahead of catch-all 403 cooldown" unless cf_idx && catchall_idx && cf_idx < catchall_idx
     r402 = rules.find { |r| r["status"] == 402 && r["match"].nil? }
     abort "#{file} #{name}: expected 402 continue-and-cooldown" unless r402 && r402["action"] == "continue-and-cooldown"
     spend_idx = rules.index do |r|
@@ -1856,11 +1899,20 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
   grep -Fq "request-retry: 0" <<<"$presets" || { echo "missing request-retry: 0 in $file openrouter-presets"; exit 1; }
   printf "%s\n" "$presets" | grep -A1 "status: 401" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 401 cooldown in $file openrouter-presets"; exit 1; }
   or_free_fb=$(sed -n "/name: \"openrouter-free-fallback\"/,/^  - name:/p" "$PWD/$file")
-  printf "%s\n" "$or_free_fb" | grep -A1 "status: 403" | grep -Fq "action: \"continue\"" || { echo "missing 403 continue in $file openrouter-free-fallback"; exit 1; }
+  printf "%s\n" "$or_free_fb" | grep -A2 "status: 403" | grep -Fq "match-regexr: [\".*\"]" || { echo "missing 403 catch-all matcher in $file openrouter-free-fallback"; exit 1; }
+  printf "%s\n" "$or_free_fb" | grep -A2 "status: 403" | grep -Fq "action: \"continue\"" || { echo "missing 403 continue in $file openrouter-free-fallback"; exit 1; }
   printf "%s\n" "$or_free_fb" | grep -A1 "status: 404" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 404 cooldown in $file openrouter-free-fallback"; exit 1; }
-  for provider in openrouter-presets openrouter-free openrouter-free-2 openrouter-free-3 openrouter-free-4 openrouter; do
+  for provider in openrouter-free openrouter-free-2 openrouter-free-3 openrouter-free-4 openrouter-free-fallback; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
-    printf "%s\n" "$section" | grep -A1 "status: 403" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 403 cooldown in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A4 "status: 403" | grep -Fq "exceeds maximum size for content filtering" || { echo "missing 403 max-size match in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A2 "status: 403" | grep -Fq "match-regexr: [\".*\"]" || { echo "missing 403 catch-all matcher in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A2 "status: 403" | grep -Fq "action: \"continue\"" || { echo "missing 403 continue in $file $provider"; exit 1; }
+  done
+  for provider in openrouter-presets openrouter; do
+    section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
+    printf "%s\n" "$section" | grep -A4 "status: 403" | grep -Fq "exceeds maximum size for content filtering" || { echo "missing 403 max-size match in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A2 "status: 403" | grep -Fq "match-regexr: [\".*\"]" || { echo "missing 403 catch-all matcher in $file $provider"; exit 1; }
+    printf "%s\n" "$section" | grep -A2 "status: 403" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 403 cooldown in $file $provider"; exit 1; }
   done
   for provider in openrouter-presets openrouter-free openrouter-free-2 openrouter-free-3 openrouter-free-4 openrouter openrouter-free-fallback; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
