@@ -175,4 +175,63 @@ The contents of file "$PASS_T" should not include 'SecretTokenValue1234567890abc
 The contents of file "$ORPHAN_T" should include '[REDACTED:openrouter-key]'
 The contents of file "$ORPHAN_T" should not include 'orphanedsecret1234567890abcdef'
 End
+
+It 'skips old unmodified trace files and snapshots in --recent-minutes mode while scrubbing recent ones'
+mkdir -p "$TEMP_HOME/.pi/agent/sessions/proj" "$TEMP_HOME/.claude/projects/demo" "$TEMP_HOME/.codex/shell_snapshots"
+OLD_TRACE="$TEMP_HOME/.pi/agent/sessions/proj/2020-01-01_old1.jsonl"
+RECENT_TRACE="$TEMP_HOME/.claude/projects/demo/recent1.jsonl"
+OLD_SNAP="$TEMP_HOME/.codex/shell_snapshots/old-snap.sh"
+RECENT_SNAP="$TEMP_HOME/.codex/shell_snapshots/recent-snap.sh"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'oldsecretvalue1234567890abcdef' >"$OLD_TRACE"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'recentsecretval1234567890abcdef' >"$RECENT_TRACE"
+printf 'export %s=%s%s\n' 'DOPPLER_TOKEN' 'dp.st.' 'prd.OldSnapshotSecret1234567890ab' >"$OLD_SNAP"
+printf 'export %s=%s%s\n' 'DOPPLER_TOKEN' 'dp.st.' 'prd.RecentSnapSecret1234567890abc' >"$RECENT_SNAP"
+touch -t 202001010000 "$OLD_TRACE" "$OLD_SNAP"
+When run env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" --recent-minutes 45
+The status should be success
+The output should equal ''
+The contents of file "$OLD_TRACE" should include 'oldsecretvalue1234567890abcdef'
+The contents of file "$OLD_SNAP" should include 'OldSnapshotSecret1234567890ab'
+The contents of file "$RECENT_TRACE" should include '[REDACTED:openrouter-key]'
+The contents of file "$RECENT_TRACE" should not include 'recentsecretval1234567890abcdef'
+The contents of file "$RECENT_SNAP" should include '[REDACTED:doppler-token]'
+The contents of file "$RECENT_SNAP" should not include 'RecentSnapSecret1234567890abc'
+End
+
+It 'supports TRACES_SCRUB_MAX_AGE_MINUTES with --all while preserving unbounded --all sweeps'
+mkdir -p "$TEMP_HOME/.pi/agent/sessions/proj"
+OLD_TRACE="$TEMP_HOME/.pi/agent/sessions/proj/2020-01-01_old2.jsonl"
+RECENT_TRACE="$TEMP_HOME/.pi/agent/sessions/proj/recent2.jsonl"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'oldenvfilter1234567890abcdefgh' >"$OLD_TRACE"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'recentenvfilt1234567890abcdefg' >"$RECENT_TRACE"
+touch -t 202001010000 "$OLD_TRACE"
+When run bash -c "
+  HOME='$TEMP_HOME' TRACES_SCRUB_MAX_AGE_MINUTES=45 bash '$SCRUB_SCRIPT' --all
+  grep -q 'oldenvfilter1234567890abcdefgh' '$OLD_TRACE'
+  grep -q '\[REDACTED:openrouter-key\]' '$RECENT_TRACE'
+  HOME='$TEMP_HOME' bash '$SCRUB_SCRIPT' --all
+"
+The status should be success
+The output should equal ''
+The contents of file "$OLD_TRACE" should include '[REDACTED:openrouter-key]'
+The contents of file "$OLD_TRACE" should not include 'oldenvfilter1234567890abcdefgh'
+End
+
+It 'does not rewrite files or advance mtime when a trigger keyword has no raw secret to redact'
+TARGET="$TEMP_HOME/.pi/agent/sessions/proj/already-redacted.jsonl"
+printf '{"note":"PRIVATE_KEY=[REDACTED:generic-secret] mnemonic discussion only"}\n' >"$TARGET"
+touch -t 202001010000 "$TARGET"
+BEFORE_MTIME="$(stat -c '%Y' "$TARGET" 2>/dev/null || stat -f '%m' "$TARGET")"
+When run env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" "$TARGET"
+The status should be success
+The output should equal ''
+The contents of file "$TARGET" should equal '{"note":"PRIVATE_KEY=[REDACTED:generic-secret] mnemonic discussion only"}'
+The value "$(stat -c '%Y' "$TARGET" 2>/dev/null || stat -f '%m' "$TARGET")" should equal "$BEFORE_MTIME"
+End
+
+It 'rejects invalid --recent-minutes arguments'
+When run env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" --recent-minutes 0
+The status should be failure
+The stderr should include 'positive integer'
+End
 End

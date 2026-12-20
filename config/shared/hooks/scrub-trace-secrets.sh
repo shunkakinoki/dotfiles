@@ -17,10 +17,15 @@ fi
 has_secret_trigger() {
   local target="$1"
   if [ "$HAS_RG" -eq 1 ]; then
-    rg -q --no-config --no-messages -e "$SECRET_TRIGGER_REGEX" "$target" 2>/dev/null
+    rg -j 1 -q --no-config --no-messages -e "$SECRET_TRIGGER_REGEX" "$target" 2>/dev/null
   else
     grep -Eq "$SECRET_TRIGGER_REGEX" "$target" 2>/dev/null
   fi
+}
+
+validate_positive_int() {
+  local value="$1"
+  [[ $value =~ ^[1-9][0-9]*$ ]]
 }
 
 CURRENT_TMP=""
@@ -50,65 +55,81 @@ scrub_file() {
   tmp="$(mktemp "${dir}/.${base}.scrub-XXXXXX")"
   CURRENT_TMP="$tmp"
 
-  if ! perl -0777 -pe '
+  local perl_rc=0
+  perl -0777 -ne '
+    my $changed = 0;
+
     # PEM private keys (any algorithm, multiline and JSON-escaped single-line)
-    s/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/[REDACTED:pem-private-key]/g;
-    s/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----\\n[^"]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/[REDACTED:pem-private-key]/g;
+    $changed += (s/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/[REDACTED:pem-private-key]/g || 0);
+    $changed += (s/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----\\n[^"]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/[REDACTED:pem-private-key]/g || 0);
 
     # Crypto seed phrases (12 or 24 lowercase words in mnemonic/seed-phrase context)
-    s/((?:mnemonic|seed[\s_-]?phrase|recovery[\s_-]?phrase|backup[\s_-]?phrase|wallet[\s_-]?seed)["\x27]?\s*[:=]\s*["\x27]?)([a-z]{3,8}(?:[ \t]+[a-z]{3,8}){11}(?:(?:[ \t]+[a-z]{3,8}){12})?)/${1}[REDACTED:seed-phrase]/gi;
+    $changed += (s/((?:mnemonic|seed[\s_-]?phrase|recovery[\s_-]?phrase|backup[\s_-]?phrase|wallet[\s_-]?seed)["\x27]?\s*[:=]\s*["\x27]?)([a-z]{3,8}(?:[ \t]+[a-z]{3,8}){11}(?:(?:[ \t]+[a-z]{3,8}){12})?)/${1}[REDACTED:seed-phrase]/gi || 0);
 
     # Solana 64-byte JSON integer array keypairs (~/.config/solana/id.json)
-    s/\[(?:\s*(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\s*,){63}\s*(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\s*\]/[REDACTED:solana-keypair]/g;
+    $changed += (s/\[(?:\s*(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\s*,){63}\s*(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\s*\]/[REDACTED:solana-keypair]/g || 0);
 
     # BIP-32 extended private keys (xprv/tprv/yprv/zprv)
-    s/\b(?:xprv|tprv|yprv|zprv)[1-9A-HJ-NP-Za-km-z]{100,112}\b/[REDACTED:bip32-xprv]/g;
+    $changed += (s/\b(?:xprv|tprv|yprv|zprv)[1-9A-HJ-NP-Za-km-z]{100,112}\b/[REDACTED:bip32-xprv]/g || 0);
 
     # Context-keyed EVM/crypto hex private keys (64 hex chars, optional 0x)
-    s/((?:private[\s_-]?key|priv[\s_-]?key|wallet[\s_-]?key|signer[\s_-]?key|eth[\s_-]?key|evm[\s_-]?key|deployer[\s_-]?key|secret[\s_-]?key)["\x27]?\s*[:=]\s*["\x27]?)(?:0x)?[0-9a-fA-F]{64}\b/${1}[REDACTED:hex-private-key]/gi;
+    $changed += (s/((?:private[\s_-]?key|priv[\s_-]?key|wallet[\s_-]?key|signer[\s_-]?key|eth[\s_-]?key|evm[\s_-]?key|deployer[\s_-]?key|secret[\s_-]?key)["\x27]?\s*[:=]\s*["\x27]?)(?:0x)?[0-9a-fA-F]{64}\b/${1}[REDACTED:hex-private-key]/gi || 0);
 
     # Context-keyed base58 Solana/WIF private keys (51-88 base58 chars)
-    s/((?:solana[\s_-]?(?:private|secret)[\s_-]?key|private[\s_-]?key|secret[\s_-]?key|wif)["\x27]?\s*[:=]\s*["\x27]?)[1-9A-HJ-NP-Za-km-z]{51,88}\b/${1}[REDACTED:private-key]/gi;
+    $changed += (s/((?:solana[\s_-]?(?:private|secret)[\s_-]?key|private[\s_-]?key|secret[\s_-]?key|wif)["\x27]?\s*[:=]\s*["\x27]?)[1-9A-HJ-NP-Za-km-z]{51,88}\b/${1}[REDACTED:private-key]/gi || 0);
 
     # AI / LLM providers
-    s/\bsk-or-v1-[A-Za-z0-9]{16,}\b/[REDACTED:openrouter-key]/g;
-    s/\bsk-ant-(?:api|admin)[A-Za-z0-9_-]{20,}\b/[REDACTED:anthropic-key]/g;
-    s/\bsk-(?:proj|svcacct|live|test)-[A-Za-z0-9_-]{20,}\b/[REDACTED:openai-key]/g;
-    s/\bgsk_[A-Za-z0-9]{20,}\b/[REDACTED:groq-key]/g;
-    s/\bhf_[A-Za-z0-9]{20,}\b/[REDACTED:huggingface-token]/g;
-    s/\br8_[A-Za-z0-9]{20,}\b/[REDACTED:replicate-token]/g;
-    s/\bpplx-[A-Za-z0-9]{20,}\b/[REDACTED:perplexity-key]/g;
-    s/\bxai-[A-Za-z0-9]{20,}\b/[REDACTED:xai-key]/g;
+    $changed += (s/\bsk-or-v1-[A-Za-z0-9]{16,}\b/[REDACTED:openrouter-key]/g || 0);
+    $changed += (s/\bsk-ant-(?:api|admin)[A-Za-z0-9_-]{20,}\b/[REDACTED:anthropic-key]/g || 0);
+    $changed += (s/\bsk-(?:proj|svcacct|live|test)-[A-Za-z0-9_-]{20,}\b/[REDACTED:openai-key]/g || 0);
+    $changed += (s/\bgsk_[A-Za-z0-9]{20,}\b/[REDACTED:groq-key]/g || 0);
+    $changed += (s/\bhf_[A-Za-z0-9]{20,}\b/[REDACTED:huggingface-token]/g || 0);
+    $changed += (s/\br8_[A-Za-z0-9]{20,}\b/[REDACTED:replicate-token]/g || 0);
+    $changed += (s/\bpplx-[A-Za-z0-9]{20,}\b/[REDACTED:perplexity-key]/g || 0);
+    $changed += (s/\bxai-[A-Za-z0-9]{20,}\b/[REDACTED:xai-key]/g || 0);
 
     # Cloud / infra / secrets / package registries
-    s/\bdp\.(?:st|pt|sa|ct|audit)\.[A-Za-z0-9._-]{20,}\b/[REDACTED:doppler-token]/g;
-    s/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/[REDACTED:aws-access-key]/g;
-    s/\bAIzaSy[A-Za-z0-9_-]{30,}\b/[REDACTED:google-api-key]/g;
-    s/\btskey-(?:auth|api|client|oauth)-[A-Za-z0-9_-]{16,}\b/[REDACTED:tailscale-key]/g;
-    s/\bpscale_(?:tkn|pw|oauth)_[A-Za-z0-9._-]{20,}\b/[REDACTED:planetscale-token]/g;
-    s/\bvcp_[A-Za-z0-9]{20,}\b/[REDACTED:vercel-token]/g;
-    s/\bsbp_[A-Fa-f0-9]{30,}\b/[REDACTED:supabase-token]/g;
-    s/\bnpm_[A-Za-z0-9]{30,}\b/[REDACTED:npm-token]/g;
-    s/\bpypi-[A-Za-z0-9_-]{30,}\b/[REDACTED:pypi-token]/g;
-    s/\bAGE-SECRET-KEY-1[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{58}\b/[REDACTED:age-secret-key]/g;
+    $changed += (s/\bdp\.(?:st|pt|sa|ct|audit)\.[A-Za-z0-9._-]{20,}\b/[REDACTED:doppler-token]/g || 0);
+    $changed += (s/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/[REDACTED:aws-access-key]/g || 0);
+    $changed += (s/\bAIzaSy[A-Za-z0-9_-]{30,}\b/[REDACTED:google-api-key]/g || 0);
+    $changed += (s/\btskey-(?:auth|api|client|oauth)-[A-Za-z0-9_-]{16,}\b/[REDACTED:tailscale-key]/g || 0);
+    $changed += (s/\bpscale_(?:tkn|pw|oauth)_[A-Za-z0-9._-]{20,}\b/[REDACTED:planetscale-token]/g || 0);
+    $changed += (s/\bvcp_[A-Za-z0-9]{20,}\b/[REDACTED:vercel-token]/g || 0);
+    $changed += (s/\bsbp_[A-Fa-f0-9]{30,}\b/[REDACTED:supabase-token]/g || 0);
+    $changed += (s/\bnpm_[A-Za-z0-9]{30,}\b/[REDACTED:npm-token]/g || 0);
+    $changed += (s/\bpypi-[A-Za-z0-9_-]{30,}\b/[REDACTED:pypi-token]/g || 0);
+    $changed += (s/\bAGE-SECRET-KEY-1[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{58}\b/[REDACTED:age-secret-key]/g || 0);
 
     # VCS / messaging / payments / analytics / email
-    s/\b(?:(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b/[REDACTED:github-pat]/g;
-    s/\bglpat-[A-Za-z0-9_-]{20,}\b/[REDACTED:gitlab-token]/g;
-    s/\bxox[baprs]-[A-Za-z0-9-]{20,}\b/[REDACTED:slack-token]/g;
-    s/\b(?:(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{20,}|whsec_[A-Za-z0-9]{20,})\b/[REDACTED:stripe-key]/g;
-    s/\blin_api_[A-Za-z0-9]{20,}\b/[REDACTED:linear-key]/g;
-    s/\bph[cx]_[A-Za-z0-9]{20,}\b/[REDACTED:posthog-key]/g;
-    s/\bre_[A-Za-z0-9]{20,}\b/[REDACTED:resend-key]/g;
-    s/\bSG\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b/[REDACTED:sendgrid-key]/g;
+    $changed += (s/\b(?:(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b/[REDACTED:github-pat]/g || 0);
+    $changed += (s/\bglpat-[A-Za-z0-9_-]{20,}\b/[REDACTED:gitlab-token]/g || 0);
+    $changed += (s/\bxox[baprs]-[A-Za-z0-9-]{20,}\b/[REDACTED:slack-token]/g || 0);
+    $changed += (s/\b(?:(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{20,}|whsec_[A-Za-z0-9]{20,})\b/[REDACTED:stripe-key]/g || 0);
+    $changed += (s/\blin_api_[A-Za-z0-9]{20,}\b/[REDACTED:linear-key]/g || 0);
+    $changed += (s/\bph[cx]_[A-Za-z0-9]{20,}\b/[REDACTED:posthog-key]/g || 0);
+    $changed += (s/\bre_[A-Za-z0-9]{20,}\b/[REDACTED:resend-key]/g || 0);
+    $changed += (s/\bSG\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b/[REDACTED:sendgrid-key]/g || 0);
 
     # Bearer JWTs and DB connection URL passwords
-    s/\bBearer([ \t]+)eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/Bearer${1}[REDACTED:jwt]/g;
-    s/((?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|rediss):\/\/[^\/\s:@"\x27`]+:)[^\/\s@"\x27`]{8,}(\@)/${1}[REDACTED:db-password]${2}/g;
+    $changed += (s/\bBearer([ \t]+)eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/Bearer${1}[REDACTED:jwt]/g || 0);
+    $changed += (s/((?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|rediss):\/\/[^\/\s:@"\x27`]+:)[^\/\s@"\x27`]{8,}(\@)/${1}[REDACTED:db-password]${2}/g || 0);
 
     # Generic high-sensitivity env/JSON secret assignments (excluding already-redacted & template vars)
-    s/(\b[A-Z0-9_]*(?:PRIVATE_KEY|SECRET_KEY|API_SECRET|CLIENT_SECRET|SIGNING_KEY|ENCRYPTION_KEY|MASTER_KEY|WALLET_SECRET)\b["\x27]?\s*[:=]\s*["\x27]?)(?!\[REDACTED:|<|\$\{?)[A-Za-z0-9_\/+.-]{16,}/${1}[REDACTED:generic-secret]/g;
-  ' "$target" >"$tmp"; then
+    $changed += (s/(\b[A-Z0-9_]*(?:PRIVATE_KEY|SECRET_KEY|API_SECRET|CLIENT_SECRET|SIGNING_KEY|ENCRYPTION_KEY|MASTER_KEY|WALLET_SECRET)\b["\x27]?\s*[:=]\s*["\x27]?)(?!\[REDACTED:|<|\$\{?)[A-Za-z0-9_\/+.-]{16,}/${1}[REDACTED:generic-secret]/g || 0);
+
+    if ($changed > 0) {
+      print or exit 1;
+    } else {
+      exit 42;
+    }
+  ' "$target" >"$tmp" || perl_rc=$?
+
+  if [ "$perl_rc" -eq 42 ]; then
+    cleanup_tmp
+    return 0
+  fi
+
+  if [ "$perl_rc" -ne 0 ]; then
     cleanup_tmp
     return 1
   fi
@@ -125,12 +146,18 @@ scrub_file() {
 }
 
 scrub_codex_snapshots() {
+  local max_age_minutes="${1:-}"
   local snap_dir="${CODEX_SNAPSHOTS_DIR:-${HOME}/.codex/shell_snapshots}"
   [ -d "$snap_dir" ] || return 0
+  local -a find_args=("$snap_dir" -maxdepth 1 -type f -name '*.sh')
+  if [ -n "$max_age_minutes" ]; then
+    find_args+=(-mmin "-${max_age_minutes}")
+  fi
+  find_args+=(-print0)
   local f=""
   while IFS= read -r -d '' f; do
     scrub_file "$f"
-  done < <(find "$snap_dir" -maxdepth 1 -type f -name '*.sh' -print0 2>/dev/null)
+  done < <(find "${find_args[@]}" 2>/dev/null)
 }
 
 scrub_pi_session_by_id() {
@@ -180,7 +207,8 @@ scrub_openclaw_session_by_id() {
 }
 
 scrub_all_traces() {
-  scrub_codex_snapshots
+  local max_age_minutes="${1:-}"
+  scrub_codex_snapshots "$max_age_minutes"
   local dir f
   for dir in \
     "${PI_SESSIONS_DIR:-${HOME}/.pi/agent/sessions}" \
@@ -188,10 +216,14 @@ scrub_all_traces() {
     "${CODEX_SESSIONS_DIR:-${HOME}/.codex/sessions}" \
     "${OPENCLAW_STATE_DIR:-${HOME}/.openclaw}/agents"; do
     [ -d "$dir" ] || continue
-    if [ "$HAS_RG" -eq 1 ]; then
+    if [ -n "$max_age_minutes" ]; then
       while IFS= read -r -d '' f; do
         scrub_file "$f"
-      done < <(rg -l -0 --no-config --no-messages -g '*.jsonl' -e "$SECRET_TRIGGER_REGEX" "$dir" 2>/dev/null || true)
+      done < <(find "$dir" -type f -name '*.jsonl' -mmin "-${max_age_minutes}" -print0 2>/dev/null)
+    elif [ "$HAS_RG" -eq 1 ]; then
+      while IFS= read -r -d '' f; do
+        scrub_file "$f"
+      done < <(rg -j 1 -l -0 --no-config --no-messages -g '*.jsonl' -e "$SECRET_TRIGGER_REGEX" "$dir" 2>/dev/null || true)
     else
       while IFS= read -r -d '' f; do
         scrub_file "$f"
@@ -200,47 +232,126 @@ scrub_all_traces() {
   done
 }
 
+MAX_AGE_MINUTES="${TRACES_SCRUB_MAX_AGE_MINUTES:-}"
+if [ -n "$MAX_AGE_MINUTES" ] && ! validate_positive_int "$MAX_AGE_MINUTES"; then
+  printf 'scrub-trace-secrets: invalid TRACES_SCRUB_MAX_AGE_MINUTES: %s\n' "$MAX_AGE_MINUTES" >&2
+  exit 1
+fi
+
+RUN_ALL=0
+RUN_CODEX_SNAPSHOTS=0
+EXPLICIT_ACTION=0
+RECENT_FLAG_SEEN=0
+declare -a POSITIONAL_FILES=()
+declare -a CODEX_SESSIONS=()
+declare -a CLAUDE_SESSIONS=()
+declare -a OPENCLAW_SESSIONS=()
+declare -a PI_SESSIONS=()
+
 while [ "$#" -gt 0 ]; do
   case "$1" in
+  --recent-minutes)
+    shift
+    if [ "$#" -eq 0 ] || ! validate_positive_int "$1"; then
+      printf 'scrub-trace-secrets: --recent-minutes requires a positive integer\n' >&2
+      exit 1
+    fi
+    MAX_AGE_MINUTES="$1"
+    RECENT_FLAG_SEEN=1
+    shift
+    ;;
+  --recent-minutes=*)
+    val="${1#--recent-minutes=}"
+    if ! validate_positive_int "$val"; then
+      printf 'scrub-trace-secrets: --recent-minutes requires a positive integer\n' >&2
+      exit 1
+    fi
+    MAX_AGE_MINUTES="$val"
+    RECENT_FLAG_SEEN=1
+    shift
+    ;;
   --all)
-    scrub_all_traces
+    RUN_ALL=1
+    EXPLICIT_ACTION=1
     shift
     ;;
   --codex-snapshots)
-    scrub_codex_snapshots
+    RUN_CODEX_SNAPSHOTS=1
+    EXPLICIT_ACTION=1
     shift
     ;;
   --codex-session)
+    EXPLICIT_ACTION=1
     shift
     if [ "$#" -gt 0 ]; then
-      scrub_codex_session_by_id "$1"
+      CODEX_SESSIONS+=("$1")
       shift
     fi
     ;;
   --claude-session)
+    EXPLICIT_ACTION=1
     shift
     if [ "$#" -gt 0 ]; then
-      scrub_claude_session_by_id "$1"
+      CLAUDE_SESSIONS+=("$1")
       shift
     fi
     ;;
   --openclaw-session)
+    EXPLICIT_ACTION=1
     shift
     if [ "$#" -gt 0 ]; then
-      scrub_openclaw_session_by_id "$1"
+      OPENCLAW_SESSIONS+=("$1")
       shift
     fi
     ;;
   --pi-session)
+    EXPLICIT_ACTION=1
     shift
     if [ "$#" -gt 0 ]; then
-      scrub_pi_session_by_id "$1"
+      PI_SESSIONS+=("$1")
       shift
     fi
     ;;
   *)
-    scrub_file "$1"
+    EXPLICIT_ACTION=1
+    POSITIONAL_FILES+=("$1")
     shift
     ;;
   esac
 done
+
+if [ "$RUN_ALL" -eq 1 ] || { [ "$RECENT_FLAG_SEEN" -eq 1 ] && [ "$EXPLICIT_ACTION" -eq 0 ]; }; then
+  scrub_all_traces "$MAX_AGE_MINUTES"
+elif [ "$RUN_CODEX_SNAPSHOTS" -eq 1 ]; then
+  scrub_codex_snapshots "$MAX_AGE_MINUTES"
+fi
+
+if [ "${#CODEX_SESSIONS[@]}" -gt 0 ]; then
+  for session_id in "${CODEX_SESSIONS[@]}"; do
+    scrub_codex_session_by_id "$session_id"
+  done
+fi
+
+if [ "${#CLAUDE_SESSIONS[@]}" -gt 0 ]; then
+  for session_id in "${CLAUDE_SESSIONS[@]}"; do
+    scrub_claude_session_by_id "$session_id"
+  done
+fi
+
+if [ "${#OPENCLAW_SESSIONS[@]}" -gt 0 ]; then
+  for session_id in "${OPENCLAW_SESSIONS[@]}"; do
+    scrub_openclaw_session_by_id "$session_id"
+  done
+fi
+
+if [ "${#PI_SESSIONS[@]}" -gt 0 ]; then
+  for session_id in "${PI_SESSIONS[@]}"; do
+    scrub_pi_session_by_id "$session_id"
+  done
+fi
+
+if [ "${#POSITIONAL_FILES[@]}" -gt 0 ]; then
+  for target in "${POSITIONAL_FILES[@]}"; do
+    scrub_file "$target"
+  done
+fi
