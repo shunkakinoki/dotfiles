@@ -855,7 +855,9 @@ let
         assert cfg.systemd.user.services.herdr-server.Service.MemoryMax == "48G";
         assert cfg.systemd.user.services.herdr-server.Service.OOMPolicy == "continue";
         assert cfg.systemd.user.services.herdr-server.Service.LimitNOFILE == 65536;
-        assert lib.hasInfix "MemoryMax=32G"
+        assert lib.hasInfix "MemoryHigh=48G"
+          cfg.xdg.configFile."systemd/user/app-t3code-agents-.slice.d/10-memory.conf".text;
+        assert lib.hasInfix "MemoryMax=64G"
           cfg.xdg.configFile."systemd/user/app-t3code-agents-.slice.d/10-memory.conf".text;
         assert lib.hasInfix "MemoryMax=64G"
           cfg.xdg.configFile."systemd/user/openclaw.slice.d/10-memory.conf".text;
