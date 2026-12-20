@@ -461,3 +461,13 @@ The status should be failure
 The file "$STAMP" should not be exist
 End
 End
+
+Describe 'home-manager/services/trace-secret-scrub/default.nix'
+MODULE="$PWD/home-manager/services/trace-secret-scrub/default.nix"
+
+It 'assigns the Linux trace-secret-scrub service to background.slice'
+When run bash -c "sed -n '/systemd\.user\.services\.trace-secret-scrub =/,/^  };/p' '$MODULE' | sed -n '/^    Service = {/,/^    };/p'"
+The status should be success
+The output should include 'Slice = "background.slice";'
+End
+End

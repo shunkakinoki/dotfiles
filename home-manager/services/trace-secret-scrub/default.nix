@@ -25,6 +25,8 @@ in
     };
     Service = {
       Type = "oneshot";
+      # Isolate quota-throttled background sweeps from interactive app.slice PSI metrics.
+      Slice = "background.slice";
       Environment = [ "PATH=${servicePath}" ];
       Nice = 19;
       IOSchedulingClass = "idle";
