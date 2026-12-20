@@ -147,14 +147,17 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
    `openai-gpt-oss-20b`.
 5. **Anti-amplification invariant**: every active Surplus bulk and DeepSeek
    spillover provider (`surplus-bulk*`, `surplus-deepseek-bulk*`) must bind
-   only the single primary bulk key (`__SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__`,
-   never multi-key sharding against the same account rate limit) with
-   `request-retry: 0`, keep at most **1** uncooled Surplus route and at most
-   **1** cross-model `/min99/v1` fallback route per concrete model (with
-   `surplus-bulk-min98`, `surplus-bulk-cooled`, and fallback tiers cooling on
-   dry `404` and `503` supply/seller shortages), and bound total active Surplus
-   routes per concrete model to **`<= 3`**. `spec/cliproxyapi_spec.sh` enforces
-   these bounds.
+   the bounded primary bulk pool (`__SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__`,
+   capped by `SURPLUS_BULK_PRIMARY_MAX_KEYS`, default `3`, with optional
+   explicit `SURPLUS_BULK_PRIMARY_API_KEYS` override so independent per-key
+   `1,200 RPM` buckets fail over cleanly on `429` without unbounded key
+   sharding) with `request-retry: 0`, keep at most **1** uncooled Surplus route
+   and at most **1** cross-model `/min99/v1` fallback route per concrete model
+   (with `surplus-bulk-min98`, `surplus-bulk-min97`, and fallback tiers cooling
+   on dry `404` and `503` `minimum_discount_supply_cooldown` /
+   `no_healthy_sellers` / `no_healthy_trusted_sellers` ahead of generic
+   `503 -> continue`), and bound total active Surplus routes per concrete model
+   to **`<= 3`**. `spec/cliproxyapi_spec.sh` enforces these bounds.
 
 `cliproxy-sync-surplus-models` applies the same rule to live `/api/markets`
 list prices on both floors and verifies live healthy available trusted offer
@@ -167,10 +170,11 @@ It skips models already managed in `surplus-bulk-cooled`, prunes any
 cooled-sibling duplicates from uncooled `surplus-bulk`, and never removes
 other already-advertised models.
 
-`surplus-bulk-min98` and `surplus-bulk-min97` are active with
-`disable-cooling: true` and `action: "continue"` on transient capacity 404/503s
-within the `<= 3` active-route anti-amplification bound; `surplus-bulk-fallback`
-(`qwen3-235b-a22b-2507`) remains disabled while its `/min99/v1` sellers are dry.
+`surplus-bulk-min98` and `surplus-bulk-min97` are active with `request-retry: 0`
+and cool down on dry `404` and `503` supply/seller shortages ahead of generic
+`503 -> continue` within the `<= 3` active-route and `<= 1` uncooled-route
+anti-amplification bounds; `surplus-bulk-fallback` (`qwen3-235b-a22b-2507`)
+remains disabled while its `/min99/v1` sellers are dry.
 DeepSeek spillover (`surplus-deepseek-bulk-fallback`) targets liquid `/min99/v1`
 `openai-gpt-oss-120b` so dry `/min99` windows cool down immediately instead of
 amplifying `404` requests into account-wide `429` cooldowns.

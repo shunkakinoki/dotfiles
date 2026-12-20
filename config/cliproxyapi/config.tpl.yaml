@@ -773,10 +773,11 @@ openai-compatibility:
         alias: "__GEMMA_4_31B_IT__"
       - name: "__GEMMA_4_31B_IT__"
         alias: "__GEMMA_4_31B__"
-  # /min98 step-down strictly for approved models whose agent-blended cost
+  # Cooled /min98 step-down strictly for approved models whose agent-blended cost
   # (98% input at 50% cache read + 2% output) is <= $1.00 / 1B and 0%-cache
-  # (98/2) cost is <= $1.50 / 1B. Transient capacity 404/503s stay uncooled
-  # (action: "continue") so requests step down cleanly without blackholing auth.
+  # (98/2) cost is <= $1.50 / 1B. Dry 404s and 503 supply/seller shortages cool
+  # down immediately so lower floors never multiply /min99 503 RPM into 429
+  # storms, while generic 503 stays continue.
   - name: "surplus-bulk-min98"
     priority: 304
     base-url: "https://api.surplusintelligence.ai/min98/v1"
@@ -811,7 +812,7 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
           - "no_healthy_trusted_sellers"
-        action: "continue"
+        action: "continue-and-cooldown"
       - status: 404
         match:
           - "model_not_found"
@@ -836,6 +837,12 @@ openai-compatibility:
         match-regexr: [".*"]
         action: "continue"
       - status: 503
+        match:
+          - "minimum_discount_supply_cooldown"
+          - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
+        action: "continue-and-cooldown"
+      - status: 503
         match-regexr: [".*"]
         action: "continue"
       - status: 504
@@ -843,10 +850,11 @@ openai-compatibility:
         action: "continue"
     api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     models: [] # __SURPLUS_BULK_MIN98_MODELS__
-  # /min97 step-down strictly for approved models whose agent-blended cost is
-  # <= $1.00 / 1B and 0%-cache cost is <= $1.50 / 1B at 3% of list price
+  # Cooled /min97 step-down strictly for approved models whose agent-blended cost
+  # is <= $1.00 / 1B and 0%-cache cost is <= $1.50 / 1B at 3% of list price
   # (openai-gpt-oss-20b: $0.788 / 1B blended, $0.972 / 1B 0%-cache;
-  # gemma-4-e2b: $0.724 / 1B blended, $1.224 / 1B 0%-cache).
+  # gemma-4-e2b: $0.724 / 1B blended, $1.224 / 1B 0%-cache). Dry 404s and 503
+  # supply/seller shortages cool down immediately ahead of generic 503 continue.
   - name: "surplus-bulk-min97"
     priority: 303
     base-url: "https://api.surplusintelligence.ai/min97/v1"
@@ -881,7 +889,7 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
           - "no_healthy_trusted_sellers"
-        action: "continue"
+        action: "continue-and-cooldown"
       - status: 404
         match:
           - "model_not_found"
@@ -905,6 +913,12 @@ openai-compatibility:
       - status: 502
         match-regexr: [".*"]
         action: "continue"
+      - status: 503
+        match:
+          - "minimum_discount_supply_cooldown"
+          - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
+        action: "continue-and-cooldown"
       - status: 503
         match-regexr: [".*"]
         action: "continue"
@@ -1966,8 +1980,9 @@ openai-compatibility:
   # poisoning paid openrouter or NVIDIA free tiers; never serves priority:free,
   # gpt-6-*, or claude-*. Keep all request-scoped-errors rules matcher-backed
   # (CLIProxyAPI drops rules without match/match-regexr): content-filter/max-size
-  # 403s stop immediately without cooling, and any other 403 continues without
-  # cooling so a single backend 403 never quarantines the router auth.
+  # 403s stop immediately without cooling, PERMISSION_DENIED/ACCESS_DENIED 403s
+  # cool down to stop permanently denied BYOK thrashing, and any other 403
+  # continues without cooling so a transient backend 403 never quarantines auth.
   - name: "openrouter-free-fallback"
     priority: 95
     base-url: "__OPENROUTER_BASE_URL__"
@@ -1982,6 +1997,11 @@ openai-compatibility:
           - "Request blocked by content filter"
           - "exceeds maximum size for content filtering"
         action: "stop"
+      - status: 403
+        match:
+          - "PERMISSION_DENIED"
+          - "ACCESS_DENIED"
+        action: "continue-and-cooldown"
       - status: 403
         match-regexr: [".*"]
         action: "continue"
