@@ -401,7 +401,7 @@ terminal client errors.
 | `surplus-bulk` | HTTP 400, `Model is unavailable` | provider rate limit | continue (no cooldown) |
 | `surplus-deepseek` | HTTP 400, `Model is unavailable` | provider rate limit | continue (no cooldown) |
 | `nvidia` | HTTP 400, `Model is unavailable` | provider rate limit | continue and cool down |
-| `nvidia-free`, `nvidia-free-2`, `nvidia-free-3`, `nvidia-free-4`, `nvidia-free-5` | HTTP 400, `Model is unavailable`, `DEGRADED function`, `DEGRADED function cannot be invoked` (plus HTTP 422 `input rejected by content safety screening` -> continue without cooldown) | provider rate limit | continue and cool down |
+| `nvidia-free`, `nvidia-free-2`, `nvidia-free-3`, `nvidia-free-4`, `nvidia-free-5` | HTTP 400, `Model is unavailable`, `DEGRADED function`, `DEGRADED function cannot be invoked` (plus HTTP 422 `input rejected by content safety screening`) | provider rate limit | HTTP 400: continue and cool down; HTTP 422: continue without cooldown |
 | `opencode` | HTTP 400, `Upstream request failed: Model is unavailable` | provider rate limit | continue and cool down |
 | `ollama-cloud` | HTTP 400, `Model is unavailable` | provider rate limit | continue and cool down |
 | `aliyun` | HTTP 400, `Model is unavailable` | provider rate limit | continue and cool down |
