@@ -227,20 +227,20 @@
 
     blacksmith-testbox-cli = prev.stdenvNoCC.mkDerivation rec {
       pname = "blacksmith-testbox-cli";
-      version = "0.7.212";
+      version = "0.7.213";
       src = prev.fetchurl {
         url = "https://clireleases.blacksmith.sh/cli/v${version}/${
           if prev.stdenv.hostPlatform.isDarwin then "darwin" else "linux"
         }/${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "amd64"}/blacksmith";
         sha256 =
           if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isx86_64 then
-            "8243929916f5799a699b23478f80aff09befab883db7f4d22de03c121cc280ad"
+            "f9020d640e93bef6945f9e2e54c7f8f2c13f6015521cdd7a70489927a3fce22e"
           else if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isAarch64 then
-            "4a338ac2c583650e79a90d3d73d0ab7ec74d6e1460bb744f7636d1748a9f2247"
+            "c5aaa6d8649c6034536577ea68b5bd6a42fce5ad8c287b05b979d3537acc2e57"
           else if prev.stdenv.hostPlatform.isDarwin && prev.stdenv.hostPlatform.isAarch64 then
-            "c467a38e951486107a1277c438982eaf8c23afc5d3f724006e946d373697c07f"
+            "98c9e7448e802e3b5491e733fd7bf1a7831fa7d7b0902ff55233871c711f5f45"
           else
-            "8f07e7991de1017767cffc2619860dddb5cf0262d53c3c0eef74aebc6b489da9";
+            "2b7c73b52299a01e02710d30adcd1c959d9656e227cb44632169edacbbbed767";
       };
       dontUnpack = true;
       installPhase = ''
@@ -283,17 +283,17 @@
 
     devin = prev.stdenvNoCC.mkDerivation rec {
       pname = "devin";
-      version = "3000.17.20";
+      version = "3000.17.27";
       src = prev.fetchurl {
         url = "https://static.devin.ai/cli/${version}/devin-${version}-${
           if prev.stdenv.hostPlatform.isAarch64 then "aarch64" else "x86_64"
         }-${if prev.stdenv.hostPlatform.isDarwin then "apple-darwin" else "unknown-linux"}.tar.gz";
         sha256 =
           {
-            "aarch64-darwin" = "3d3d5e31f123eaa31f856cd4eeefa4ebf924642ccc58ad199ba2dc39d8337bce";
-            "x86_64-darwin" = "763534d55761bf8b6587f38acb21fca0dcbd4029c950d2af428d7229b05fb811";
-            "aarch64-linux" = "5d029c66ba12c87b300fb3b5b1635959a1afde421f2e7925d2857cf770a63125";
-            "x86_64-linux" = "a78743a1469192f4d747a6bda4b20781b86d1c7820a4f85012eccb0e11edec18";
+            "aarch64-darwin" = "4ce1d19d770d69f70f07c52a10fabf3c96adbe9c1dafa7f33b5b48ab3610db64";
+            "x86_64-darwin" = "ef571c667c07a1936c53e7972aa0cf85895e0deb8ba221b3f11dff222335f12e";
+            "aarch64-linux" = "c015a8051078adc7d76508ff505105cc7e79b1965d1303cc293a106ac17fbd7d";
+            "x86_64-linux" = "bd0167ec46273de70bd95596b0afaee2b18cb695879529ec3de2702cc0715dc9";
           }
           .${prev.stdenv.hostPlatform.system};
       };
@@ -336,20 +336,20 @@
 
     moshi-hook = prev.stdenv.mkDerivation rec {
       pname = "moshi-hook";
-      version = "0.4.87";
+      version = "0.4.88";
       src = prev.fetchurl {
         url = "https://cdn.getmoshi.app/hook/v${version}/moshi-hook_${
           if prev.stdenv.hostPlatform.isDarwin then "Darwin" else "Linux"
         }_${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "x86_64"}.tar.gz";
         sha256 =
           if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isx86_64 then
-            "be5d9c5410ad1cbdf619aca6243bde22befc253c6d3c9d803e60a2a20db67c1a"
+            "11b79f8d9926774bef981bf80aca6420dba8084e6f36940358109d7b2384ed7b"
           else if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isAarch64 then
-            "ad95acf3e54533840d4094a76b1949f654040faf15f2619afbd6b4026fba2b92"
+            "9d6bca489ee5a43feea073563fcdfc66973c06c83a888588d5d4ea43ec776a84"
           else if prev.stdenv.hostPlatform.isDarwin && prev.stdenv.hostPlatform.isAarch64 then
-            "6603eb644624ea62e99f350a086bbe0a12b5e82d3bf9439a6c450953ffd00d15"
+            "c04de198d6517e7aea887a7d6fb4835e5308567032e5407239b8b4e6067925c9"
           else
-            "a4cb5d8cb5e046e1a25461e5d02cce6dfe31516410cd37a1691066b372d7f78d";
+            "7c9358b4ee1ddde09b40f1e8230951cd47c2bfe068e2a7824b60ff91696c4eac";
       };
       sourceRoot = ".";
       dontConfigure = true;
