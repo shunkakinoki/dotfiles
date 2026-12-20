@@ -782,7 +782,7 @@ openai-compatibility:
     priority: 304
     base-url: "https://api.surplusintelligence.ai/min98/v1"
     support-prompt-cache-key: false
-    disable-cooling: true
+    disable-cooling: false
     request-retry: 0
     request-scoped-errors:
       - status: 400
@@ -859,7 +859,7 @@ openai-compatibility:
     priority: 303
     base-url: "https://api.surplusintelligence.ai/min97/v1"
     support-prompt-cache-key: false
-    disable-cooling: true
+    disable-cooling: false
     request-retry: 0
     request-scoped-errors:
       - status: 400

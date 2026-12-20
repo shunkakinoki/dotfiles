@@ -128,17 +128,23 @@ render_api_key_entries() {
   if [ -n "$env_prefixes" ]; then
     local -a prefix_list=()
     local -a parts=()
-    local prefix plural_var base var val
+    local prefix plural_var base var val check_ws
     IFS=':+' read -r -a prefix_list <<<"$env_prefixes"
     for prefix in "${prefix_list[@]}"; do
       [ -n "$prefix" ] || continue
       plural_var="${prefix}S"
-      base="${!plural_var:-${!prefix:-}}"
-      [ -n "$base" ] && parts+=("$base")
+      base="${!plural_var:-}"
+      check_ws="${base//[[:space:],]/}"
+      if [ -z "$check_ws" ]; then
+        base="${!prefix:-}"
+        check_ws="${base//[[:space:],]/}"
+      fi
+      [ -n "$check_ws" ] && parts+=("$base")
       while IFS= read -r var; do
         [ -n "$var" ] || continue
         val="${!var:-}"
-        [ -n "$val" ] && parts+=("$val")
+        check_ws="${val//[[:space:],]/}"
+        [ -n "$check_ws" ] && parts+=("$val")
       done < <(compgen -v "${prefix}_" | LC_ALL=C sort)
     done
     if [ "${#parts[@]}" -gt 0 ]; then
@@ -752,14 +758,39 @@ if [ -f "$TEMPLATE" ]; then
   esac
 
   surplus_bulk_primary_max_keys="${SURPLUS_BULK_PRIMARY_MAX_KEYS:-3}"
-  if [[ ! $surplus_bulk_primary_max_keys =~ ^[1-9][0-9]*$ ]]; then
-    echo "ERROR: SURPLUS_BULK_PRIMARY_MAX_KEYS must be a positive integer, got: ${surplus_bulk_primary_max_keys}" >&2
+  if [[ ! $surplus_bulk_primary_max_keys =~ ^[1-9][0-9]{0,2}$ ]]; then
+    echo "ERROR: SURPLUS_BULK_PRIMARY_MAX_KEYS must be a positive integer between 1 and 999, got: ${surplus_bulk_primary_max_keys}" >&2
     exit 1
   fi
   surplus_bulk_primary_prefixes="SURPLUS_BULK_API_KEY"
-  if [ -n "${SURPLUS_BULK_PRIMARY_API_KEYS:-${SURPLUS_BULK_PRIMARY_API_KEY:-}}" ] || [ -n "$(compgen -v SURPLUS_BULK_PRIMARY_API_KEY_ || true)" ]; then
-    surplus_bulk_primary_prefixes="SURPLUS_BULK_PRIMARY_API_KEY"
+  surplus_bulk_primary_source="${SURPLUS_BULK_API_KEYS:-${SURPLUS_BULK_API_KEY:-${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}}}"
+  _surplus_primary_plural="${SURPLUS_BULK_PRIMARY_API_KEYS:-}"
+  _surplus_primary_single="${SURPLUS_BULK_PRIMARY_API_KEY:-}"
+  _surplus_primary_has_override=0
+  if [ -n "${_surplus_primary_plural//[[:space:],]/}" ] || [ -n "${_surplus_primary_single//[[:space:],]/}" ]; then
+    _surplus_primary_has_override=1
+  else
+    while IFS= read -r _surplus_primary_var; do
+      [ -n "$_surplus_primary_var" ] || continue
+      _surplus_primary_val="${!_surplus_primary_var:-}"
+      if [ -n "${_surplus_primary_val//[[:space:],]/}" ]; then
+        _surplus_primary_has_override=1
+        break
+      fi
+    done < <(compgen -v SURPLUS_BULK_PRIMARY_API_KEY_ || true)
+    unset _surplus_primary_var _surplus_primary_val
   fi
+  if [ "$_surplus_primary_has_override" -eq 1 ]; then
+    surplus_bulk_primary_prefixes="SURPLUS_BULK_PRIMARY_API_KEY"
+    if [ -n "${_surplus_primary_plural//[[:space:],]/}" ]; then
+      surplus_bulk_primary_source="$_surplus_primary_plural"
+    elif [ -n "${_surplus_primary_single//[[:space:],]/}" ]; then
+      surplus_bulk_primary_source="$_surplus_primary_single"
+    else
+      surplus_bulk_primary_source=""
+    fi
+  fi
+  unset _surplus_primary_plural _surplus_primary_single _surplus_primary_has_override
 
   old_umask="$(umask)"
   umask 077
@@ -771,7 +802,7 @@ if [ -f "$TEMPLATE" ]; then
     render_api_key_entries __OLLAMA_API_KEY_ENTRIES__ "${OLLAMA_API_KEYS:-},${OLLAMA_API_KEY:-}" ollama-cloud |
     render_api_key_entries __SURPLUS_API_KEY_ENTRIES__ "${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}" "" "SURPLUS_API_KEY:SURPLUS_BULK_API_KEY:SURPLUS_DEEPSEEK_API_KEY" |
     render_api_key_entries __SURPLUS_BULK_API_KEY_ENTRIES__ "${SURPLUS_BULK_API_KEYS:-${SURPLUS_BULK_API_KEY:-${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}}}" "" "SURPLUS_BULK_API_KEY" |
-    render_api_key_entries __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__ "${SURPLUS_BULK_PRIMARY_API_KEYS:-${SURPLUS_BULK_PRIMARY_API_KEY:-${SURPLUS_BULK_API_KEYS:-${SURPLUS_BULK_API_KEY:-${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}}}}}" "" "$surplus_bulk_primary_prefixes" "" "$surplus_bulk_primary_max_keys" |
+    render_api_key_entries __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__ "$surplus_bulk_primary_source" "" "$surplus_bulk_primary_prefixes" "" "$surplus_bulk_primary_max_keys" |
     render_api_key_entries __SURPLUS_DEEPSEEK_API_KEY_ENTRIES__ "${SURPLUS_DEEPSEEK_API_KEYS:-${SURPLUS_DEEPSEEK_API_KEY:-${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}}}" "" "SURPLUS_DEEPSEEK_API_KEY:SURPLUS_BULK_API_KEY" |
     render_api_key_entries __FREELLMAPI_API_KEY_ENTRIES__ "${FREELLMAPI_API_KEYS:-${FREELLMAPI_API_KEY:-}}" "" "FREELLMAPI_API_KEY" "omit-provider" |
     render_secret_placeholders |

@@ -170,11 +170,12 @@ It skips models already managed in `surplus-bulk-cooled`, prunes any
 cooled-sibling duplicates from uncooled `surplus-bulk`, and never removes
 other already-advertised models.
 
-`surplus-bulk-min98` and `surplus-bulk-min97` are active with `request-retry: 0`
-and cool down on dry `404` and `503` supply/seller shortages ahead of generic
-`503 -> continue` within the `<= 3` active-route and `<= 1` uncooled-route
-anti-amplification bounds; `surplus-bulk-fallback` (`qwen3-235b-a22b-2507`)
-remains disabled while its `/min99/v1` sellers are dry.
+`surplus-bulk-min98` and `surplus-bulk-min97` are active with
+`disable-cooling: false` and `request-retry: 0`, cooling down on dry `404` and
+`503` supply/seller shortages ahead of generic `503 -> continue` within the
+`<= 3` active-route and `<= 1` uncooled-route anti-amplification bounds;
+`surplus-bulk-fallback` (`qwen3-235b-a22b-2507`) remains disabled while its
+`/min99/v1` sellers are dry.
 DeepSeek spillover (`surplus-deepseek-bulk-fallback`) targets liquid `/min99/v1`
 `openai-gpt-oss-120b` so dry `/min99` windows cool down immediately instead of
 amplifying `404` requests into account-wide `429` cooldowns.

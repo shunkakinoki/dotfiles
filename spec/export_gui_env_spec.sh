@@ -71,19 +71,26 @@ run_with_env() {
 }
 
 run_unsets() {
-  printf '%s\n' 'DOPPLER_PROJECT=dotfiles' >"$TEST_HOME/env"
+  printf '%s\n' \
+    'DOPPLER_PROJECT=dotfiles' \
+    'SURPLUS_BULK_PRIMARY_API_KEY=surplus-primary' \
+    'SURPLUS_BULK_PRIMARY_API_KEYS=surplus-primary-1,surplus-primary-2' \
+    'SURPLUS_BULK_PRIMARY_API_KEY_2=surplus-primary-2' >"$TEST_HOME/env"
   DOTFILES_ENV_FILE="$TEST_HOME/env" HOME="$TEST_HOME" bash "$PROCESSED_SCRIPT" >/dev/null 2>&1
   grep -c '^setenv ' "$LAUNCHCTL_LOG"
   grep '^unsetenv ' "$LAUNCHCTL_LOG"
 }
 
-It 'clears Doppler CLI auth and scope from the GUI session instead of exporting them'
+It 'clears Doppler CLI auth/scope and daemon-only Surplus primary keys from the GUI session instead of exporting them'
 When call run_unsets
 The line 1 of output should equal '0'
 The line 2 of output should equal 'unsetenv DOPPLER_TOKEN value=<>'
 The line 3 of output should equal 'unsetenv DOPPLER_PROJECT value=<>'
 The line 4 of output should equal 'unsetenv DOPPLER_CONFIG value=<>'
 The line 5 of output should equal 'unsetenv DOPPLER_ENVIRONMENT value=<>'
+The line 6 of output should equal 'unsetenv SURPLUS_BULK_PRIMARY_API_KEY value=<>'
+The line 7 of output should equal 'unsetenv SURPLUS_BULK_PRIMARY_API_KEYS value=<>'
+The line 8 of output should equal 'unsetenv SURPLUS_BULK_PRIMARY_API_KEY_2 value=<>'
 End
 
 It 'exports every valid assignment emitted by the shared parser'
