@@ -99,16 +99,27 @@ contend with each other for hours. The guard reads the hook payload, lists the
 current user's in-flight hook uploads, and then:
 
 - terminates uploads older than `TRACES_HOOK_STALE_UPLOAD_SECONDS` (300) with
-  `SIGTERM` and escalates to `SIGKILL` after a 10-second grace period;
-- skips `prompt-submitted`, `agent-done`, and `session-end` when
+  `SIGTERM`, schedules an identity-safe delayed `SIGKILL` after
+  `TRACES_HOOK_STALE_KILL_GRACE_SECONDS` (10) so wedged uploads are reaped even
+  if no later hook arrives, and immediately sends `SIGKILL` on any scan that
+  observes an upload already past `stale + grace`;
+- counts non-stale uploads for other traces before signaling anything and skips
+  `prompt-submitted`, `agent-done`, and `session-end` when
   `TRACES_HOOK_MAX_INFLIGHT_UPLOADS` (1) upload is already in flight (and skips
   `prompt-submitted` / `agent-done` while the same trace is already uploading),
-  so concurrent session endings cannot stack unbounded uploads;
-- for `session-end`, terminates the in-flight upload of the same trace so the
-  final upload supersedes it whenever capacity allows;
-- otherwise forwards the payload to `traces hook agent` at `nice -n 19`, wrapped
-  with `timeout -k 10s "${TRACES_UPLOAD_TIMEOUT_S:-180}s"` when `timeout` (or
-  `gtimeout`) is available.
+  so concurrent session endings cannot stack unbounded uploads and denied
+  admission preserves any existing upload;
+- for `session-end` when other-trace uploads are below
+  `TRACES_HOOK_MAX_INFLIGHT_UPLOADS`, signals the in-flight upload of the same
+  trace with `SIGTERM`, waits briefly (up to 1 second) for it to exit, and
+  counts any surviving process toward the cap before launching the replacement;
+- otherwise forwards the payload to `traces hook agent` at `nice -n 19`,
+  wrapping `traces hook agent` itself with
+  `timeout -k "${TRACES_HOOK_STALE_KILL_GRACE_SECONDS:-10}s" "${TRACES_UPLOAD_TIMEOUT_S:-180}s"`
+  when `timeout` (or `gtimeout`) is available, and attaches an identity-safe
+  background watchdog to any newly spawned detached `traces share` uploader so
+  detached uploads are also bounded to `TRACES_UPLOAD_TIMEOUT_S` (`SIGTERM`,
+  then `SIGKILL` after the grace period) even after `traces hook agent` exits.
 
 It exits `0` in every case, including when `traces` is not installed, and the
 hook commands keep a trailing `# traces hook agent` marker so `traces hook
