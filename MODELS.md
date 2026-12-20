@@ -153,11 +153,14 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
    `1,200 RPM` buckets fail over cleanly on `429` without unbounded key
    sharding) with `request-retry: 0`, keep at most **1** uncooled Surplus route
    and at most **1** cross-model `/min99/v1` fallback route per concrete model
-   (with `surplus-bulk-min98`, `surplus-bulk-min97`, and fallback tiers cooling
-   on dry `404` and `503` `minimum_discount_supply_cooldown` /
-   `no_healthy_sellers` / `no_healthy_trusted_sellers` ahead of generic
-   `503 -> continue`), and bound total active Surplus routes per concrete model
-   to **`<= 3`**. `spec/cliproxyapi_spec.sh` enforces these bounds.
+   (with `surplus-bulk-min98` and `surplus-bulk-min97` continuing without
+   cooling on transient dry `404` dips while cooling on `503`
+   `minimum_discount_supply_cooldown` / `no_healthy_sellers` /
+   `no_healthy_trusted_sellers` ahead of generic `503 -> continue`, and
+   cross-model fallback tiers cooling on both dry `404` and `503`
+   `minimum_discount_supply_cooldown`), and bound total active Surplus routes
+   per concrete model to **`<= 3`**. `spec/cliproxyapi_spec.sh` enforces these
+   bounds.
 
 `cliproxy-sync-surplus-models` applies the same rule to live `/api/markets`
 list prices on both floors and verifies live healthy available trusted offer
@@ -171,11 +174,13 @@ cooled-sibling duplicates from uncooled `surplus-bulk`, and never removes
 other already-advertised models.
 
 `surplus-bulk-min98` and `surplus-bulk-min97` are active with
-`disable-cooling: false` and `request-retry: 0`, cooling down on dry `404` and
-`503` supply/seller shortages ahead of generic `503 -> continue` within the
-`<= 3` active-route and `<= 1` uncooled-route anti-amplification bounds;
-`surplus-bulk-fallback` (`qwen3-235b-a22b-2507`) remains disabled while its
-`/min99/v1` sellers are dry.
+`disable-cooling: false` and `request-retry: 0`, continuing without cooling on
+transient dry `404` dips (`minimum_discount_not_met`, `no_healthy_sellers`,
+`no_healthy_trusted_sellers`) so a single no-seller response never blacks out
+step-down capacity for 25+ minutes, while cooling down on `503` supply/seller
+shortages ahead of generic `503 -> continue` within the `<= 3` active-route and
+`<= 1` uncooled-route anti-amplification bounds; `surplus-bulk-fallback`
+(`qwen3-235b-a22b-2507`) remains disabled while its `/min99/v1` sellers are dry.
 DeepSeek spillover (`surplus-deepseek-bulk-fallback`) targets liquid `/min99/v1`
 `openai-gpt-oss-120b` so dry `/min99` windows cool down immediately instead of
 amplifying `404` requests into account-wide `429` cooldowns.
@@ -364,6 +369,7 @@ above it is cooling down or unavailable.
 | `surplus-bulk-fallback` | 295 | Disabled; cross-model `/min99/v1` fallback (`qwen3-235b-a22b-2507`) for eligible bulk IDs |
 | `surplus-deepseek-bulk-fallback` | 134 | DeepSeek spillover (`deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash`, `deepseek-v4-flash`) through `/min99/v1` `openai-gpt-oss-120b` only |
 | `freellmapi`, `freellmapi-fallback` | 98-97 | Optional local FreeLLMAPI (`auto:smart` / `auto:balanced`) `$0` spillover between OpenRouter NVIDIA `:free` tiers and `openrouter/free` |
+| `nvidia-free`, `nvidia-free-2` | 96, 94 | Direct `$0` NVIDIA NIM (`qwen/qwen4-35b-a3b`, `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning`) aliased to `free` for non-OpenRouter `$0` redundancy |
 | `ollama-cloud` | 300 | `deepseek-v4.1-flash` aliased to `deepseek-v4.1-flash-1017` |
 | `aliyun` | 200 | `deepseek-v4-flash-0731` aliased to `deepseek-v4.1-flash-1017` |
 | `verboo`, `commandcode` | 150 | `deepseek-v4-flash-0731` aliased to `deepseek-v4.1-flash-1017` |

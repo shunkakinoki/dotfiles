@@ -1341,7 +1341,9 @@ openrouter-free-4
 openrouter
 freellmapi
 freellmapi-fallback
+nvidia-free
 openrouter-free-fallback
+nvidia-free-2
 z-ai
 kimi
 qwen
@@ -1814,6 +1816,8 @@ min99_liquid_floors = %w[
 liquid_floors = %w[
   surplus-bulk
   surplus-bulk-cooled
+  surplus-bulk-min98
+  surplus-bulk-min97
   surplus-bulk-fallback
 ]
 supply_cooldown_503_matches = {
@@ -1931,15 +1935,42 @@ supply_cooldown_503_matches = {
       denied_idx = rules.index do |r|
         r["status"] == 403 &&
           r["match"] == denied_403 &&
-          r["action"] == "continue-and-cooldown"
+          r["action"] == "continue"
       end
-      abort "#{file} #{name}: expected 403 PERMISSION_DENIED/ACCESS_DENIED cooldown between content-filter stop and catch-all continue" unless denied_idx && cf_idx < denied_idx && denied_idx < catchall_idx
-      if r403.any? { |r| %w[continue-and-cooldown stop-and-cooldown].include?(r["action"]) && r["match"] != denied_403 }
-        abort "#{file} #{name}: only 403 PERMISSION_DENIED/ACCESS_DENIED may cool down"
-      end
-    elsif r403.any? { |r| %w[continue-and-cooldown stop-and-cooldown].include?(r["action"]) }
+      abort "#{file} #{name}: expected 403 PERMISSION_DENIED/ACCESS_DENIED continue (no cooldown) between content-filter stop and catch-all continue" unless denied_idx && cf_idx < denied_idx && denied_idx < catchall_idx
+    end
+    if r403.any? { |r| %w[continue-and-cooldown stop-and-cooldown].include?(r["action"]) }
       abort "#{file} #{name}: 403 must never cool down openrouter-free provider auth"
     end
+  end
+  nvidia_free_expected = {
+    "nvidia-free" => { priority: 96, model: "qwen/qwen4-35b-a3b" },
+    "nvidia-free-2" => { priority: 94, model: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning" },
+  }
+  payload_filters = config.fetch("payload").fetch("filter")
+  nvidia_free_expected.each do |name, spec|
+    provider = config.fetch("openai-compatibility").find { |p| p.fetch("name") == name }
+    abort "#{file}: missing provider #{name}" unless provider
+    abort "#{file} #{name}: must stay enabled" if provider["disabled"] == true
+    abort "#{file} #{name}: expected priority #{spec[:priority]}, got #{provider["priority"]}" unless provider["priority"] == spec[:priority]
+    abort "#{file} #{name}: expected direct NVIDIA NIM base-url" unless provider["base-url"] == "https://integrate.api.nvidia.com/v1"
+    abort "#{file} #{name}: expected support-prompt-cache-key: false" unless provider["support-prompt-cache-key"] == false
+    abort "#{file} #{name}: expected disable-cooling: false" unless provider["disable-cooling"] == false
+    abort "#{file} #{name}: expected request-retry: 0" unless provider["request-retry"] == 0
+    abort "#{file} #{name}: expected __NVIDIA_API_KEY_ENTRIES__" unless provider["api-key-entries"] == "__NVIDIA_API_KEY_ENTRIES__"
+    models = provider.fetch("models")
+    expected_models = [{ "name" => spec[:model], "alias" => "free" }]
+    abort "#{file} #{name}: expected #{expected_models.inspect}, got #{models.inspect}" unless models == expected_models
+    rules = provider.fetch("request-scoped-errors")
+    has_degraded_400 = rules.any? { |r| r["status"] == 400 && degraded_400.all? { |m| Array(r["match"]).include?(m) } && r["action"] == "continue-and-cooldown" }
+    abort "#{file} #{name}: expected 400 DEGRADED function continue-and-cooldown rule" unless has_degraded_400
+    has_429 = rules.any? { |r| r["status"] == 429 && Array(r["match-regexr"]).include?(".*") && r["action"] == "continue-and-cooldown" }
+    abort "#{file} #{name}: expected matcher-backed 429 continue-and-cooldown rule" unless has_429
+    has_filter = payload_filters.any? do |f|
+      Array(f["models"]).any? { |m| m["name"] == spec[:model] && m["protocol"] == "openai" } &&
+        %w[provider prompt_cache_key].all? { |p| Array(f["params"]).include?(p) }
+    end
+    abort "#{file} #{name}: expected payload.filter stripping provider and prompt_cache_key for #{spec[:model]}" unless has_filter
   end
   %w[openrouter openrouter-presets].each do |name|
     provider = config.fetch("openai-compatibility").find { |p| p.fetch("name") == name }
@@ -2352,10 +2383,16 @@ doc.fetch("openai-compatibility").each do |provider|
   abort "anti-amplification violated on #{name}: request-retry must be 0, got #{retry_count}" unless retry_count == 0
 
   rules = provider.fetch("request-scoped-errors", [])
+  dry_404_matches = %w[minimum_discount_not_met no_healthy_sellers no_healthy_trusted_sellers]
   cools_dry_404 = rules.any? do |r|
     r["status"] == 404 &&
       r["action"] == "continue-and-cooldown" &&
-      %w[minimum_discount_not_met no_healthy_sellers no_healthy_trusted_sellers].all? { |m| Array(r["match"]).include?(m) }
+      dry_404_matches.all? { |m| Array(r["match"]).include?(m) }
+  end
+  continues_dry_404 = rules.any? do |r|
+    r["status"] == 404 &&
+      r["action"] == "continue" &&
+      dry_404_matches.all? { |m| Array(r["match"]).include?(m) }
   end
   supply_503_idx = rules.index do |r|
     r["status"] == 503 &&
@@ -2373,7 +2410,7 @@ doc.fetch("openai-compatibility").each do |provider|
 
   if name == "surplus-bulk-min98" || name == "surplus-bulk-min97"
     abort "anti-amplification violated on #{name}: step-down tier must enable cooling (disable-cooling: false)" if provider["disable-cooling"] == true
-    abort "anti-amplification violated on #{name}: step-down tier must cool down on dry 404 errors" unless cools_dry_404
+    abort "anti-amplification violated on #{name}: step-down tier must continue (not cool down) on transient dry 404 errors" if cools_dry_404 || !continues_dry_404
     abort "anti-amplification violated on #{name}: step-down tier must cool down on 503 supply/seller shortages ahead of generic 503 continue" unless cools_503_stepdown
   end
 
@@ -2382,7 +2419,12 @@ doc.fetch("openai-compatibility").each do |provider|
     abort "anti-amplification violated on #{name}: cross-model fallback must cool down on 503 minimum_discount_supply_cooldown ahead of generic 503 continue" unless cools_503_supply
   end
 
-  is_uncooled = provider["disable-cooling"] == true || !(cools_dry_404 && cools_503_supply)
+  is_uncooled =
+    if name == "surplus-bulk-min98" || name == "surplus-bulk-min97"
+      provider["disable-cooling"] == true || !cools_503_stepdown
+    else
+      provider["disable-cooling"] == true || !(cools_dry_404 && cools_503_supply)
+    end
 
   per_route_attempts = key_fanout * (1 + retry_count)
   provider.fetch("models", []).each do |model|
@@ -2419,9 +2461,9 @@ The status should be success
 The output should be blank
 End
 
-It 'rejects Surplus configs that reintroduce sharded keys, non-zero retries, uncooled fallbacks, uncooled step-downs, or stacked fan-out'
+It 'rejects Surplus configs that reintroduce sharded keys, non-zero retries, uncooled fallbacks, dry-404 step-down blackouts, uncooled step-downs, or stacked fan-out'
 check_surplus_anti_amplification_rejection() {
-  local tmp_cfg rc1=0 rc2=0 rc3=0 rc4=0 rc5=0 rc6=0 rc7=0 rc8=0
+  local tmp_cfg rc1=0 rc2=0 rc3=0 rc4=0 rc5=0 rc6=0 rc7=0 rc8=0 rc9=0
   tmp_cfg=$(mktemp)
   cat >"$tmp_cfg" <<'YAML'
 openai-compatibility:
@@ -2550,7 +2592,7 @@ openai-compatibility:
     request-scoped-errors:
       - status: 404
         match: ["minimum_discount_not_met", "no_healthy_sellers", "no_healthy_trusted_sellers"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 503
         match: ["minimum_discount_supply_cooldown", "no_healthy_sellers", "no_healthy_trusted_sellers"]
         action: "continue-and-cooldown"
@@ -2586,7 +2628,7 @@ openai-compatibility:
     request-scoped-errors:
       - status: 404
         match: ["minimum_discount_not_met", "no_healthy_sellers", "no_healthy_trusted_sellers"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 503
         match-regexr: [".*"]
         action: "continue"
@@ -2604,7 +2646,7 @@ openai-compatibility:
     request-scoped-errors:
       - status: 404
         match: ["minimum_discount_not_met", "no_healthy_sellers", "no_healthy_trusted_sellers"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 503
         match: ["minimum_discount_supply_cooldown", "no_healthy_sellers", "no_healthy_trusted_sellers"]
         action: "continue-and-cooldown"
@@ -2616,8 +2658,29 @@ openai-compatibility:
         alias: "openai-gpt-oss-20b"
 YAML
   check_surplus_anti_amplification "$tmp_cfg" || rc8=$?
+  cat >"$tmp_cfg" <<'YAML'
+openai-compatibility:
+  - name: "surplus-bulk-min98"
+    disable-cooling: false
+    request-retry: 0
+    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
+    request-scoped-errors:
+      - status: 404
+        match: ["minimum_discount_not_met", "no_healthy_sellers", "no_healthy_trusted_sellers"]
+        action: "continue-and-cooldown"
+      - status: 503
+        match: ["minimum_discount_supply_cooldown", "no_healthy_sellers", "no_healthy_trusted_sellers"]
+        action: "continue-and-cooldown"
+      - status: 503
+        match-regexr: [".*"]
+        action: "continue"
+    models:
+      - name: "openai-gpt-oss-20b"
+        alias: "openai-gpt-oss-20b"
+YAML
+  check_surplus_anti_amplification "$tmp_cfg" || rc9=$?
   rm -f "$tmp_cfg"
-  [ "$rc1" -ne 0 ] && [ "$rc2" -ne 0 ] && [ "$rc3" -ne 0 ] && [ "$rc4" -ne 0 ] && [ "$rc5" -ne 0 ] && [ "$rc6" -ne 0 ] && [ "$rc7" -ne 0 ] && [ "$rc8" -ne 0 ]
+  [ "$rc1" -ne 0 ] && [ "$rc2" -ne 0 ] && [ "$rc3" -ne 0 ] && [ "$rc4" -ne 0 ] && [ "$rc5" -ne 0 ] && [ "$rc6" -ne 0 ] && [ "$rc7" -ne 0 ] && [ "$rc8" -ne 0 ] && [ "$rc9" -ne 0 ]
 }
 When call check_surplus_anti_amplification_rejection
 The status should be success
@@ -2629,6 +2692,7 @@ The stderr should include 'cross-model fallback must cool down on 503 minimum_di
 The stderr should include '4 active Surplus routes > 3'
 The stderr should include 'step-down tier must cool down on 503 supply/seller shortages ahead of generic 503 continue'
 The stderr should include 'step-down tier must enable cooling (disable-cooling: false)'
+The stderr should include 'step-down tier must continue (not cool down) on transient dry 404 errors'
 End
 
 It 'renders FreeLLMAPI credentials with default loopback base URL and direct proxy when configured'
@@ -2685,6 +2749,29 @@ printf '%s\n' 'NVIDIA_API_KEYS=' 'NVIDIA_API_KEY=' >"$TEMP_HOME/dotfiles/.env"
 When run bash -c 'HOME="$1" bash "$1/start.sh" render && sed -n '\''/name: "nvidia"/,/name: "opencode"/p'\'' "$1/.cli-proxy-api/config.yaml"' _ "$TEMP_HOME"
 The output should include 'api-key-entries: []'
 The output should not include '__NVIDIA_API_KEY_ENTRIES__'
+The status should be success
+End
+
+It 'renders nvidia-free and nvidia-free-2 pools with direct proxy and strips provider/prompt_cache_key'
+cp "$PWD/config/cliproxyapi/config.template.yaml" "$TEMP_HOME/.cli-proxy-api/config.template.yaml"
+printf '%s\n' 'NVIDIA_API_KEYS=' 'NVIDIA_API_KEY=nim-free-key' >"$TEMP_HOME/dotfiles/.env"
+When run bash -c '
+  HOME="$1" bash "$1/start.sh" render || exit 1
+  ruby -ryaml -e '\''
+    doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
+    by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
+    {
+      "nvidia-free" => [96, "qwen/qwen4-35b-a3b"],
+      "nvidia-free-2" => [94, "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"],
+    }.each do |name, (prio, model)|
+      p = by_name.fetch(name)
+      abort "wrong priority on #{name}" unless p["priority"] == prio
+      abort "wrong entries on #{name}: #{p["api-key-entries"].inspect}" unless p["api-key-entries"] == [{"api-key" => "nim-free-key", "proxy-url" => "direct"}]
+      abort "wrong models on #{name}: #{p["models"].inspect}" unless p["models"] == [{"name" => model, "alias" => "free"}]
+    end
+  '\'' "$1/.cli-proxy-api/config.yaml" &&
+  ! grep -Fq "__NVIDIA_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml"
+' _ "$TEMP_HOME"
 The status should be success
 End
 End
