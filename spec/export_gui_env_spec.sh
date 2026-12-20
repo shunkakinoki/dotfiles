@@ -93,6 +93,47 @@ The line 7 of output should equal 'unsetenv SURPLUS_BULK_PRIMARY_API_KEYS value=
 The line 8 of output should equal 'unsetenv SURPLUS_BULK_PRIMARY_API_KEY_2 value=<>'
 End
 
+run_stale_launchd_unsets() {
+  cat >"$LAUNCHCTL_STUB" <<'STUB'
+#!/usr/bin/env bash
+if [ "$1" = "print" ]; then
+  cat <<'DOMAIN'
+gui/501 = {
+	type = user
+	endpoints = {
+		SURPLUS_BULK_PRIMARY_API_KEY_OUTSIDE => ignored
+	}
+	environment = {
+		CLIPROXY_API_KEY => keep-me
+		SURPLUS_BULK_PRIMARY_API_KEY_REMOVED => stale-secret
+		SURPLUS_BULK_PRIMARY_API_KEY_2 => current-secret
+	}
+}
+DOMAIN
+  exit 0
+fi
+printf '%s %s value=<%s>\n' "$1" "$2" "$3" >>"${LAUNCHCTL_LOG}"
+STUB
+  chmod +x "$LAUNCHCTL_STUB"
+
+  printf '%s\n' \
+    'CLIPROXY_API_KEY=cliproxy-value' \
+    'SURPLUS_BULK_PRIMARY_API_KEY_2=current-secret' >"$TEST_HOME/env"
+  SURPLUS_BULK_PRIMARY_API_KEY_INHERITED=stale-env \
+    DOTFILES_ENV_FILE="$TEST_HOME/env" HOME="$TEST_HOME" bash "$PROCESSED_SCRIPT" >/dev/null 2>&1
+  grep '^unsetenv SURPLUS_BULK_PRIMARY_API_KEY_' "$LAUNCHCTL_LOG"
+  grep '^setenv ' "$LAUNCHCTL_LOG"
+}
+
+It 'unsets stale suffixed Surplus primary keys retained in launchd or inherited env even when removed from dotenv'
+When call run_stale_launchd_unsets
+The line 1 of output should equal 'unsetenv SURPLUS_BULK_PRIMARY_API_KEY_REMOVED value=<>'
+The line 2 of output should equal 'unsetenv SURPLUS_BULK_PRIMARY_API_KEY_2 value=<>'
+The line 3 of output should equal 'unsetenv SURPLUS_BULK_PRIMARY_API_KEY_INHERITED value=<>'
+The line 4 of output should equal 'setenv CLIPROXY_API_KEY value=<cliproxy-value>'
+The lines of output should equal 4
+End
+
 It 'exports every valid assignment emitted by the shared parser'
 When call run_with_env 'AMP_API_KEY=amp-value
 OPENCODE_API_KEY=opencode-value

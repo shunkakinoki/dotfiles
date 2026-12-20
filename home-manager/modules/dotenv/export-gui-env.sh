@@ -9,14 +9,65 @@ set -euo pipefail
 LAUNCHCTL="@launchctl@"
 PRINTER="@printer@"
 
+unset_seen=" "
+unset_gui_key() {
+  local key="$1"
+  case "$key" in
+  '' | *[!A-Za-z0-9_]*) return 0 ;;
+  esac
+  case "$unset_seen" in
+  *" $key "*) return 0 ;;
+  esac
+  unset_seen="${unset_seen}${key} "
+  "$LAUNCHCTL" unsetenv "$key"
+}
+
 # launchd keeps a value until it is unset, and the printer never emits Doppler
 # CLI auth/scope on macOS or daemon-only Surplus primary keys, so clear any
 # earlier export: GUI apps and the shells they spawn must resolve Doppler
 # through the personal login and never receive Surplus primary credentials.
 for key in DOPPLER_TOKEN DOPPLER_PROJECT DOPPLER_CONFIG DOPPLER_ENVIRONMENT \
   SURPLUS_BULK_PRIMARY_API_KEY SURPLUS_BULK_PRIMARY_API_KEYS; do
-  "$LAUNCHCTL" unsetenv "$key"
+  unset_gui_key "$key"
 done
+
+# Enumerate the live launchd GUI environment so suffixed primary keys removed
+# or renamed in .env are still cleared from launchd.
+in_launchd_env=0
+while IFS= read -r line; do
+  trimmed="${line#"${line%%[![:space:]]*}"}"
+  trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
+  if [ "$in_launchd_env" -eq 0 ]; then
+    case "$trimmed" in
+    "environment = {") in_launchd_env=1 ;;
+    esac
+    continue
+  fi
+  case "$trimmed" in
+  "}")
+    in_launchd_env=0
+    continue
+    ;;
+  *"=>"*)
+    key="${trimmed%%=>*}"
+    key="${key%"${key##*[![:space:]]}"}"
+    case "$key" in
+    SURPLUS_BULK_PRIMARY_API_KEY_*)
+      unset_gui_key "$key"
+      ;;
+    esac
+    ;;
+  esac
+done < <("$LAUNCHCTL" print "gui/${UID}" 2>/dev/null || true)
+
+# Also clear any suffixed primary keys inherited from the launchd/caller env.
+while IFS= read -r key; do
+  case "$key" in
+  SURPLUS_BULK_PRIMARY_API_KEY_*)
+    unset_gui_key "$key"
+    ;;
+  esac
+done < <(compgen -v SURPLUS_BULK_PRIMARY_API_KEY_ || true)
 
 env_file=""
 for candidate in "${DOTFILES_ENV_FILE:-}" "$HOME/dotfiles/.env" "$HOME/.env"; do
@@ -43,10 +94,7 @@ if [ -n "$env_file" ]; then
     key="${key%"${key##*[![:space:]]}"}"
     case "$key" in
     SURPLUS_BULK_PRIMARY_API_KEY_*)
-      case "$key" in
-      *[!A-Za-z0-9_]*) continue ;;
-      esac
-      "$LAUNCHCTL" unsetenv "$key"
+      unset_gui_key "$key"
       ;;
     esac
   done <"$env_file"

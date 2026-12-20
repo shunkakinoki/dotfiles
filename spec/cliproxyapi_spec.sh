@@ -1749,12 +1749,34 @@ When run bash -c '
     abort "expected [ACCT1_KEY], got #{keys.inspect}" unless keys == %w[ACCT1_KEY]
   '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
 
-  for bad_max in 0 1000 99999999999999999999; do
-    printf "%s\n" "SURPLUS_BULK_PRIMARY_MAX_KEYS=${bad_max}" >"$1/dotfiles/.env"
-    if env -u SURPLUS_BULK_PRIMARY_MAX_KEYS -u SURPLUS_BULK_PRIMARY_API_KEYS -u SURPLUS_BULK_PRIMARY_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_API_KEY HOME="$1" bash "$1/start.sh" render 2>/dev/null; then
+  printf "%s\n" "SURPLUS_BULK_API_KEYS=\" , , \"" "SURPLUS_API_KEYS=SHARED_1,SHARED_2" >"$1/dotfiles/.env"
+  env -u SURPLUS_BULK_PRIMARY_MAX_KEYS -u SURPLUS_BULK_PRIMARY_API_KEYS -u SURPLUS_BULK_PRIMARY_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_API_KEY HOME="$1" bash "$1/start.sh" render || exit 1
+  ruby -ryaml -e '\''
+    doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
+    by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
+    keys = by_name.fetch("surplus-bulk").fetch("api-key-entries").map { |e| e.fetch("api-key") }
+    abort "expected comma-only SURPLUS_BULK_API_KEYS to fall back to [SHARED_1, SHARED_2], got #{keys.inspect}" unless keys == %w[SHARED_1 SHARED_2]
+  '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
+
+  printf "%s\n" "SURPLUS_BULK_API_KEYS=\" , \"" "SURPLUS_API_KEY_1=SHARED_SUFFIX_1" >"$1/dotfiles/.env"
+  env -u SURPLUS_BULK_PRIMARY_MAX_KEYS -u SURPLUS_BULK_PRIMARY_API_KEYS -u SURPLUS_BULK_PRIMARY_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_API_KEY HOME="$1" bash "$1/start.sh" render || exit 1
+  ruby -ryaml -e '\''
+    doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
+    by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
+    keys = by_name.fetch("surplus-bulk").fetch("api-key-entries").map { |e| e.fetch("api-key") }
+    abort "expected comma-only SURPLUS_BULK_API_KEYS to fall back to [SHARED_SUFFIX_1], got #{keys.inspect}" unless keys == %w[SHARED_SUFFIX_1]
+  '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
+
+  for bad_max in 0 01 +1 abc " 2 " 1000 99999999999999999999; do
+    printf "SURPLUS_BULK_PRIMARY_MAX_KEYS=\"%s\"\n" "${bad_max}" >"$1/dotfiles/.env"
+    err_out=$(env -u SURPLUS_BULK_PRIMARY_MAX_KEYS -u SURPLUS_BULK_PRIMARY_API_KEYS -u SURPLUS_BULK_PRIMARY_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_API_KEY HOME="$1" bash "$1/start.sh" render 2>&1) && {
       echo "expected invalid SURPLUS_BULK_PRIMARY_MAX_KEYS=${bad_max} to fail" >&2
       exit 1
-    fi
+    }
+    grep -Fq "SURPLUS_BULK_PRIMARY_MAX_KEYS must be a positive integer between 1 and 999" <<<"$err_out" || {
+      echo "expected validation error for ${bad_max}, got: ${err_out}" >&2
+      exit 1
+    }
   done
 ' _ "$TEMP_HOME"
 The status should be success

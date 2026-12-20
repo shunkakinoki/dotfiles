@@ -762,35 +762,31 @@ if [ -f "$TEMPLATE" ]; then
     echo "ERROR: SURPLUS_BULK_PRIMARY_MAX_KEYS must be a positive integer between 1 and 999, got: ${surplus_bulk_primary_max_keys}" >&2
     exit 1
   fi
-  surplus_bulk_primary_prefixes="SURPLUS_BULK_API_KEY"
-  surplus_bulk_primary_source="${SURPLUS_BULK_API_KEYS:-${SURPLUS_BULK_API_KEY:-${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}}}"
-  _surplus_primary_plural="${SURPLUS_BULK_PRIMARY_API_KEYS:-}"
-  _surplus_primary_single="${SURPLUS_BULK_PRIMARY_API_KEY:-}"
-  _surplus_primary_has_override=0
-  if [ -n "${_surplus_primary_plural//[[:space:],]/}" ] || [ -n "${_surplus_primary_single//[[:space:],]/}" ]; then
-    _surplus_primary_has_override=1
-  else
-    while IFS= read -r _surplus_primary_var; do
-      [ -n "$_surplus_primary_var" ] || continue
-      _surplus_primary_val="${!_surplus_primary_var:-}"
-      if [ -n "${_surplus_primary_val//[[:space:],]/}" ]; then
-        _surplus_primary_has_override=1
-        break
-      fi
-    done < <(compgen -v SURPLUS_BULK_PRIMARY_API_KEY_ || true)
-    unset _surplus_primary_var _surplus_primary_val
-  fi
-  if [ "$_surplus_primary_has_override" -eq 1 ]; then
-    surplus_bulk_primary_prefixes="SURPLUS_BULK_PRIMARY_API_KEY"
-    if [ -n "${_surplus_primary_plural//[[:space:],]/}" ]; then
-      surplus_bulk_primary_source="$_surplus_primary_plural"
-    elif [ -n "${_surplus_primary_single//[[:space:],]/}" ]; then
-      surplus_bulk_primary_source="$_surplus_primary_single"
-    else
-      surplus_bulk_primary_source=""
+  surplus_bulk_primary_prefixes=""
+  surplus_bulk_primary_source=""
+  for _surplus_prefix in SURPLUS_BULK_PRIMARY_API_KEY SURPLUS_BULK_API_KEY SURPLUS_API_KEY; do
+    _surplus_plural="${_surplus_prefix}S"
+    _surplus_plural_val="${!_surplus_plural:-}"
+    _surplus_single_val="${!_surplus_prefix:-}"
+    if [ -n "${_surplus_plural_val//[[:space:],]/}" ]; then
+      surplus_bulk_primary_prefixes="$_surplus_prefix"
+      surplus_bulk_primary_source="$_surplus_plural_val"
+      break
+    elif [ -n "${_surplus_single_val//[[:space:],]/}" ]; then
+      surplus_bulk_primary_prefixes="$_surplus_prefix"
+      surplus_bulk_primary_source="$_surplus_single_val"
+      break
     fi
-  fi
-  unset _surplus_primary_plural _surplus_primary_single _surplus_primary_has_override
+    while IFS= read -r _surplus_var; do
+      [ -n "$_surplus_var" ] || continue
+      _surplus_val="${!_surplus_var:-}"
+      if [ -n "${_surplus_val//[[:space:],]/}" ]; then
+        surplus_bulk_primary_prefixes="$_surplus_prefix"
+        break 2
+      fi
+    done < <(compgen -v "${_surplus_prefix}_" || true)
+  done
+  unset _surplus_prefix _surplus_plural _surplus_plural_val _surplus_single_val _surplus_var _surplus_val
 
   old_umask="$(umask)"
   umask 077
