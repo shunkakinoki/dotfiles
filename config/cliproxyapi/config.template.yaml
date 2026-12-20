@@ -775,9 +775,10 @@ openai-compatibility:
         alias: "gemma-4-31b"
   # Cooled /min98 step-down strictly for approved models whose agent-blended cost
   # (98% input at 50% cache read + 2% output) is <= $1.00 / 1B and 0%-cache
-  # (98/2) cost is <= $1.50 / 1B. Dry 404s and 503 supply/seller shortages cool
-  # down immediately so lower floors never multiply /min99 503 RPM into 429
-  # storms, while generic 503 stays continue.
+  # (98/2) cost is <= $1.50 / 1B. Transient dry 404s continue without cooling so
+  # a single no-seller dip never blacks out /min98 for 25+ minutes, while 503
+  # supply/seller shortages cool down immediately ahead of generic 503 continue
+  # so lower floors never multiply /min99 503 RPM into 429 storms.
   - name: "surplus-bulk-min98"
     priority: 304
     base-url: "https://api.surplusintelligence.ai/min98/v1"
@@ -812,7 +813,7 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
           - "no_healthy_trusted_sellers"
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 404
         match:
           - "model_not_found"
@@ -881,8 +882,9 @@ openai-compatibility:
   # Cooled /min97 step-down strictly for approved models whose agent-blended cost
   # is <= $1.00 / 1B and 0%-cache cost is <= $1.50 / 1B at 3% of list price
   # (openai-gpt-oss-20b: $0.788 / 1B blended, $0.972 / 1B 0%-cache;
-  # gemma-4-e2b: $0.724 / 1B blended, $1.224 / 1B 0%-cache). Dry 404s and 503
-  # supply/seller shortages cool down immediately ahead of generic 503 continue.
+  # gemma-4-e2b: $0.724 / 1B blended, $1.224 / 1B 0%-cache). Transient dry 404s
+  # continue without cooling while 503 supply/seller shortages cool down
+  # immediately ahead of generic 503 continue.
   - name: "surplus-bulk-min97"
     priority: 303
     base-url: "https://api.surplusintelligence.ai/min97/v1"
@@ -917,7 +919,7 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
           - "no_healthy_trusted_sellers"
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 404
         match:
           - "model_not_found"
@@ -2036,19 +2038,70 @@ openai-compatibility:
         alias: "deepseek-v4.1-flash"
       - name: "auto:balanced"
         alias: "deepseek-v4-flash"
+  # Direct $0 NVIDIA NIM pool for the `free` alias, giving `free` drought
+  # overflow an independent non-OpenRouter key and quota bucket strictly below
+  # Surplus (305/304/303), openrouter-free* (104-101), and FreeLLMAPI (98-97).
+  # Separate provider entries (`nvidia-free`, `nvidia-free-2`) isolate per-model
+  # cooldowns; payload.filter strips OpenRouter's `provider` object and
+  # `prompt_cache_key` after payload.override runs.
+  - name: "nvidia-free"
+    priority: 96
+    base-url: "https://integrate.api.nvidia.com/v1"
+    support-prompt-cache-key: false
+    disable-cooling: false
+    request-retry: 0
+    request-scoped-errors:
+      - status: 400
+        match:
+          - "Model is unavailable"
+          - "DEGRADED function cannot be invoked"
+          - "DEGRADED function"
+        action: "continue-and-cooldown"
+      - status: 401
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 402
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 403
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 404
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 410
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 429
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 502
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 503
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 504
+        match-regexr: [".*"]
+        action: "continue"
+    api-key-entries: __NVIDIA_API_KEY_ENTRIES__
+    models:
+      - name: "qwen/qwen4-35b-a3b"
+        alias: "free"
   # Isolated last-resort openrouter/free router fallback when all 4 explicit
   # NVIDIA :free tiers fail, and last-resort $0 spillover for active <= $1/1B
   # Surplus bulk executor models during Surplus /min99 & /min98 503/429 droughts.
-  # Priority 95 stays strictly below Surplus primary/step-down (305/304/303)
-  # and FreeLLMAPI (98/97); separate auth prevents upstream 403/429/502 from
-  # poisoning paid openrouter or NVIDIA free tiers; never serves priority:free,
-  # gpt-6-*, or claude-*. Keep cooling enabled (disable-cooling: false) and all
-  # request-scoped-errors rules matcher-backed (CLIProxyAPI drops rules without
-  # match/match-regexr): degraded-function 400s cool down without retrying
-  # client-side 400 validation errors, content-filter/max-size 403s stop
-  # immediately without cooling, PERMISSION_DENIED/ACCESS_DENIED 403s cool down
-  # to stop permanently denied BYOK thrashing, other 403s continue without
-  # cooling, and daily-cap / generic 429s cool down cleanly.
+  # Priority 95 stays strictly below Surplus primary/step-down (305/304/303),
+  # FreeLLMAPI (98/97), and nvidia-free (96); separate auth prevents upstream
+  # 403/429/502 from poisoning paid openrouter or NVIDIA free tiers; never serves
+  # priority:free, gpt-6-*, or claude-*. Keep cooling enabled
+  # (disable-cooling: false) and all request-scoped-errors rules matcher-backed
+  # (CLIProxyAPI drops rules without match/match-regexr): degraded-function 400s
+  # cool down without retrying client-side 400 validation errors, content-filter /
+  # max-size 403s stop immediately without cooling, PERMISSION_DENIED /
+  # ACCESS_DENIED and other sub-backend 403s continue without cooling so a single
+  # denied sub-backend inside the openrouter/free meta-router never blacks out
+  # the pool for 25+ minutes, and daily-cap / generic 429s cool down cleanly.
   - name: "openrouter-free-fallback"
     priority: 95
     base-url: "__OPENROUTER_BASE_URL__"
@@ -2071,7 +2124,7 @@ openai-compatibility:
         match:
           - "PERMISSION_DENIED"
           - "ACCESS_DENIED"
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 403
         match-regexr: [".*"]
         action: "continue"
@@ -2116,6 +2169,53 @@ openai-compatibility:
         alias: "qwen3-coder-30b-a3b-instruct"
       - name: "openrouter/free"
         alias: "nvidia-nemotron-3-nano-30b-a3b"
+  # Secondary isolated $0 direct NVIDIA NIM fallback for `free` below
+  # openrouter-free-fallback (95) so a cooldown on nvidia-free (qwen4-35b-a3b)
+  # or openrouter-free-fallback still has a healthy non-OpenRouter $0 route.
+  - name: "nvidia-free-2"
+    priority: 94
+    base-url: "https://integrate.api.nvidia.com/v1"
+    support-prompt-cache-key: false
+    disable-cooling: false
+    request-retry: 0
+    request-scoped-errors:
+      - status: 400
+        match:
+          - "Model is unavailable"
+          - "DEGRADED function cannot be invoked"
+          - "DEGRADED function"
+        action: "continue-and-cooldown"
+      - status: 401
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 402
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 403
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 404
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 410
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 429
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 502
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 503
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 504
+        match-regexr: [".*"]
+        action: "continue"
+    api-key-entries: __NVIDIA_API_KEY_ENTRIES__
+    models:
+      - name: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
+        alias: "free"
   - name: "z-ai"
     priority: 50
     prefix: "z-ai"
@@ -2373,6 +2473,18 @@ payload:
       params:
         - "models"
         - "plugins"
+    # Direct NVIDIA NIM rejects OpenRouter's `provider` object (400/422) and
+    # `prompt_cache_key` (422 on qwen/qwen4-35b-a3b). payload.filter runs after
+    # payload.override, so stripping them for direct NIM upstream IDs preserves
+    # the zero-price OpenRouter guard while keeping `free` failover to NIM clean.
+    - models:
+        - name: "qwen/qwen4-35b-a3b"
+          protocol: "openai"
+        - name: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
+          protocol: "openai"
+      params:
+        - "provider"
+        - "prompt_cache_key"
     # Multi-seller Surplus bulk markets (Groq/Fireworks/Cerebras sellers) reject
     # prompt_cache_key with HTTP 400 ("property 'prompt_cache_key' is unsupported"),
     # killing long-running pi sessions mid-run on seller rotation.
