@@ -74,7 +74,16 @@ scrub_file() {
   [ -f "$target" ] || return 0
   [ -s "$target" ] || return 0
 
-  has_secret_trigger "$target" || return 0
+  local trigger_rc=0
+  has_secret_trigger "$target" || trigger_rc=$?
+  if [ "$trigger_rc" -eq 1 ]; then
+    return 0
+  fi
+  if [ "$trigger_rc" -ne 0 ]; then
+    # Ignore files that vanished mid-sweep; propagate real scanner errors.
+    [ -e "$target" ] || return 0
+    return 1
+  fi
   command -v perl >/dev/null 2>&1 || return 0
 
   local dir base tmp
@@ -295,6 +304,12 @@ if ! validate_non_negative_int "$STAMP_OVERLAP_SECONDS"; then
   exit 1
 fi
 
+INITIAL_WINDOW_HOURS="${TRACES_SCRUB_INITIAL_WINDOW_HOURS:-24}"
+if ! validate_positive_int "$INITIAL_WINDOW_HOURS"; then
+  printf 'scrub-trace-secrets: invalid TRACES_SCRUB_INITIAL_WINDOW_HOURS: %s\n' "$INITIAL_WINDOW_HOURS" >&2
+  exit 1
+fi
+
 STAMP_FILE=""
 EXPLICIT_ACTION=0
 RECENT_FLAG_SEEN=0
@@ -424,6 +439,10 @@ if [ -n "$STAMP_FILE" ]; then
   set_file_mtime_offset "$STAMP_TMP" "$STAMP_OVERLAP_SECONDS"
   if [ -f "$STAMP_FILE" ]; then
     EFFECTIVE_STAMP="$STAMP_FILE"
+  else
+    # Bound cold-start bootstrap sweeps so a missing stamp never triggers an
+    # unbounded full-history scan before the stamp can be committed.
+    MAX_AGE_MINUTES="$((INITIAL_WINDOW_HOURS * 60))"
   fi
 fi
 

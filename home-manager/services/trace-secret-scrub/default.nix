@@ -31,6 +31,9 @@ in
       Nice = 19;
       IOSchedulingClass = "idle";
       CPUQuota = "30%";
+      MemoryHigh = "1G";
+      MemoryMax = "2G";
+      TimeoutStartSec = "10m";
       ExecStart = "${pkgs.bash}/bin/bash ${scrubScript} --since-stamp ${lib.escapeShellArg stampFile}";
       NoNewPrivileges = true;
       UMask = "0077";
@@ -40,8 +43,8 @@ in
   systemd.user.timers.trace-secret-scrub = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
     Unit.Description = "Periodic sweep to scrub raw secrets from agent trace sessions";
     Timer = {
-      OnCalendar = "*:0/30";
-      Persistent = true;
+      OnStartupSec = "5m";
+      OnUnitInactiveSec = "30m";
       RandomizedDelaySec = "60s";
     };
     Install.WantedBy = [ "timers.target" ];

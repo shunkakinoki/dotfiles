@@ -296,22 +296,28 @@ The contents of file "$SESSION_T" should include '[REDACTED:openrouter-key]'
 The contents of file "$SESSION_T" should not include 'sessionafter1234567890abcdefghi'
 End
 
-It 'runs an unbounded first-run sweep for --since-stamp and skips older files on subsequent runs'
+It 'bounds cold-start --since-stamp sweeps to recent files, commits the stamp, and keeps subsequent runs incremental'
 mkdir -p "$TEMP_HOME/.pi/agent/sessions/proj" "$TEMP_HOME/.claude/projects/demo" "$TEMP_HOME/.codex/shell_snapshots"
 STAMP="$TEMP_HOME/state/trace-secret-scrub/last-sweep.stamp"
 ANCIENT_TRACE="$TEMP_HOME/.pi/agent/sessions/proj/2020-01-01_ancient.jsonl"
 ANCIENT_SNAP="$TEMP_HOME/.codex/shell_snapshots/ancient-snap.sh"
+RECENT_COLD_TRACE="$TEMP_HOME/.pi/agent/sessions/proj/recent-cold.jsonl"
+RECENT_COLD_SNAP="$TEMP_HOME/.codex/shell_snapshots/recent-cold-snap.sh"
 OLD_SKIP_TRACE="$TEMP_HOME/.pi/agent/sessions/proj/2020-01-02_skip.jsonl"
 NEW_TRACE="$TEMP_HOME/.claude/projects/demo/new-after-stamp.jsonl"
 NEW_SNAP="$TEMP_HOME/.codex/shell_snapshots/new-snap.sh"
 printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'ancientfirstrun1234567890abcdef' >"$ANCIENT_TRACE"
 printf 'export %s=%s%s\n' 'DOPPLER_TOKEN' 'dp.st.' 'prd.AncientSnapSecret1234567890ab' >"$ANCIENT_SNAP"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'recentcoldstart1234567890abcdef' >"$RECENT_COLD_TRACE"
+printf 'export %s=%s%s\n' 'DOPPLER_TOKEN' 'dp.st.' 'prd.RecentColdSnapSec1234567890ab' >"$RECENT_COLD_SNAP"
 touch -t 202001010000 "$ANCIENT_TRACE" "$ANCIENT_SNAP"
 When run bash -e -c "
   HOME='$TEMP_HOME' bash '$SCRUB_SCRIPT' --since-stamp '$STAMP'
   test -f '$STAMP'
-  grep -q '\[REDACTED:openrouter-key\]' '$ANCIENT_TRACE'
-  grep -q '\[REDACTED:doppler-token\]' '$ANCIENT_SNAP'
+  grep -q 'ancientfirstrun1234567890abcdef' '$ANCIENT_TRACE'
+  grep -q 'AncientSnapSecret1234567890ab' '$ANCIENT_SNAP'
+  grep -q '\[REDACTED:openrouter-key\]' '$RECENT_COLD_TRACE'
+  grep -q '\[REDACTED:doppler-token\]' '$RECENT_COLD_SNAP'
   printf '{\"out\":\"%s%s\"}\n' 'sk-or-v1-' 'backdatedskipme1234567890abcdef' >'$OLD_SKIP_TRACE'
   touch -t 202001020000 '$OLD_SKIP_TRACE'
   printf '{\"out\":\"%s%s\"}\n' 'sk-or-v1-' 'newincremental1234567890abcdefg' >'$NEW_TRACE'
@@ -321,11 +327,79 @@ When run bash -e -c "
 The status should be success
 The output should equal ''
 The file "$STAMP" should be exist
+The contents of file "$ANCIENT_TRACE" should include 'ancientfirstrun1234567890abcdef'
+The contents of file "$ANCIENT_SNAP" should include 'AncientSnapSecret1234567890ab'
+The contents of file "$RECENT_COLD_TRACE" should include '[REDACTED:openrouter-key]'
+The contents of file "$RECENT_COLD_TRACE" should not include 'recentcoldstart1234567890abcdef'
+The contents of file "$RECENT_COLD_SNAP" should include '[REDACTED:doppler-token]'
+The contents of file "$RECENT_COLD_SNAP" should not include 'RecentColdSnapSec1234567890ab'
 The contents of file "$OLD_SKIP_TRACE" should include 'backdatedskipme1234567890abcdef'
 The contents of file "$NEW_TRACE" should include '[REDACTED:openrouter-key]'
 The contents of file "$NEW_TRACE" should not include 'newincremental1234567890abcdefg'
 The contents of file "$NEW_SNAP" should include '[REDACTED:doppler-token]'
 The contents of file "$NEW_SNAP" should not include 'NewIncrSnapSecret1234567890ab'
+End
+
+It 'does not run a directory-wide rg pass over ancient files during cold-start --since-stamp'
+MOCK_BIN="$TEMP_HOME/mock-bin"
+RG_LOG="$TEMP_HOME/rg.log"
+REAL_RG="$(command -v rg)"
+mkdir -p "$MOCK_BIN" "$TEMP_HOME/.pi/agent/sessions/proj"
+STAMP="$TEMP_HOME/state/trace-secret-scrub/last-sweep.stamp"
+ANCIENT_TRACE="$TEMP_HOME/.pi/agent/sessions/proj/2020-01-01_ancient.jsonl"
+RECENT_TRACE="$TEMP_HOME/.pi/agent/sessions/proj/recent.jsonl"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'ancientneverread1234567890abcde' >"$ANCIENT_TRACE"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'recentonlyread1234567890abcdefg' >"$RECENT_TRACE"
+touch -t 202001010000 "$ANCIENT_TRACE"
+cat >"$MOCK_BIN/rg" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$RG_LOG"
+exec "$REAL_RG" "\$@"
+EOF
+chmod +x "$MOCK_BIN/rg"
+When run env HOME="$TEMP_HOME" PATH="$MOCK_BIN:$PATH" bash "$SCRUB_SCRIPT" --since-stamp "$STAMP"
+The status should be success
+The file "$STAMP" should be exist
+The contents of file "$RG_LOG" should include "$RECENT_TRACE"
+The contents of file "$RG_LOG" should not include "$ANCIENT_TRACE"
+The contents of file "$RG_LOG" should not include ' -l '
+The contents of file "$RECENT_TRACE" should include '[REDACTED:openrouter-key]'
+The contents of file "$ANCIENT_TRACE" should include 'ancientneverread1234567890abcde'
+End
+
+It 'respects TRACES_SCRUB_INITIAL_WINDOW_HOURS on cold-start --since-stamp while leaving explicit --all unbounded'
+mkdir -p "$TEMP_HOME/.pi/agent/sessions/proj"
+STAMP="$TEMP_HOME/state/trace-secret-scrub/last-sweep.stamp"
+OUTSIDE_WINDOW="$TEMP_HOME/.pi/agent/sessions/proj/four-hours-ago.jsonl"
+INSIDE_WINDOW="$TEMP_HOME/.pi/agent/sessions/proj/one-hour-ago.jsonl"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'outsidewindow1234567890abcdefgh' >"$OUTSIDE_WINDOW"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'insidewindow1234567890abcdefghi' >"$INSIDE_WINDOW"
+perl -e '
+  my ($out, $in) = @ARGV;
+  my $now = time();
+  utime($now - 14400, $now - 14400, $out) or exit 1;
+  utime($now - 3600,  $now - 3600,  $in)  or exit 1;
+' "$OUTSIDE_WINDOW" "$INSIDE_WINDOW"
+When run bash -e -c "
+  HOME='$TEMP_HOME' TRACES_SCRUB_INITIAL_WINDOW_HOURS=2 bash '$SCRUB_SCRIPT' --since-stamp '$STAMP'
+  test -f '$STAMP'
+  grep -q 'outsidewindow1234567890abcdefgh' '$OUTSIDE_WINDOW'
+  grep -q '\[REDACTED:openrouter-key\]' '$INSIDE_WINDOW'
+  HOME='$TEMP_HOME' bash '$SCRUB_SCRIPT' --all
+"
+The status should be success
+The output should equal ''
+The file "$STAMP" should be exist
+The contents of file "$INSIDE_WINDOW" should include '[REDACTED:openrouter-key]'
+The contents of file "$INSIDE_WINDOW" should not include 'insidewindow1234567890abcdefghi'
+The contents of file "$OUTSIDE_WINDOW" should include '[REDACTED:openrouter-key]'
+The contents of file "$OUTSIDE_WINDOW" should not include 'outsidewindow1234567890abcdefgh'
+End
+
+It 'rejects invalid TRACES_SCRUB_INITIAL_WINDOW_HOURS values'
+When run env HOME="$TEMP_HOME" TRACES_SCRUB_INITIAL_WINDOW_HOURS=0 bash "$SCRUB_SCRIPT" --since-stamp "$TEMP_HOME/stamp"
+The status should be failure
+The stderr should include 'invalid TRACES_SCRUB_INITIAL_WINDOW_HOURS'
 End
 
 It 'catches up files modified after an old stamp beyond 45 minutes without rescanning pre-stamp files'
@@ -447,10 +521,12 @@ The contents of file "$SNAP" should not include 'AfterFindFailSnap1234567890ab'
 The value "$(stat -c '%Y' "$STAMP" 2>/dev/null || stat -f '%m' "$STAMP")" should equal "$OLD_STAMP_MTIME"
 End
 
-It 'fails and does not commit --since-stamp when initial rg sweep exits with an error'
+It 'fails and does not commit --since-stamp when rg exits with an error on a cold-start file'
 MOCK_BIN="$TEMP_HOME/mock-bin"
 mkdir -p "$MOCK_BIN" "$TEMP_HOME/.pi/agent/sessions/proj"
 STAMP="$TEMP_HOME/state/trace-secret-scrub/last-sweep.stamp"
+TRACE="$TEMP_HOME/.pi/agent/sessions/proj/recent-rg-error.jsonl"
+printf '{"out":"clean content"}\n' >"$TRACE"
 cat >"$MOCK_BIN/rg" <<'EOF'
 #!/usr/bin/env bash
 exit 2
@@ -459,6 +535,18 @@ chmod +x "$MOCK_BIN/rg"
 When run env HOME="$TEMP_HOME" PATH="$MOCK_BIN:$PATH" bash "$SCRUB_SCRIPT" --since-stamp "$STAMP"
 The status should be failure
 The file "$STAMP" should not be exist
+End
+
+It 'fails explicit --all when rg exits with an error'
+MOCK_BIN="$TEMP_HOME/mock-bin"
+mkdir -p "$MOCK_BIN" "$TEMP_HOME/.pi/agent/sessions/proj"
+cat >"$MOCK_BIN/rg" <<'EOF'
+#!/usr/bin/env bash
+exit 2
+EOF
+chmod +x "$MOCK_BIN/rg"
+When run env HOME="$TEMP_HOME" PATH="$MOCK_BIN:$PATH" bash "$SCRUB_SCRIPT" --all
+The status should be failure
 End
 End
 
@@ -469,5 +557,22 @@ It 'assigns the Linux trace-secret-scrub service to background.slice'
 When run bash -c "sed -n '/systemd\.user\.services\.trace-secret-scrub =/,/^  };/p' '$MODULE' | sed -n '/^    Service = {/,/^    };/p'"
 The status should be success
 The output should include 'Slice = "background.slice";'
+End
+
+It 'bounds Linux trace-secret-scrub memory and runtime'
+When run bash -c "sed -n '/systemd\.user\.services\.trace-secret-scrub =/,/^  };/p' '$MODULE' | sed -n '/^    Service = {/,/^    };/p'"
+The status should be success
+The output should include 'MemoryHigh = "1G";'
+The output should include 'MemoryMax = "2G";'
+The output should include 'TimeoutStartSec = "10m";'
+End
+
+It 'uses OnUnitInactiveSec without Persistent on the Linux timer to prevent failure restart storms'
+When run bash -c "sed -n '/systemd\.user\.timers\.trace-secret-scrub =/,/^  };/p' '$MODULE' | sed -n '/^    Timer = {/,/^    };/p'"
+The status should be success
+The output should include 'OnStartupSec = "5m";'
+The output should include 'OnUnitInactiveSec = "30m";'
+The output should include 'RandomizedDelaySec = "60s";'
+The output should not include 'Persistent = true;'
 End
 End
