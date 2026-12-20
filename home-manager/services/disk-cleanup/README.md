@@ -1,6 +1,6 @@
 # Disk cleanup
 
-Home Manager installs a five-minute user timer on Linux and a five-minute
+Home Manager installs a fifteen-minute user timer on Linux and a five-minute
 launchd agent on macOS. A scheduler never starts a second instance of its
 running cleanup service.
 
@@ -22,7 +22,7 @@ cleanup implementation.
 
 ```mermaid
 flowchart TD
-    H[Host timer: every 5 minutes] --> A{Linux native adapter installed?}
+    H[Host timer: every 15 minutes] --> A{Linux native adapter installed?}
     A -->|yes| N[Native reclaimer and host lock]
     E[Existing native schedule and pressure triggers] --> N
     N --> P[Native storage policy and lifecycle checks]
