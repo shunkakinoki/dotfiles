@@ -14,7 +14,7 @@ in
   # wedge during startup, and launchd/systemd restart it indefinitely, which
   # blocks the TUI's otherwise usable lexical search path.
 
-  # Daily remote sync + analytics rebuild (runs at 4am)
+  # Daily remote sync + analytics rebuild (staggered past 04:00 top-of-hour bursts)
   launchd.agents.cass-daily = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
     enable = true;
     config = {
@@ -30,9 +30,11 @@ in
       StartCalendarInterval = [
         {
           Hour = 4;
-          Minute = 0;
+          Minute = 23;
         }
       ];
+      LowPriorityIO = true;
+      Nice = 19;
       StandardOutPath = "${config.home.homeDirectory}/Library/Logs/cass-daily.log";
       StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/cass-daily.error.log";
     };
@@ -48,6 +50,10 @@ in
       ExecStart = "${pkgs.bash}/bin/bash ${./daily.sh}";
       # Remote-session indexing reads the full CASS database. Keep the daily
       # maintenance lane from saturating Kyber's root disk and starving K3s.
+      Nice = 19;
+      IOSchedulingClass = "idle";
+      MemoryHigh = "2G";
+      MemoryMax = "4G";
       IOAccounting = true;
       IOReadBandwidthMax = "/ 10M";
       IOWriteBandwidthMax = "/ 10M";
@@ -68,8 +74,9 @@ in
       Description = "cass daily sync timer";
     };
     Timer = {
-      OnCalendar = "*-*-* 04:00:00";
+      OnCalendar = "*-*-* 04:23:00";
       Persistent = true;
+      RandomizedDelaySec = "10m";
     };
     Install = {
       WantedBy = [ "timers.target" ];
