@@ -30,6 +30,12 @@ cleanup() {
   if [ -n "${UPLOAD_PID:-}" ]; then
     kill -KILL "$UPLOAD_PID" 2>/dev/null || true
   fi
+  if [ -n "${DETACHED_PID_FILE:-}" ] && [ -s "$DETACHED_PID_FILE" ]; then
+    kill -KILL "$(cat "$DETACHED_PID_FILE")" 2>/dev/null || true
+  fi
+  if [ -n "${HUNG_PID_FILE:-}" ] && [ -s "$HUNG_PID_FILE" ]; then
+    kill -KILL "$(cat "$HUNG_PID_FILE")" 2>/dev/null || true
+  fi
   rm -rf "$TEMP_ROOT"
 }
 
@@ -154,14 +160,69 @@ The status should be success
 The contents of file "$HOOK_LOG" should include 'args:hook agent session-end --agent claude-code'
 End
 
-It 'force-kills wedged uploads that survive past the stale grace period'
-UPLOAD_PID="$(bash -c 'bash -c '\''trap "" TERM; exec sleep 300'\'' >/dev/null 2>&1 & printf "%s\n" "$!"')"
+It 'preserves the same-trace upload on session-end when other traces already fill the cap'
+start_fake_upload
+upload_row "$UPLOAD_PID" 02:00 trace-a
+upload_row 4001 00:10 trace-b
+When call run_guard trace-a session-end
+The status should be success
+The file "$HOOK_LOG" should not be exist
+Assert sh -c "kill -0 $UPLOAD_PID 2>/dev/null"
+End
+
+It 'skips session-end replacement when the same-trace upload does not exit in time'
+UPLOAD_PID="$(bash -c 'bash -c '\''trap "" TERM; exec sleep 300'\'' </dev/null >/dev/null 2>&1 & printf "%s\n" "$!"')"
 sleep 0.1
-upload_row "$UPLOAD_PID" 05:10 trace-a
-When call run_guard trace-a prompt-submitted
+upload_row "$UPLOAD_PID" 02:00 trace-a
+When call run_guard trace-a session-end
+The status should be success
+The file "$HOOK_LOG" should not be exist
+Assert sh -c "kill -0 $UPLOAD_PID 2>/dev/null"
+End
+
+It 'sends TERM at 300-309s and escalates to KILL at 310s+ for wedged uploads'
+TERM_MARKER="$TEMP_ROOT/term.marker"
+export TERM_MARKER
+UPLOAD_PID="$(bash -c 'bash -c '\''trap "printf term\\n >>\"\$TERM_MARKER\"" TERM; while :; do sleep 2 & wait "$!" 2>/dev/null || true; done'\'' </dev/null >/dev/null 2>&1 & printf "%s\n" "$!"')"
+sleep 0.1
+upload_row "$UPLOAD_PID" 05:00 trace-a
+run_two_step_reap() {
+  run_guard trace-a prompt-submitted
+  sleep 0.2
+  grep -Fq 'term' "$TERM_MARKER" || return 1
+  kill -0 "$UPLOAD_PID" 2>/dev/null || return 1
+  : >"$PS_TABLE"
+  upload_row "$UPLOAD_PID" 05:10 trace-a
+  run_guard trace-a prompt-submitted
+}
+When call run_two_step_reap
 The status should be success
 The contents of file "$HOOK_LOG" should include 'args:hook agent prompt-submitted --agent claude-code'
-Assert sh -c "sleep 1; ! kill -0 $UPLOAD_PID 2>/dev/null"
+Assert sh -c "for _ in 1 2 3 4 5; do kill -0 $UPLOAD_PID 2>/dev/null || exit 0; sleep 0.1; done; exit 1"
+End
+
+It 'escalates stale uploads to delayed SIGKILL even when no later hook arrives'
+UPLOAD_PID="$(bash -c 'bash -c '\''trap "" TERM; exec sleep 300'\'' </dev/null >/dev/null 2>&1 & printf "%s\n" "$!"')"
+sleep 0.1
+upload_row "$UPLOAD_PID" 05:00 trace-a
+When call env TRACES_HOOK_STALE_KILL_GRACE_SECONDS=1 bash -c "printf '{\"session_id\":\"trace-a\"}' | '$GUARD' prompt-submitted --agent claude-code"
+The status should be success
+The contents of file "$HOOK_LOG" should include 'args:hook agent prompt-submitted --agent claude-code'
+Assert sh -c "for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 $UPLOAD_PID 2>/dev/null || exit 0; sleep 0.2; done; exit 1"
+End
+
+It 'skips delayed SIGKILL when the pid no longer matches a traces upload'
+UPLOAD_PID="$(bash -c 'bash -c '\''trap "" TERM; exec sleep 300'\'' </dev/null >/dev/null 2>&1 & printf "%s\n" "$!"')"
+sleep 0.1
+upload_row "$UPLOAD_PID" 05:00 trace-a
+run_with_pid_reuse() {
+  env TRACES_HOOK_STALE_KILL_GRACE_SECONDS=1 bash -c "printf '{\"session_id\":\"trace-a\"}' | '$GUARD' prompt-submitted --agent claude-code"
+  printf '%s 00:01 /usr/bin/unrelated-process\n' "$UPLOAD_PID" >"$PS_TABLE"
+  sleep 1.4
+}
+When call run_with_pid_reuse
+The status should be success
+Assert sh -c "kill -0 $UPLOAD_PID 2>/dev/null"
 End
 
 It 'wraps hook execution with bounded timeout when timeout is available'
@@ -180,17 +241,36 @@ End
 
 It 'honors TRACES_UPLOAD_TIMEOUT_S and terminates a hung hook invocation'
 HUNG_PID_FILE="$TEMP_ROOT/hung.pid"
-export HUNG_PID_FILE
+COMPLETED_MARKER="$TEMP_ROOT/hung.completed"
+export HUNG_PID_FILE COMPLETED_MARKER
 cat >"$TEMP_BIN/traces" <<'STUB'
 #!/usr/bin/env bash
 sleep 30 &
 printf '%s\n' "$!" >"$HUNG_PID_FILE"
 wait
+printf 'completed\n' >"$COMPLETED_MARKER"
 STUB
 chmod +x "$TEMP_BIN/traces"
 When call env TRACES_UPLOAD_TIMEOUT_S=1 bash -c "printf '{\"session_id\":\"trace-a\"}' | '$GUARD' session-end --agent claude-code"
 The status should be success
+The file "$COMPLETED_MARKER" should not be exist
 Assert sh -c "test -s '$HUNG_PID_FILE' && ! kill -0 \"\$(cat '$HUNG_PID_FILE')\" 2>/dev/null"
+End
+
+It 'bounds detached traces share uploads spawned by traces hook agent'
+DETACHED_PID_FILE="$TEMP_ROOT/detached.pid"
+export DETACHED_PID_FILE
+cat >"$TEMP_BIN/traces" <<'STUB'
+#!/usr/bin/env bash
+detached_pid="$(bash -c 'trap "" TERM; exec sleep 300' </dev/null >/dev/null 2>&1 & printf '%s\n' "$!")"
+printf '%s\n' "$detached_pid" >"$DETACHED_PID_FILE"
+printf '%s 00:00 /opt/traces/traces share --trace-id trace-a --source agent_hook --json\n' "$detached_pid" >>"$TRACES_HOOK_TEST_PS_TABLE"
+STUB
+chmod +x "$TEMP_BIN/traces"
+When call env TRACES_UPLOAD_TIMEOUT_S=1 TRACES_HOOK_STALE_KILL_GRACE_SECONDS=1 bash -c "printf '{\"session_id\":\"trace-a\"}' | '$GUARD' session-end --agent claude-code"
+The status should be success
+Assert sh -c "test -s '$DETACHED_PID_FILE'"
+Assert sh -c "pid=\$(cat '$DETACHED_PID_FILE'); for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do kill -0 \"\$pid\" 2>/dev/null || exit 0; sleep 0.2; done; exit 1"
 End
 
 It 'falls back cleanly when timeout and gtimeout are unavailable'

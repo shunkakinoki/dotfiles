@@ -92,9 +92,15 @@ command -v "$traces_bin" >/dev/null 2>&1 || exit 0
 # A single upload is enough to preserve telemetry and prevents detached
 # uploaders from competing for the trace-store lock on developer machines.
 MAX_INFLIGHT_UPLOADS="${TRACES_HOOK_MAX_INFLIGHT_UPLOADS:-1}"
+[ "$MAX_INFLIGHT_UPLOADS" -ge 0 ] 2>/dev/null || MAX_INFLIGHT_UPLOADS=1
 STALE_UPLOAD_SECONDS="${TRACES_HOOK_STALE_UPLOAD_SECONDS:-300}"
-STALE_KILL_GRACE_SECONDS=10
+STALE_UPLOAD_SECONDS="${STALE_UPLOAD_SECONDS%s}"
+[ "$STALE_UPLOAD_SECONDS" -ge 0 ] 2>/dev/null || STALE_UPLOAD_SECONDS=300
+STALE_KILL_GRACE_SECONDS="${TRACES_HOOK_STALE_KILL_GRACE_SECONDS:-10}"
+STALE_KILL_GRACE_SECONDS="${STALE_KILL_GRACE_SECONDS%s}"
+[ "$STALE_KILL_GRACE_SECONDS" -ge 0 ] 2>/dev/null || STALE_KILL_GRACE_SECONDS=10
 UPLOAD_TIMEOUT_SECONDS="${TRACES_UPLOAD_TIMEOUT_S:-180}"
+UPLOAD_TIMEOUT_SECONDS="${UPLOAD_TIMEOUT_SECONDS%s}"
 TIMEOUT_BIN="$(command -v timeout 2>/dev/null || command -v gtimeout 2>/dev/null || true)"
 
 payload="$(cat)"
@@ -104,22 +110,23 @@ payload="$(cat)"
 # session) re-indexes every agent's sessions first: about a core and 1 GB for
 # up to 90s on a Mac. macOS background QoS (`taskpolicy -b`) is too strong:
 # the share then outlives STALE_UPLOAD_SECONDS and never completes.
-# Wrap execution with a bounded timeout (SIGTERM followed by SIGKILL) when
-# `timeout`/`gtimeout` is available so a throttled upload cannot hang
-# indefinitely and starve host memory or swap.
+# Wrap `traces hook agent` with a bounded timeout (SIGTERM followed by SIGKILL)
+# when `timeout`/`gtimeout` is available; detached `traces share` children are
+# bounded separately by `watch_new_uploads`.
 run_hook() {
-  local timeout_secs="${UPLOAD_TIMEOUT_SECONDS%s}"
-  if [ -n "$TIMEOUT_BIN" ] && [ "$timeout_secs" -gt 0 ] 2>/dev/null; then
-    printf '%s' "$payload" | "$TIMEOUT_BIN" -k 10s "${timeout_secs}s" nice -n 19 "$traces_bin" hook agent "$event" "$@" || true
+  if [ -n "$TIMEOUT_BIN" ] && [ "$UPLOAD_TIMEOUT_SECONDS" -gt 0 ] 2>/dev/null; then
+    printf '%s' "$payload" | "$TIMEOUT_BIN" -k "${STALE_KILL_GRACE_SECONDS}s" "${UPLOAD_TIMEOUT_SECONDS}s" nice -n 19 "$traces_bin" hook agent "$event" "$@" || true
   else
     printf '%s' "$payload" | nice -n 19 "$traces_bin" hook agent "$event" "$@" || true
   fi
-  exit 0
 }
 
 case "$event" in
 prompt-submitted | agent-done | session-end) ;;
-*) run_hook "$@" ;;
+*)
+  run_hook "$@"
+  exit 0
+  ;;
 esac
 
 parse_payload_meta
@@ -211,36 +218,168 @@ list_uploads() {
     }'
 }
 
-inflight=0
+is_traces_upload_pid() {
+  local target_pid="$1"
+  local expected_trace="${2:-}"
+  local min_elapsed="${3:-0}"
+  local pid elapsed upload_trace
+  while read -r pid elapsed upload_trace; do
+    [ -n "${pid:-}" ] || continue
+    if [ "$pid" = "$target_pid" ]; then
+      if [ -n "$expected_trace" ] && [ "$upload_trace" != "$expected_trace" ]; then
+        continue
+      fi
+      if [ "$elapsed" -ge "$min_elapsed" ] 2>/dev/null; then
+        return 0
+      fi
+    fi
+  done <<EOF
+$(list_uploads)
+EOF
+  return 1
+}
+
+sleep_while_pid_alive() {
+  local target_pid="$1"
+  local remaining="$2"
+  local step
+  while [ "$remaining" -gt 0 ]; do
+    kill -0 "$target_pid" 2>/dev/null || return 1
+    if [ "$remaining" -gt 5 ]; then
+      step=5
+    else
+      step=1
+    fi
+    sleep "$step"
+    remaining=$((remaining - step))
+  done
+  kill -0 "$target_pid" 2>/dev/null
+}
+
+# Escalate a stale upload that ignores SIGTERM to SIGKILL after the grace
+# period even if no later hook invocation arrives. Re-verifies process identity
+# before signaling so a recycled PID is never touched.
+schedule_delayed_kill() {
+  local target_pid="$1"
+  local expected_trace="$2"
+  local grace_secs="$3"
+  local min_elapsed="${4:-0}"
+  (
+    LOCK_HELD=0
+    trap - EXIT HUP INT TERM
+    sleep_while_pid_alive "$target_pid" "$grace_secs" || exit 0
+    if is_traces_upload_pid "$target_pid" "$expected_trace" "$min_elapsed"; then
+      kill -KILL "$target_pid" 2>/dev/null || true
+    fi
+  ) </dev/null >/dev/null 2>&1 &
+  disown "$!" 2>/dev/null || true
+}
+
+# Bound a detached `traces share` uploader spawned by `traces hook agent`:
+# `timeout` only bounds `traces hook agent` itself because `traces share`
+# detaches into its own session. Exits early once the upload finishes;
+# otherwise verifies identity before sending SIGTERM and escalating to SIGKILL.
+schedule_upload_timeout() {
+  local target_pid="$1"
+  local expected_trace="$2"
+  local timeout_secs="$3"
+  local grace_secs="$4"
+  [ "$timeout_secs" -gt 0 ] 2>/dev/null || return 0
+  (
+    LOCK_HELD=0
+    trap - EXIT HUP INT TERM
+    sleep_while_pid_alive "$target_pid" "$timeout_secs" || exit 0
+    is_traces_upload_pid "$target_pid" "$expected_trace" 0 || exit 0
+    kill -TERM "$target_pid" 2>/dev/null || true
+    sleep_while_pid_alive "$target_pid" "$grace_secs" || exit 0
+    if is_traces_upload_pid "$target_pid" "$expected_trace" 0; then
+      kill -KILL "$target_pid" 2>/dev/null || true
+    fi
+  ) </dev/null >/dev/null 2>&1 &
+  disown "$!" 2>/dev/null || true
+}
+
+watch_new_uploads() {
+  [ "$UPLOAD_TIMEOUT_SECONDS" -gt 0 ] 2>/dev/null || return 0
+  local pid _ upload_trace
+  while read -r pid _ upload_trace; do
+    [ -n "${pid:-}" ] || continue
+    case "$pre_existing_pids" in
+    *" $pid "*) continue ;;
+    esac
+    schedule_upload_timeout "$pid" "$upload_trace" "$UPLOAD_TIMEOUT_SECONDS" "$STALE_KILL_GRACE_SECONDS"
+  done <<EOF
+$(list_uploads)
+EOF
+}
+
+pre_existing_pids=" "
+other_inflight=0
 same_trace_running=0
+same_trace_pids=()
 while read -r pid elapsed upload_trace; do
   [ -n "${pid:-}" ] || continue
+  pre_existing_pids="${pre_existing_pids}${pid} "
   if [ "$elapsed" -ge "$((STALE_UPLOAD_SECONDS + STALE_KILL_GRACE_SECONDS))" ]; then
     kill -KILL "$pid" 2>/dev/null || true
     continue
   fi
   if [ "$elapsed" -ge "$STALE_UPLOAD_SECONDS" ]; then
     kill -TERM "$pid" 2>/dev/null || true
+    schedule_delayed_kill "$pid" "$upload_trace" "$STALE_KILL_GRACE_SECONDS" "$STALE_UPLOAD_SECONDS"
     continue
   fi
   if [ -n "$trace_id" ] && [ "$upload_trace" = "$trace_id" ]; then
-    if [ "$event" = "session-end" ]; then
-      # The final upload supersedes the in-flight one for the same trace.
-      kill -TERM "$pid" 2>/dev/null || true
-      continue
-    fi
     same_trace_running=1
+    same_trace_pids+=("$pid")
+    continue
   fi
-  inflight=$((inflight + 1))
+  other_inflight=$((other_inflight + 1))
 done <<EOF
 $(list_uploads)
 EOF
 
-if [ "$same_trace_running" -eq 1 ] || [ "$inflight" -ge "$MAX_INFLIGHT_UPLOADS" ]; then
-  # Enforce the per-user upload cap across all lifecycle events, including
-  # session-end, so concurrent session endings cannot stack unbounded uploads
-  # and exhaust host memory or swap.
+if [ "$event" = "session-end" ]; then
+  # Check capacity against other traces before signaling the same-trace upload
+  # so denied admission never kills an active upload without a replacement.
+  if [ "$other_inflight" -ge "$MAX_INFLIGHT_UPLOADS" ]; then
+    exit 0
+  fi
+
+  surviving_same_trace=0
+  if [ "${#same_trace_pids[@]}" -gt 0 ]; then
+    for pid in "${same_trace_pids[@]}"; do
+      kill -TERM "$pid" 2>/dev/null || true
+    done
+    wait_attempt=0
+    while [ "$wait_attempt" -lt 10 ]; do
+      still_alive=0
+      for pid in "${same_trace_pids[@]}"; do
+        if kill -0 "$pid" 2>/dev/null; then
+          still_alive=1
+          break
+        fi
+      done
+      [ "$still_alive" -eq 0 ] && break
+      wait_attempt=$((wait_attempt + 1))
+      sleep 0.1
+    done
+    for pid in "${same_trace_pids[@]}"; do
+      if kill -0 "$pid" 2>/dev/null; then
+        surviving_same_trace=$((surviving_same_trace + 1))
+      fi
+    done
+  fi
+
+  # Count any same-trace upload that did not exit in time so MAX_INFLIGHT_UPLOADS
+  # is strictly respected.
+  if [ "$((other_inflight + surviving_same_trace))" -ge "$MAX_INFLIGHT_UPLOADS" ]; then
+    exit 0
+  fi
+elif [ "$same_trace_running" -eq 1 ] || [ "$other_inflight" -ge "$MAX_INFLIGHT_UPLOADS" ]; then
   exit 0
 fi
 
 run_hook "$@"
+watch_new_uploads
+exit 0
