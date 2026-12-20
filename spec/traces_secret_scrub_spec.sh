@@ -146,7 +146,7 @@ printf '{"out":"sk-or-v1-cursorsecret1234567890abcdef"}\n' >"$CURSOR_T"
 printf '{"out":"sk-or-v1-openclawsecret1234567890abcd"}\n' >"$OPENCLAW_T"
 printf '#!/usr/bin/env bash\nexit 0\n' >"$MOCK_BIN/traces"
 chmod +x "$MOCK_BIN/traces"
-When run bash -c "
+When run bash -e -c "
   printf '%s' '{\"session_id\":\"claude-1\"}' | HOME='$TEMP_HOME' TRACES_BIN='$MOCK_BIN/traces' TRACES_HOOK_STATE_DIR='$TEMP_HOME/state' TRACES_HOOK_MAX_INFLIGHT_UPLOADS=99 bash '$HOOK_SCRIPT' agent-done --agent claude-code
   printf '%s' '{\"session_id\":\"codex-1\"}' | HOME='$TEMP_HOME' TRACES_BIN='$MOCK_BIN/traces' TRACES_HOOK_STATE_DIR='$TEMP_HOME/state' TRACES_HOOK_MAX_INFLIGHT_UPLOADS=99 bash '$HOOK_SCRIPT' agent-done --agent codex
   printf '%s' '{\"session_id\":\"cursor-1\",\"transcript_path\":\"$CURSOR_T\"}' | HOME='$TEMP_HOME' TRACES_BIN='$MOCK_BIN/traces' TRACES_HOOK_STATE_DIR='$TEMP_HOME/state' TRACES_HOOK_MAX_INFLIGHT_UPLOADS=99 bash '$HOOK_SCRIPT' agent-done --agent cursor
@@ -165,7 +165,7 @@ PASS_T="$TEMP_HOME/.pi/agent/sessions/proj/pi-pass-abc12345-2.jsonl"
 ORPHAN_T="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-19T19-38-28-228Z_killed999.jsonl"
 printf '{"out":"%s%s"}\n' 'dp.st.' 'prd.SecretTokenValue1234567890abcdef' >"$PASS_T"
 printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'orphanedsecret1234567890abcdef' >"$ORPHAN_T"
-When run bash -c "
+When run bash -e -c "
   HOME='$TEMP_HOME' bash '$SCRUB_SCRIPT' --pi-session abc12345
   HOME='$TEMP_HOME' bash '$SCRUB_SCRIPT' --all
 "
@@ -205,7 +205,7 @@ RECENT_TRACE="$TEMP_HOME/.pi/agent/sessions/proj/recent2.jsonl"
 printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'oldenvfilter1234567890abcdefgh' >"$OLD_TRACE"
 printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'recentenvfilt1234567890abcdefg' >"$RECENT_TRACE"
 touch -t 202001010000 "$OLD_TRACE"
-When run bash -c "
+When run bash -e -c "
   HOME='$TEMP_HOME' TRACES_SCRUB_MAX_AGE_MINUTES=45 bash '$SCRUB_SCRIPT' --all
   grep -q 'oldenvfilter1234567890abcdefgh' '$OLD_TRACE'
   grep -q '\[REDACTED:openrouter-key\]' '$RECENT_TRACE'
@@ -233,5 +233,231 @@ It 'rejects invalid --recent-minutes arguments'
 When run env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" --recent-minutes 0
 The status should be failure
 The stderr should include 'positive integer'
+End
+
+It 'preserves action order and still scrubs transcripts when snapshot scrubbing fails'
+MOCK_BIN="$TEMP_HOME/mock-bin"
+ORDER_LOG="$TEMP_HOME/mktemp-order.log"
+REAL_MKTEMP="$(command -v mktemp)"
+mkdir -p "$MOCK_BIN" "$TEMP_HOME/.codex/sessions/2026/12/08" "$TEMP_HOME/.codex/shell_snapshots"
+TRANSCRIPT="$TEMP_HOME/codex-transcript.jsonl"
+SESSION_T="$TEMP_HOME/.codex/sessions/2026/12/08/rollout-codex-fail1.jsonl"
+SNAP="$TEMP_HOME/.codex/shell_snapshots/snap-fail.sh"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'transcriptfirst1234567890abcdef' >"$TRANSCRIPT"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'sessionsecond1234567890abcdefgh' >"$SESSION_T"
+printf 'export %s=%s%s\n' 'DOPPLER_TOKEN' 'dp.st.' 'prd.SnapFailureSecret1234567890ab' >"$SNAP"
+cat >"$MOCK_BIN/mktemp" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$1" >>"$ORDER_LOG"
+case "\$1" in
+*/shell_snapshots/*)
+  exit 1
+  ;;
+esac
+exec "$REAL_MKTEMP" "\$@"
+EOF
+chmod +x "$MOCK_BIN/mktemp"
+When run env HOME="$TEMP_HOME" PATH="$MOCK_BIN:$PATH" bash "$SCRUB_SCRIPT" "$TRANSCRIPT" --codex-session codex-fail1 --codex-snapshots
+The status should be failure
+The contents of file "$TRANSCRIPT" should include '[REDACTED:openrouter-key]'
+The contents of file "$TRANSCRIPT" should not include 'transcriptfirst1234567890abcdef'
+The contents of file "$SESSION_T" should include '[REDACTED:openrouter-key]'
+The contents of file "$SESSION_T" should not include 'sessionsecond1234567890abcdefgh'
+The contents of file "$SNAP" should include 'SnapFailureSecret1234567890ab'
+The value "$(head -n 1 "$ORDER_LOG")" should include 'codex-transcript.jsonl'
+The value "$(tail -n 1 "$ORDER_LOG")" should include 'shell_snapshots'
+End
+
+It 'continues scrubbing independent transcripts even when --codex-snapshots runs first and fails'
+MOCK_BIN="$TEMP_HOME/mock-bin"
+REAL_MKTEMP="$(command -v mktemp)"
+mkdir -p "$MOCK_BIN" "$TEMP_HOME/.codex/sessions/2026/12/08" "$TEMP_HOME/.codex/shell_snapshots"
+TRANSCRIPT="$TEMP_HOME/codex-after-snap.jsonl"
+SESSION_T="$TEMP_HOME/.codex/sessions/2026/12/08/rollout-codex-after.jsonl"
+SNAP="$TEMP_HOME/.codex/shell_snapshots/snap-first-fail.sh"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'transcriptafter1234567890abcdef' >"$TRANSCRIPT"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'sessionafter1234567890abcdefghi' >"$SESSION_T"
+printf 'export %s=%s%s\n' 'DOPPLER_TOKEN' 'dp.st.' 'prd.FirstSnapFailSecret1234567890' >"$SNAP"
+cat >"$MOCK_BIN/mktemp" <<EOF
+#!/usr/bin/env bash
+case "\$1" in
+*/shell_snapshots/*)
+  exit 1
+  ;;
+esac
+exec "$REAL_MKTEMP" "\$@"
+EOF
+chmod +x "$MOCK_BIN/mktemp"
+When run env HOME="$TEMP_HOME" PATH="$MOCK_BIN:$PATH" bash "$SCRUB_SCRIPT" --codex-snapshots --codex-session codex-after "$TRANSCRIPT"
+The status should be failure
+The contents of file "$TRANSCRIPT" should include '[REDACTED:openrouter-key]'
+The contents of file "$TRANSCRIPT" should not include 'transcriptafter1234567890abcdef'
+The contents of file "$SESSION_T" should include '[REDACTED:openrouter-key]'
+The contents of file "$SESSION_T" should not include 'sessionafter1234567890abcdefghi'
+End
+
+It 'runs an unbounded first-run sweep for --since-stamp and skips older files on subsequent runs'
+mkdir -p "$TEMP_HOME/.pi/agent/sessions/proj" "$TEMP_HOME/.claude/projects/demo" "$TEMP_HOME/.codex/shell_snapshots"
+STAMP="$TEMP_HOME/state/trace-secret-scrub/last-sweep.stamp"
+ANCIENT_TRACE="$TEMP_HOME/.pi/agent/sessions/proj/2020-01-01_ancient.jsonl"
+ANCIENT_SNAP="$TEMP_HOME/.codex/shell_snapshots/ancient-snap.sh"
+OLD_SKIP_TRACE="$TEMP_HOME/.pi/agent/sessions/proj/2020-01-02_skip.jsonl"
+NEW_TRACE="$TEMP_HOME/.claude/projects/demo/new-after-stamp.jsonl"
+NEW_SNAP="$TEMP_HOME/.codex/shell_snapshots/new-snap.sh"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'ancientfirstrun1234567890abcdef' >"$ANCIENT_TRACE"
+printf 'export %s=%s%s\n' 'DOPPLER_TOKEN' 'dp.st.' 'prd.AncientSnapSecret1234567890ab' >"$ANCIENT_SNAP"
+touch -t 202001010000 "$ANCIENT_TRACE" "$ANCIENT_SNAP"
+When run bash -e -c "
+  HOME='$TEMP_HOME' bash '$SCRUB_SCRIPT' --since-stamp '$STAMP'
+  test -f '$STAMP'
+  grep -q '\[REDACTED:openrouter-key\]' '$ANCIENT_TRACE'
+  grep -q '\[REDACTED:doppler-token\]' '$ANCIENT_SNAP'
+  printf '{\"out\":\"%s%s\"}\n' 'sk-or-v1-' 'backdatedskipme1234567890abcdef' >'$OLD_SKIP_TRACE'
+  touch -t 202001020000 '$OLD_SKIP_TRACE'
+  printf '{\"out\":\"%s%s\"}\n' 'sk-or-v1-' 'newincremental1234567890abcdefg' >'$NEW_TRACE'
+  printf 'export %s=%s%s\n' 'DOPPLER_TOKEN' 'dp.st.' 'prd.NewIncrSnapSecret1234567890ab' >'$NEW_SNAP'
+  HOME='$TEMP_HOME' bash '$SCRUB_SCRIPT' --since-stamp '$STAMP'
+"
+The status should be success
+The output should equal ''
+The file "$STAMP" should be exist
+The contents of file "$OLD_SKIP_TRACE" should include 'backdatedskipme1234567890abcdef'
+The contents of file "$NEW_TRACE" should include '[REDACTED:openrouter-key]'
+The contents of file "$NEW_TRACE" should not include 'newincremental1234567890abcdefg'
+The contents of file "$NEW_SNAP" should include '[REDACTED:doppler-token]'
+The contents of file "$NEW_SNAP" should not include 'NewIncrSnapSecret1234567890ab'
+End
+
+It 'catches up files modified after an old stamp beyond 45 minutes without rescanning pre-stamp files'
+mkdir -p "$TEMP_HOME/.pi/agent/sessions/proj" "$TEMP_HOME/.codex/shell_snapshots"
+STAMP="$TEMP_HOME/state/trace-secret-scrub/last-sweep.stamp"
+mkdir -p "$(dirname "$STAMP")"
+: >"$STAMP"
+BEFORE_STAMP_TRACE="$TEMP_HOME/.pi/agent/sessions/proj/before-stamp.jsonl"
+DOWNTIME_TRACE="$TEMP_HOME/.pi/agent/sessions/proj/downtime-2h.jsonl"
+DOWNTIME_SNAP="$TEMP_HOME/.codex/shell_snapshots/downtime-2h.sh"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'prestampignored1234567890abcdef' >"$BEFORE_STAMP_TRACE"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'downtimecatchup1234567890abcdef' >"$DOWNTIME_TRACE"
+printf 'export %s=%s%s\n' 'DOPPLER_TOKEN' 'dp.st.' 'prd.DowntimeSnapSecret1234567890a' >"$DOWNTIME_SNAP"
+perl -e '
+  my ($before, $stamp, $down_t, $down_s) = @ARGV;
+  my $now = time();
+  utime($now - 14400, $now - 14400, $before) or exit 1;
+  utime($now - 10800, $now - 10800, $stamp) or exit 1;
+  utime($now - 7200,  $now - 7200,  $down_t) or exit 1;
+  utime($now - 7200,  $now - 7200,  $down_s) or exit 1;
+' "$BEFORE_STAMP_TRACE" "$STAMP" "$DOWNTIME_TRACE" "$DOWNTIME_SNAP"
+OLD_STAMP_MTIME="$(stat -c '%Y' "$STAMP" 2>/dev/null || stat -f '%m' "$STAMP")"
+When run env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" --since-stamp "$STAMP"
+The status should be success
+The output should equal ''
+The contents of file "$BEFORE_STAMP_TRACE" should include 'prestampignored1234567890abcdef'
+The contents of file "$DOWNTIME_TRACE" should include '[REDACTED:openrouter-key]'
+The contents of file "$DOWNTIME_TRACE" should not include 'downtimecatchup1234567890abcdef'
+The contents of file "$DOWNTIME_SNAP" should include '[REDACTED:doppler-token]'
+The contents of file "$DOWNTIME_SNAP" should not include 'DowntimeSnapSecret1234567890a'
+The value "$(stat -c '%Y' "$STAMP" 2>/dev/null || stat -f '%m' "$STAMP")" should not equal "$OLD_STAMP_MTIME"
+End
+
+It 'does not commit --since-stamp when a sweep fails'
+MOCK_BIN="$TEMP_HOME/mock-bin"
+REAL_MKTEMP="$(command -v mktemp)"
+mkdir -p "$MOCK_BIN" "$TEMP_HOME/.pi/agent/sessions/proj" "$TEMP_HOME/.codex/shell_snapshots"
+STAMP="$TEMP_HOME/state/trace-secret-scrub/last-sweep.stamp"
+TRACE="$TEMP_HOME/.pi/agent/sessions/proj/partial-ok.jsonl"
+SNAP="$TEMP_HOME/.codex/shell_snapshots/partial-fail.sh"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'partialoksecret1234567890abcdef' >"$TRACE"
+printf 'export %s=%s%s\n' 'DOPPLER_TOKEN' 'dp.st.' 'prd.PartialFailSnap1234567890abcd' >"$SNAP"
+cat >"$MOCK_BIN/mktemp" <<EOF
+#!/usr/bin/env bash
+case "\$1" in
+*/shell_snapshots/*)
+  exit 1
+  ;;
+esac
+exec "$REAL_MKTEMP" "\$@"
+EOF
+chmod +x "$MOCK_BIN/mktemp"
+When run env HOME="$TEMP_HOME" PATH="$MOCK_BIN:$PATH" bash "$SCRUB_SCRIPT" --since-stamp "$STAMP"
+The status should be failure
+The file "$STAMP" should not be exist
+The contents of file "$TRACE" should include '[REDACTED:openrouter-key]'
+End
+
+It 'rejects combining --since-stamp with --recent-minutes'
+When run env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" --since-stamp "$TEMP_HOME/stamp" --recent-minutes 45
+The status should be failure
+The stderr should include 'cannot be combined'
+End
+
+It 'handles leading-zero TRACES_SCRUB_STAMP_OVERLAP_SECONDS in the no-Perl timestamp fallback'
+NO_PERL_BIN="$TEMP_HOME/no-perl-bin"
+mkdir -p "$NO_PERL_BIN"
+for tool in bash basename chmod date dirname find grep mkdir mktemp mv rm touch; do
+  tool_path="$(command -v "$tool")"
+  ln -s "$tool_path" "$NO_PERL_BIN/$tool"
+done
+STAMP="$TEMP_HOME/state/trace-secret-scrub/last-sweep.stamp"
+BEFORE_EPOCH="$(date +%s)"
+When run env HOME="$TEMP_HOME" PATH="$NO_PERL_BIN" TRACES_SCRUB_STAMP_OVERLAP_SECONDS=08 bash "$SCRUB_SCRIPT" --since-stamp "$STAMP"
+The status should be success
+The output should equal ''
+The file "$STAMP" should be exist
+The value "$(
+  after_epoch="$(date +%s)"
+  stamp_mtime="$(stat -c '%Y' "$STAMP" 2>/dev/null || stat -f '%m' "$STAMP")"
+  if [ "$stamp_mtime" -ge "$((BEFORE_EPOCH - 8))" ] && [ "$stamp_mtime" -le "$((after_epoch - 8))" ]; then
+    printf 'ok'
+  else
+    printf 'bad:%s:%s:%s' "$BEFORE_EPOCH" "$stamp_mtime" "$after_epoch"
+  fi
+)" should equal 'ok'
+End
+
+It 'fails and does not advance --since-stamp when incremental find returns a traversal error'
+MOCK_BIN="$TEMP_HOME/mock-bin"
+REAL_FIND="$(command -v find)"
+mkdir -p "$MOCK_BIN" "$TEMP_HOME/.pi/agent/sessions/proj" "$TEMP_HOME/.codex/shell_snapshots"
+STAMP="$TEMP_HOME/state/trace-secret-scrub/last-sweep.stamp"
+mkdir -p "$(dirname "$STAMP")"
+: >"$STAMP"
+touch -t 202001010000 "$STAMP"
+OLD_STAMP_MTIME="$(stat -c '%Y' "$STAMP" 2>/dev/null || stat -f '%m' "$STAMP")"
+TRACE="$TEMP_HOME/.pi/agent/sessions/proj/find-partial.jsonl"
+SNAP="$TEMP_HOME/.codex/shell_snapshots/after-find-fail.sh"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'findpartialok1234567890abcdefgh' >"$TRACE"
+printf 'export %s=%s%s\n' 'DOPPLER_TOKEN' 'dp.st.' 'prd.AfterFindFailSnap1234567890ab' >"$SNAP"
+cat >"$MOCK_BIN/find" <<EOF
+#!/usr/bin/env bash
+case "\$1" in
+*/.pi/agent/sessions)
+  "$REAL_FIND" "\$@"
+  exit 1
+  ;;
+esac
+exec "$REAL_FIND" "\$@"
+EOF
+chmod +x "$MOCK_BIN/find"
+When run env HOME="$TEMP_HOME" PATH="$MOCK_BIN:$PATH" bash "$SCRUB_SCRIPT" --since-stamp "$STAMP"
+The status should be failure
+The contents of file "$TRACE" should include '[REDACTED:openrouter-key]'
+The contents of file "$TRACE" should not include 'findpartialok1234567890abcdefgh'
+The contents of file "$SNAP" should include '[REDACTED:doppler-token]'
+The contents of file "$SNAP" should not include 'AfterFindFailSnap1234567890ab'
+The value "$(stat -c '%Y' "$STAMP" 2>/dev/null || stat -f '%m' "$STAMP")" should equal "$OLD_STAMP_MTIME"
+End
+
+It 'fails and does not commit --since-stamp when initial rg sweep exits with an error'
+MOCK_BIN="$TEMP_HOME/mock-bin"
+mkdir -p "$MOCK_BIN" "$TEMP_HOME/.pi/agent/sessions/proj"
+STAMP="$TEMP_HOME/state/trace-secret-scrub/last-sweep.stamp"
+cat >"$MOCK_BIN/rg" <<'EOF'
+#!/usr/bin/env bash
+exit 2
+EOF
+chmod +x "$MOCK_BIN/rg"
+When run env HOME="$TEMP_HOME" PATH="$MOCK_BIN:$PATH" bash "$SCRUB_SCRIPT" --since-stamp "$STAMP"
+The status should be failure
+The file "$STAMP" should not be exist
 End
 End
