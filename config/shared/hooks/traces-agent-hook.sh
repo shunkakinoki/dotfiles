@@ -14,6 +14,27 @@
 # shellcheck disable=SC2329
 set -u
 
+# Ensure standard system paths (including NixOS's /run/current-system/sw/bin)
+# are present so ps, ionice, nice, and timeout resolve under minimal service
+# environments.
+append_system_path() {
+  local system_path="${TRACES_HOOK_SYSTEM_PATH-/run/current-system/sw/bin:/usr/bin:/bin}"
+  [ -n "$system_path" ] || return 0
+  local -a dirs=()
+  local dir=""
+  IFS=: read -r -a dirs <<<"$system_path"
+  [ "${#dirs[@]}" -gt 0 ] || return 0
+  for dir in "${dirs[@]}"; do
+    [ -n "$dir" ] || continue
+    case ":${PATH:-}:" in
+    *":${dir}:"*) ;;
+    *) PATH="${PATH:+${PATH}:}${dir}" ;;
+    esac
+  done
+  export PATH
+}
+append_system_path
+
 # Kyber's managed queue owns the hook and its detached uploader together.
 # Other hosts retain the process guard below.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -102,23 +123,33 @@ STALE_KILL_GRACE_SECONDS="${STALE_KILL_GRACE_SECONDS%s}"
 UPLOAD_TIMEOUT_SECONDS="${TRACES_UPLOAD_TIMEOUT_S:-180}"
 UPLOAD_TIMEOUT_SECONDS="${UPLOAD_TIMEOUT_SECONDS%s}"
 TIMEOUT_BIN="$(command -v timeout 2>/dev/null || command -v gtimeout 2>/dev/null || true)"
+IONICE_BIN=""
+if [ "$(uname -s 2>/dev/null || true)" = "Linux" ]; then
+  IONICE_BIN="$(command -v ionice 2>/dev/null || true)"
+fi
+PS_BIN="$(command -v ps 2>/dev/null || true)"
 
 payload="$(cat)"
 
-# The detached `traces share` it spawns inherits this niceness, so it yields
-# the CPU to agents. Sharing a trace that is not yet in the local index (a new
-# session) re-indexes every agent's sessions first: about a core and 1 GB for
-# up to 90s on a Mac. macOS background QoS (`taskpolicy -b`) is too strong:
-# the share then outlives STALE_UPLOAD_SECONDS and never completes.
-# Wrap `traces hook agent` with a bounded timeout (SIGTERM followed by SIGKILL)
-# when `timeout`/`gtimeout` is available; detached `traces share` children are
-# bounded separately by `watch_new_uploads`.
+# The detached `traces share` it spawns inherits this niceness (and idle I/O
+# class on Linux), so it yields CPU and disk I/O to agents. Sharing a trace
+# that is not yet in the local index (a new session) re-indexes every agent's
+# sessions first: about a core and 1 GB for up to 90s on a Mac. macOS
+# background QoS (`taskpolicy -b`) is too strong: the share then outlives
+# STALE_UPLOAD_SECONDS and never completes. Wrap `traces hook agent` with a
+# bounded timeout (SIGTERM followed by SIGKILL) when `timeout`/`gtimeout` is
+# available; detached `traces share` children are bounded separately by
+# `watch_new_uploads`.
 run_hook() {
+  local -a cmd=()
   if [ -n "$TIMEOUT_BIN" ] && [ "$UPLOAD_TIMEOUT_SECONDS" -gt 0 ] 2>/dev/null; then
-    printf '%s' "$payload" | "$TIMEOUT_BIN" -k "${STALE_KILL_GRACE_SECONDS}s" "${UPLOAD_TIMEOUT_SECONDS}s" nice -n 19 "$traces_bin" hook agent "$event" "$@" || true
-  else
-    printf '%s' "$payload" | nice -n 19 "$traces_bin" hook agent "$event" "$@" || true
+    cmd+=("$TIMEOUT_BIN" -k "${STALE_KILL_GRACE_SECONDS}s" "${UPLOAD_TIMEOUT_SECONDS}s")
   fi
+  if [ -n "$IONICE_BIN" ]; then
+    cmd+=("$IONICE_BIN" -c 3)
+  fi
+  cmd+=(nice -n 19 "$traces_bin" hook agent "$event" "$@")
+  printf '%s' "$payload" | "${cmd[@]}" || true
 }
 
 case "$event" in
@@ -131,6 +162,10 @@ esac
 
 parse_payload_meta
 scrub_before_trace "$event" "$@"
+
+# Fail closed if ps is unavailable: without process inspection we cannot
+# enforce MAX_INFLIGHT_UPLOADS, same-trace deduplication, or stale reaping.
+[ -n "$PS_BIN" ] && [ -x "$PS_BIN" ] || exit 0
 
 # Hook commands are async and can enter this wrapper concurrently. Without an
 # atomic admission lock, every invocation can observe the same empty process
@@ -199,8 +234,15 @@ fi
 
 # One line per hook-triggered upload owned by this user: pid, elapsed seconds,
 # trace id. `etime` is the portable elapsed column ([[dd-]hh:]mm:ss).
+# Returns non-zero if ps is unavailable or fails so admission fails closed.
 list_uploads() {
-  ps -U "$(id -un)" -o pid=,etime=,args= 2>/dev/null | awk '
+  [ -n "$PS_BIN" ] && [ -x "$PS_BIN" ] || return 1
+  local user=""
+  user="$(id -un 2>/dev/null)" || return 1
+  [ -n "$user" ] || return 1
+  local ps_output=""
+  ps_output="$("$PS_BIN" -ww -U "$user" -o pid=,etime=,args= 2>/dev/null)" || return 1
+  printf '%s\n' "$ps_output" | awk '
     function elapsed_seconds(value, days, fields, count, seconds, i) {
       days = 0
       if (index(value, "-")) {
@@ -222,6 +264,8 @@ is_traces_upload_pid() {
   local target_pid="$1"
   local expected_trace="${2:-}"
   local min_elapsed="${3:-0}"
+  local uploads=""
+  uploads="$(list_uploads)" || return 1
   local pid elapsed upload_trace
   while read -r pid elapsed upload_trace; do
     [ -n "${pid:-}" ] || continue
@@ -234,7 +278,7 @@ is_traces_upload_pid() {
       fi
     fi
   done <<EOF
-$(list_uploads)
+$uploads
 EOF
   return 1
 }
@@ -301,6 +345,8 @@ schedule_upload_timeout() {
 
 watch_new_uploads() {
   [ "$UPLOAD_TIMEOUT_SECONDS" -gt 0 ] 2>/dev/null || return 0
+  local uploads=""
+  uploads="$(list_uploads)" || return 0
   local pid _ upload_trace
   while read -r pid _ upload_trace; do
     [ -n "${pid:-}" ] || continue
@@ -309,9 +355,12 @@ watch_new_uploads() {
     esac
     schedule_upload_timeout "$pid" "$upload_trace" "$UPLOAD_TIMEOUT_SECONDS" "$STALE_KILL_GRACE_SECONDS"
   done <<EOF
-$(list_uploads)
+$uploads
 EOF
 }
+
+inflight_uploads=""
+inflight_uploads="$(list_uploads)" || exit 0
 
 pre_existing_pids=" "
 other_inflight=0
@@ -336,7 +385,7 @@ while read -r pid elapsed upload_trace; do
   fi
   other_inflight=$((other_inflight + 1))
 done <<EOF
-$(list_uploads)
+$inflight_uploads
 EOF
 
 if [ "$event" = "session-end" ]; then
