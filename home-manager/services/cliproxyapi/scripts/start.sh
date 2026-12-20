@@ -751,6 +751,16 @@ if [ -f "$TEMPLATE" ]; then
     ;;
   esac
 
+  surplus_bulk_primary_max_keys="${SURPLUS_BULK_PRIMARY_MAX_KEYS:-3}"
+  if [[ ! $surplus_bulk_primary_max_keys =~ ^[1-9][0-9]*$ ]]; then
+    echo "ERROR: SURPLUS_BULK_PRIMARY_MAX_KEYS must be a positive integer, got: ${surplus_bulk_primary_max_keys}" >&2
+    exit 1
+  fi
+  surplus_bulk_primary_prefixes="SURPLUS_BULK_API_KEY"
+  if [ -n "${SURPLUS_BULK_PRIMARY_API_KEYS:-${SURPLUS_BULK_PRIMARY_API_KEY:-}}" ] || [ -n "$(compgen -v SURPLUS_BULK_PRIMARY_API_KEY_ || true)" ]; then
+    surplus_bulk_primary_prefixes="SURPLUS_BULK_PRIMARY_API_KEY"
+  fi
+
   old_umask="$(umask)"
   umask 077
   RENDERED_CONFIG="$CONFIG.rendered"
@@ -761,7 +771,7 @@ if [ -f "$TEMPLATE" ]; then
     render_api_key_entries __OLLAMA_API_KEY_ENTRIES__ "${OLLAMA_API_KEYS:-},${OLLAMA_API_KEY:-}" ollama-cloud |
     render_api_key_entries __SURPLUS_API_KEY_ENTRIES__ "${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}" "" "SURPLUS_API_KEY:SURPLUS_BULK_API_KEY:SURPLUS_DEEPSEEK_API_KEY" |
     render_api_key_entries __SURPLUS_BULK_API_KEY_ENTRIES__ "${SURPLUS_BULK_API_KEYS:-${SURPLUS_BULK_API_KEY:-${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}}}" "" "SURPLUS_BULK_API_KEY" |
-    render_api_key_entries __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__ "${SURPLUS_BULK_API_KEYS:-${SURPLUS_BULK_API_KEY:-${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}}}" "" "SURPLUS_BULK_API_KEY" "" 1 |
+    render_api_key_entries __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__ "${SURPLUS_BULK_PRIMARY_API_KEYS:-${SURPLUS_BULK_PRIMARY_API_KEY:-${SURPLUS_BULK_API_KEYS:-${SURPLUS_BULK_API_KEY:-${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}}}}}" "" "$surplus_bulk_primary_prefixes" "" "$surplus_bulk_primary_max_keys" |
     render_api_key_entries __SURPLUS_DEEPSEEK_API_KEY_ENTRIES__ "${SURPLUS_DEEPSEEK_API_KEYS:-${SURPLUS_DEEPSEEK_API_KEY:-${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}}}" "" "SURPLUS_DEEPSEEK_API_KEY:SURPLUS_BULK_API_KEY" |
     render_api_key_entries __FREELLMAPI_API_KEY_ENTRIES__ "${FREELLMAPI_API_KEYS:-${FREELLMAPI_API_KEY:-}}" "" "FREELLMAPI_API_KEY" "omit-provider" |
     render_secret_placeholders |

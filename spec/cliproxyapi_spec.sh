@@ -1689,7 +1689,7 @@ print("free-only alias and zero-price boundary verified")
 PY
 }
 
-It 'caps render_api_key_entries to max_keys deduplicated entries and renders one primary key across all Surplus bulk tiers'
+It 'caps render_api_key_entries to max_keys deduplicated entries and renders the bounded multi-account primary pool across all Surplus bulk tiers'
 When run bash -c '
   source <(sed -n "/^render_api_key_entries() {/,/^}/p" "'"$SCRIPT"'" | sed "s|@jq@|jq|g; s|@awk@|awk|g")
   out1=$(render_api_key_entries __TEST_KEYS__ " , first-key , first-key , second-key , third-key " "" "" "" 1 <<<'\''    api-key-entries: __TEST_KEYS__'\'')
@@ -1701,17 +1701,41 @@ When run bash -c '
 
   cp -f "$PWD/config/cliproxyapi/config.template.yaml" "$1/.cli-proxy-api/config.template.yaml"
   printf "%s\n" "SURPLUS_BULK_API_KEYS=BULK_1,BULK_2,BULK_3,BULK_4,BULK_5" >"$1/dotfiles/.env"
-  env -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_API_KEY HOME="$1" bash "$1/start.sh" render || exit 1
+  env -u SURPLUS_BULK_PRIMARY_MAX_KEYS -u SURPLUS_BULK_PRIMARY_API_KEYS -u SURPLUS_BULK_PRIMARY_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_API_KEY HOME="$1" bash "$1/start.sh" render || exit 1
   ruby -ryaml -e '\''
     doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
     by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
     %w[surplus-bulk surplus-bulk-cooled surplus-bulk-min98 surplus-bulk-min97 surplus-bulk-fallback surplus-deepseek-bulk-fallback].each do |name|
       keys = by_name.fetch(name).fetch("api-key-entries").map { |e| e.fetch("api-key") }
-      abort "#{name} expected [BULK_1], got #{keys.inspect}" unless keys == ["BULK_1"]
+      abort "#{name} expected [BULK_1, BULK_2, BULK_3], got #{keys.inspect}" unless keys == %w[BULK_1 BULK_2 BULK_3]
     end
   '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
   ! grep -Fq "__SURPLUS_BULK_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml" &&
-  ! grep -Fq "__SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml"
+  ! grep -Fq "__SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml" || exit 1
+
+  printf "%s\n" "SURPLUS_BULK_API_KEYS=BULK_1,BULK_2,BULK_3,BULK_4" "SURPLUS_BULK_PRIMARY_MAX_KEYS=2" >"$1/dotfiles/.env"
+  env -u SURPLUS_BULK_PRIMARY_MAX_KEYS -u SURPLUS_BULK_PRIMARY_API_KEYS -u SURPLUS_BULK_PRIMARY_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_API_KEY HOME="$1" bash "$1/start.sh" render || exit 1
+  ruby -ryaml -e '\''
+    doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
+    by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
+    keys = by_name.fetch("surplus-bulk").fetch("api-key-entries").map { |e| e.fetch("api-key") }
+    abort "expected [BULK_1, BULK_2], got #{keys.inspect}" unless keys == %w[BULK_1 BULK_2]
+  '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
+
+  printf "%s\n" "SURPLUS_BULK_API_KEYS=BULK_1,BULK_2,BULK_3" "SURPLUS_BULK_PRIMARY_API_KEYS=ACCT1_KEY,ACCT2_KEY" >"$1/dotfiles/.env"
+  env -u SURPLUS_BULK_PRIMARY_MAX_KEYS -u SURPLUS_BULK_PRIMARY_API_KEYS -u SURPLUS_BULK_PRIMARY_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_API_KEY HOME="$1" bash "$1/start.sh" render || exit 1
+  ruby -ryaml -e '\''
+    doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
+    by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
+    keys = by_name.fetch("surplus-bulk").fetch("api-key-entries").map { |e| e.fetch("api-key") }
+    abort "expected [ACCT1_KEY, ACCT2_KEY], got #{keys.inspect}" unless keys == %w[ACCT1_KEY ACCT2_KEY]
+  '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
+
+  printf "%s\n" "SURPLUS_BULK_PRIMARY_MAX_KEYS=0" >"$1/dotfiles/.env"
+  if env -u SURPLUS_BULK_PRIMARY_MAX_KEYS -u SURPLUS_BULK_PRIMARY_API_KEYS -u SURPLUS_BULK_PRIMARY_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_API_KEY HOME="$1" bash "$1/start.sh" render 2>/dev/null; then
+    echo "expected non-positive SURPLUS_BULK_PRIMARY_MAX_KEYS to fail" >&2
+    exit 1
+  fi
 ' _ "$TEMP_HOME"
 The status should be success
 End
@@ -1748,11 +1772,11 @@ min99_liquid_floors = %w[
 liquid_floors = %w[
   surplus-bulk
   surplus-bulk-cooled
-  surplus-bulk-min98
-  surplus-bulk-min97
   surplus-bulk-fallback
 ]
 supply_cooldown_503_matches = {
+  "surplus-bulk-min98" => %w[minimum_discount_supply_cooldown no_healthy_sellers no_healthy_trusted_sellers],
+  "surplus-bulk-min97" => %w[minimum_discount_supply_cooldown no_healthy_sellers no_healthy_trusted_sellers],
   "surplus-deepseek-bulk-fallback" => %w[minimum_discount_supply_cooldown],
 }
 %w[config.tpl.yaml config.template.yaml].each do |file|
@@ -1807,6 +1831,7 @@ supply_cooldown_503_matches = {
     "Request blocked by content filter",
     "exceeds maximum size for content filtering",
   ]
+  denied_403 = %w[PERMISSION_DENIED ACCESS_DENIED]
   %w[openrouter-free openrouter-free-2 openrouter-free-3 openrouter-free-4 openrouter-free-fallback].each do |name|
     provider = config.fetch("openai-compatibility").find { |p| p.fetch("name") == name }
     abort "#{file}: missing provider #{name}" unless provider
@@ -1815,9 +1840,6 @@ supply_cooldown_503_matches = {
     abort "#{file} #{name}: expected matcher-backed 403 rules" if r403.empty?
     if r403.any? { |r| Array(r["match"]).empty? && Array(r["match-regexr"]).empty? }
       abort "#{file} #{name}: bare status 403 rule without match/match-regexr is silently dropped by CLIProxyAPI"
-    end
-    if r403.any? { |r| %w[continue-and-cooldown stop-and-cooldown].include?(r["action"]) }
-      abort "#{file} #{name}: 403 must never cool down openrouter-free provider auth"
     end
     cf_idx = rules.index do |r|
       r["status"] == 403 &&
@@ -1830,6 +1852,19 @@ supply_cooldown_503_matches = {
         r["action"] == "continue"
     end
     abort "#{file} #{name}: expected content-filter 403 stop ahead of catch-all 403 continue" unless cf_idx && catchall_idx && cf_idx < catchall_idx
+    if name == "openrouter-free-fallback"
+      denied_idx = rules.index do |r|
+        r["status"] == 403 &&
+          r["match"] == denied_403 &&
+          r["action"] == "continue-and-cooldown"
+      end
+      abort "#{file} #{name}: expected 403 PERMISSION_DENIED/ACCESS_DENIED cooldown between content-filter stop and catch-all continue" unless denied_idx && cf_idx < denied_idx && denied_idx < catchall_idx
+      if r403.any? { |r| %w[continue-and-cooldown stop-and-cooldown].include?(r["action"]) && r["match"] != denied_403 }
+        abort "#{file} #{name}: only 403 PERMISSION_DENIED/ACCESS_DENIED may cool down"
+      end
+    elsif r403.any? { |r| %w[continue-and-cooldown stop-and-cooldown].include?(r["action"]) }
+      abort "#{file} #{name}: 403 must never cool down openrouter-free provider auth"
+    end
   end
   %w[openrouter openrouter-presets].each do |name|
     provider = config.fetch("openai-compatibility").find { |p| p.fetch("name") == name }
@@ -1991,6 +2026,12 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     printf "%s\n" "$section" | grep -A2 "status: 502" | grep -Fq "action: \"continue\"" || { echo "missing 502 continue in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A2 "status: 503" | grep -Fq "action: \"continue\"" || { echo "missing generic 503 continue in $file $provider"; exit 1; }
     case "$provider" in
+      surplus-bulk-min98|surplus-bulk-min97)
+        printf "%s\n" "$section" | grep -A6 "status: 503" | grep -Fq "minimum_discount_supply_cooldown" || { echo "missing 503 supply cooldown match in $file $provider"; exit 1; }
+        printf "%s\n" "$section" | grep -A6 "status: 503" | grep -Fq "no_healthy_sellers" || { echo "missing 503 no_healthy_sellers cooldown match in $file $provider"; exit 1; }
+        printf "%s\n" "$section" | grep -A6 "status: 503" | grep -Fq "no_healthy_trusted_sellers" || { echo "missing 503 no_healthy_trusted_sellers cooldown match in $file $provider"; exit 1; }
+        printf "%s\n" "$section" | grep -A6 "status: 503" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 503 supply cooldown action in $file $provider"; exit 1; }
+        ;;
       surplus-deepseek-bulk-fallback)
         printf "%s\n" "$section" | grep -A5 "status: 503" | grep -Fq "minimum_discount_supply_cooldown" || { echo "missing 503 supply cooldown match in $file $provider"; exit 1; }
         printf "%s\n" "$section" | grep -A5 "status: 503" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 503 supply cooldown action in $file $provider"; exit 1; }
@@ -2206,7 +2247,7 @@ doc = YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true)
 max_routes_per_model = 3
 max_fallbacks_per_model = 1
 max_attempts_per_model = 3
-max_uncooled_routes_per_model = 3
+max_uncooled_routes_per_model = 1
 
 route_counts = Hash.new(0)
 fallback_counts = Hash.new(0)
@@ -2225,7 +2266,7 @@ doc.fetch("openai-compatibility").each do |provider|
     elsif keys.is_a?(Array) && keys.size == 1
       1
     else
-      abort "anti-amplification violated on #{name}: must bind single primary key (__SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__), got #{keys.inspect}"
+      abort "anti-amplification violated on #{name}: must bind bounded primary key pool (__SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__), got #{keys.inspect}"
     end
 
   retry_count = provider.fetch("request-retry", 0).to_i
@@ -2242,8 +2283,19 @@ doc.fetch("openai-compatibility").each do |provider|
       r["action"] == "continue-and-cooldown" &&
       Array(r["match"]).include?("minimum_discount_supply_cooldown")
   end
+  stepdown_503_idx = rules.index do |r|
+    r["status"] == 503 &&
+      r["action"] == "continue-and-cooldown" &&
+      %w[minimum_discount_supply_cooldown no_healthy_sellers no_healthy_trusted_sellers].all? { |m| Array(r["match"]).include?(m) }
+  end
   gen_503_idx = rules.index { |r| r["status"] == 503 && r["match"].nil? && Array(r["match-regexr"]).include?(".*") && r["action"] == "continue" }
   cools_503_supply = !!(supply_503_idx && gen_503_idx && supply_503_idx < gen_503_idx)
+  cools_503_stepdown = !!(stepdown_503_idx && gen_503_idx && stepdown_503_idx < gen_503_idx)
+
+  if name == "surplus-bulk-min98" || name == "surplus-bulk-min97"
+    abort "anti-amplification violated on #{name}: step-down tier must cool down on dry 404 errors" unless cools_dry_404
+    abort "anti-amplification violated on #{name}: step-down tier must cool down on 503 supply/seller shortages ahead of generic 503 continue" unless cools_503_stepdown
+  end
 
   if name.include?("fallback") && !name.start_with?("surplus-bulk")
     abort "anti-amplification violated on #{name}: cross-model fallback must cool down on dry 404 errors" unless cools_dry_404
@@ -2287,9 +2339,9 @@ The status should be success
 The output should be blank
 End
 
-It 'rejects Surplus configs that reintroduce sharded keys, non-zero retries, uncooled fallbacks, or stacked fan-out'
+It 'rejects Surplus configs that reintroduce sharded keys, non-zero retries, uncooled fallbacks, uncooled step-downs, or stacked fan-out'
 check_surplus_anti_amplification_rejection() {
-  local tmp_cfg rc1=0 rc2=0 rc3=0 rc4=0 rc5=0 rc6=0
+  local tmp_cfg rc1=0 rc2=0 rc3=0 rc4=0 rc5=0 rc6=0 rc7=0
   tmp_cfg=$(mktemp)
   cat >"$tmp_cfg" <<'YAML'
 openai-compatibility:
@@ -2324,6 +2376,7 @@ openai-compatibility:
         match: ["minimum_discount_supply_cooldown"]
         action: "continue-and-cooldown"
       - status: 503
+        match-regexr: [".*"]
         action: "continue"
     models:
       - name: "qwen3-235b-a22b-2507"
@@ -2343,6 +2396,7 @@ openai-compatibility:
         match: ["minimum_discount_supply_cooldown"]
         action: "continue-and-cooldown"
       - status: 503
+        match-regexr: [".*"]
         action: "continue"
     models:
       - name: "qwen3-235b-a22b-2507"
@@ -2358,6 +2412,7 @@ openai-compatibility:
         match: ["minimum_discount_supply_cooldown"]
         action: "continue-and-cooldown"
       - status: 503
+        match-regexr: [".*"]
         action: "continue"
     models:
       - name: "gemma-4-31b-it"
@@ -2374,6 +2429,7 @@ openai-compatibility:
         match: ["minimum_discount_not_met", "no_healthy_sellers", "no_healthy_trusted_sellers"]
         action: "continue-and-cooldown"
       - status: 503
+        match-regexr: [".*"]
         action: "continue"
     models:
       - name: "qwen3-235b-a22b-2507"
@@ -2387,6 +2443,7 @@ openai-compatibility:
     api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     request-scoped-errors:
       - status: 503
+        match-regexr: [".*"]
         action: "continue"
     models:
       - name: "openai-gpt-oss-20b"
@@ -2395,7 +2452,14 @@ openai-compatibility:
     request-retry: 0
     api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     request-scoped-errors:
+      - status: 404
+        match: ["minimum_discount_not_met", "no_healthy_sellers", "no_healthy_trusted_sellers"]
+        action: "continue-and-cooldown"
       - status: 503
+        match: ["minimum_discount_supply_cooldown"]
+        action: "continue-and-cooldown"
+      - status: 503
+        match-regexr: [".*"]
         action: "continue"
     models:
       - name: "openai-gpt-oss-20b"
@@ -2404,7 +2468,14 @@ openai-compatibility:
     request-retry: 0
     api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     request-scoped-errors:
+      - status: 404
+        match: ["minimum_discount_not_met", "no_healthy_sellers", "no_healthy_trusted_sellers"]
+        action: "continue-and-cooldown"
       - status: 503
+        match: ["minimum_discount_supply_cooldown", "no_healthy_sellers", "no_healthy_trusted_sellers"]
+        action: "continue-and-cooldown"
+      - status: 503
+        match-regexr: [".*"]
         action: "continue"
     models:
       - name: "openai-gpt-oss-20b"
@@ -2413,24 +2484,49 @@ openai-compatibility:
     request-retry: 0
     api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     request-scoped-errors:
+      - status: 404
+        match: ["minimum_discount_not_met", "no_healthy_sellers", "no_healthy_trusted_sellers"]
+        action: "continue-and-cooldown"
       - status: 503
+        match: ["minimum_discount_supply_cooldown"]
+        action: "continue-and-cooldown"
+      - status: 503
+        match-regexr: [".*"]
         action: "continue"
     models:
       - name: "openai-gpt-oss-20b"
         alias: "openai-gpt-oss-20b"
 YAML
   check_surplus_anti_amplification "$tmp_cfg" || rc6=$?
+  cat >"$tmp_cfg" <<'YAML'
+openai-compatibility:
+  - name: "surplus-bulk-min98"
+    request-retry: 0
+    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
+    request-scoped-errors:
+      - status: 404
+        match: ["minimum_discount_not_met", "no_healthy_sellers", "no_healthy_trusted_sellers"]
+        action: "continue-and-cooldown"
+      - status: 503
+        match-regexr: [".*"]
+        action: "continue"
+    models:
+      - name: "openai-gpt-oss-20b"
+        alias: "openai-gpt-oss-20b"
+YAML
+  check_surplus_anti_amplification "$tmp_cfg" || rc7=$?
   rm -f "$tmp_cfg"
-  [ "$rc1" -ne 0 ] && [ "$rc2" -ne 0 ] && [ "$rc3" -ne 0 ] && [ "$rc4" -ne 0 ] && [ "$rc5" -ne 0 ] && [ "$rc6" -ne 0 ]
+  [ "$rc1" -ne 0 ] && [ "$rc2" -ne 0 ] && [ "$rc3" -ne 0 ] && [ "$rc4" -ne 0 ] && [ "$rc5" -ne 0 ] && [ "$rc6" -ne 0 ] && [ "$rc7" -ne 0 ]
 }
 When call check_surplus_anti_amplification_rejection
 The status should be success
-The stderr should include 'must bind single primary key'
+The stderr should include 'must bind bounded primary key pool'
 The stderr should include 'request-retry must be 0'
 The stderr should include 'cross-model fallback must cool down on dry 404 errors'
 The stderr should include '2 cross-model fallback routes > 1'
 The stderr should include 'cross-model fallback must cool down on 503 minimum_discount_supply_cooldown ahead of generic 503 continue'
 The stderr should include '4 active Surplus routes > 3'
+The stderr should include 'step-down tier must cool down on 503 supply/seller shortages ahead of generic 503 continue'
 End
 
 It 'renders FreeLLMAPI credentials with default loopback base URL and direct proxy when configured'
