@@ -1341,12 +1341,12 @@ openrouter-free-4
 openrouter
 freellmapi
 freellmapi-fallback
-nvidia-free
-openrouter-free-fallback
-nvidia-free-2
 nvidia-free-3
 nvidia-free-4
+nvidia-free-2
 nvidia-free-5
+openrouter-free-fallback
+nvidia-free
 z-ai
 kimi
 qwen
@@ -1668,7 +1668,7 @@ for provider, prio, model in expected_tiers:
         assert aliases == ["priority:free", "free"], (provider, aliases)
 
 fallback_block = re.search(r'^  - name: "openrouter-free-fallback"\n(.*?)(?=^  - name: )', text, re.M | re.S).group(1)
-assert 'priority: 95' in fallback_block
+assert 'priority: 92' in fallback_block
 assert 'alias: "priority:free"' not in fallback_block
 assert set(re.findall(r'^      - name: "([^"]+)"', fallback_block, re.M)) == {"openrouter/free"}
 assert re.findall(r'^        alias: "([^"]+)"', fallback_block, re.M) == [
@@ -1957,6 +1957,10 @@ supply_cooldown_503_matches = {
     end
     abort "#{file} #{name}: expected content-filter 403 stop ahead of catch-all 403 continue" unless cf_idx && catchall_idx && cf_idx < catchall_idx
     if name == "openrouter-free-fallback"
+      abort "#{file} #{name}: expected priority 92, got #{provider["priority"]}" unless provider["priority"] == 92
+      has_500 = rules.any? { |r| r["status"] == 500 && Array(r["match-regexr"]).include?(".*") && r["action"] == "continue" }
+      has_529 = rules.any? { |r| r["status"] == 529 && Array(r["match-regexr"]).include?(".*") && r["action"] == "continue" }
+      abort "#{file} #{name}: expected transient 500/529 continue rules" unless has_500 && has_529
       denied_idx = rules.index do |r|
         r["status"] == 403 &&
           r["match"] == denied_403 &&
@@ -1969,11 +1973,11 @@ supply_cooldown_503_matches = {
     end
   end
   nvidia_free_expected = {
-    "nvidia-free" => { priority: 96, model: "qwen/qwen4-35b-a3b" },
+    "nvidia-free-3" => { priority: 96, model: "poolside/laguna-xs-2.1" },
+    "nvidia-free-4" => { priority: 95, model: "thinkingmachines/inkling-2-small" },
     "nvidia-free-2" => { priority: 94, model: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning" },
-    "nvidia-free-3" => { priority: 93, model: "poolside/laguna-xs-2.1" },
-    "nvidia-free-4" => { priority: 92, model: "thinkingmachines/inkling-2-small" },
-    "nvidia-free-5" => { priority: 91, model: "thinkingmachines/inkling-2-mini" },
+    "nvidia-free-5" => { priority: 93, model: "thinkingmachines/inkling-2-mini" },
+    "nvidia-free" => { priority: 91, model: "qwen/qwen4-35b-a3b" },
   }
   nvidia_filter_params = %w[provider prompt_cache_key reasoning include_reasoning route transforms usage]
   safety_422 = ["input rejected by content safety screening", "content safety screening"]
@@ -1999,9 +2003,12 @@ supply_cooldown_503_matches = {
     has_401 = rules.any? { |r| r["status"] == 401 && Array(r["match-regexr"]).include?(".*") && r["action"] == "continue-and-cooldown" }
     has_402 = rules.any? { |r| r["status"] == 402 && Array(r["match-regexr"]).include?(".*") && r["action"] == "continue-and-cooldown" }
     has_429 = rules.any? { |r| r["status"] == 429 && Array(r["match-regexr"]).include?(".*") && r["action"] == "continue" }
+    has_500 = rules.any? { |r| r["status"] == 500 && Array(r["match-regexr"]).include?(".*") && r["action"] == "continue" }
     has_502 = rules.any? { |r| r["status"] == 502 && Array(r["match-regexr"]).include?(".*") && r["action"] == "continue" }
     has_503 = rules.any? { |r| r["status"] == 503 && Array(r["match-regexr"]).include?(".*") && r["action"] == "continue" }
-    abort "#{file} #{name}: expected permanent 401/402 continue-and-cooldown and transient 429/502/503 continue" unless has_401 && has_402 && has_429 && has_502 && has_503
+    has_504 = rules.any? { |r| r["status"] == 504 && Array(r["match-regexr"]).include?(".*") && r["action"] == "continue" }
+    has_529 = rules.any? { |r| r["status"] == 529 && Array(r["match-regexr"]).include?(".*") && r["action"] == "continue" }
+    abort "#{file} #{name}: expected permanent 401/402 continue-and-cooldown and transient 429/500/502/503/504/529 continue" unless has_401 && has_402 && has_429 && has_500 && has_502 && has_503 && has_504 && has_529
     has_filter = payload_filters.any? do |f|
       Array(f["models"]).any? { |m| m["name"] == spec[:model] && m["protocol"] == "openai" } &&
         nvidia_filter_params.all? { |p| Array(f["params"]).include?(p) }
@@ -2104,14 +2111,16 @@ expected_bulk_spillover = {
     abort "#{file} #{name}: expected matcher-backed 429 continue/continue-and-cooldown rule" unless ok_429
   end
 
-  # Verify openrouter-free-fallback carries $0 openrouter/free spillover aliases strictly below Surplus primary/step-down and FreeLLMAPI.
+  # Verify openrouter-free-fallback carries $0 openrouter/free spillover aliases strictly below Surplus primary/step-down, FreeLLMAPI, and the 4 primary NIM pools, and strictly above tail nvidia-free.
   fb = by_name.fetch("openrouter-free-fallback")
   abort "#{file}: openrouter-free-fallback must stay enabled" if fb["disabled"] == true
   fb_prio = fb.fetch("priority")
-  %w[surplus-bulk surplus-bulk-cooled surplus-bulk-min98 surplus-bulk-min97 freellmapi freellmapi-fallback].each do |higher|
+  %w[surplus-bulk surplus-bulk-cooled surplus-bulk-min98 surplus-bulk-min97 freellmapi freellmapi-fallback nvidia-free-3 nvidia-free-4 nvidia-free-2 nvidia-free-5].each do |higher|
     higher_prio = by_name.fetch(higher).fetch("priority")
     abort "#{file}: openrouter-free-fallback priority #{fb_prio} must be strictly below #{higher} (#{higher_prio})" unless fb_prio < higher_prio
   end
+  tail_nim_prio = by_name.fetch("nvidia-free").fetch("priority")
+  abort "#{file}: openrouter-free-fallback priority #{fb_prio} must be strictly above nvidia-free (#{tail_nim_prio})" unless fb_prio > tail_nim_prio
   models = fb.fetch("models")
   expected_bulk_spillover.fetch(file).each do |alias_id|
     unless models.any? { |m| m["name"] == "openrouter/free" && m["alias"] == alias_id }
@@ -2211,6 +2220,8 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
   printf "%s\n" "$or_free_fb" | grep -A2 "status: 403" | grep -Fq "match-regexr: [\".*\"]" || { echo "missing 403 catch-all matcher in $file openrouter-free-fallback"; exit 1; }
   printf "%s\n" "$or_free_fb" | grep -A2 "status: 403" | grep -Fq "action: \"continue\"" || { echo "missing 403 continue in $file openrouter-free-fallback"; exit 1; }
   printf "%s\n" "$or_free_fb" | grep -A2 "status: 404" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 404 cooldown in $file openrouter-free-fallback"; exit 1; }
+  printf "%s\n" "$or_free_fb" | grep -A2 "status: 500" | grep -Fq "action: \"continue\"" || { echo "missing 500 continue in $file openrouter-free-fallback"; exit 1; }
+  printf "%s\n" "$or_free_fb" | grep -A2 "status: 529" | grep -Fq "action: \"continue\"" || { echo "missing 529 continue in $file openrouter-free-fallback"; exit 1; }
   for provider in openrouter-free openrouter-free-2 openrouter-free-3 openrouter-free-4 openrouter-free-fallback; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     printf "%s\n" "$section" | grep -A4 "status: 403" | grep -Fq "exceeds maximum size for content filtering" || { echo "missing 403 max-size match in $file $provider"; exit 1; }
@@ -2792,7 +2803,7 @@ The output should not include '__NVIDIA_API_KEY_ENTRIES__'
 The status should be success
 End
 
-It 'renders nvidia-free through nvidia-free-5 pools with direct proxy, 422 safety failover, and non-NIM payload filters'
+It 'renders nvidia-free through nvidia-free-5 and openrouter-free-fallback pools with direct proxy, 422/500/529 failover, and non-NIM payload filters'
 cp "$PWD/config/cliproxyapi/config.template.yaml" "$TEMP_HOME/.cli-proxy-api/config.template.yaml"
 printf '%s\n' 'NVIDIA_API_KEYS=' 'NVIDIA_API_KEY=nim-free-key' >"$TEMP_HOME/dotfiles/.env"
 When run bash -c '
@@ -2804,11 +2815,11 @@ When run bash -c '
     expected_params = %w[provider prompt_cache_key reasoning include_reasoning route transforms usage]
     safety_422 = ["input rejected by content safety screening", "content safety screening"]
     {
-      "nvidia-free" => [96, "qwen/qwen4-35b-a3b"],
+      "nvidia-free-3" => [96, "poolside/laguna-xs-2.1"],
+      "nvidia-free-4" => [95, "thinkingmachines/inkling-2-small"],
       "nvidia-free-2" => [94, "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"],
-      "nvidia-free-3" => [93, "poolside/laguna-xs-2.1"],
-      "nvidia-free-4" => [92, "thinkingmachines/inkling-2-small"],
-      "nvidia-free-5" => [91, "thinkingmachines/inkling-2-mini"],
+      "nvidia-free-5" => [93, "thinkingmachines/inkling-2-mini"],
+      "nvidia-free" => [91, "qwen/qwen4-35b-a3b"],
     }.each do |name, (prio, model)|
       p = by_name.fetch(name)
       abort "wrong priority on #{name}" unless p["priority"] == prio
@@ -2821,12 +2832,21 @@ When run bash -c '
           r["action"] == "continue"
       end
       abort "missing rendered 422 content-safety continue rule on #{name}" unless has_safety_422
+      has_500 = rules.any? { |r| r["status"] == 500 && Array(r["match-regexr"]).include?(".*") && r["action"] == "continue" }
+      has_529 = rules.any? { |r| r["status"] == 529 && Array(r["match-regexr"]).include?(".*") && r["action"] == "continue" }
+      abort "missing rendered 500/529 continue rules on #{name}" unless has_500 && has_529
       has_filter = filters.any? do |f|
         Array(f["models"]).any? { |m| m["name"] == model && m["protocol"] == "openai" } &&
           expected_params.all? { |param| Array(f["params"]).include?(param) }
       end
       abort "missing rendered payload.filter for #{model}" unless has_filter
     end
+    fb = by_name.fetch("openrouter-free-fallback")
+    abort "wrong priority on openrouter-free-fallback: #{fb["priority"]}" unless fb["priority"] == 92
+    fb_rules = Array(fb["request-scoped-errors"])
+    fb_500 = fb_rules.any? { |r| r["status"] == 500 && Array(r["match-regexr"]).include?(".*") && r["action"] == "continue" }
+    fb_529 = fb_rules.any? { |r| r["status"] == 529 && Array(r["match-regexr"]).include?(".*") && r["action"] == "continue" }
+    abort "missing rendered 500/529 continue rules on openrouter-free-fallback" unless fb_500 && fb_529
   '\'' "$1/.cli-proxy-api/config.yaml" &&
   ! grep -Fq "__NVIDIA_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml"
 ' _ "$TEMP_HOME"
