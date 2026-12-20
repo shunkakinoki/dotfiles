@@ -155,9 +155,11 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
    fallback route per concrete model (with `surplus-bulk*` step-down tiers
    using `disable-cooling: true` and `action: "continue"` on transient dry
    `404` and `503` supply/seller shortages so `/min99 -> /min98 -> /min97`
-   always steps down without cooling out the provider, while cross-model
-   fallback tiers cool on both dry `404` and `503`
-   `minimum_discount_supply_cooldown`), and bound total active Surplus routes
+   always steps down without cooling out the provider, the active DeepSeek
+   cross-model fallback `surplus-deepseek-bulk-fallback` cooling on both dry
+   `404` and `503` `minimum_discount_supply_cooldown`, and disabled
+   `surplus-bulk-fallback` keeping cooling disabled and continuing on `503`),
+   and bound total active Surplus routes
    per concrete model to **`<= 3`**. `spec/cliproxyapi_spec.sh` enforces these
    bounds.
 
@@ -180,8 +182,8 @@ transient dry `404` and `503` supply/seller shortages
 -> /min97` step-down never blacks out capacity within the `<= 3` active-route
 anti-amplification bound; `surplus-bulk-fallback` (`qwen3-235b-a22b-2507`)
 remains disabled while its `/min99/v1` sellers are dry. Active `free` providers
-(`openrouter-free-3`, `nvidia-free`, `openrouter-free-fallback`,
-`nvidia-free-2`) likewise set `disable-cooling: true` with `429`/`502`/`503`
+(`openrouter-free-3`, `openrouter-free-fallback`, `nvidia-free` through
+`nvidia-free-5`) likewise set `disable-cooling: true` with `429`/`502`/`503`
 mapped to `action: "continue"` (while preserving `401`/`402`/`404`/`410` and
 degraded-function `400` rules) so transient rate-limit waves never blackhole
 `model: "free"` into `auth_unavailable`.
@@ -252,7 +254,7 @@ Harnesses that support runtime fallback use one chain, in this order:
 
 ```
 deepseek-v4.1-flash-1017  (primary)
-  -> free           (OpenRouter free router, last resort)
+  -> free           (CLIProxy multi-provider $0 pool: OpenRouter :free / openrouter/free, optional FreeLLMAPI, and direct NVIDIA NIM routes)
 ```
 
 Rules:
@@ -373,7 +375,7 @@ above it is cooling down or unavailable.
 | `surplus-bulk-fallback` | 295 | Disabled; cross-model `/min99/v1` fallback (`qwen3-235b-a22b-2507`) for eligible bulk IDs |
 | `surplus-deepseek-bulk-fallback` | 134 | DeepSeek spillover (`deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash`, `deepseek-v4-flash`) through `/min99/v1` `openai-gpt-oss-120b` only |
 | `freellmapi`, `freellmapi-fallback` | 98-97 | Optional local FreeLLMAPI (`auto:smart` / `auto:balanced`) `$0` spillover between OpenRouter NVIDIA `:free` tiers and `openrouter/free` |
-| `nvidia-free`, `nvidia-free-2` | 96, 94 | Direct `$0` NVIDIA NIM (`qwen/qwen4-35b-a3b`, `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning`) aliased to `free` for non-OpenRouter `$0` redundancy |
+| `nvidia-free`, `nvidia-free-2`..`nvidia-free-5` | 96, 94-91 | Direct `$0` NVIDIA NIM pool (`qwen/qwen4-35b-a3b`, `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning`, `poolside/laguna-xs-2.1`, `thinkingmachines/inkling-2-small`, `thinkingmachines/inkling-2-mini`) aliased to `free` with independent per-model RPM buckets for non-OpenRouter `$0` redundancy |
 | `ollama-cloud` | 300 | `deepseek-v4.1-flash` aliased to `deepseek-v4.1-flash-1017` |
 | `aliyun` | 200 | `deepseek-v4-flash-0731` aliased to `deepseek-v4.1-flash-1017` |
 | `verboo`, `commandcode` | 150 | `deepseek-v4-flash-0731` aliased to `deepseek-v4.1-flash-1017` |
@@ -403,6 +405,7 @@ terminal client errors.
 | `surplus-bulk` | HTTP 400, `Model is unavailable` | provider rate limit | continue (no cooldown) |
 | `surplus-deepseek` | HTTP 400, `Model is unavailable` | provider rate limit | continue (no cooldown) |
 | `nvidia` | HTTP 400, `Model is unavailable` | provider rate limit | continue and cool down |
+| `nvidia-free`, `nvidia-free-2`, `nvidia-free-3`, `nvidia-free-4`, `nvidia-free-5` | HTTP 400, `Model is unavailable`, `DEGRADED function`, `DEGRADED function cannot be invoked` (plus HTTP 422 `input rejected by content safety screening`) | provider rate limit | HTTP 400: continue and cool down; HTTP 422: continue without cooldown |
 | `opencode` | HTTP 400, `Upstream request failed: Model is unavailable` | provider rate limit | continue and cool down |
 | `ollama-cloud` | HTTP 400, `Model is unavailable` | provider rate limit | continue and cool down |
 | `aliyun` | HTTP 400, `Model is unavailable` | provider rate limit | continue and cool down |
