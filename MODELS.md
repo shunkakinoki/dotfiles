@@ -151,16 +151,15 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
    capped by `SURPLUS_BULK_PRIMARY_MAX_KEYS`, default `3`, with optional
    explicit `SURPLUS_BULK_PRIMARY_API_KEYS` override so independent per-key
    `1,200 RPM` buckets fail over cleanly on `429` without unbounded key
-   sharding) with `request-retry: 0`, keep at most **1** uncooled Surplus route
-   and at most **1** cross-model `/min99/v1` fallback route per concrete model
-   (with `surplus-bulk-min98` and `surplus-bulk-min97` continuing without
-   cooling on transient dry `404` dips while cooling on `503`
-   `minimum_discount_supply_cooldown` / `no_healthy_sellers` /
-   `no_healthy_trusted_sellers` ahead of generic `503 -> continue`, and
-   the active DeepSeek cross-model fallback `surplus-deepseek-bulk-fallback`
-   cooling on both dry `404` and `503` `minimum_discount_supply_cooldown`,
-   while disabled `surplus-bulk-fallback` keeps cooling disabled and continues
-   on `503`), and bound total active Surplus routes
+   sharding) with `request-retry: 0`, keep at most **1** cross-model `/min99/v1`
+   fallback route per concrete model (with `surplus-bulk*` step-down tiers
+   using `disable-cooling: true` and `action: "continue"` on transient dry
+   `404` and `503` supply/seller shortages so `/min99 -> /min98 -> /min97`
+   always steps down without cooling out the provider, the active DeepSeek
+   cross-model fallback `surplus-deepseek-bulk-fallback` cooling on both dry
+   `404` and `503` `minimum_discount_supply_cooldown`, and disabled
+   `surplus-bulk-fallback` keeping cooling disabled and continuing on `503`),
+   and bound total active Surplus routes
    per concrete model to **`<= 3`**. `spec/cliproxyapi_spec.sh` enforces these
    bounds.
 
@@ -176,13 +175,18 @@ cooled-sibling duplicates from uncooled `surplus-bulk`, and never removes
 other already-advertised models.
 
 `surplus-bulk-min98` and `surplus-bulk-min97` are active with
-`disable-cooling: false` and `request-retry: 0`, continuing without cooling on
-transient dry `404` dips (`minimum_discount_not_met`, `no_healthy_sellers`,
-`no_healthy_trusted_sellers`) so a single no-seller response never blacks out
-step-down capacity for 25+ minutes, while cooling down on `503` supply/seller
-shortages ahead of generic `503 -> continue` within the `<= 3` active-route and
-`<= 1` uncooled-route anti-amplification bounds; `surplus-bulk-fallback`
-(`qwen3-235b-a22b-2507`) remains disabled while its `/min99/v1` sellers are dry.
+`disable-cooling: true` and `request-retry: 0`, continuing without cooling on
+transient dry `404` and `503` supply/seller shortages
+(`minimum_discount_supply_cooldown`, `no_healthy_sellers`,
+`no_healthy_trusted_sellers`, `minimum_discount_not_met`) so `/min99 -> /min98
+-> /min97` step-down never blacks out capacity within the `<= 3` active-route
+anti-amplification bound; `surplus-bulk-fallback` (`qwen3-235b-a22b-2507`)
+remains disabled while its `/min99/v1` sellers are dry. Active `free` providers
+(`openrouter-free-3`, `openrouter-free-fallback`, `nvidia-free` through
+`nvidia-free-5`) likewise set `disable-cooling: true` with `429`/`502`/`503`
+mapped to `action: "continue"` (while preserving `401`/`402`/`404`/`410` and
+degraded-function `400` rules) so transient rate-limit waves never blackhole
+`model: "free"` into `auth_unavailable`.
 DeepSeek spillover (`surplus-deepseek-bulk-fallback`) targets liquid `/min99/v1`
 `openai-gpt-oss-120b` so dry `/min99` windows cool down immediately instead of
 amplifying `404` requests into account-wide `429` cooldowns.

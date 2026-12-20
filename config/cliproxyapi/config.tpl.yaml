@@ -610,6 +610,13 @@ openai-compatibility:
         match-regexr: [".*"]
         action: "continue"
       - status: 503
+        match:
+          - "minimum_discount_supply_cooldown"
+          - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
+          - "minimum_discount_not_met"
+        action: "continue"
+      - status: 503
         match-regexr: [".*"]
         action: "continue"
       - status: 504
@@ -723,6 +730,9 @@ openai-compatibility:
           - "unknown model"
           - "Invalid model"
         action: "continue-and-cooldown"
+      - status: 404
+        match-regexr: [".*"]
+        action: "continue"
       - status: 410
         match-regexr: [".*"]
         action: "continue-and-cooldown"
@@ -738,6 +748,13 @@ openai-compatibility:
         action: "continue"
       - status: 502
         match-regexr: [".*"]
+        action: "continue"
+      - status: 503
+        match:
+          - "minimum_discount_supply_cooldown"
+          - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
+          - "minimum_discount_not_met"
         action: "continue"
       - status: 503
         match-regexr: [".*"]
@@ -773,17 +790,16 @@ openai-compatibility:
         alias: "__GEMMA_4_31B_IT__"
       - name: "__GEMMA_4_31B_IT__"
         alias: "__GEMMA_4_31B__"
-  # Cooled /min98 step-down strictly for approved models whose agent-blended cost
+  # Uncooled /min98 step-down strictly for approved models whose agent-blended cost
   # (98% input at 50% cache read + 2% output) is <= $1.00 / 1B and 0%-cache
-  # (98/2) cost is <= $1.50 / 1B. Transient dry 404s continue without cooling so
-  # a single no-seller dip never blacks out /min98 for 25+ minutes, while 503
-  # supply/seller shortages cool down immediately ahead of generic 503 continue
-  # so lower floors never multiply /min99 503 RPM into 429 storms.
+  # (98/2) cost is <= $1.50 / 1B. Transient dry 404s and 503 supply/seller
+  # shortages continue without cooling so /min99 -> /min98 -> /min97 step-down
+  # never cools out the provider auth.
   - name: "surplus-bulk-min98"
     priority: 304
     base-url: "https://api.surplusintelligence.ai/min98/v1"
     support-prompt-cache-key: false
-    disable-cooling: false
+    disable-cooling: true
     request-retry: 0
     request-scoped-errors:
       - status: 400
@@ -821,6 +837,9 @@ openai-compatibility:
           - "unknown model"
           - "Invalid model"
         action: "continue-and-cooldown"
+      - status: 404
+        match-regexr: [".*"]
+        action: "continue"
       - status: 410
         match-regexr: [".*"]
         action: "continue-and-cooldown"
@@ -842,7 +861,8 @@ openai-compatibility:
           - "minimum_discount_supply_cooldown"
           - "no_healthy_sellers"
           - "no_healthy_trusted_sellers"
-        action: "continue-and-cooldown"
+          - "minimum_discount_not_met"
+        action: "continue"
       - status: 503
         match-regexr: [".*"]
         action: "continue"
@@ -851,17 +871,17 @@ openai-compatibility:
         action: "continue"
     api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     models: [] # __SURPLUS_BULK_MIN98_MODELS__
-  # Cooled /min97 step-down strictly for approved models whose agent-blended cost
+  # Uncooled /min97 step-down strictly for approved models whose agent-blended cost
   # is <= $1.00 / 1B and 0%-cache cost is <= $1.50 / 1B at 3% of list price
   # (openai-gpt-oss-20b: $0.788 / 1B blended, $0.972 / 1B 0%-cache;
   # gemma-4-e2b: $0.724 / 1B blended, $1.224 / 1B 0%-cache). Transient dry 404s
-  # continue without cooling while 503 supply/seller shortages cool down
-  # immediately ahead of generic 503 continue.
+  # and 503 supply/seller shortages continue without cooling so step-down never
+  # cools out the provider auth.
   - name: "surplus-bulk-min97"
     priority: 303
     base-url: "https://api.surplusintelligence.ai/min97/v1"
     support-prompt-cache-key: false
-    disable-cooling: false
+    disable-cooling: true
     request-retry: 0
     request-scoped-errors:
       - status: 400
@@ -899,6 +919,9 @@ openai-compatibility:
           - "unknown model"
           - "Invalid model"
         action: "continue-and-cooldown"
+      - status: 404
+        match-regexr: [".*"]
+        action: "continue"
       - status: 410
         match-regexr: [".*"]
         action: "continue-and-cooldown"
@@ -920,7 +943,8 @@ openai-compatibility:
           - "minimum_discount_supply_cooldown"
           - "no_healthy_sellers"
           - "no_healthy_trusted_sellers"
-        action: "continue-and-cooldown"
+          - "minimum_discount_not_met"
+        action: "continue"
       - status: 503
         match-regexr: [".*"]
         action: "continue"
@@ -980,6 +1004,9 @@ openai-compatibility:
           - "unknown model"
           - "Invalid model"
         action: "continue-and-cooldown"
+      - status: 404
+        match-regexr: [".*"]
+        action: "continue"
       - status: 410
         match-regexr: [".*"]
         action: "continue-and-cooldown"
@@ -995,6 +1022,13 @@ openai-compatibility:
         action: "continue"
       - status: 502
         match-regexr: [".*"]
+        action: "continue"
+      - status: 503
+        match:
+          - "minimum_discount_supply_cooldown"
+          - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
+          - "minimum_discount_not_met"
         action: "continue"
       - status: 503
         match-regexr: [".*"]
@@ -1472,6 +1506,13 @@ openai-compatibility:
           - "minimum_discount_supply_cooldown"
         action: "continue-and-cooldown"
       - status: 503
+        match:
+          - "minimum_discount_supply_cooldown"
+          - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
+          - "minimum_discount_not_met"
+        action: "continue"
+      - status: 503
         match-regexr: [".*"]
         action: "continue"
       - status: 504
@@ -1665,7 +1706,7 @@ openai-compatibility:
     priority: 102
     base-url: "__OPENROUTER_BASE_URL__"
     support-prompt-cache-key: true
-    disable-cooling: false
+    disable-cooling: true
     request-retry: 0
     request-scoped-errors:
       - status: 400
@@ -1673,6 +1714,12 @@ openai-compatibility:
           - "Model is unavailable"
           - "DEGRADED function cannot be invoked"
           - "DEGRADED function"
+        action: "continue-and-cooldown"
+      - status: 401
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 402
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 403
         match:
@@ -1690,13 +1737,13 @@ openai-compatibility:
         action: "continue-and-cooldown"
       - status: 429
         match: ["free-models-per-day-high-balance", "Too Many Requests"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 429
         match-regexr: [".*"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 502
         match-regexr: [".*"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 503
         match-regexr: [".*"]
         action: "continue"
@@ -2014,7 +2061,7 @@ openai-compatibility:
     priority: 96
     base-url: "https://integrate.api.nvidia.com/v1"
     support-prompt-cache-key: false
-    disable-cooling: false
+    disable-cooling: true
     request-retry: 0
     request-scoped-errors:
       - status: 400
@@ -2045,10 +2092,10 @@ openai-compatibility:
         action: "continue"
       - status: 429
         match-regexr: [".*"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 502
         match-regexr: [".*"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 503
         match-regexr: [".*"]
         action: "continue"
@@ -2065,19 +2112,18 @@ openai-compatibility:
   # Priority 95 stays strictly below Surplus primary/step-down (305/304/303),
   # FreeLLMAPI (98/97), and nvidia-free (96); separate auth prevents upstream
   # 403/429/502 from poisoning paid openrouter or NVIDIA free tiers; never serves
-  # priority:free, gpt-6-*, or claude-*. Keep cooling enabled
-  # (disable-cooling: false) and all request-scoped-errors rules matcher-backed
-  # (CLIProxyAPI drops rules without match/match-regexr): degraded-function 400s
-  # cool down without retrying client-side 400 validation errors, content-filter /
-  # max-size 403s stop immediately without cooling, PERMISSION_DENIED /
-  # ACCESS_DENIED and other sub-backend 403s continue without cooling so a single
-  # denied sub-backend inside the openrouter/free meta-router never blacks out
-  # the pool for 25+ minutes, and daily-cap / generic 429s cool down cleanly.
+  # priority:free, gpt-6-*, or claude-*. Keep cooling disabled
+  # (disable-cooling: true) and all request-scoped-errors rules matcher-backed
+  # (CLIProxyAPI drops rules without match/match-regexr): permanent 401/402/404/410
+  # and degraded-function 400s stay explicit without retrying client-side 400
+  # validation errors, content-filter / max-size 403s stop immediately, and
+  # transient 403/429/502/503/504 errors continue without cooling so a transient
+  # rate-limit wave never blackholes model: "free" into auth_unavailable.
   - name: "openrouter-free-fallback"
     priority: 95
     base-url: "__OPENROUTER_BASE_URL__"
     support-prompt-cache-key: true
-    disable-cooling: false
+    disable-cooling: true
     request-retry: 0
     request-scoped-errors:
       - status: 400
@@ -2085,6 +2131,12 @@ openai-compatibility:
           - "Model is unavailable"
           - "DEGRADED function cannot be invoked"
           - "DEGRADED function"
+        action: "continue-and-cooldown"
+      - status: 401
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 402
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 403
         match:
@@ -2107,13 +2159,13 @@ openai-compatibility:
         action: "continue-and-cooldown"
       - status: 429
         match: ["free-models-per-day-high-balance", "Too Many Requests"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 429
         match-regexr: [".*"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 502
         match-regexr: [".*"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 503
         match-regexr: [".*"]
         action: "continue"
@@ -2148,7 +2200,7 @@ openai-compatibility:
     priority: 94
     base-url: "https://integrate.api.nvidia.com/v1"
     support-prompt-cache-key: false
-    disable-cooling: false
+    disable-cooling: true
     request-retry: 0
     request-scoped-errors:
       - status: 400
@@ -2179,10 +2231,10 @@ openai-compatibility:
         action: "continue"
       - status: 429
         match-regexr: [".*"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 502
         match-regexr: [".*"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 503
         match-regexr: [".*"]
         action: "continue"
@@ -2197,7 +2249,7 @@ openai-compatibility:
     priority: 93
     base-url: "https://integrate.api.nvidia.com/v1"
     support-prompt-cache-key: false
-    disable-cooling: false
+    disable-cooling: true
     request-retry: 0
     request-scoped-errors:
       - status: 400
@@ -2228,10 +2280,10 @@ openai-compatibility:
         action: "continue"
       - status: 429
         match-regexr: [".*"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 502
         match-regexr: [".*"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 503
         match-regexr: [".*"]
         action: "continue"
@@ -2246,7 +2298,7 @@ openai-compatibility:
     priority: 92
     base-url: "https://integrate.api.nvidia.com/v1"
     support-prompt-cache-key: false
-    disable-cooling: false
+    disable-cooling: true
     request-retry: 0
     request-scoped-errors:
       - status: 400
@@ -2277,10 +2329,10 @@ openai-compatibility:
         action: "continue"
       - status: 429
         match-regexr: [".*"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 502
         match-regexr: [".*"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 503
         match-regexr: [".*"]
         action: "continue"
@@ -2295,7 +2347,7 @@ openai-compatibility:
     priority: 91
     base-url: "https://integrate.api.nvidia.com/v1"
     support-prompt-cache-key: false
-    disable-cooling: false
+    disable-cooling: true
     request-retry: 0
     request-scoped-errors:
       - status: 400
@@ -2326,10 +2378,10 @@ openai-compatibility:
         action: "continue"
       - status: 429
         match-regexr: [".*"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 502
         match-regexr: [".*"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 503
         match-regexr: [".*"]
         action: "continue"
