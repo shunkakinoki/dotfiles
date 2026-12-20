@@ -26,9 +26,8 @@ in
     Service = {
       Type = "oneshot";
       Environment = [ "PATH=${servicePath}" ];
-      Nice = 10;
-      IOSchedulingClass = "best-effort";
-      IOSchedulingPriority = 6;
+      Nice = 19;
+      IOSchedulingClass = "idle";
       ExecStart = "${pkgs.bash}/bin/bash ${./cleanup.sh}";
       NoNewPrivileges = true;
       UMask = "0077";
@@ -38,7 +37,7 @@ in
   systemd.user.timers.disk-cleanup = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
     Unit.Description = "Timer for stale cache cleanup";
     Timer = {
-      OnCalendar = "*:0/5";
+      OnCalendar = "*:0/15";
       Persistent = true;
       RandomizedDelaySec = "30s";
     };

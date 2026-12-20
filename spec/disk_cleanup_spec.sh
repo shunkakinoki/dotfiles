@@ -453,3 +453,23 @@ The line 2 of output should equal 'trees:active-src target'
 The output should not match pattern '*worktrees/heavy-idle *'
 End
 End
+
+Describe 'home-manager/services/disk-cleanup/default.nix'
+MODULE="$PWD/home-manager/services/disk-cleanup/default.nix"
+
+It 'schedules Linux disk-cleanup with idle I/O and Nice 19 without best-effort priority'
+When run bash -c "sed -n '/systemd\.user\.services\.disk-cleanup =/,/^  };/p' '$MODULE' | sed -n '/^    Service = {/,/^    };/p'"
+The status should be success
+The output should include 'Nice = 19;'
+The output should include 'IOSchedulingClass = "idle";'
+The output should not include 'IOSchedulingPriority'
+The output should not include 'best-effort'
+End
+
+It 'runs the Linux disk-cleanup timer every 15 minutes'
+When run bash -c "sed -n '/systemd\.user\.timers\.disk-cleanup =/,/^  };/p' '$MODULE' | sed -n '/^    Timer = {/,/^    };/p'"
+The status should be success
+The output should include 'OnCalendar = "*:0/15";'
+The output should not include 'OnCalendar = "*:0/5";'
+End
+End
