@@ -2872,6 +2872,70 @@ When run bash -c '
 ' _ "$TEMP_HOME"
 The status should be success
 End
+
+It 'renders openrouter/free provider.ignore google-ai-studio alongside zero-price override and paid gemini provider.only rules'
+When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
+  cp -f "$2/$file" "$1/.cli-proxy-api/config.template.yaml"
+  HOME="$1" bash "$1/start.sh" render || exit 1
+  ruby -ryaml -rjson -e '\''
+    doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
+    payload = doc.fetch("payload")
+    overrides = Array(payload.fetch("override"))
+    override_raw = Array(payload.fetch("override-raw"))
+    filters = Array(payload.fetch("filter"))
+
+    free_price_rule = overrides.find do |r|
+      Array(r["models"]).any? { |m| m["name"] == "openrouter/free" && m["protocol"] == "openai" }
+    end
+    abort "#{ARGV[1]}: missing rendered payload.override for openrouter/free" unless free_price_rule
+    price_params = free_price_rule.fetch("params")
+    unless price_params["provider.max_price.prompt"] == 0 && price_params["provider.max_price.completion"] == 0
+      abort "#{ARGV[1]}: unexpected openrouter/free max_price params: #{price_params.inspect}"
+    end
+
+    free_ignore_rules = override_raw.select do |r|
+      Array(r["models"]).any? { |m| m["name"] == "openrouter/free" }
+    end
+    unless free_ignore_rules.length == 1
+      abort "#{ARGV[1]}: expected exactly one override-raw rule matching openrouter/free, got #{free_ignore_rules.length}"
+    end
+    free_ignore = free_ignore_rules.first
+    unless free_ignore["models"] == [{ "name" => "openrouter/free", "protocol" => "openai" }]
+      abort "#{ARGV[1]}: openrouter/free override-raw must be scoped strictly to openrouter/free openai, got #{free_ignore["models"].inspect}"
+    end
+    ignore_params = free_ignore.fetch("params")
+    unless ignore_params.keys == ["provider.ignore"] && JSON.parse(ignore_params.fetch("provider.ignore")) == ["google-ai-studio"]
+      abort "#{ARGV[1]}: unexpected openrouter/free override-raw params: #{ignore_params.inspect}"
+    end
+
+    gemini_rule = override_raw.find do |r|
+      Array(r["models"]).any? { |m| m["name"] == "google/gemini-*" && m["protocol"] == "openai" }
+    end
+    abort "#{ARGV[1]}: missing rendered google/gemini-* override-raw rule" unless gemini_rule
+    expected_gemini_models = [
+      { "name" => "@preset/google/gemini-*", "protocol" => "openai" },
+      { "name" => "@preset/gemini-*", "protocol" => "openai" },
+      { "name" => "google/gemini-*", "protocol" => "openai" },
+      { "name" => "~google/gemini-*", "protocol" => "openai" },
+    ]
+    unless gemini_rule["models"] == expected_gemini_models
+      abort "#{ARGV[1]}: unexpected google/gemini-* models: #{gemini_rule["models"].inspect}"
+    end
+    gemini_params = gemini_rule.fetch("params")
+    unless gemini_params.keys == ["provider.only"] && JSON.parse(gemini_params.fetch("provider.only")) == ["google-ai-studio"]
+      abort "#{ARGV[1]}: unexpected google/gemini-* override-raw params: #{gemini_params.inspect}"
+    end
+
+    free_filters = filters.select do |f|
+      Array(f["models"]).any? { |m| m["name"] == "openrouter/free" && m["protocol"] == "openai" }
+    end
+    stripped = free_filters.flat_map { |f| Array(f["params"]) }
+    abort "#{ARGV[1]}: openrouter/free filter must not strip provider" if stripped.include?("provider")
+    abort "#{ARGV[1]}: openrouter/free filter must still strip models and plugins" unless (%w[models plugins] - stripped).empty?
+  '\'' "$1/.cli-proxy-api/config.yaml" "$file" || exit 1
+done' _ "$TEMP_HOME" "$PWD"
+The status should be success
+End
 End
 
 Describe 'official configuration reference'

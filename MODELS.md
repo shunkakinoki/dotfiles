@@ -380,7 +380,7 @@ above it is cooling down or unavailable.
 | `surplus-deepseek-bulk-fallback` | 134 | DeepSeek spillover (`deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash`, `deepseek-v4-flash`) through `/min99/v1` `openai-gpt-oss-120b` only |
 | `freellmapi`, `freellmapi-fallback` | 98-97 | Optional local FreeLLMAPI (`auto:smart` / `auto:balanced`) `$0` spillover between OpenRouter NVIDIA `:free` tiers and `openrouter/free` |
 | `nvidia-free-3`, `nvidia-free-4`, `nvidia-free-2`, `nvidia-free-5` | 96-93 | Direct `$0` NVIDIA NIM primary `free` pool (`poolside/laguna-xs-2.1` 96, `thinkingmachines/inkling-2-small` 95, `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` 94, `thinkingmachines/inkling-2-mini` 93) aliased to `free` with independent per-model RPM buckets ahead of daily-capped `openrouter-free-fallback` |
-| `openrouter-free-fallback` | 92 | Isolated `$0` `openrouter/free` router fallback for `free` and last-resort bulk spillover below the four primary direct NIM pools |
+| `openrouter-free-fallback` | 92 | Isolated `$0` `openrouter/free` router fallback for `free` and last-resort bulk spillover below the four primary direct NIM pools (ignores `google-ai-studio` via `payload.override-raw`) |
 | `nvidia-free` | 91 | Direct `$0` NVIDIA NIM tail fallback (`qwen/qwen4-35b-a3b`) aliased to `free` below `openrouter-free-fallback` |
 | `ollama-cloud` | 300 | `deepseek-v4.1-flash` aliased to `deepseek-v4.1-flash-1017` |
 | `aliyun` | 200 | `deepseek-v4-flash-0731` aliased to `deepseek-v4.1-flash-1017` |
