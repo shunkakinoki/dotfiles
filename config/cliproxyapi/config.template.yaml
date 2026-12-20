@@ -1533,10 +1533,14 @@ openai-compatibility:
     disabled: true
     base-url: "__OPENROUTER_BASE_URL__"
     support-prompt-cache-key: true
+    disable-cooling: false
     request-retry: 0
     request-scoped-errors:
       - status: 400
-        match: ["Model is unavailable"]
+        match:
+          - "Model is unavailable"
+          - "DEGRADED function cannot be invoked"
+          - "DEGRADED function"
         action: "continue-and-cooldown"
       - status: 403
         match:
@@ -1551,6 +1555,9 @@ openai-compatibility:
         action: "continue-and-cooldown"
       - status: 410
         match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 429
+        match: ["free-models-per-day-high-balance", "Too Many Requests"]
         action: "continue-and-cooldown"
       - status: 429
         match-regexr: [".*"]
@@ -1642,10 +1649,14 @@ openai-compatibility:
     disabled: true
     base-url: "__OPENROUTER_BASE_URL__"
     support-prompt-cache-key: true
+    disable-cooling: false
     request-retry: 0
     request-scoped-errors:
       - status: 400
-        match: ["Model is unavailable"]
+        match:
+          - "Model is unavailable"
+          - "DEGRADED function cannot be invoked"
+          - "DEGRADED function"
         action: "continue-and-cooldown"
       - status: 403
         match:
@@ -1660,6 +1671,9 @@ openai-compatibility:
         action: "continue-and-cooldown"
       - status: 410
         match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 429
+        match: ["free-models-per-day-high-balance", "Too Many Requests"]
         action: "continue-and-cooldown"
       - status: 429
         match-regexr: [".*"]
@@ -1685,10 +1699,14 @@ openai-compatibility:
     priority: 102
     base-url: "__OPENROUTER_BASE_URL__"
     support-prompt-cache-key: true
+    disable-cooling: false
     request-retry: 0
     request-scoped-errors:
       - status: 400
-        match: ["Model is unavailable"]
+        match:
+          - "Model is unavailable"
+          - "DEGRADED function cannot be invoked"
+          - "DEGRADED function"
         action: "continue-and-cooldown"
       - status: 403
         match:
@@ -1703,6 +1721,9 @@ openai-compatibility:
         action: "continue-and-cooldown"
       - status: 410
         match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 429
+        match: ["free-models-per-day-high-balance", "Too Many Requests"]
         action: "continue-and-cooldown"
       - status: 429
         match-regexr: [".*"]
@@ -1731,10 +1752,14 @@ openai-compatibility:
     disabled: true
     base-url: "__OPENROUTER_BASE_URL__"
     support-prompt-cache-key: true
+    disable-cooling: false
     request-retry: 0
     request-scoped-errors:
       - status: 400
-        match: ["Model is unavailable"]
+        match:
+          - "Model is unavailable"
+          - "DEGRADED function cannot be invoked"
+          - "DEGRADED function"
         action: "continue-and-cooldown"
       - status: 403
         match:
@@ -1749,6 +1774,9 @@ openai-compatibility:
         action: "continue-and-cooldown"
       - status: 410
         match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 429
+        match: ["free-models-per-day-high-balance", "Too Many Requests"]
         action: "continue-and-cooldown"
       - status: 429
         match-regexr: [".*"]
@@ -2014,19 +2042,25 @@ openai-compatibility:
   # Priority 95 stays strictly below Surplus primary/step-down (305/304/303)
   # and FreeLLMAPI (98/97); separate auth prevents upstream 403/429/502 from
   # poisoning paid openrouter or NVIDIA free tiers; never serves priority:free,
-  # gpt-6-*, or claude-*. Keep all request-scoped-errors rules matcher-backed
-  # (CLIProxyAPI drops rules without match/match-regexr): content-filter/max-size
-  # 403s stop immediately without cooling, PERMISSION_DENIED/ACCESS_DENIED 403s
-  # cool down to stop permanently denied BYOK thrashing, and any other 403
-  # continues without cooling so a transient backend 403 never quarantines auth.
+  # gpt-6-*, or claude-*. Keep cooling enabled (disable-cooling: false) and all
+  # request-scoped-errors rules matcher-backed (CLIProxyAPI drops rules without
+  # match/match-regexr): degraded-function 400s cool down without retrying
+  # client-side 400 validation errors, content-filter/max-size 403s stop
+  # immediately without cooling, PERMISSION_DENIED/ACCESS_DENIED 403s cool down
+  # to stop permanently denied BYOK thrashing, other 403s continue without
+  # cooling, and daily-cap / generic 429s cool down cleanly.
   - name: "openrouter-free-fallback"
     priority: 95
     base-url: "__OPENROUTER_BASE_URL__"
     support-prompt-cache-key: true
+    disable-cooling: false
     request-retry: 0
     request-scoped-errors:
       - status: 400
-        match: ["Model is unavailable"]
+        match:
+          - "Model is unavailable"
+          - "DEGRADED function cannot be invoked"
+          - "DEGRADED function"
         action: "continue-and-cooldown"
       - status: 403
         match:
@@ -2046,6 +2080,9 @@ openai-compatibility:
         action: "continue-and-cooldown"
       - status: 410
         match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 429
+        match: ["free-models-per-day-high-balance", "Too Many Requests"]
         action: "continue-and-cooldown"
       - status: 429
         match-regexr: [".*"]

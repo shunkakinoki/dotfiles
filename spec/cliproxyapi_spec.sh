@@ -1869,6 +1869,15 @@ supply_cooldown_503_matches = {
       abort "#{file} #{name} #{status} #{message}: expected #{action}" unless rule && rule["action"] == action
     end
   end
+  degraded_400 = [
+    "Model is unavailable",
+    "DEGRADED function cannot be invoked",
+    "DEGRADED function",
+  ]
+  daily_cap_429 = [
+    "free-models-per-day-high-balance",
+    "Too Many Requests",
+  ]
   content_filter_403 = [
     "Request blocked by content filter",
     "exceeds maximum size for content filtering",
@@ -1877,7 +1886,31 @@ supply_cooldown_503_matches = {
   %w[openrouter-free openrouter-free-2 openrouter-free-3 openrouter-free-4 openrouter-free-fallback].each do |name|
     provider = config.fetch("openai-compatibility").find { |p| p.fetch("name") == name }
     abort "#{file}: missing provider #{name}" unless provider
+    abort "#{file} #{name}: cooling must stay enabled (disable-cooling must not be true)" if provider["disable-cooling"] == true
+    if name == "openrouter-free-fallback" && provider["disable-cooling"] != false
+      abort "#{file} #{name}: expected explicit disable-cooling: false"
+    end
     rules = provider.fetch("request-scoped-errors")
+    r400 = rules.select { |r| r["status"] == 400 }
+    has_degraded_400 = r400.any? do |r|
+      degraded_400.all? { |m| Array(r["match"]).include?(m) } &&
+        r["action"] == "continue-and-cooldown"
+    end
+    abort "#{file} #{name}: expected 400 DEGRADED function continue-and-cooldown rule" unless has_degraded_400
+    if r400.any? { |r| Array(r["match-regexr"]).include?(".*") || Array(r["match"]).any? { |m| ["Provider returned error", "context_length_exceeded"].include?(m) } }
+      abort "#{file} #{name}: status 400 must stay surgical and preserve client-side validation errors"
+    end
+    cap_429_idx = rules.index do |r|
+      r["status"] == 429 &&
+        daily_cap_429.all? { |m| Array(r["match"]).include?(m) } &&
+        r["action"] == "continue-and-cooldown"
+    end
+    catchall_429_idx = rules.index do |r|
+      r["status"] == 429 &&
+        Array(r["match-regexr"]).include?(".*") &&
+        r["action"] == "continue-and-cooldown"
+    end
+    abort "#{file} #{name}: expected explicit 429 daily-cap cooldown ahead of catch-all 429 cooldown" unless cap_429_idx && catchall_429_idx && cap_429_idx < catchall_429_idx
     r403 = rules.select { |r| r["status"] == 403 }
     abort "#{file} #{name}: expected matcher-backed 403 rules" if r403.empty?
     if r403.any? { |r| Array(r["match"]).empty? && Array(r["match-regexr"]).empty? }
