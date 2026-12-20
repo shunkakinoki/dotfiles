@@ -47,6 +47,8 @@ in
     };
     Service = {
       Type = "oneshot";
+      # Isolate background maintenance cgroup accounting from interactive app.slice PSI metrics.
+      Slice = "background.slice";
       ExecStart = "${pkgs.bash}/bin/bash ${./daily.sh}";
       # Remote-session indexing reads the full CASS database. Keep the daily
       # maintenance lane from saturating Kyber's root disk and starving K3s.

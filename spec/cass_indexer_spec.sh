@@ -83,6 +83,12 @@ It 'staggers cass-daily timer away from top-of-hour bursts on Linux and Darwin'
 When run bash -c "grep -q 'OnCalendar = \"\\*-\\*-\\* 04:23:00\";' '$MODULE' && grep -q 'RandomizedDelaySec = \"10m\";' '$MODULE' && grep -q 'Hour = 4;' '$MODULE' && grep -q 'Minute = 23;' '$MODULE' && grep -q 'LowPriorityIO = true;' '$MODULE'"
 The status should be success
 End
+
+It 'assigns the Linux cass-daily service to background.slice'
+When run bash -c "sed -n '/systemd\.user\.services\.cass-daily =/,/^  };/p' '$MODULE' | sed -n '/^    Service = {/,/^    };/p'"
+The status should be success
+The output should include 'Slice = "background.slice";'
+End
 End
 
 Describe 'cass/hydrate.sh'

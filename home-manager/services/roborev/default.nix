@@ -69,6 +69,8 @@ lib.mkIf enabled {
     Service = {
       # roborev daemon run does not emit systemd readiness notifications.
       Type = "simple";
+      # Isolate quota-throttled background workers from interactive app.slice PSI metrics.
+      Slice = "background.slice";
       ExecStart = "${pkgs.bash}/bin/bash ${./start.sh} ${roborevBin} ${serverAddr}";
       Restart = "on-failure";
       RestartSec = 5;

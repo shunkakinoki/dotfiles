@@ -143,6 +143,12 @@ It 'reclaims the Kyber daemon port from escaped RoboRev processes'
 When run grep -F -- "-\${pkgs.procps}/bin/pkill -KILL -f '[r]oborev daemon run'" "$PWD/home-manager/services/roborev/default.nix"
 The output should include "-\${pkgs.procps}/bin/pkill -KILL -f '[r]oborev daemon run'"
 End
+
+It 'assigns the Linux roborev service to background.slice'
+When run bash -c "sed -n '/systemd\.user\.services\.roborev =/,/Install = {/p' '$PWD/home-manager/services/roborev/default.nix' | sed -n '/^    Service = {/,/^    }/p'"
+The status should be success
+The output should include 'Slice = "background.slice";'
+End
 End
 
 Describe 'shared RoboRev hooks'
