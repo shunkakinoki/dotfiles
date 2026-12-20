@@ -627,6 +627,8 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "__GEMMA_26B__"
         alias: "surplus-bulk"
+      - name: "__GEMMA_4_E2B__"
+        alias: "surplus-bulk"
       - name: "__GPT_OSS_20B__"
         alias: "surplus-bulk"
       - name: "__GPT_OSS_SAFEGUARD_20B__"
@@ -653,6 +655,8 @@ openai-compatibility:
         alias: "__QWEN3_32B__"
       - name: "__GEMMA_26B__"
         alias: "__GEMMA_26B__"
+      - name: "__GEMMA_4_E2B__"
+        alias: "__GEMMA_4_E2B__"
       - name: "__GPT_OSS_20B__"
         alias: "__GPT_OSS_20B__"
       - name: "__GPT_OSS_SAFEGUARD_20B__"
@@ -841,7 +845,8 @@ openai-compatibility:
     models: [] # __SURPLUS_BULK_MIN98_MODELS__
   # /min97 step-down strictly for approved models whose agent-blended cost is
   # <= $1.00 / 1B and 0%-cache cost is <= $1.50 / 1B at 3% of list price
-  # (openai-gpt-oss-20b only: $0.788 / 1B blended, $0.972 / 1B 0%-cache).
+  # (openai-gpt-oss-20b: $0.788 / 1B blended, $0.972 / 1B 0%-cache;
+  # gemma-4-e2b: $0.724 / 1B blended, $1.224 / 1B 0%-cache).
   - name: "surplus-bulk-min97"
     priority: 303
     base-url: "https://api.surplusintelligence.ai/min97/v1"
@@ -1007,6 +1012,8 @@ openai-compatibility:
         alias: "__GEMMA_4_31B_IT__"
       - name: "__QWEN_235B__"
         alias: "__GEMMA_4_31B__"
+      - name: "__QWEN_235B__"
+        alias: "__GEMMA_4_E2B__"
       - name: "__QWEN_235B__"
         alias: "__GEMMA_3_27B__"
       - name: "__QWEN_235B__"
@@ -2310,6 +2317,8 @@ payload:
         - name: "__GEMMA_4_31B_IT__"
           protocol: "openai"
         - name: "__GEMMA_4_31B__"
+          protocol: "openai"
+        - name: "__GEMMA_4_E2B__"
           protocol: "openai"
         - name: "__GEMMA_3_12B__"
           protocol: "openai"

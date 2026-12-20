@@ -623,6 +623,9 @@
         "__GEMMA_4_31B_IT__": {
           "name": "__GEMMA_4_31B_IT_PRETTY__ (via shunkakinoki's CLIProxy)"
         },
+        "__GEMMA_4_E2B__": {
+          "name": "__GEMMA_4_E2B_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
         "__GEMMA_3_27B__": {
           "name": "__GEMMA_3_27B_PRETTY__ (via shunkakinoki's CLIProxy)"
         },
@@ -1172,6 +1175,9 @@
         },
         "__GEMMA_4_31B_IT__": {
           "name": "__GEMMA_4_31B_IT_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__GEMMA_4_E2B__": {
+          "name": "__GEMMA_4_E2B_PRETTY__ (via local CLIProxyAPI)"
         },
         "__GEMMA_3_27B__": {
           "name": "__GEMMA_3_27B_PRETTY__ (via local CLIProxyAPI)"

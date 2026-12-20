@@ -347,6 +347,7 @@ expected_contexts = {
     "qwen3.6-27b": 256000,
     "gemma-4-31b-it": 262144,
     "gemma-4-26b-a4b-it": 262144,
+    "gemma-4-e2b": 128000,
     "gemini-3.1-flash-lite": 1000000,
     "gemini-3-5-flash-lite": 1000000,
     "gpt-6-luna": 1050000,

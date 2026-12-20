@@ -623,6 +623,9 @@
         "gemma-4-31b-it": {
           "name": "Gemma 4 31b It (via shunkakinoki's CLIProxy)"
         },
+        "gemma-4-e2b": {
+          "name": "Gemma 4 E2b (via shunkakinoki's CLIProxy)"
+        },
         "gemma-3-27b-it": {
           "name": "Gemma 3 27b It (via shunkakinoki's CLIProxy)"
         },
@@ -1172,6 +1175,9 @@
         },
         "gemma-4-31b-it": {
           "name": "Gemma 4 31b It (via local CLIProxyAPI)"
+        },
+        "gemma-4-e2b": {
+          "name": "Gemma 4 E2b (via local CLIProxyAPI)"
         },
         "gemma-3-27b-it": {
           "name": "Gemma 3 27b It (via local CLIProxyAPI)"

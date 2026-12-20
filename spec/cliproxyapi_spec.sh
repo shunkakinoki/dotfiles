@@ -399,11 +399,19 @@ surplus_known_over_cap_min98() {
   echo "openai-gpt-oss-120b nvidia-nemotron-nano-9b-v2 glm-4.7-flash nvidia-nemotron-3-nano-30b-a3b"
 }
 
+# Approved /min97 step-downs whose agent-blended cost (98% input at 50% cache
+# read + 2% output) is <= $1.00 / 1B and 0%-cache (98/2) cost is <= $1.50 / 1B
+# even though the strict 90/10 0%-cache formula exceeds $1.00 / 1B.
+surplus_known_over_cap_min97() {
+  echo "openai-gpt-oss-20b gemma-4-e2b"
+}
+
 check_surplus_bulk_cost_cap() {
   local config_path="${1:-config/cliproxyapi/config.template.yaml}"
-  KNOWN_OVER_CAP_MIN99="$(surplus_known_over_cap_min99)" KNOWN_OVER_CAP_MIN98="$(surplus_known_over_cap_min98)" ruby -ryaml -rjson - "$config_path" <<'RUBY'
+  KNOWN_OVER_CAP_MIN99="$(surplus_known_over_cap_min99)" KNOWN_OVER_CAP_MIN98="$(surplus_known_over_cap_min98)" KNOWN_OVER_CAP_MIN97="$(surplus_known_over_cap_min97)" ruby -ryaml -rjson - "$config_path" <<'RUBY'
 known_over_cap_min99 = ENV.fetch("KNOWN_OVER_CAP_MIN99").split
 known_over_cap_min98 = ENV.fetch("KNOWN_OVER_CAP_MIN98").split
+known_over_cap_min97 = ENV.fetch("KNOWN_OVER_CAP_MIN97").split
 pricing = JSON.parse(File.read("config/tokscale/custom-pricing.json")).fetch("models")
 doc = YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true)
 banned = %w[
@@ -449,7 +457,7 @@ doc.fetch("openai-compatibility").each do |provider|
       end
       next if worst_case_usd_per_1b <= 1.00
       next if min_pct == 98 && known_over_cap_min98.include?(upstream)
-      next if min_pct == 97 && upstream == "openai-gpt-oss-20b"
+      next if min_pct == 97 && known_over_cap_min97.include?(upstream)
     end
     next if worst_case_usd_per_1b <= 1.00
     if min_pct == 99 && known_over_cap_min99.include?(upstream)
@@ -556,9 +564,10 @@ End
 
 check_option1_executor_seal() {
   local config_path="${1:-config/cliproxyapi/config.template.yaml}"
-  KNOWN_OVER_CAP_MIN99="$(surplus_known_over_cap_min99)" KNOWN_OVER_CAP_MIN98="$(surplus_known_over_cap_min98)" ruby -ryaml -rjson - "$config_path" <<'RUBY'
+  KNOWN_OVER_CAP_MIN99="$(surplus_known_over_cap_min99)" KNOWN_OVER_CAP_MIN98="$(surplus_known_over_cap_min98)" KNOWN_OVER_CAP_MIN97="$(surplus_known_over_cap_min97)" ruby -ryaml -rjson - "$config_path" <<'RUBY'
 known_over_cap_min99 = ENV.fetch("KNOWN_OVER_CAP_MIN99").split
 known_over_cap_min98 = ENV.fetch("KNOWN_OVER_CAP_MIN98").split
+known_over_cap_min97 = ENV.fetch("KNOWN_OVER_CAP_MIN97").split
 pricing = JSON.parse(File.read("config/tokscale/custom-pricing.json")).fetch("models")
 doc = YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true)
 executor_models = %w[
@@ -578,6 +587,7 @@ executor_models = %w[
   openai-gpt-oss-safeguard-20b
   gemma-4-31b-it
   gemma-4-26b-a4b-it
+  gemma-4-e2b
   surplus-bulk
 ]
 doc.fetch("openai-compatibility").each do |provider|
@@ -609,7 +619,7 @@ doc.fetch("openai-compatibility").each do |provider|
         worst = (((0.9 * in_m) + (0.1 * out_m)) * scale).round(6)
         next if min_pct == 99 && known_over_cap_min99.include?(upstream)
         next if min_pct == 98 && known_over_cap_min98.include?(upstream)
-        next if min_pct == 97 && upstream == "openai-gpt-oss-20b"
+        next if min_pct == 97 && known_over_cap_min97.include?(upstream)
         if worst > 1.00
           abort format("Option-1 floor violated on %s (/min%d): %s (alias=%s) worst=$%.3f/1B", name, min_pct, upstream, alias_id, worst)
         end
@@ -732,16 +742,16 @@ deepseek = [core.fetch("deepseek-flash"), "deepseek-v4.1-flash", "deepseek-v4-fl
 min99_eligible = %w[
   openai-gpt-oss-120b qwen3-235b-a22b-2507 qwen3-coder-next
   qwen3-coder-30b-a3b-instruct qwen3-32b qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b
-  nvidia-nemotron-3-nano-30b-a3b gemma-4-26b-a4b-it
+  nvidia-nemotron-3-nano-30b-a3b gemma-4-26b-a4b-it gemma-4-e2b
   openai-gpt-oss-20b openai-gpt-oss-safeguard-20b
   gemma-4-31b-it gemma-4-31b gemma-3-27b-it gemma-3-12b-it gemma-3-4b-it ministral-3-8b-instruct ministral-3-3b-instruct
   voxtral-small-24b-2507 nvidia-nemotron-nano-9b-v2 glm-4.7-flash
 ]
 min98_eligible = %w[
-  openai-gpt-oss-120b openai-gpt-oss-20b gemma-3-4b-it nvidia-nemotron-nano-9b-v2 nvidia-nemotron-3-nano-30b-a3b glm-4.7-flash
+  openai-gpt-oss-120b gemma-4-e2b openai-gpt-oss-20b gemma-3-4b-it nvidia-nemotron-nano-9b-v2 nvidia-nemotron-3-nano-30b-a3b glm-4.7-flash
 ]
 min97_eligible = %w[
-  openai-gpt-oss-20b
+  gemma-4-e2b openai-gpt-oss-20b
 ]
 isolated_coding = []
 low_fallback = %w[openai-gpt-oss-120b openai-gpt-oss-20b]
@@ -922,6 +932,7 @@ When run bash -c '
   ! grep -Fq "prefix:" <<<"$min98" &&
   grep -Fq "openai-gpt-oss-120b" <<<"$min98" &&
   grep -Fq "openai-gpt-oss-20b" <<<"$min98" &&
+  grep -Fq "gemma-4-e2b" <<<"$min98" &&
   grep -Fq "glm-4.7-flash" <<<"$min98" &&
   grep -Fq "nvidia-nemotron-3-nano-30b-a3b" <<<"$min98" &&
   grep -Fq "gemma-3-4b-it" <<<"$min98" &&
@@ -935,6 +946,7 @@ When run bash -c '
   grep -Fq "api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__" <<<"$min97" &&
   ! grep -Fq "prefix:" <<<"$min97" &&
   grep -Fq "openai-gpt-oss-20b" <<<"$min97" &&
+  grep -Fq "gemma-4-e2b" <<<"$min97" &&
   ! grep -Fq "openai-gpt-oss-120b" <<<"$min97" &&
   for file in config.tpl.yaml config.template.yaml; do
     ! grep -Eq "min9[0-6]/v1|surplus-bulk-min9[0-6]|surplus-bulk-min98-fallback|surplus-bulk-min97-fallback" "$PWD/config/cliproxyapi/$file" || exit 1
@@ -2083,10 +2095,10 @@ min99_core = %w[
   nvidia-nemotron-3-super-120b
   qwen3-235b-a22b-2507 qwen3-next-80b-a3b-instruct qwen3-coder-30b-a3b-instruct
   openai-gpt-oss-20b openai-gpt-oss-120b openai-gpt-oss-safeguard-20b
-  gemma-4-31b-it gemma-4-26b-a4b-it
+  gemma-4-31b-it gemma-4-26b-a4b-it gemma-4-e2b
 ]
-min98_core = %w[openai-gpt-oss-120b openai-gpt-oss-20b gemma-3-4b-it nvidia-nemotron-nano-9b-v2 nvidia-nemotron-3-nano-30b-a3b glm-4.7-flash]
-min97_core = %w[openai-gpt-oss-20b]
+min98_core = %w[openai-gpt-oss-120b gemma-4-e2b openai-gpt-oss-20b gemma-3-4b-it nvidia-nemotron-nano-9b-v2 nvidia-nemotron-3-nano-30b-a3b glm-4.7-flash]
+min97_core = %w[gemma-4-e2b openai-gpt-oss-20b]
 removed_over_cap = %w[
   gemini-3-flash-preview devstral-2-123b qwen3.6-27b
   gemini-3-5-flash-lite qwen3-coder gemini-3.1-flash-lite gpt-5.6-luna
@@ -2108,7 +2120,7 @@ end
 abort "bare gemma-4-31b must alias to gemma-4-31b-it in surplus-bulk-cooled" unless min99_cooled_models.any? { |m| m["name"] == "gemma-4-31b-it" && m["alias"] == "gemma-4-31b" }
 abort "bare gemma-4-31b must not target upstream gemma-4-31b in surplus-bulk-cooled" if min99_cooled_models.any? { |m| m["name"] == "gemma-4-31b" }
 abort "bare gemma-4-31b must not stay uncooled in surplus-bulk" if min99_liquid_models.any? { |m| m["name"] == "gemma-4-31b" || m["alias"] == "gemma-4-31b" }
-%w[openai-gpt-oss-120b qwen3-235b-a22b-2507 qwen3-coder-30b-a3b-instruct openai-gpt-oss-20b openai-gpt-oss-safeguard-20b gemma-4-26b-a4b-it].each do |id|
+%w[openai-gpt-oss-120b qwen3-235b-a22b-2507 qwen3-coder-30b-a3b-instruct openai-gpt-oss-20b openai-gpt-oss-safeguard-20b gemma-4-26b-a4b-it gemma-4-e2b].each do |id|
   abort "liquid /min99 model #{id} must stay uncooled in surplus-bulk" unless min99_liquid_models.any? { |m| m["name"] == id && m["alias"] == id }
   abort "liquid /min99 model #{id} must not be cooled in surplus-bulk-cooled" if min99_cooled_models.any? { |m| m["name"] == id || m["alias"] == id }
 end
