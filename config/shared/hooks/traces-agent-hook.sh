@@ -93,6 +93,9 @@ command -v "$traces_bin" >/dev/null 2>&1 || exit 0
 # uploaders from competing for the trace-store lock on developer machines.
 MAX_INFLIGHT_UPLOADS="${TRACES_HOOK_MAX_INFLIGHT_UPLOADS:-1}"
 STALE_UPLOAD_SECONDS="${TRACES_HOOK_STALE_UPLOAD_SECONDS:-300}"
+STALE_KILL_GRACE_SECONDS=10
+UPLOAD_TIMEOUT_SECONDS="${TRACES_UPLOAD_TIMEOUT_S:-180}"
+TIMEOUT_BIN="$(command -v timeout 2>/dev/null || command -v gtimeout 2>/dev/null || true)"
 
 payload="$(cat)"
 
@@ -101,8 +104,16 @@ payload="$(cat)"
 # session) re-indexes every agent's sessions first: about a core and 1 GB for
 # up to 90s on a Mac. macOS background QoS (`taskpolicy -b`) is too strong:
 # the share then outlives STALE_UPLOAD_SECONDS and never completes.
+# Wrap execution with a bounded timeout (SIGTERM followed by SIGKILL) when
+# `timeout`/`gtimeout` is available so a throttled upload cannot hang
+# indefinitely and starve host memory or swap.
 run_hook() {
-  printf '%s' "$payload" | nice -n 19 "$traces_bin" hook agent "$event" "$@" || true
+  local timeout_secs="${UPLOAD_TIMEOUT_SECONDS%s}"
+  if [ -n "$TIMEOUT_BIN" ] && [ "$timeout_secs" -gt 0 ] 2>/dev/null; then
+    printf '%s' "$payload" | "$TIMEOUT_BIN" -k 10s "${timeout_secs}s" nice -n 19 "$traces_bin" hook agent "$event" "$@" || true
+  else
+    printf '%s' "$payload" | nice -n 19 "$traces_bin" hook agent "$event" "$@" || true
+  fi
   exit 0
 }
 
@@ -204,6 +215,10 @@ inflight=0
 same_trace_running=0
 while read -r pid elapsed upload_trace; do
   [ -n "${pid:-}" ] || continue
+  if [ "$elapsed" -ge "$((STALE_UPLOAD_SECONDS + STALE_KILL_GRACE_SECONDS))" ]; then
+    kill -KILL "$pid" 2>/dev/null || true
+    continue
+  fi
   if [ "$elapsed" -ge "$STALE_UPLOAD_SECONDS" ]; then
     kill -TERM "$pid" 2>/dev/null || true
     continue
@@ -221,12 +236,11 @@ done <<EOF
 $(list_uploads)
 EOF
 
-if [ "$event" != "session-end" ]; then
-  if [ "$same_trace_running" -eq 1 ] || [ "$inflight" -ge "$MAX_INFLIGHT_UPLOADS" ]; then
-    # The next lifecycle event retries; nothing is lost because the upload
-    # that is already running (or the session-end upload) carries the trace.
-    exit 0
-  fi
+if [ "$same_trace_running" -eq 1 ] || [ "$inflight" -ge "$MAX_INFLIGHT_UPLOADS" ]; then
+  # Enforce the per-user upload cap across all lifecycle events, including
+  # session-end, so concurrent session endings cannot stack unbounded uploads
+  # and exhaust host memory or swap.
+  exit 0
 fi
 
 run_hook "$@"

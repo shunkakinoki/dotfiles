@@ -98,14 +98,17 @@ trace store, so a busy lane accumulates dozens of uploads of one trace that
 contend with each other for hours. The guard reads the hook payload, lists the
 current user's in-flight hook uploads, and then:
 
-- terminates uploads older than `TRACES_HOOK_STALE_UPLOAD_SECONDS` (300);
-- skips `prompt-submitted` and `agent-done` while the same trace is already
-uploading or `TRACES_HOOK_MAX_INFLIGHT_UPLOADS` (1) upload is in flight,
-  because the running upload or the final `session-end` upload carries the
-  trace anyway;
-- for `session-end`, terminates the in-flight upload of the same trace and
-  always runs the hook so the final upload wins;
-- otherwise forwards the payload to `traces hook agent` unchanged.
+- terminates uploads older than `TRACES_HOOK_STALE_UPLOAD_SECONDS` (300) with
+  `SIGTERM` and escalates to `SIGKILL` after a 10-second grace period;
+- skips `prompt-submitted`, `agent-done`, and `session-end` when
+  `TRACES_HOOK_MAX_INFLIGHT_UPLOADS` (1) upload is already in flight (and skips
+  `prompt-submitted` / `agent-done` while the same trace is already uploading),
+  so concurrent session endings cannot stack unbounded uploads;
+- for `session-end`, terminates the in-flight upload of the same trace so the
+  final upload supersedes it whenever capacity allows;
+- otherwise forwards the payload to `traces hook agent` at `nice -n 19`, wrapped
+  with `timeout -k 10s "${TRACES_UPLOAD_TIMEOUT_S:-180}s"` when `timeout` (or
+  `gtimeout`) is available.
 
 It exits `0` in every case, including when `traces` is not installed, and the
 hook commands keep a trailing `# traces hook agent` marker so `traces hook

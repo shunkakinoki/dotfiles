@@ -37,8 +37,7 @@ BeforeEach 'setup'
 AfterEach 'cleanup'
 
 start_fake_upload() {
-  sleep 300 &
-  UPLOAD_PID=$!
+  UPLOAD_PID="$(bash -c 'sleep 300 >/dev/null 2>&1 & printf "%s\n" "$!"')"
 }
 
 upload_row() {
@@ -139,6 +138,72 @@ When call run_guard trace-a session-end
 The status should be success
 The contents of file "$HOOK_LOG" should include 'args:hook agent session-end --agent claude-code'
 Assert sh -c "sleep 1; ! kill -0 $UPLOAD_PID 2>/dev/null"
+End
+
+It 'skips session-end when the per-user upload cap is reached by another trace'
+upload_row 4001 00:10 trace-b
+When call run_guard trace-a session-end
+The status should be success
+The file "$HOOK_LOG" should not be exist
+End
+
+It 'runs session-end when other traces are uploading under the cap'
+upload_row 4001 00:10 trace-b
+When call env TRACES_HOOK_MAX_INFLIGHT_UPLOADS=2 bash -c "printf '{\"session_id\":\"trace-a\"}' | '$GUARD' session-end --agent claude-code"
+The status should be success
+The contents of file "$HOOK_LOG" should include 'args:hook agent session-end --agent claude-code'
+End
+
+It 'force-kills wedged uploads that survive past the stale grace period'
+UPLOAD_PID="$(bash -c 'bash -c '\''trap "" TERM; exec sleep 300'\'' >/dev/null 2>&1 & printf "%s\n" "$!"')"
+sleep 0.1
+upload_row "$UPLOAD_PID" 05:10 trace-a
+When call run_guard trace-a prompt-submitted
+The status should be success
+The contents of file "$HOOK_LOG" should include 'args:hook agent prompt-submitted --agent claude-code'
+Assert sh -c "sleep 1; ! kill -0 $UPLOAD_PID 2>/dev/null"
+End
+
+It 'wraps hook execution with bounded timeout when timeout is available'
+cat >"$TEMP_BIN/timeout" <<'STUB'
+#!/usr/bin/env bash
+printf 'timeout_args:%s\n' "$*" >>"$TRACES_HOOK_TEST_LOG"
+shift 3
+exec "$@"
+STUB
+chmod +x "$TEMP_BIN/timeout"
+When call run_guard trace-a session-end
+The status should be success
+The contents of file "$HOOK_LOG" should include 'timeout_args:-k 10s 180s nice -n 19 traces hook agent session-end --agent claude-code'
+The contents of file "$HOOK_LOG" should include 'args:hook agent session-end --agent claude-code'
+End
+
+It 'honors TRACES_UPLOAD_TIMEOUT_S and terminates a hung hook invocation'
+HUNG_PID_FILE="$TEMP_ROOT/hung.pid"
+export HUNG_PID_FILE
+cat >"$TEMP_BIN/traces" <<'STUB'
+#!/usr/bin/env bash
+sleep 30 &
+printf '%s\n' "$!" >"$HUNG_PID_FILE"
+wait
+STUB
+chmod +x "$TEMP_BIN/traces"
+When call env TRACES_UPLOAD_TIMEOUT_S=1 bash -c "printf '{\"session_id\":\"trace-a\"}' | '$GUARD' session-end --agent claude-code"
+The status should be success
+Assert sh -c "test -s '$HUNG_PID_FILE' && ! kill -0 \"\$(cat '$HUNG_PID_FILE')\" 2>/dev/null"
+End
+
+It 'falls back cleanly when timeout and gtimeout are unavailable'
+NO_TIMEOUT_BIN="$TEMP_ROOT/no-timeout-bin"
+mkdir -p "$NO_TIMEOUT_BIN"
+ln -s "$TEMP_BIN/traces" "$NO_TIMEOUT_BIN/traces"
+ln -s "$(command -v bash)" "$NO_TIMEOUT_BIN/bash"
+ln -s "$(command -v cat)" "$NO_TIMEOUT_BIN/cat"
+ln -s "$(command -v dirname)" "$NO_TIMEOUT_BIN/dirname"
+ln -s "$(command -v nice)" "$NO_TIMEOUT_BIN/nice"
+When call env PATH="$NO_TIMEOUT_BIN" bash -c "printf '{\"session_id\":\"trace-a\"}' | '$GUARD' session-start --agent claude-code"
+The status should be success
+The contents of file "$HOOK_LOG" should include 'args:hook agent session-start --agent claude-code'
 End
 
 It 'honors the configured cap and stale age'
