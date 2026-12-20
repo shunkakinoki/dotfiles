@@ -29,7 +29,7 @@ in
       Nice = 19;
       IOSchedulingClass = "idle";
       CPUQuota = "30%";
-      ExecStart = "${pkgs.bash}/bin/bash ${scrubScript} --since-stamp ${stampFile}";
+      ExecStart = "${pkgs.bash}/bin/bash ${scrubScript} --since-stamp ${lib.escapeShellArg stampFile}";
       NoNewPrivileges = true;
       UMask = "0077";
     };

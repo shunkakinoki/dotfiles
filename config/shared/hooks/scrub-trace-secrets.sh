@@ -42,7 +42,7 @@ set_file_mtime_offset() {
   fi
   local now target_epoch
   now="$(date +%s)"
-  target_epoch=$((now - overlap_seconds))
+  target_epoch=$((now - 10#$overlap_seconds))
   if [ "$target_epoch" -lt 0 ]; then
     target_epoch=0
   fi
@@ -177,6 +177,39 @@ scrub_file() {
   CURRENT_TMP=""
 }
 
+scrub_null_delimited() {
+  local sub_rc=0 f=""
+  STAMP_TMP=""
+  trap cleanup_tmp EXIT HUP INT TERM
+  while IFS= read -r -d '' f; do
+    scrub_file "$f" || sub_rc=1
+  done
+  return "$sub_rc"
+}
+
+scrub_find_matches() {
+  if ! find "$@" 2>/dev/null | (scrub_null_delimited); then
+    return 1
+  fi
+  return 0
+}
+
+rg_list_matches() {
+  local rg_rc=0
+  rg -j 1 -l -0 --no-config --no-messages -g '*.jsonl' -e "$SECRET_TRIGGER_REGEX" "$1" 2>/dev/null || rg_rc=$?
+  if [ "$rg_rc" -eq 0 ] || [ "$rg_rc" -eq 1 ]; then
+    return 0
+  fi
+  return "$rg_rc"
+}
+
+scrub_rg_matches() {
+  if ! rg_list_matches "$1" | (scrub_null_delimited); then
+    return 1
+  fi
+  return 0
+}
+
 scrub_codex_snapshots() {
   local max_age_minutes="${1:-}"
   local ref_stamp="${2:-}"
@@ -189,11 +222,7 @@ scrub_codex_snapshots() {
     find_args+=(-mmin "-${max_age_minutes}")
   fi
   find_args+=(-print0)
-  local rc=0 f=""
-  while IFS= read -r -d '' f; do
-    scrub_file "$f" || rc=1
-  done < <(find "${find_args[@]}" 2>/dev/null)
-  return "$rc"
+  scrub_find_matches "${find_args[@]}"
 }
 
 scrub_pi_session_by_id() {
@@ -202,11 +231,7 @@ scrub_pi_session_by_id() {
   [[ $session_id =~ ^[A-Za-z0-9._-]+$ ]] || return 0
   local sessions_dir="${PI_SESSIONS_DIR:-${HOME}/.pi/agent/sessions}"
   [ -d "$sessions_dir" ] || return 0
-  local rc=0 f=""
-  while IFS= read -r -d '' f; do
-    scrub_file "$f" || rc=1
-  done < <(find "$sessions_dir" -type f -name "*${session_id}*.jsonl" -print0 2>/dev/null)
-  return "$rc"
+  scrub_find_matches "$sessions_dir" -type f -name "*${session_id}*.jsonl" -print0
 }
 
 scrub_claude_session_by_id() {
@@ -214,11 +239,7 @@ scrub_claude_session_by_id() {
   [[ $session_id =~ ^[A-Za-z0-9._-]+$ ]] || return 0
   local projects_dir="${CLAUDE_PROJECTS_DIR:-${HOME}/.claude/projects}"
   [ -d "$projects_dir" ] || return 0
-  local rc=0 f=""
-  while IFS= read -r -d '' f; do
-    scrub_file "$f" || rc=1
-  done < <(find "$projects_dir" -maxdepth 2 -type f -name "${session_id}.jsonl" -print0 2>/dev/null)
-  return "$rc"
+  scrub_find_matches "$projects_dir" -maxdepth 2 -type f -name "${session_id}.jsonl" -print0
 }
 
 scrub_codex_session_by_id() {
@@ -226,11 +247,7 @@ scrub_codex_session_by_id() {
   [[ $session_id =~ ^[A-Za-z0-9._-]+$ ]] || return 0
   local sessions_dir="${CODEX_SESSIONS_DIR:-${HOME}/.codex/sessions}"
   [ -d "$sessions_dir" ] || return 0
-  local rc=0 f=""
-  while IFS= read -r -d '' f; do
-    scrub_file "$f" || rc=1
-  done < <(find "$sessions_dir" -maxdepth 4 -type f -name "*${session_id}.jsonl" -print0 2>/dev/null)
-  return "$rc"
+  scrub_find_matches "$sessions_dir" -maxdepth 4 -type f -name "*${session_id}.jsonl" -print0
 }
 
 scrub_openclaw_session_by_id() {
@@ -239,17 +256,13 @@ scrub_openclaw_session_by_id() {
   local state_dir="${OPENCLAW_STATE_DIR:-${HOME}/.openclaw}"
   local agents_dir="${state_dir}/agents"
   [ -d "$agents_dir" ] || return 0
-  local rc=0 f=""
-  while IFS= read -r -d '' f; do
-    scrub_file "$f" || rc=1
-  done < <(find "$agents_dir" -maxdepth 3 -type f -name "*${session_id}*.jsonl" -print0 2>/dev/null)
-  return "$rc"
+  scrub_find_matches "$agents_dir" -maxdepth 3 -type f -name "*${session_id}*.jsonl" -print0
 }
 
 scrub_all_traces() {
   local max_age_minutes="${1:-}"
   local ref_stamp="${2:-}"
-  local rc=0 dir f
+  local rc=0 dir
   for dir in \
     "${PI_SESSIONS_DIR:-${HOME}/.pi/agent/sessions}" \
     "${CLAUDE_PROJECTS_DIR:-${HOME}/.claude/projects}" \
@@ -257,21 +270,13 @@ scrub_all_traces() {
     "${OPENCLAW_STATE_DIR:-${HOME}/.openclaw}/agents"; do
     [ -d "$dir" ] || continue
     if [ -n "$ref_stamp" ]; then
-      while IFS= read -r -d '' f; do
-        scrub_file "$f" || rc=1
-      done < <(find "$dir" -type f -name '*.jsonl' -newer "$ref_stamp" -print0 2>/dev/null)
+      scrub_find_matches "$dir" -type f -name '*.jsonl' -newer "$ref_stamp" -print0 || rc=1
     elif [ -n "$max_age_minutes" ]; then
-      while IFS= read -r -d '' f; do
-        scrub_file "$f" || rc=1
-      done < <(find "$dir" -type f -name '*.jsonl' -mmin "-${max_age_minutes}" -print0 2>/dev/null)
+      scrub_find_matches "$dir" -type f -name '*.jsonl' -mmin "-${max_age_minutes}" -print0 || rc=1
     elif [ "$HAS_RG" -eq 1 ]; then
-      while IFS= read -r -d '' f; do
-        scrub_file "$f" || rc=1
-      done < <(rg -j 1 -l -0 --no-config --no-messages -g '*.jsonl' -e "$SECRET_TRIGGER_REGEX" "$dir" 2>/dev/null || true)
+      scrub_rg_matches "$dir" || rc=1
     else
-      while IFS= read -r -d '' f; do
-        scrub_file "$f" || rc=1
-      done < <(find "$dir" -type f -name '*.jsonl' -print0 2>/dev/null)
+      scrub_find_matches "$dir" -type f -name '*.jsonl' -print0 || rc=1
     fi
   done
   scrub_codex_snapshots "$max_age_minutes" "$ref_stamp" || rc=1

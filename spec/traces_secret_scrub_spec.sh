@@ -389,4 +389,75 @@ When run env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" --since-stamp "$TEMP_HOME/st
 The status should be failure
 The stderr should include 'cannot be combined'
 End
+
+It 'handles leading-zero TRACES_SCRUB_STAMP_OVERLAP_SECONDS in the no-Perl timestamp fallback'
+NO_PERL_BIN="$TEMP_HOME/no-perl-bin"
+mkdir -p "$NO_PERL_BIN"
+for tool in bash basename chmod date dirname find grep mkdir mktemp mv rm touch; do
+  tool_path="$(command -v "$tool")"
+  ln -s "$tool_path" "$NO_PERL_BIN/$tool"
+done
+STAMP="$TEMP_HOME/state/trace-secret-scrub/last-sweep.stamp"
+BEFORE_EPOCH="$(date +%s)"
+When run env HOME="$TEMP_HOME" PATH="$NO_PERL_BIN" TRACES_SCRUB_STAMP_OVERLAP_SECONDS=08 bash "$SCRUB_SCRIPT" --since-stamp "$STAMP"
+The status should be success
+The output should equal ''
+The file "$STAMP" should be exist
+The value "$(
+  after_epoch="$(date +%s)"
+  stamp_mtime="$(stat -c '%Y' "$STAMP" 2>/dev/null || stat -f '%m' "$STAMP")"
+  if [ "$stamp_mtime" -ge "$((BEFORE_EPOCH - 8))" ] && [ "$stamp_mtime" -le "$((after_epoch - 8))" ]; then
+    printf 'ok'
+  else
+    printf 'bad:%s:%s:%s' "$BEFORE_EPOCH" "$stamp_mtime" "$after_epoch"
+  fi
+)" should equal 'ok'
+End
+
+It 'fails and does not advance --since-stamp when incremental find returns a traversal error'
+MOCK_BIN="$TEMP_HOME/mock-bin"
+REAL_FIND="$(command -v find)"
+mkdir -p "$MOCK_BIN" "$TEMP_HOME/.pi/agent/sessions/proj" "$TEMP_HOME/.codex/shell_snapshots"
+STAMP="$TEMP_HOME/state/trace-secret-scrub/last-sweep.stamp"
+mkdir -p "$(dirname "$STAMP")"
+: >"$STAMP"
+touch -t 202001010000 "$STAMP"
+OLD_STAMP_MTIME="$(stat -c '%Y' "$STAMP" 2>/dev/null || stat -f '%m' "$STAMP")"
+TRACE="$TEMP_HOME/.pi/agent/sessions/proj/find-partial.jsonl"
+SNAP="$TEMP_HOME/.codex/shell_snapshots/after-find-fail.sh"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'findpartialok1234567890abcdefgh' >"$TRACE"
+printf 'export %s=%s%s\n' 'DOPPLER_TOKEN' 'dp.st.' 'prd.AfterFindFailSnap1234567890ab' >"$SNAP"
+cat >"$MOCK_BIN/find" <<EOF
+#!/usr/bin/env bash
+case "\$1" in
+*/.pi/agent/sessions)
+  "$REAL_FIND" "\$@"
+  exit 1
+  ;;
+esac
+exec "$REAL_FIND" "\$@"
+EOF
+chmod +x "$MOCK_BIN/find"
+When run env HOME="$TEMP_HOME" PATH="$MOCK_BIN:$PATH" bash "$SCRUB_SCRIPT" --since-stamp "$STAMP"
+The status should be failure
+The contents of file "$TRACE" should include '[REDACTED:openrouter-key]'
+The contents of file "$TRACE" should not include 'findpartialok1234567890abcdefgh'
+The contents of file "$SNAP" should include '[REDACTED:doppler-token]'
+The contents of file "$SNAP" should not include 'AfterFindFailSnap1234567890ab'
+The value "$(stat -c '%Y' "$STAMP" 2>/dev/null || stat -f '%m' "$STAMP")" should equal "$OLD_STAMP_MTIME"
+End
+
+It 'fails and does not commit --since-stamp when initial rg sweep exits with an error'
+MOCK_BIN="$TEMP_HOME/mock-bin"
+mkdir -p "$MOCK_BIN" "$TEMP_HOME/.pi/agent/sessions/proj"
+STAMP="$TEMP_HOME/state/trace-secret-scrub/last-sweep.stamp"
+cat >"$MOCK_BIN/rg" <<'EOF'
+#!/usr/bin/env bash
+exit 2
+EOF
+chmod +x "$MOCK_BIN/rg"
+When run env HOME="$TEMP_HOME" PATH="$MOCK_BIN:$PATH" bash "$SCRUB_SCRIPT" --since-stamp "$STAMP"
+The status should be failure
+The file "$STAMP" should not be exist
+End
 End
