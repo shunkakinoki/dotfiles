@@ -285,7 +285,7 @@ The status should be success
 End
 
 It 'registers the Surplus /min99 bulk pool and keeps GPT-OSS 120B off unfloored Surplus'
-When run bash -c "jq -e '.[\"gpt-oss-120b\"] == \"openai-gpt-oss-120b\" and (has(\"qwen-27b\") | not) and .[\"gemini-flash-lite\"] == \"gemini-3.1-flash-lite\" and .[\"gemma-4-31b-it\"] == \"gemma-4-31b-it\" and .[\"gemma-26b\"] == \"gemma-4-26b-a4b-it\" and .[\"qwen3-next-80b-a3b-instruct\"] == \"qwen3-next-80b-a3b-instruct\" and .[\"nvidia-nemotron-3-super-120b\"] == \"nvidia-nemotron-3-super-120b\"' models.bulks.json >/dev/null && bulk=\$(sed -n '/name: \"surplus-bulk\"/,/name: \"surplus-bulk-min98\"/p' config/cliproxyapi/config.template.yaml) && printf '%s\n' \"\$bulk\" | grep -Fq 'base-url: \"https://api.surplusintelligence.ai/min99/v1\"' && for id in openai-gpt-oss-120b openai-gpt-oss-20b gemma-4-31b-it gemma-4-26b-a4b-it qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b qwen3-coder-30b-a3b-instruct; do printf '%s\n' \"\$bulk\" | grep -A 1 \"name: \\\"\$id\\\"\" | grep -Fq 'alias: \"surplus-bulk\"' || exit 1; printf '%s\n' \"\$bulk\" | grep -A 1 \"name: \\\"\$id\\\"\" | grep -Fq \"alias: \\\"\$id\\\"\" || exit 1; done && ! grep -Fq 'glm-5.3-flash' <<<\"\$bulk\" && ! grep -Fq 'gpt-6-luna' <<<\"\$bulk\" && ! grep -Fq 'qwen-3-8-27b' <<<\"\$bulk\" && ! sed -n '/^  - name: \"surplus\"\$/,/^  - name: /p' config/cliproxyapi/config.template.yaml | grep -Fq 'openai-gpt-oss-120b'"
+When run bash -c "jq -e '.[\"gpt-oss-120b\"] == \"openai-gpt-oss-120b\" and (has(\"qwen-27b\") | not) and .[\"gemini-flash-lite\"] == \"gemini-3.1-flash-lite\" and .[\"gemma-4-31b-it\"] == \"gemma-4-31b-it\" and .[\"gemma-26b\"] == \"gemma-4-26b-a4b-it\" and .[\"qwen3-next-80b-a3b-instruct\"] == \"qwen3-next-80b-a3b-instruct\" and .[\"nvidia-nemotron-3-super-120b\"] == \"nvidia-nemotron-3-super-120b\"' models.bulks.json >/dev/null && bulk=\$(sed -n '/name: \"surplus-bulk\"/,/name: \"surplus-bulk-min98\"/p' config/cliproxyapi/config.template.yaml) && grep -Fq 'base-url: \"https://api.surplusintelligence.ai/min99/v1\"' <<<\"\$bulk\" && for id in openai-gpt-oss-120b openai-gpt-oss-20b gemma-4-31b-it gemma-4-26b-a4b-it qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b qwen3-coder-30b-a3b-instruct; do grep -A 1 \"name: \\\"\$id\\\"\" <<<\"\$bulk\" | grep -Fq 'alias: \"surplus-bulk\"' || exit 1; grep -A 1 \"name: \\\"\$id\\\"\" <<<\"\$bulk\" | grep -Fq \"alias: \\\"\$id\\\"\" || exit 1; done && ! grep -Fq 'glm-5.3-flash' <<<\"\$bulk\" && ! grep -Fq 'gpt-6-luna' <<<\"\$bulk\" && ! grep -Fq 'qwen-3-8-27b' <<<\"\$bulk\" && ! awk '/^  - name: \"surplus\"\$/ { in_section=1; next } in_section && /^  - name: / { in_section=0 } in_section && index(\$0, \"openai-gpt-oss-120b\") { found=1 } END { exit !found }' config/cliproxyapi/config.template.yaml"
 The status should be success
 End
 
@@ -379,7 +379,7 @@ The status should be success
 End
 
 It 'generates the CLIProxyAPI DeepSeek Flash model'
-When run bash -c "sed -n '/\"cliproxyapi\"/,/\"lmstudio\"/p' config/opencode/opencode.jsonc | grep -q 'deepseek-v4.1-flash'"
+When run bash -c "awk '/\"cliproxyapi\"/,/\"lmstudio\"/ { if (index(\$0, \"deepseek-v4.1-flash\")) found=1 } END { exit !found }' config/opencode/opencode.jsonc"
 The status should be success
 End
 
@@ -485,21 +485,21 @@ The status should be success
 End
 
 It 'generates the DeepSeek Flash route in CliProxy'
-When run bash -c "sed -n '/name: \"opencode\"/,/name: \"verboo\"/p' config/cliproxyapi/config.template.yaml | grep -q 'name: \"deepseek-v4-flash\"'"
+When run bash -c "awk '/name: \"opencode\"/,/name: \"verboo\"/ { if (\$0 ~ /name: \"deepseek-v4-flash\"/) found=1 } END { exit !found }' config/cliproxyapi/config.template.yaml"
 The status should be success
 End
 
 It 'keeps paid DeepSeek models off OpenRouter while retaining the OpenCode Go route in CliProxy'
 When run bash -c "for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
   section=\$(sed -n '/^  - name: \"openrouter\"/,/^  - name: \"z-ai\"/p' \"\$file\")
-  ! printf '%s\\n' \"\$section\" | grep -E '^[[:space:]]*-[[:space:]]*name:' | grep -qi deepseek || exit 1
-  sed -n '/^  - name: \"opencode\"/,/^  - name: \"ollama-cloud\"/p' \"\$file\" | grep -q 'alias: \"deepseek-v4.1-flash\"' || exit 1
+  ! grep -E '^[[:space:]]*-[[:space:]]*name:' <<<\"\$section\" | grep -qi deepseek || exit 1
+  awk '/^  - name: \"opencode\"/,/^  - name: \"ollama-cloud\"/ { if (\$0 ~ /alias: \"deepseek-v4\\.1-flash\"/) found=1 } END { exit !found }' \"\$file\" || exit 1
 done"
 The status should be success
 End
 
 It 'maps the OpenRouter free tiers and isolated router fallback to the canonical alias'
-When run bash -c "section=\$(sed -n '/name: \"openrouter-free\"/,/name: \"z-ai\"/p' config/cliproxyapi/config.template.yaml); printf '%s\n' \"\$section\" | grep -q 'name: \"nvidia/nemotron-3-ultra-550b-a55b:free\"' && printf '%s\n' \"\$section\" | grep -q 'name: \"openrouter/free\"' && printf '%s\n' \"\$section\" | grep -q 'alias: \"free\"'"
+When run bash -c "section=\$(sed -n '/name: \"openrouter-free\"/,/name: \"z-ai\"/p' config/cliproxyapi/config.template.yaml); grep -q 'name: \"nvidia/nemotron-3-ultra-550b-a55b:free\"' <<<\"\$section\" && grep -q 'name: \"openrouter/free\"' <<<\"\$section\" && grep -q 'alias: \"free\"' <<<\"\$section\""
 The status should be success
 End
 
