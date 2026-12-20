@@ -2329,10 +2329,11 @@ openai-compatibility:
   # disabled (disable-cooling: true) and all request-scoped-errors rules
   # matcher-backed (CLIProxyAPI drops rules without match/match-regexr):
   # permanent 401/402/410 stay explicit with cooldown, content-filter / max-size
-  # 403s stop immediately, and degraded-function 400s plus 403/404/429/500/502/503/504/529
-  # errors continue without cooling (never retrying client-side 400 validation
-  # errors) so a transient capacity/routing rejection or overload wave never
-  # blackholes model: "free" or $0 fallback routes into auth_unavailable.
+  # 403s stop immediately, and degraded-function or "Model is unavailable" 400s
+  # plus 403/404/429/500/502/503/504/529 errors continue without cooling (never
+  # retrying client-side 400 validation errors) so a transient capacity/routing
+  # rejection or overload wave never blackholes model: "free" or $0 fallback
+  # routes into auth_unavailable.
   - name: "openrouter-free-fallback"
     priority: 92
     base-url: "__OPENROUTER_BASE_URL__"
