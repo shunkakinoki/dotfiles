@@ -2052,12 +2052,16 @@ openai-compatibility:
   # Direct $0 NVIDIA NIM pool for the `free` alias, giving `free` drought
   # overflow independent non-OpenRouter per-model RPM buckets strictly below
   # Surplus (305/304/303), openrouter-free* (104-101), and FreeLLMAPI (98-97).
-  # Separate provider entries (`nvidia-free`..`nvidia-free-5`) isolate per-model
+  # High-fill fast NIM models (`nvidia-free-3` 96, `nvidia-free-4` 95,
+  # `nvidia-free-2` 94, `nvidia-free-5` 93) serve ahead of daily-capped
+  # `openrouter-free-fallback` (92), while rate-limited `nvidia-free` (91) sits
+  # at the tail of the NIM tier. Separate provider entries isolate per-model
   # cooldowns; payload.filter strips OpenRouter/non-NIM parameters (`provider`,
   # `prompt_cache_key`, `reasoning`, `include_reasoning`, `route`, `transforms`,
   # `usage`) after payload.override runs, and HTTP 422 content-safety-screening
-  # rejections continue without cooling so false positives fail over cleanly.
-  - name: "nvidia-free"
+  # plus transient 429/500/502/503/504/529 errors continue without cooling so
+  # overload bursts fail over cleanly to healthy sibling `$0` pools.
+  - name: "nvidia-free-3"
     priority: 96
     base-url: "https://integrate.api.nvidia.com/v1"
     support-prompt-cache-key: false
@@ -2093,6 +2097,9 @@ openai-compatibility:
       - status: 429
         match-regexr: [".*"]
         action: "continue"
+      - status: 500
+        match-regexr: [".*"]
+        action: "continue"
       - status: 502
         match-regexr: [".*"]
         action: "continue"
@@ -2102,25 +2109,196 @@ openai-compatibility:
       - status: 504
         match-regexr: [".*"]
         action: "continue"
+      - status: 529
+        match-regexr: [".*"]
+        action: "continue"
     api-key-entries: __NVIDIA_API_KEY_ENTRIES__
     models:
-      - name: "qwen/qwen4-35b-a3b"
+      - name: "poolside/laguna-xs-2.1"
+        alias: "free"
+  - name: "nvidia-free-4"
+    priority: 95
+    base-url: "https://integrate.api.nvidia.com/v1"
+    support-prompt-cache-key: false
+    disable-cooling: true
+    request-retry: 0
+    request-scoped-errors:
+      - status: 400
+        match:
+          - "Model is unavailable"
+          - "DEGRADED function cannot be invoked"
+          - "DEGRADED function"
+        action: "continue-and-cooldown"
+      - status: 401
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 402
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 403
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 404
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 410
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 422
+        match:
+          - "input rejected by content safety screening"
+          - "content safety screening"
+        action: "continue"
+      - status: 429
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 500
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 502
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 503
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 504
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 529
+        match-regexr: [".*"]
+        action: "continue"
+    api-key-entries: __NVIDIA_API_KEY_ENTRIES__
+    models:
+      - name: "thinkingmachines/inkling-2-small"
+        alias: "free"
+  - name: "nvidia-free-2"
+    priority: 94
+    base-url: "https://integrate.api.nvidia.com/v1"
+    support-prompt-cache-key: false
+    disable-cooling: true
+    request-retry: 0
+    request-scoped-errors:
+      - status: 400
+        match:
+          - "Model is unavailable"
+          - "DEGRADED function cannot be invoked"
+          - "DEGRADED function"
+        action: "continue-and-cooldown"
+      - status: 401
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 402
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 403
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 404
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 410
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 422
+        match:
+          - "input rejected by content safety screening"
+          - "content safety screening"
+        action: "continue"
+      - status: 429
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 500
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 502
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 503
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 504
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 529
+        match-regexr: [".*"]
+        action: "continue"
+    api-key-entries: __NVIDIA_API_KEY_ENTRIES__
+    models:
+      - name: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
+        alias: "free"
+  - name: "nvidia-free-5"
+    priority: 93
+    base-url: "https://integrate.api.nvidia.com/v1"
+    support-prompt-cache-key: false
+    disable-cooling: true
+    request-retry: 0
+    request-scoped-errors:
+      - status: 400
+        match:
+          - "Model is unavailable"
+          - "DEGRADED function cannot be invoked"
+          - "DEGRADED function"
+        action: "continue-and-cooldown"
+      - status: 401
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 402
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 403
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 404
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 410
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 422
+        match:
+          - "input rejected by content safety screening"
+          - "content safety screening"
+        action: "continue"
+      - status: 429
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 500
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 502
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 503
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 504
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 529
+        match-regexr: [".*"]
+        action: "continue"
+    api-key-entries: __NVIDIA_API_KEY_ENTRIES__
+    models:
+      - name: "thinkingmachines/inkling-2-mini"
         alias: "free"
   # Isolated last-resort openrouter/free router fallback when all 4 explicit
-  # NVIDIA :free tiers fail, and last-resort $0 spillover for active <= $1/1B
-  # Surplus bulk executor models during Surplus /min99 & /min98 503/429 droughts.
-  # Priority 95 stays strictly below Surplus primary/step-down (305/304/303),
-  # FreeLLMAPI (98/97), and nvidia-free (96); separate auth prevents upstream
-  # 403/429/502 from poisoning paid openrouter or NVIDIA free tiers; never serves
-  # priority:free, gpt-6-*, or claude-*. Keep cooling disabled
-  # (disable-cooling: true) and all request-scoped-errors rules matcher-backed
-  # (CLIProxyAPI drops rules without match/match-regexr): permanent 401/402/404/410
-  # and degraded-function 400s stay explicit without retrying client-side 400
-  # validation errors, content-filter / max-size 403s stop immediately, and
-  # transient 403/429/502/503/504 errors continue without cooling so a transient
-  # rate-limit wave never blackholes model: "free" into auth_unavailable.
+  # NVIDIA :free tiers and the 4 primary direct NVIDIA NIM pools fail, and
+  # last-resort $0 spillover for active <= $1/1B Surplus bulk executor models
+  # during Surplus /min99 & /min98 503/429 droughts.
+  # Priority 92 stays strictly below Surplus primary/step-down (305/304/303),
+  # FreeLLMAPI (98/97), and the 4 primary direct NIM pools (96-93) so healthy
+  # NIM capacity is consumed before the daily-capped OpenRouter key; separate
+  # auth prevents upstream 403/429/502 from poisoning paid openrouter or NVIDIA
+  # free tiers; never serves priority:free, gpt-6-*, or claude-*. Keep cooling
+  # disabled (disable-cooling: true) and all request-scoped-errors rules
+  # matcher-backed (CLIProxyAPI drops rules without match/match-regexr):
+  # permanent 401/402/404/410 and degraded-function 400s stay explicit without
+  # retrying client-side 400 validation errors, content-filter / max-size 403s
+  # stop immediately, and transient 403/429/500/502/503/504/529 errors continue
+  # without cooling so a transient rate-limit or overload wave never blackholes
+  # model: "free" into auth_unavailable.
   - name: "openrouter-free-fallback"
-    priority: 95
+    priority: 92
     base-url: "__OPENROUTER_BASE_URL__"
     support-prompt-cache-key: true
     disable-cooling: true
@@ -2163,6 +2341,9 @@ openai-compatibility:
       - status: 429
         match-regexr: [".*"]
         action: "continue"
+      - status: 500
+        match-regexr: [".*"]
+        action: "continue"
       - status: 502
         match-regexr: [".*"]
         action: "continue"
@@ -2170,6 +2351,9 @@ openai-compatibility:
         match-regexr: [".*"]
         action: "continue"
       - status: 504
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 529
         match-regexr: [".*"]
         action: "continue"
     api-key-entries:
@@ -2192,158 +2376,10 @@ openai-compatibility:
         alias: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
       - name: "openrouter/free"
         alias: "__NEMOTRON_30B__"
-  # Secondary isolated $0 direct NVIDIA NIM fallbacks for `free` below
-  # openrouter-free-fallback (95) so cooldowns on nvidia-free (qwen4-35b-a3b)
-  # or openrouter-free-fallback fan out across independent per-model NIM RPM
-  # buckets (`nvidia-free-2`..`nvidia-free-5`).
-  - name: "nvidia-free-2"
-    priority: 94
-    base-url: "https://integrate.api.nvidia.com/v1"
-    support-prompt-cache-key: false
-    disable-cooling: true
-    request-retry: 0
-    request-scoped-errors:
-      - status: 400
-        match:
-          - "Model is unavailable"
-          - "DEGRADED function cannot be invoked"
-          - "DEGRADED function"
-        action: "continue-and-cooldown"
-      - status: 401
-        match-regexr: [".*"]
-        action: "continue-and-cooldown"
-      - status: 402
-        match-regexr: [".*"]
-        action: "continue-and-cooldown"
-      - status: 403
-        match-regexr: [".*"]
-        action: "continue-and-cooldown"
-      - status: 404
-        match-regexr: [".*"]
-        action: "continue-and-cooldown"
-      - status: 410
-        match-regexr: [".*"]
-        action: "continue-and-cooldown"
-      - status: 422
-        match:
-          - "input rejected by content safety screening"
-          - "content safety screening"
-        action: "continue"
-      - status: 429
-        match-regexr: [".*"]
-        action: "continue"
-      - status: 502
-        match-regexr: [".*"]
-        action: "continue"
-      - status: 503
-        match-regexr: [".*"]
-        action: "continue"
-      - status: 504
-        match-regexr: [".*"]
-        action: "continue"
-    api-key-entries: __NVIDIA_API_KEY_ENTRIES__
-    models:
-      - name: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
-        alias: "free"
-  - name: "nvidia-free-3"
-    priority: 93
-    base-url: "https://integrate.api.nvidia.com/v1"
-    support-prompt-cache-key: false
-    disable-cooling: true
-    request-retry: 0
-    request-scoped-errors:
-      - status: 400
-        match:
-          - "Model is unavailable"
-          - "DEGRADED function cannot be invoked"
-          - "DEGRADED function"
-        action: "continue-and-cooldown"
-      - status: 401
-        match-regexr: [".*"]
-        action: "continue-and-cooldown"
-      - status: 402
-        match-regexr: [".*"]
-        action: "continue-and-cooldown"
-      - status: 403
-        match-regexr: [".*"]
-        action: "continue-and-cooldown"
-      - status: 404
-        match-regexr: [".*"]
-        action: "continue-and-cooldown"
-      - status: 410
-        match-regexr: [".*"]
-        action: "continue-and-cooldown"
-      - status: 422
-        match:
-          - "input rejected by content safety screening"
-          - "content safety screening"
-        action: "continue"
-      - status: 429
-        match-regexr: [".*"]
-        action: "continue"
-      - status: 502
-        match-regexr: [".*"]
-        action: "continue"
-      - status: 503
-        match-regexr: [".*"]
-        action: "continue"
-      - status: 504
-        match-regexr: [".*"]
-        action: "continue"
-    api-key-entries: __NVIDIA_API_KEY_ENTRIES__
-    models:
-      - name: "poolside/laguna-xs-2.1"
-        alias: "free"
-  - name: "nvidia-free-4"
-    priority: 92
-    base-url: "https://integrate.api.nvidia.com/v1"
-    support-prompt-cache-key: false
-    disable-cooling: true
-    request-retry: 0
-    request-scoped-errors:
-      - status: 400
-        match:
-          - "Model is unavailable"
-          - "DEGRADED function cannot be invoked"
-          - "DEGRADED function"
-        action: "continue-and-cooldown"
-      - status: 401
-        match-regexr: [".*"]
-        action: "continue-and-cooldown"
-      - status: 402
-        match-regexr: [".*"]
-        action: "continue-and-cooldown"
-      - status: 403
-        match-regexr: [".*"]
-        action: "continue-and-cooldown"
-      - status: 404
-        match-regexr: [".*"]
-        action: "continue-and-cooldown"
-      - status: 410
-        match-regexr: [".*"]
-        action: "continue-and-cooldown"
-      - status: 422
-        match:
-          - "input rejected by content safety screening"
-          - "content safety screening"
-        action: "continue"
-      - status: 429
-        match-regexr: [".*"]
-        action: "continue"
-      - status: 502
-        match-regexr: [".*"]
-        action: "continue"
-      - status: 503
-        match-regexr: [".*"]
-        action: "continue"
-      - status: 504
-        match-regexr: [".*"]
-        action: "continue"
-    api-key-entries: __NVIDIA_API_KEY_ENTRIES__
-    models:
-      - name: "thinkingmachines/inkling-2-small"
-        alias: "free"
-  - name: "nvidia-free-5"
+  # Tail direct $0 NVIDIA NIM fallback below openrouter-free-fallback (92) so
+  # heavily rate-limited qwen/qwen4-35b-a3b does not waste a cold 429 round-trip
+  # ahead of healthy NIM peers and openrouter/free.
+  - name: "nvidia-free"
     priority: 91
     base-url: "https://integrate.api.nvidia.com/v1"
     support-prompt-cache-key: false
@@ -2379,6 +2415,9 @@ openai-compatibility:
       - status: 429
         match-regexr: [".*"]
         action: "continue"
+      - status: 500
+        match-regexr: [".*"]
+        action: "continue"
       - status: 502
         match-regexr: [".*"]
         action: "continue"
@@ -2388,9 +2427,12 @@ openai-compatibility:
       - status: 504
         match-regexr: [".*"]
         action: "continue"
+      - status: 529
+        match-regexr: [".*"]
+        action: "continue"
     api-key-entries: __NVIDIA_API_KEY_ENTRIES__
     models:
-      - name: "thinkingmachines/inkling-2-mini"
+      - name: "qwen/qwen4-35b-a3b"
         alias: "free"
   - name: "z-ai"
     priority: 50
