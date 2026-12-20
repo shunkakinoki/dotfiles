@@ -971,7 +971,7 @@ When run bash -c '
   filter=$(sed -n '\''/^  filter:/,/^# Optional payload configuration/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
   grep -Fq "support-prompt-cache-key: false" <<<"$bulk99" &&
   grep -Fq "\"prompt_cache_key\"" <<<"$filter" &&
-  for model in openai-gpt-oss-120b gemini-3.1-flash-lite gemma-4-31b-it gemma-4-26b-a4b-it gemini-3-flash-preview gemini-3.8-flash glm-5.3 qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b qwen3-coder-30b-a3b-instruct openai-gpt-oss-20b openai-gpt-oss-safeguard-20b qwen3.6-27b gpt-5.6-luna gemini-3-5-flash-lite qwen3-coder devstral-2-123b; do
+  for model in openai-gpt-oss-120b gemini-3.1-flash-lite gemma-4-31b-it gemma-4-26b-a4b-it gemma-4-e2b gemini-3-flash-preview gemini-3.8-flash glm-5.3 qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b qwen3-coder-30b-a3b-instruct openai-gpt-oss-20b openai-gpt-oss-safeguard-20b qwen3.6-27b gpt-5.6-luna gemini-3-5-flash-lite qwen3-coder devstral-2-123b; do
     grep -Fq "name: \"$model\"" <<<"$filter" || exit 1
   done
   ! grep -Fq "name: \"glm-5.3-flash\"" <<<"$filter" &&
