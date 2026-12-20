@@ -235,8 +235,88 @@ STUB
 chmod +x "$TEMP_BIN/timeout"
 When call run_guard trace-a session-end
 The status should be success
-The contents of file "$HOOK_LOG" should include 'timeout_args:-k 10s 180s nice -n 19 traces hook agent session-end --agent claude-code'
+The contents of file "$HOOK_LOG" should include 'timeout_args:-k 10s 180s '
+The contents of file "$HOOK_LOG" should include 'nice -n 19 traces hook agent session-end --agent claude-code'
 The contents of file "$HOOK_LOG" should include 'args:hook agent session-end --agent claude-code'
+End
+
+It 'wraps hook execution with ionice -c 3 when ionice is available on Linux'
+cat >"$TEMP_BIN/uname" <<'STUB'
+#!/usr/bin/env bash
+printf 'Linux\n'
+STUB
+cat >"$TEMP_BIN/ionice" <<'STUB'
+#!/usr/bin/env bash
+printf 'ionice_args:%s\n' "$*" >>"$TRACES_HOOK_TEST_LOG"
+shift 2
+exec "$@"
+STUB
+chmod +x "$TEMP_BIN/uname" "$TEMP_BIN/ionice"
+When call run_guard trace-a agent-done
+The status should be success
+The contents of file "$HOOK_LOG" should include 'ionice_args:-c 3 nice -n 19 traces hook agent agent-done --agent claude-code'
+The contents of file "$HOOK_LOG" should include 'args:hook agent agent-done --agent claude-code'
+End
+
+It 'fails closed when ps exits non-zero'
+cat >"$TEMP_BIN/ps" <<'STUB'
+#!/usr/bin/env bash
+exit 127
+STUB
+chmod +x "$TEMP_BIN/ps"
+When call run_guard trace-a agent-done
+The status should be success
+The file "$HOOK_LOG" should not be exist
+The path "$HOME/.local/state/traces-agent-hook/admission.lock" should not be exist
+End
+
+It 'fails closed when ps is missing from PATH'
+NO_PS_BIN="$TEMP_ROOT/no-ps-bin"
+mkdir -p "$NO_PS_BIN"
+ln -s "$TEMP_BIN/traces" "$NO_PS_BIN/traces"
+for tool in awk bash cat dirname id jq mkdir nice rm rmdir sleep uname; do
+  tool_path="$(command -v "$tool" 2>/dev/null || true)"
+  [ -n "$tool_path" ] && ln -s "$tool_path" "$NO_PS_BIN/$tool"
+done
+When call env PATH="$NO_PS_BIN" TRACES_HOOK_SYSTEM_PATH="" bash -c "printf '{\"session_id\":\"trace-a\"}' | '$GUARD' agent-done --agent claude-code"
+The status should be success
+The file "$HOOK_LOG" should not be exist
+End
+
+It 'passes -ww to ps so narrow COLUMNS cannot truncate upload command lines'
+cat >"$TEMP_BIN/ps" <<'STUB'
+#!/usr/bin/env bash
+has_ww=0
+for arg in "$@"; do
+  [ "$arg" = "-ww" ] && has_ww=1
+done
+if [ "$has_ww" -eq 1 ]; then
+  cat "$TRACES_HOOK_TEST_PS_TABLE"
+else
+  cut -c "1-${COLUMNS:-80}" "$TRACES_HOOK_TEST_PS_TABLE"
+fi
+STUB
+chmod +x "$TEMP_BIN/ps"
+printf '4242 00:30 /nix/store/00000000000000000000000000000000-traces/bin/traces share --trace-id trace-b --source agent_hook --json\n' >"$PS_TABLE"
+When call env COLUMNS=40 bash -c "printf '{\"session_id\":\"trace-a\"}' | '$GUARD' agent-done --agent claude-code"
+The status should be success
+The file "$HOOK_LOG" should not be exist
+End
+
+It 'appends /run/current-system/sw/bin, /usr/bin, and /bin to PATH when missing'
+MIN_BIN="$TEMP_ROOT/min-bin"
+mkdir -p "$MIN_BIN"
+ln -s "$(command -v bash)" "$MIN_BIN/bash"
+cat >"$MIN_BIN/traces" <<'STUB'
+#!/usr/bin/env bash
+printf 'path:%s\n' "$PATH" >>"$TRACES_HOOK_TEST_LOG"
+STUB
+chmod +x "$MIN_BIN/traces"
+When call env PATH="$MIN_BIN" bash -c "printf '{\"session_id\":\"trace-a\"}' | '$GUARD' session-start --agent claude-code"
+The status should be success
+The contents of file "$HOOK_LOG" should include ':/run/current-system/sw/bin'
+The contents of file "$HOOK_LOG" should include ':/usr/bin'
+The contents of file "$HOOK_LOG" should include ':/bin'
 End
 
 It 'honors TRACES_UPLOAD_TIMEOUT_S and terminates a hung hook invocation'
@@ -281,7 +361,7 @@ ln -s "$(command -v bash)" "$NO_TIMEOUT_BIN/bash"
 ln -s "$(command -v cat)" "$NO_TIMEOUT_BIN/cat"
 ln -s "$(command -v dirname)" "$NO_TIMEOUT_BIN/dirname"
 ln -s "$(command -v nice)" "$NO_TIMEOUT_BIN/nice"
-When call env PATH="$NO_TIMEOUT_BIN" bash -c "printf '{\"session_id\":\"trace-a\"}' | '$GUARD' session-start --agent claude-code"
+When call env PATH="$NO_TIMEOUT_BIN" TRACES_HOOK_SYSTEM_PATH="" bash -c "printf '{\"session_id\":\"trace-a\"}' | '$GUARD' session-start --agent claude-code"
 The status should be success
 The contents of file "$HOOK_LOG" should include 'args:hook agent session-start --agent claude-code'
 End
