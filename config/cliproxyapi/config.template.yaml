@@ -571,6 +571,7 @@ openai-compatibility:
           - "Invalid model"
         action: "continue-and-cooldown"
       - status: 402
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 403
         match:
@@ -590,22 +591,29 @@ openai-compatibility:
           - "Invalid model"
         action: "continue-and-cooldown"
       - status: 404
+        match-regexr: [".*"]
         action: "continue"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
         action: "stop"
       - status: 500
+        match-regexr: [".*"]
         action: "continue"
       - status: 502
+        match-regexr: [".*"]
         action: "continue"
       - status: 503
+        match-regexr: [".*"]
         action: "continue"
       - status: 504
+        match-regexr: [".*"]
         action: "continue"
     api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     models:
@@ -692,6 +700,7 @@ openai-compatibility:
           - "Invalid model"
         action: "continue-and-cooldown"
       - status: 402
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 403
         match:
@@ -711,20 +720,26 @@ openai-compatibility:
           - "Invalid model"
         action: "continue-and-cooldown"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
         action: "stop"
       - status: 500
+        match-regexr: [".*"]
         action: "continue"
       - status: 502
+        match-regexr: [".*"]
         action: "continue"
       - status: 503
+        match-regexr: [".*"]
         action: "continue"
       - status: 504
+        match-regexr: [".*"]
         action: "continue"
     api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     models:
@@ -781,6 +796,7 @@ openai-compatibility:
           - "Invalid model"
         action: "continue-and-cooldown"
       - status: 402
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 403
         match:
@@ -800,20 +816,26 @@ openai-compatibility:
           - "Invalid model"
         action: "continue-and-cooldown"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
         action: "stop"
       - status: 500
+        match-regexr: [".*"]
         action: "continue"
       - status: 502
+        match-regexr: [".*"]
         action: "continue"
       - status: 503
+        match-regexr: [".*"]
         action: "continue"
       - status: 504
+        match-regexr: [".*"]
         action: "continue"
     api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     models:
@@ -867,6 +889,7 @@ openai-compatibility:
           - "Invalid model"
         action: "continue-and-cooldown"
       - status: 402
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 403
         match:
@@ -886,20 +909,26 @@ openai-compatibility:
           - "Invalid model"
         action: "continue-and-cooldown"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
         action: "stop"
       - status: 500
+        match-regexr: [".*"]
         action: "continue"
       - status: 502
+        match-regexr: [".*"]
         action: "continue"
       - status: 503
+        match-regexr: [".*"]
         action: "continue"
       - status: 504
+        match-regexr: [".*"]
         action: "continue"
     api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     models:
@@ -939,6 +968,7 @@ openai-compatibility:
           - "Invalid model"
         action: "continue-and-cooldown"
       - status: 402
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 403
         match:
@@ -958,20 +988,26 @@ openai-compatibility:
           - "Invalid model"
         action: "continue-and-cooldown"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
         action: "stop"
       - status: 500
+        match-regexr: [".*"]
         action: "continue"
       - status: 502
+        match-regexr: [".*"]
         action: "continue"
       - status: 503
+        match-regexr: [".*"]
         action: "continue"
       - status: 504
+        match-regexr: [".*"]
         action: "continue"
     api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     models:
@@ -1050,6 +1086,7 @@ openai-compatibility:
           - "Invalid model"
         action: "continue-and-cooldown"
       - status: 402
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 403
         match:
@@ -1066,20 +1103,26 @@ openai-compatibility:
           - "Invalid model"
         action: "continue-and-cooldown"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
         action: "stop"
       - status: 500
+        match-regexr: [".*"]
         action: "continue"
       - status: 502
+        match-regexr: [".*"]
         action: "continue"
       - status: 503
+        match-regexr: [".*"]
         action: "continue"
       - status: 504
+        match-regexr: [".*"]
         action: "continue"
     api-key-entries: __SURPLUS_DEEPSEEK_API_KEY_ENTRIES__
     models:
@@ -1104,8 +1147,10 @@ openai-compatibility:
         match: ["Model is unavailable"]
         action: "continue-and-cooldown"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
     api-key-entries: __NVIDIA_API_KEY_ENTRIES__
     models: []
@@ -1123,6 +1168,7 @@ openai-compatibility:
         match: ["Model is unavailable", "Upstream request failed: Model is unavailable"]
         action: "continue-and-cooldown"
       - status: 401
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
     # OpenCode Go rejects requests without a conversation header. Resolve the
     # canonical session from every client (opencode, Claude Code, Codex, ...)
@@ -1148,6 +1194,7 @@ openai-compatibility:
         match: ["Model is unavailable"]
         action: "continue-and-cooldown"
       - status: 402
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
     api-key-entries: __OLLAMA_API_KEY_ENTRIES__
     models:
@@ -1190,8 +1237,10 @@ openai-compatibility:
         match: ["Model is unavailable"]
         action: "continue-and-cooldown"
       - status: 401
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 402
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 403
         match:
@@ -1202,8 +1251,10 @@ openai-compatibility:
         match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 502
         match:
@@ -1212,10 +1263,13 @@ openai-compatibility:
           - "\"code\":402"
         action: "continue-and-cooldown"
       - status: 502
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 503
+        match-regexr: [".*"]
         action: "continue"
       - status: 504
+        match-regexr: [".*"]
         action: "continue"
     api-key-entries:
       - api-key: "__OPENROUTER_BYOK_API_KEY__"
@@ -1236,6 +1290,7 @@ openai-compatibility:
         match: ["Model is unavailable"]
         action: "continue-and-cooldown"
       - status: 401
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
     api-key-entries:
       - api-key: "__VERBOO_API_KEY__"
@@ -1258,6 +1313,7 @@ openai-compatibility:
         match: ["Model is unavailable"]
         action: "continue-and-cooldown"
       - status: 401
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
     api-key-entries:
       - api-key: "__COMMANDCODE_API_KEY__"
@@ -1292,6 +1348,7 @@ openai-compatibility:
           - "Invalid model"
         action: "continue-and-cooldown"
       - status: 402
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 403
         match:
@@ -1308,20 +1365,26 @@ openai-compatibility:
           - "Invalid model"
         action: "continue-and-cooldown"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
         action: "stop"
       - status: 500
+        match-regexr: [".*"]
         action: "continue"
       - status: 502
+        match-regexr: [".*"]
         action: "continue"
       - status: 503
+        match-regexr: [".*"]
         action: "continue"
       - status: 504
+        match-regexr: [".*"]
         action: "continue"
     api-key-entries: __SURPLUS_API_KEY_ENTRIES__
     # Unfloored Surplus /v1 is restricted strictly to the explicit uncensored
@@ -1377,6 +1440,7 @@ openai-compatibility:
           - "Invalid model"
         action: "continue-and-cooldown"
       - status: 402
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 403
         match:
@@ -1393,24 +1457,30 @@ openai-compatibility:
           - "Invalid model"
         action: "continue-and-cooldown"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
         action: "stop"
       - status: 500
+        match-regexr: [".*"]
         action: "continue"
       - status: 502
+        match-regexr: [".*"]
         action: "continue"
       - status: 503
         match:
           - "minimum_discount_supply_cooldown"
         action: "continue-and-cooldown"
       - status: 503
+        match-regexr: [".*"]
         action: "continue"
       - status: 504
+        match-regexr: [".*"]
         action: "continue"
     api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     models:
@@ -1448,16 +1518,22 @@ openai-compatibility:
         match-regexr: [".*"]
         action: "continue"
       - status: 404
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 502
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 503
+        match-regexr: [".*"]
         action: "continue"
       - status: 504
+        match-regexr: [".*"]
         action: "continue"
     api-key-entries:
       - api-key: "__OPENROUTER_API_KEY__"
@@ -1551,16 +1627,22 @@ openai-compatibility:
         match-regexr: [".*"]
         action: "continue"
       - status: 404
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 502
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 503
+        match-regexr: [".*"]
         action: "continue"
       - status: 504
+        match-regexr: [".*"]
         action: "continue"
     api-key-entries:
       - api-key: "__OPENROUTER_API_KEY__"
@@ -1588,16 +1670,22 @@ openai-compatibility:
         match-regexr: [".*"]
         action: "continue"
       - status: 404
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 502
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 503
+        match-regexr: [".*"]
         action: "continue"
       - status: 504
+        match-regexr: [".*"]
         action: "continue"
     api-key-entries:
       - api-key: "__OPENROUTER_API_KEY__"
@@ -1628,16 +1716,22 @@ openai-compatibility:
         match-regexr: [".*"]
         action: "continue"
       - status: 404
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 502
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 503
+        match-regexr: [".*"]
         action: "continue"
       - status: 504
+        match-regexr: [".*"]
         action: "continue"
     api-key-entries:
       - api-key: "__OPENROUTER_API_KEY__"
@@ -1658,6 +1752,7 @@ openai-compatibility:
         match: ["Model is unavailable"]
         action: "continue-and-cooldown"
       - status: 402
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 403
         match:
@@ -1668,8 +1763,10 @@ openai-compatibility:
         match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 502
         match:
@@ -1678,10 +1775,13 @@ openai-compatibility:
           - "\"code\":402"
         action: "continue-and-cooldown"
       - status: 502
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 503
+        match-regexr: [".*"]
         action: "continue"
       - status: 504
+        match-regexr: [".*"]
         action: "continue"
     api-key-entries:
       - api-key: "__OPENROUTER_API_KEY__"
@@ -1700,18 +1800,25 @@ openai-compatibility:
         match: ["Model is unavailable"]
         action: "continue-and-cooldown"
       - status: 401
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 403
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 404
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 502
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 503
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
     api-key-entries: __FREELLMAPI_API_KEY_ENTRIES__
     models:
@@ -1788,18 +1895,25 @@ openai-compatibility:
         match: ["Model is unavailable"]
         action: "continue-and-cooldown"
       - status: 401
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 403
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 404
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 502
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 503
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
     api-key-entries: __FREELLMAPI_API_KEY_ENTRIES__
     models:
@@ -1866,11 +1980,15 @@ openai-compatibility:
       - name: "auto:balanced"
         alias: "deepseek-v4-flash"
   # Isolated last-resort openrouter/free router fallback when all 4 explicit
-  # NVIDIA :free tiers fail. Separate auth prevents upstream model 403/429/502
-  # from poisoning paid openrouter or the NVIDIA free tiers; never serves priority:free.
-  # Keep 403 rules matcher-backed (CLIProxyAPI drops rules without match/match-regexr):
-  # content-filter/max-size 403s stop immediately without cooling, and any other 403
-  # continues without cooling so a single backend 403 never quarantines the router auth.
+  # NVIDIA :free tiers fail, and last-resort $0 spillover for active <= $1/1B
+  # Surplus bulk executor models during Surplus /min99 & /min98 503/429 droughts.
+  # Priority 95 stays strictly below Surplus primary/step-down (305/304/303)
+  # and FreeLLMAPI (98/97); separate auth prevents upstream 403/429/502 from
+  # poisoning paid openrouter or NVIDIA free tiers; never serves priority:free,
+  # gpt-6-*, or claude-*. Keep all request-scoped-errors rules matcher-backed
+  # (CLIProxyAPI drops rules without match/match-regexr): content-filter/max-size
+  # 403s stop immediately without cooling, and any other 403 continues without
+  # cooling so a single backend 403 never quarantines the router auth.
   - name: "openrouter-free-fallback"
     priority: 95
     base-url: "__OPENROUTER_BASE_URL__"
@@ -1889,16 +2007,22 @@ openai-compatibility:
         match-regexr: [".*"]
         action: "continue"
       - status: 404
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 502
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 503
+        match-regexr: [".*"]
         action: "continue"
       - status: 504
+        match-regexr: [".*"]
         action: "continue"
     api-key-entries:
       - api-key: "__OPENROUTER_API_KEY__"
@@ -1906,6 +2030,20 @@ openai-compatibility:
     models:
       - name: "openrouter/free"
         alias: "free"
+      - name: "openrouter/free"
+        alias: "openai-gpt-oss-120b"
+      - name: "openrouter/free"
+        alias: "gemma-4-26b-a4b-it"
+      - name: "openrouter/free"
+        alias: "gemma-4-31b-it"
+      - name: "openrouter/free"
+        alias: "gemma-4-31b"
+      - name: "openrouter/free"
+        alias: "glm-4.7-flash"
+      - name: "openrouter/free"
+        alias: "qwen3-coder-30b-a3b-instruct"
+      - name: "openrouter/free"
+        alias: "nvidia-nemotron-3-nano-30b-a3b"
   - name: "z-ai"
     priority: 50
     prefix: "z-ai"
