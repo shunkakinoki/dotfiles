@@ -84,6 +84,11 @@ It 'does not export OPENROUTER_BILLING_MANAGEMENT_KEY'
 When call load_with 'OPENROUTER_BILLING_MANAGEMENT_KEY=sk-or-mgmt' bash OPENROUTER_BILLING_MANAGEMENT_KEY
 The output should equal '<unset>'
 End
+
+It 'does not export SURPLUS_BULK_PRIMARY_API_KEYS'
+When call load_with 'SURPLUS_BULK_PRIMARY_API_KEYS=surplus-primary-csv' bash SURPLUS_BULK_PRIMARY_API_KEYS
+The output should equal '<unset>'
+End
 End
 
 Describe 'missing printer'

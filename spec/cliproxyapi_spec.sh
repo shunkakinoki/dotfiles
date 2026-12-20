@@ -1731,11 +1731,53 @@ When run bash -c '
     abort "expected [ACCT1_KEY, ACCT2_KEY], got #{keys.inspect}" unless keys == %w[ACCT1_KEY ACCT2_KEY]
   '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
 
-  printf "%s\n" "SURPLUS_BULK_PRIMARY_MAX_KEYS=0" >"$1/dotfiles/.env"
-  if env -u SURPLUS_BULK_PRIMARY_MAX_KEYS -u SURPLUS_BULK_PRIMARY_API_KEYS -u SURPLUS_BULK_PRIMARY_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_API_KEY HOME="$1" bash "$1/start.sh" render 2>/dev/null; then
-    echo "expected non-positive SURPLUS_BULK_PRIMARY_MAX_KEYS to fail" >&2
-    exit 1
-  fi
+  printf "%s\n" "SURPLUS_BULK_API_KEYS=BULK_1,BULK_2,BULK_3" "SURPLUS_BULK_PRIMARY_API_KEYS=\"   \"" "SURPLUS_BULK_PRIMARY_API_KEY=\"   \"" "SURPLUS_BULK_PRIMARY_API_KEY_1=\"   \"" >"$1/dotfiles/.env"
+  env -u SURPLUS_BULK_PRIMARY_MAX_KEYS -u SURPLUS_BULK_PRIMARY_API_KEYS -u SURPLUS_BULK_PRIMARY_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_API_KEY HOME="$1" bash "$1/start.sh" render || exit 1
+  ruby -ryaml -e '\''
+    doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
+    by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
+    keys = by_name.fetch("surplus-bulk").fetch("api-key-entries").map { |e| e.fetch("api-key") }
+    abort "expected whitespace-only primary override to fall back to [BULK_1, BULK_2, BULK_3], got #{keys.inspect}" unless keys == %w[BULK_1 BULK_2 BULK_3]
+  '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
+
+  printf "%s\n" "SURPLUS_BULK_API_KEYS=BULK_1,BULK_2,BULK_3" "SURPLUS_BULK_PRIMARY_API_KEYS=\" , \"" "SURPLUS_BULK_PRIMARY_API_KEY_1=ACCT1_KEY" >"$1/dotfiles/.env"
+  env -u SURPLUS_BULK_PRIMARY_MAX_KEYS -u SURPLUS_BULK_PRIMARY_API_KEYS -u SURPLUS_BULK_PRIMARY_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_API_KEY HOME="$1" bash "$1/start.sh" render || exit 1
+  ruby -ryaml -e '\''
+    doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
+    by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
+    keys = by_name.fetch("surplus-bulk").fetch("api-key-entries").map { |e| e.fetch("api-key") }
+    abort "expected [ACCT1_KEY], got #{keys.inspect}" unless keys == %w[ACCT1_KEY]
+  '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
+
+  printf "%s\n" "SURPLUS_BULK_API_KEYS=\" , , \"" "SURPLUS_API_KEYS=SHARED_1,SHARED_2" >"$1/dotfiles/.env"
+  env -u SURPLUS_BULK_PRIMARY_MAX_KEYS -u SURPLUS_BULK_PRIMARY_API_KEYS -u SURPLUS_BULK_PRIMARY_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_API_KEY HOME="$1" bash "$1/start.sh" render || exit 1
+  ruby -ryaml -e '\''
+    doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
+    by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
+    keys = by_name.fetch("surplus-bulk").fetch("api-key-entries").map { |e| e.fetch("api-key") }
+    abort "expected comma-only SURPLUS_BULK_API_KEYS to fall back to [SHARED_1, SHARED_2], got #{keys.inspect}" unless keys == %w[SHARED_1 SHARED_2]
+  '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
+
+  printf "%s\n" "SURPLUS_BULK_API_KEYS=\" , \"" "SURPLUS_API_KEY_1=SHARED_SUFFIX_1" >"$1/dotfiles/.env"
+  env -u SURPLUS_BULK_PRIMARY_MAX_KEYS -u SURPLUS_BULK_PRIMARY_API_KEYS -u SURPLUS_BULK_PRIMARY_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_API_KEY HOME="$1" bash "$1/start.sh" render || exit 1
+  ruby -ryaml -e '\''
+    doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
+    by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
+    keys = by_name.fetch("surplus-bulk").fetch("api-key-entries").map { |e| e.fetch("api-key") }
+    abort "expected comma-only SURPLUS_BULK_API_KEYS to fall back to [SHARED_SUFFIX_1], got #{keys.inspect}" unless keys == %w[SHARED_SUFFIX_1]
+  '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
+
+  for bad_max in 0 01 +1 abc " 2 " 1000 99999999999999999999; do
+    printf "SURPLUS_BULK_PRIMARY_MAX_KEYS=\"%s\"\n" "${bad_max}" >"$1/dotfiles/.env"
+    err_out=$(env -u SURPLUS_BULK_PRIMARY_MAX_KEYS -u SURPLUS_BULK_PRIMARY_API_KEYS -u SURPLUS_BULK_PRIMARY_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_API_KEY HOME="$1" bash "$1/start.sh" render 2>&1) && {
+      echo "expected invalid SURPLUS_BULK_PRIMARY_MAX_KEYS=${bad_max} to fail" >&2
+      exit 1
+    }
+    grep -Fq "SURPLUS_BULK_PRIMARY_MAX_KEYS must be a positive integer between 1 and 999" <<<"$err_out" || {
+      echo "expected validation error for ${bad_max}, got: ${err_out}" >&2
+      exit 1
+    }
+  done
 ' _ "$TEMP_HOME"
 The status should be success
 End
@@ -2014,7 +2056,11 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
   for provider in surplus-bulk surplus-bulk-cooled surplus-bulk-min98 surplus-bulk-min97 surplus-bulk-fallback surplus-deepseek-bulk-fallback; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
     expected_cooling="disable-cooling: true"
-    [ "$provider" = "surplus-deepseek-bulk-fallback" ] && expected_cooling="disable-cooling: false"
+    case "$provider" in
+      surplus-bulk-min98|surplus-bulk-min97|surplus-deepseek-bulk-fallback)
+        expected_cooling="disable-cooling: false"
+        ;;
+    esac
     grep -Fq "$expected_cooling" <<<"$section" || { echo "missing $expected_cooling in $file $provider"; exit 1; }
     grep -Fq "request-retry: 0" <<<"$section" || { echo "missing request-retry: 0 in $file $provider"; exit 1; }
     printf "%s\n" "$section" | grep -A2 "status: 402" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 402 rule in $file $provider"; exit 1; }
@@ -2293,6 +2339,7 @@ doc.fetch("openai-compatibility").each do |provider|
   cools_503_stepdown = !!(stepdown_503_idx && gen_503_idx && stepdown_503_idx < gen_503_idx)
 
   if name == "surplus-bulk-min98" || name == "surplus-bulk-min97"
+    abort "anti-amplification violated on #{name}: step-down tier must enable cooling (disable-cooling: false)" if provider["disable-cooling"] == true
     abort "anti-amplification violated on #{name}: step-down tier must cool down on dry 404 errors" unless cools_dry_404
     abort "anti-amplification violated on #{name}: step-down tier must cool down on 503 supply/seller shortages ahead of generic 503 continue" unless cools_503_stepdown
   end
@@ -2302,7 +2349,7 @@ doc.fetch("openai-compatibility").each do |provider|
     abort "anti-amplification violated on #{name}: cross-model fallback must cool down on 503 minimum_discount_supply_cooldown ahead of generic 503 continue" unless cools_503_supply
   end
 
-  is_uncooled = !(cools_dry_404 && cools_503_supply)
+  is_uncooled = provider["disable-cooling"] == true || !(cools_dry_404 && cools_503_supply)
 
   per_route_attempts = key_fanout * (1 + retry_count)
   provider.fetch("models", []).each do |model|
@@ -2341,7 +2388,7 @@ End
 
 It 'rejects Surplus configs that reintroduce sharded keys, non-zero retries, uncooled fallbacks, uncooled step-downs, or stacked fan-out'
 check_surplus_anti_amplification_rejection() {
-  local tmp_cfg rc1=0 rc2=0 rc3=0 rc4=0 rc5=0 rc6=0 rc7=0
+  local tmp_cfg rc1=0 rc2=0 rc3=0 rc4=0 rc5=0 rc6=0 rc7=0 rc8=0
   tmp_cfg=$(mktemp)
   cat >"$tmp_cfg" <<'YAML'
 openai-compatibility:
@@ -2515,8 +2562,29 @@ openai-compatibility:
         alias: "openai-gpt-oss-20b"
 YAML
   check_surplus_anti_amplification "$tmp_cfg" || rc7=$?
+  cat >"$tmp_cfg" <<'YAML'
+openai-compatibility:
+  - name: "surplus-bulk-min98"
+    disable-cooling: true
+    request-retry: 0
+    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
+    request-scoped-errors:
+      - status: 404
+        match: ["minimum_discount_not_met", "no_healthy_sellers", "no_healthy_trusted_sellers"]
+        action: "continue-and-cooldown"
+      - status: 503
+        match: ["minimum_discount_supply_cooldown", "no_healthy_sellers", "no_healthy_trusted_sellers"]
+        action: "continue-and-cooldown"
+      - status: 503
+        match-regexr: [".*"]
+        action: "continue"
+    models:
+      - name: "openai-gpt-oss-20b"
+        alias: "openai-gpt-oss-20b"
+YAML
+  check_surplus_anti_amplification "$tmp_cfg" || rc8=$?
   rm -f "$tmp_cfg"
-  [ "$rc1" -ne 0 ] && [ "$rc2" -ne 0 ] && [ "$rc3" -ne 0 ] && [ "$rc4" -ne 0 ] && [ "$rc5" -ne 0 ] && [ "$rc6" -ne 0 ] && [ "$rc7" -ne 0 ]
+  [ "$rc1" -ne 0 ] && [ "$rc2" -ne 0 ] && [ "$rc3" -ne 0 ] && [ "$rc4" -ne 0 ] && [ "$rc5" -ne 0 ] && [ "$rc6" -ne 0 ] && [ "$rc7" -ne 0 ] && [ "$rc8" -ne 0 ]
 }
 When call check_surplus_anti_amplification_rejection
 The status should be success
@@ -2527,6 +2595,7 @@ The stderr should include '2 cross-model fallback routes > 1'
 The stderr should include 'cross-model fallback must cool down on 503 minimum_discount_supply_cooldown ahead of generic 503 continue'
 The stderr should include '4 active Surplus routes > 3'
 The stderr should include 'step-down tier must cool down on 503 supply/seller shortages ahead of generic 503 continue'
+The stderr should include 'step-down tier must enable cooling (disable-cooling: false)'
 End
 
 It 'renders FreeLLMAPI credentials with default loopback base URL and direct proxy when configured'
