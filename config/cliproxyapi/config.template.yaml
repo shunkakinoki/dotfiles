@@ -627,6 +627,8 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "gemma-4-26b-a4b-it"
         alias: "surplus-bulk"
+      - name: "gemma-4-e2b"
+        alias: "surplus-bulk"
       - name: "openai-gpt-oss-20b"
         alias: "surplus-bulk"
       - name: "openai-gpt-oss-safeguard-20b"
@@ -653,6 +655,8 @@ openai-compatibility:
         alias: "qwen3-32b"
       - name: "gemma-4-26b-a4b-it"
         alias: "gemma-4-26b-a4b-it"
+      - name: "gemma-4-e2b"
+        alias: "gemma-4-e2b"
       - name: "openai-gpt-oss-20b"
         alias: "openai-gpt-oss-20b"
       - name: "openai-gpt-oss-safeguard-20b"
@@ -841,6 +845,8 @@ openai-compatibility:
     models:
       - name: "openai-gpt-oss-120b"
         alias: "surplus-bulk"
+      - name: "gemma-4-e2b"
+        alias: "surplus-bulk"
       - name: "openai-gpt-oss-20b"
         alias: "surplus-bulk"
       - name: "gemma-3-4b-it"
@@ -853,6 +859,8 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "openai-gpt-oss-120b"
         alias: "openai-gpt-oss-120b"
+      - name: "gemma-4-e2b"
+        alias: "gemma-4-e2b"
       - name: "openai-gpt-oss-20b"
         alias: "openai-gpt-oss-20b"
       - name: "gemma-3-4b-it"
@@ -865,7 +873,8 @@ openai-compatibility:
         alias: "glm-4.7-flash"
   # /min97 step-down strictly for approved models whose agent-blended cost is
   # <= $1.00 / 1B and 0%-cache cost is <= $1.50 / 1B at 3% of list price
-  # (openai-gpt-oss-20b only: $0.788 / 1B blended, $0.972 / 1B 0%-cache).
+  # (openai-gpt-oss-20b: $0.788 / 1B blended, $0.972 / 1B 0%-cache;
+  # gemma-4-e2b: $0.724 / 1B blended, $1.224 / 1B 0%-cache).
   - name: "surplus-bulk-min97"
     priority: 303
     base-url: "https://api.surplusintelligence.ai/min97/v1"
@@ -932,8 +941,12 @@ openai-compatibility:
         action: "continue"
     api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     models:
+      - name: "gemma-4-e2b"
+        alias: "surplus-bulk"
       - name: "openai-gpt-oss-20b"
         alias: "surplus-bulk"
+      - name: "gemma-4-e2b"
+        alias: "gemma-4-e2b"
       - name: "openai-gpt-oss-20b"
         alias: "openai-gpt-oss-20b"
   # Cross-model /min99 fallback strictly below same-model step-down (<= 295).
@@ -1035,6 +1048,8 @@ openai-compatibility:
         alias: "gemma-4-31b-it"
       - name: "qwen3-235b-a22b-2507"
         alias: "gemma-4-31b"
+      - name: "qwen3-235b-a22b-2507"
+        alias: "gemma-4-e2b"
       - name: "qwen3-235b-a22b-2507"
         alias: "gemma-3-27b-it"
       - name: "qwen3-235b-a22b-2507"
@@ -2358,6 +2373,8 @@ payload:
         - name: "gemma-4-31b-it"
           protocol: "openai"
         - name: "gemma-4-31b"
+          protocol: "openai"
+        - name: "gemma-4-e2b"
           protocol: "openai"
         - name: "gemma-3-12b-it"
           protocol: "openai"

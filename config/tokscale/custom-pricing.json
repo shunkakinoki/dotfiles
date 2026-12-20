@@ -142,6 +142,13 @@
       "cache_creation_input_token_cost_per_million_tokens": 0.12,
       "source": "https://api.surplusintelligence.ai/v1/models"
     },
+    "gemma-4-e2b": {
+      "input_cost_per_million_tokens": 0.04,
+      "output_cost_per_million_tokens": 0.08,
+      "cache_read_input_token_cost_per_million_tokens": 0.006,
+      "cache_creation_input_token_cost_per_million_tokens": 0.04,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
     "gemma-3-12b-it": {
       "input_cost_per_million_tokens": 0.0625,
       "output_cost_per_million_tokens": 0.1875,

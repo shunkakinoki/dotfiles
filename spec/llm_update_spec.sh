@@ -311,8 +311,9 @@ tools = {
     "gemini-3-5-flash-lite",
     "qwen3-next-80b-a3b-instruct",
     "nvidia-nemotron-3-super-120b",
+    "gemma-4-e2b",
 }
-multimodal_models = {"gpt-6-luna", "gpt-5.6-luna", "gemini-3-5-flash-lite"}
+multimodal_models = {"gpt-6-luna", "gpt-5.6-luna", "gemini-3-5-flash-lite", "gemma-4-e2b"}
 for model in tools | {"qwen3-coder-next", "deepseek-v3.1", "qwen3-coder-30b-a3b-instruct"}:
     assert model in known, model
     entry, rate = pi[model], prices[model]
@@ -347,6 +348,7 @@ expected_contexts = {
     "qwen3.6-27b": 256000,
     "gemma-4-31b-it": 262144,
     "gemma-4-26b-a4b-it": 262144,
+    "gemma-4-e2b": 128000,
     "gemini-3.1-flash-lite": 1000000,
     "gemini-3-5-flash-lite": 1000000,
     "gpt-6-luna": 1050000,

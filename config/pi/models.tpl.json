@@ -833,6 +833,30 @@
           }
         },
         {
+          "id": "__GEMMA_4_E2B__",
+          "name": "__GEMMA_4_E2B_PRETTY__",
+          "api": "openai-completions",
+          "reasoning": false,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0.04,
+            "output": 0.08,
+            "cacheRead": 0.006,
+            "cacheWrite": 0.04
+          },
+          "contextWindow": 128000,
+          "maxTokens": 64000,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
           "id": "__GEMMA_3_27B__",
           "name": "__GEMMA_3_27B_PRETTY__",
           "api": "openai-completions",
