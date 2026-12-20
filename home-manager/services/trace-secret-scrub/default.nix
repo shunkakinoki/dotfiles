@@ -15,6 +15,7 @@ let
     ]
     + ":/usr/bin:/bin";
   scrubScript = ../../../config/shared/hooks/scrub-trace-secrets.sh;
+  stampFile = "${config.home.homeDirectory}/.local/state/trace-secret-scrub/last-sweep.stamp";
 in
 {
   systemd.user.services.trace-secret-scrub = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
@@ -28,7 +29,7 @@ in
       Nice = 19;
       IOSchedulingClass = "idle";
       CPUQuota = "30%";
-      ExecStart = "${pkgs.bash}/bin/bash ${scrubScript} --recent-minutes 45";
+      ExecStart = "${pkgs.bash}/bin/bash ${scrubScript} --since-stamp ${stampFile}";
       NoNewPrivileges = true;
       UMask = "0077";
     };
@@ -50,8 +51,8 @@ in
       ProgramArguments = [
         "${pkgs.bash}/bin/bash"
         "${scrubScript}"
-        "--recent-minutes"
-        "45"
+        "--since-stamp"
+        stampFile
       ];
       EnvironmentVariables.PATH = servicePath;
       RunAtLoad = true;

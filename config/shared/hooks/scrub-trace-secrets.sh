@@ -28,14 +28,44 @@ validate_positive_int() {
   [[ $value =~ ^[1-9][0-9]*$ ]]
 }
 
+validate_non_negative_int() {
+  local value="$1"
+  [[ $value =~ ^[0-9]+$ ]]
+}
+
+set_file_mtime_offset() {
+  local path="$1"
+  local overlap_seconds="$2"
+  if command -v perl >/dev/null 2>&1; then
+    perl -e 'my ($p, $o) = @ARGV; my $t = time() - $o; $t = 0 if $t < 0; utime($t, $t, $p) or exit 1;' "$path" "$overlap_seconds"
+    return $?
+  fi
+  local now target_epoch
+  now="$(date +%s)"
+  target_epoch=$((now - overlap_seconds))
+  if [ "$target_epoch" -lt 0 ]; then
+    target_epoch=0
+  fi
+  touch -d "@${target_epoch}" "$path" 2>/dev/null || touch -t "$(date -r "$target_epoch" +%Y%m%d%H%M.%S)" "$path"
+}
+
 CURRENT_TMP=""
+STAMP_TMP=""
 cleanup_tmp() {
   if [ -n "$CURRENT_TMP" ] && [ -e "$CURRENT_TMP" ]; then
     rm -f "$CURRENT_TMP" 2>/dev/null || true
   fi
   CURRENT_TMP=""
 }
-trap cleanup_tmp EXIT HUP INT TERM
+# shellcheck disable=SC2329
+cleanup_on_exit() {
+  cleanup_tmp
+  if [ -n "$STAMP_TMP" ] && [ -e "$STAMP_TMP" ]; then
+    rm -f "$STAMP_TMP" 2>/dev/null || true
+  fi
+  STAMP_TMP=""
+}
+trap cleanup_on_exit EXIT HUP INT TERM
 
 scrub_file() {
   local target="$1"
@@ -52,7 +82,7 @@ scrub_file() {
   base="$(basename "$target")"
 
   umask 077
-  tmp="$(mktemp "${dir}/.${base}.scrub-XXXXXX")"
+  tmp="$(mktemp "${dir}/.${base}.scrub-XXXXXX")" || return 1
   CURRENT_TMP="$tmp"
 
   local perl_rc=0
@@ -140,24 +170,30 @@ scrub_file() {
     return 1
   fi
 
-  chmod 600 "$tmp"
-  mv -f "$tmp" "$target"
+  if ! chmod 600 "$tmp" || ! mv -f "$tmp" "$target"; then
+    cleanup_tmp
+    return 1
+  fi
   CURRENT_TMP=""
 }
 
 scrub_codex_snapshots() {
   local max_age_minutes="${1:-}"
+  local ref_stamp="${2:-}"
   local snap_dir="${CODEX_SNAPSHOTS_DIR:-${HOME}/.codex/shell_snapshots}"
   [ -d "$snap_dir" ] || return 0
   local -a find_args=("$snap_dir" -maxdepth 1 -type f -name '*.sh')
-  if [ -n "$max_age_minutes" ]; then
+  if [ -n "$ref_stamp" ]; then
+    find_args+=(-newer "$ref_stamp")
+  elif [ -n "$max_age_minutes" ]; then
     find_args+=(-mmin "-${max_age_minutes}")
   fi
   find_args+=(-print0)
-  local f=""
+  local rc=0 f=""
   while IFS= read -r -d '' f; do
-    scrub_file "$f"
+    scrub_file "$f" || rc=1
   done < <(find "${find_args[@]}" 2>/dev/null)
+  return "$rc"
 }
 
 scrub_pi_session_by_id() {
@@ -166,10 +202,11 @@ scrub_pi_session_by_id() {
   [[ $session_id =~ ^[A-Za-z0-9._-]+$ ]] || return 0
   local sessions_dir="${PI_SESSIONS_DIR:-${HOME}/.pi/agent/sessions}"
   [ -d "$sessions_dir" ] || return 0
-  local f=""
+  local rc=0 f=""
   while IFS= read -r -d '' f; do
-    scrub_file "$f"
+    scrub_file "$f" || rc=1
   done < <(find "$sessions_dir" -type f -name "*${session_id}*.jsonl" -print0 2>/dev/null)
+  return "$rc"
 }
 
 scrub_claude_session_by_id() {
@@ -177,10 +214,11 @@ scrub_claude_session_by_id() {
   [[ $session_id =~ ^[A-Za-z0-9._-]+$ ]] || return 0
   local projects_dir="${CLAUDE_PROJECTS_DIR:-${HOME}/.claude/projects}"
   [ -d "$projects_dir" ] || return 0
-  local f=""
+  local rc=0 f=""
   while IFS= read -r -d '' f; do
-    scrub_file "$f"
+    scrub_file "$f" || rc=1
   done < <(find "$projects_dir" -maxdepth 2 -type f -name "${session_id}.jsonl" -print0 2>/dev/null)
+  return "$rc"
 }
 
 scrub_codex_session_by_id() {
@@ -188,10 +226,11 @@ scrub_codex_session_by_id() {
   [[ $session_id =~ ^[A-Za-z0-9._-]+$ ]] || return 0
   local sessions_dir="${CODEX_SESSIONS_DIR:-${HOME}/.codex/sessions}"
   [ -d "$sessions_dir" ] || return 0
-  local f=""
+  local rc=0 f=""
   while IFS= read -r -d '' f; do
-    scrub_file "$f"
+    scrub_file "$f" || rc=1
   done < <(find "$sessions_dir" -maxdepth 4 -type f -name "*${session_id}.jsonl" -print0 2>/dev/null)
+  return "$rc"
 }
 
 scrub_openclaw_session_by_id() {
@@ -200,36 +239,43 @@ scrub_openclaw_session_by_id() {
   local state_dir="${OPENCLAW_STATE_DIR:-${HOME}/.openclaw}"
   local agents_dir="${state_dir}/agents"
   [ -d "$agents_dir" ] || return 0
-  local f=""
+  local rc=0 f=""
   while IFS= read -r -d '' f; do
-    scrub_file "$f"
+    scrub_file "$f" || rc=1
   done < <(find "$agents_dir" -maxdepth 3 -type f -name "*${session_id}*.jsonl" -print0 2>/dev/null)
+  return "$rc"
 }
 
 scrub_all_traces() {
   local max_age_minutes="${1:-}"
-  scrub_codex_snapshots "$max_age_minutes"
-  local dir f
+  local ref_stamp="${2:-}"
+  local rc=0 dir f
   for dir in \
     "${PI_SESSIONS_DIR:-${HOME}/.pi/agent/sessions}" \
     "${CLAUDE_PROJECTS_DIR:-${HOME}/.claude/projects}" \
     "${CODEX_SESSIONS_DIR:-${HOME}/.codex/sessions}" \
     "${OPENCLAW_STATE_DIR:-${HOME}/.openclaw}/agents"; do
     [ -d "$dir" ] || continue
-    if [ -n "$max_age_minutes" ]; then
+    if [ -n "$ref_stamp" ]; then
       while IFS= read -r -d '' f; do
-        scrub_file "$f"
+        scrub_file "$f" || rc=1
+      done < <(find "$dir" -type f -name '*.jsonl' -newer "$ref_stamp" -print0 2>/dev/null)
+    elif [ -n "$max_age_minutes" ]; then
+      while IFS= read -r -d '' f; do
+        scrub_file "$f" || rc=1
       done < <(find "$dir" -type f -name '*.jsonl' -mmin "-${max_age_minutes}" -print0 2>/dev/null)
     elif [ "$HAS_RG" -eq 1 ]; then
       while IFS= read -r -d '' f; do
-        scrub_file "$f"
+        scrub_file "$f" || rc=1
       done < <(rg -j 1 -l -0 --no-config --no-messages -g '*.jsonl' -e "$SECRET_TRIGGER_REGEX" "$dir" 2>/dev/null || true)
     else
       while IFS= read -r -d '' f; do
-        scrub_file "$f"
+        scrub_file "$f" || rc=1
       done < <(find "$dir" -type f -name '*.jsonl' -print0 2>/dev/null)
     fi
   done
+  scrub_codex_snapshots "$max_age_minutes" "$ref_stamp" || rc=1
+  return "$rc"
 }
 
 MAX_AGE_MINUTES="${TRACES_SCRUB_MAX_AGE_MINUTES:-}"
@@ -238,15 +284,17 @@ if [ -n "$MAX_AGE_MINUTES" ] && ! validate_positive_int "$MAX_AGE_MINUTES"; then
   exit 1
 fi
 
-RUN_ALL=0
-RUN_CODEX_SNAPSHOTS=0
+STAMP_OVERLAP_SECONDS="${TRACES_SCRUB_STAMP_OVERLAP_SECONDS:-60}"
+if ! validate_non_negative_int "$STAMP_OVERLAP_SECONDS"; then
+  printf 'scrub-trace-secrets: invalid TRACES_SCRUB_STAMP_OVERLAP_SECONDS: %s\n' "$STAMP_OVERLAP_SECONDS" >&2
+  exit 1
+fi
+
+STAMP_FILE=""
 EXPLICIT_ACTION=0
 RECENT_FLAG_SEEN=0
-declare -a POSITIONAL_FILES=()
-declare -a CODEX_SESSIONS=()
-declare -a CLAUDE_SESSIONS=()
-declare -a OPENCLAW_SESSIONS=()
-declare -a PI_SESSIONS=()
+declare -a ACTION_KINDS=()
+declare -a ACTION_ARGS=()
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -270,21 +318,42 @@ while [ "$#" -gt 0 ]; do
     RECENT_FLAG_SEEN=1
     shift
     ;;
+  --since-stamp)
+    shift
+    if [ "$#" -eq 0 ] || [ -z "$1" ]; then
+      printf 'scrub-trace-secrets: --since-stamp requires a file path\n' >&2
+      exit 1
+    fi
+    STAMP_FILE="$1"
+    shift
+    ;;
+  --since-stamp=*)
+    val="${1#--since-stamp=}"
+    if [ -z "$val" ]; then
+      printf 'scrub-trace-secrets: --since-stamp requires a file path\n' >&2
+      exit 1
+    fi
+    STAMP_FILE="$val"
+    shift
+    ;;
   --all)
-    RUN_ALL=1
     EXPLICIT_ACTION=1
+    ACTION_KINDS+=("all")
+    ACTION_ARGS+=("")
     shift
     ;;
   --codex-snapshots)
-    RUN_CODEX_SNAPSHOTS=1
     EXPLICIT_ACTION=1
+    ACTION_KINDS+=("codex-snapshots")
+    ACTION_ARGS+=("")
     shift
     ;;
   --codex-session)
     EXPLICIT_ACTION=1
     shift
     if [ "$#" -gt 0 ]; then
-      CODEX_SESSIONS+=("$1")
+      ACTION_KINDS+=("codex-session")
+      ACTION_ARGS+=("$1")
       shift
     fi
     ;;
@@ -292,7 +361,8 @@ while [ "$#" -gt 0 ]; do
     EXPLICIT_ACTION=1
     shift
     if [ "$#" -gt 0 ]; then
-      CLAUDE_SESSIONS+=("$1")
+      ACTION_KINDS+=("claude-session")
+      ACTION_ARGS+=("$1")
       shift
     fi
     ;;
@@ -300,7 +370,8 @@ while [ "$#" -gt 0 ]; do
     EXPLICIT_ACTION=1
     shift
     if [ "$#" -gt 0 ]; then
-      OPENCLAW_SESSIONS+=("$1")
+      ACTION_KINDS+=("openclaw-session")
+      ACTION_ARGS+=("$1")
       shift
     fi
     ;;
@@ -308,50 +379,90 @@ while [ "$#" -gt 0 ]; do
     EXPLICIT_ACTION=1
     shift
     if [ "$#" -gt 0 ]; then
-      PI_SESSIONS+=("$1")
+      ACTION_KINDS+=("pi-session")
+      ACTION_ARGS+=("$1")
       shift
     fi
     ;;
   *)
     EXPLICIT_ACTION=1
-    POSITIONAL_FILES+=("$1")
+    ACTION_KINDS+=("file")
+    ACTION_ARGS+=("$1")
     shift
     ;;
   esac
 done
 
-if [ "$RUN_ALL" -eq 1 ] || { [ "$RECENT_FLAG_SEEN" -eq 1 ] && [ "$EXPLICIT_ACTION" -eq 0 ]; }; then
-  scrub_all_traces "$MAX_AGE_MINUTES"
-elif [ "$RUN_CODEX_SNAPSHOTS" -eq 1 ]; then
-  scrub_codex_snapshots "$MAX_AGE_MINUTES"
+EFFECTIVE_STAMP=""
+if [ -n "$STAMP_FILE" ]; then
+  if [ "$RECENT_FLAG_SEEN" -eq 1 ]; then
+    printf 'scrub-trace-secrets: --since-stamp cannot be combined with --recent-minutes\n' >&2
+    exit 1
+  fi
+  case "$STAMP_FILE" in
+  */)
+    printf 'scrub-trace-secrets: --since-stamp path must be a regular file: %s\n' "$STAMP_FILE" >&2
+    exit 1
+    ;;
+  esac
+  if [ -L "$STAMP_FILE" ] || { [ -e "$STAMP_FILE" ] && [ ! -f "$STAMP_FILE" ]; }; then
+    printf 'scrub-trace-secrets: refusing non-regular or symlink stamp file: %s\n' "$STAMP_FILE" >&2
+    exit 1
+  fi
+  # Stamp mode owns incremental catch-up selection rather than env lookback.
+  MAX_AGE_MINUTES=""
+  stamp_dir="$(dirname "$STAMP_FILE")"
+  stamp_base="$(basename "$STAMP_FILE")"
+  umask 077
+  mkdir -p "$stamp_dir"
+  STAMP_TMP="$(mktemp "${stamp_dir}/.${stamp_base}.tmp-XXXXXX")"
+  set_file_mtime_offset "$STAMP_TMP" "$STAMP_OVERLAP_SECONDS"
+  if [ -f "$STAMP_FILE" ]; then
+    EFFECTIVE_STAMP="$STAMP_FILE"
+  fi
 fi
 
-if [ "${#CODEX_SESSIONS[@]}" -gt 0 ]; then
-  for session_id in "${CODEX_SESSIONS[@]}"; do
-    scrub_codex_session_by_id "$session_id"
-  done
+if [ "$EXPLICIT_ACTION" -eq 0 ] && { [ "$RECENT_FLAG_SEEN" -eq 1 ] || [ -n "$STAMP_FILE" ]; }; then
+  ACTION_KINDS+=("all")
+  ACTION_ARGS+=("")
 fi
 
-if [ "${#CLAUDE_SESSIONS[@]}" -gt 0 ]; then
-  for session_id in "${CLAUDE_SESSIONS[@]}"; do
-    scrub_claude_session_by_id "$session_id"
-  done
+rc=0
+STAMP_SWEEP_RAN=0
+for ((i = 0; i < ${#ACTION_KINDS[@]}; i++)); do
+  case "${ACTION_KINDS[$i]}" in
+  all)
+    STAMP_SWEEP_RAN=1
+    scrub_all_traces "$MAX_AGE_MINUTES" "$EFFECTIVE_STAMP" || rc=1
+    ;;
+  codex-snapshots)
+    STAMP_SWEEP_RAN=1
+    scrub_codex_snapshots "$MAX_AGE_MINUTES" "$EFFECTIVE_STAMP" || rc=1
+    ;;
+  codex-session)
+    scrub_codex_session_by_id "${ACTION_ARGS[$i]}" || rc=1
+    ;;
+  claude-session)
+    scrub_claude_session_by_id "${ACTION_ARGS[$i]}" || rc=1
+    ;;
+  openclaw-session)
+    scrub_openclaw_session_by_id "${ACTION_ARGS[$i]}" || rc=1
+    ;;
+  pi-session)
+    scrub_pi_session_by_id "${ACTION_ARGS[$i]}" || rc=1
+    ;;
+  file)
+    scrub_file "${ACTION_ARGS[$i]}" || rc=1
+    ;;
+  esac
+done
+
+if [ -n "$STAMP_FILE" ] && [ "$STAMP_SWEEP_RAN" -eq 1 ] && [ "$rc" -eq 0 ]; then
+  if ! chmod 600 "$STAMP_TMP" || ! mv -f "$STAMP_TMP" "$STAMP_FILE"; then
+    rc=1
+  else
+    STAMP_TMP=""
+  fi
 fi
 
-if [ "${#OPENCLAW_SESSIONS[@]}" -gt 0 ]; then
-  for session_id in "${OPENCLAW_SESSIONS[@]}"; do
-    scrub_openclaw_session_by_id "$session_id"
-  done
-fi
-
-if [ "${#PI_SESSIONS[@]}" -gt 0 ]; then
-  for session_id in "${PI_SESSIONS[@]}"; do
-    scrub_pi_session_by_id "$session_id"
-  done
-fi
-
-if [ "${#POSITIONAL_FILES[@]}" -gt 0 ]; then
-  for target in "${POSITIONAL_FILES[@]}"; do
-    scrub_file "$target"
-  done
-fi
+exit "$rc"
