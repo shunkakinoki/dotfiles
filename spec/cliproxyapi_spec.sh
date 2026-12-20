@@ -1913,11 +1913,15 @@ supply_cooldown_503_matches = {
     end
     rules = provider.fetch("request-scoped-errors")
     r400 = rules.select { |r| r["status"] == 400 }
+    expected_400_action = name == "openrouter-free-fallback" ? "continue" : "continue-and-cooldown"
     has_degraded_400 = r400.any? do |r|
       degraded_400.all? { |m| Array(r["match"]).include?(m) } &&
-        r["action"] == "continue-and-cooldown"
+        r["action"] == expected_400_action
     end
-    abort "#{file} #{name}: expected 400 DEGRADED function continue-and-cooldown rule" unless has_degraded_400
+    abort "#{file} #{name}: expected 400 DEGRADED function #{expected_400_action} rule" unless has_degraded_400
+    if name == "openrouter-free-fallback" && r400.any? { |r| %w[continue-and-cooldown stop-and-cooldown].include?(r["action"]) }
+      abort "#{file} #{name}: 400 must not cool down openrouter-free-fallback"
+    end
     if r400.any? { |r| Array(r["match-regexr"]).include?(".*") || Array(r["match"]).any? { |m| ["Provider returned error", "context_length_exceeded"].include?(m) } }
       abort "#{file} #{name}: status 400 must stay surgical and preserve client-side validation errors"
     end
@@ -1958,6 +1962,12 @@ supply_cooldown_503_matches = {
     abort "#{file} #{name}: expected content-filter 403 stop ahead of catch-all 403 continue" unless cf_idx && catchall_idx && cf_idx < catchall_idx
     if name == "openrouter-free-fallback"
       abort "#{file} #{name}: expected priority 92, got #{provider["priority"]}" unless provider["priority"] == 92
+      r404 = rules.select { |r| r["status"] == 404 }
+      has_404 = r404.any? { |r| Array(r["match-regexr"]).include?(".*") && r["action"] == "continue" }
+      abort "#{file} #{name}: expected 404 continue (no cooldown) rule" unless has_404
+      if r404.any? { |r| %w[continue-and-cooldown stop-and-cooldown].include?(r["action"]) }
+        abort "#{file} #{name}: 404 must not cool down openrouter-free-fallback"
+      end
       has_500 = rules.any? { |r| r["status"] == 500 && Array(r["match-regexr"]).include?(".*") && r["action"] == "continue" }
       has_529 = rules.any? { |r| r["status"] == 529 && Array(r["match-regexr"]).include?(".*") && r["action"] == "continue" }
       abort "#{file} #{name}: expected transient 500/529 continue rules" unless has_500 && has_529
@@ -2217,9 +2227,12 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
   grep -Fq "request-retry: 0" <<<"$presets" || { echo "missing request-retry: 0 in $file openrouter-presets"; exit 1; }
   printf "%s\n" "$presets" | grep -A2 "status: 401" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 401 cooldown in $file openrouter-presets"; exit 1; }
   or_free_fb=$(sed -n "/name: \"openrouter-free-fallback\"/,/^  - name:/p" "$PWD/$file")
+  printf "%s\n" "$or_free_fb" | grep -A5 "status: 400" | grep -Fq "action: \"continue\"" || { echo "missing 400 continue in $file openrouter-free-fallback"; exit 1; }
+  ! printf "%s\n" "$or_free_fb" | grep -A5 "status: 400" | grep -Fq "continue-and-cooldown" || { echo "unexpected 400 cooldown in $file openrouter-free-fallback"; exit 1; }
   printf "%s\n" "$or_free_fb" | grep -A2 "status: 403" | grep -Fq "match-regexr: [\".*\"]" || { echo "missing 403 catch-all matcher in $file openrouter-free-fallback"; exit 1; }
   printf "%s\n" "$or_free_fb" | grep -A2 "status: 403" | grep -Fq "action: \"continue\"" || { echo "missing 403 continue in $file openrouter-free-fallback"; exit 1; }
-  printf "%s\n" "$or_free_fb" | grep -A2 "status: 404" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 404 cooldown in $file openrouter-free-fallback"; exit 1; }
+  printf "%s\n" "$or_free_fb" | grep -A2 "status: 404" | grep -Fq "action: \"continue\"" || { echo "missing 404 continue in $file openrouter-free-fallback"; exit 1; }
+  ! printf "%s\n" "$or_free_fb" | grep -A2 "status: 404" | grep -Fq "continue-and-cooldown" || { echo "unexpected 404 cooldown in $file openrouter-free-fallback"; exit 1; }
   printf "%s\n" "$or_free_fb" | grep -A2 "status: 500" | grep -Fq "action: \"continue\"" || { echo "missing 500 continue in $file openrouter-free-fallback"; exit 1; }
   printf "%s\n" "$or_free_fb" | grep -A2 "status: 529" | grep -Fq "action: \"continue\"" || { echo "missing 529 continue in $file openrouter-free-fallback"; exit 1; }
   for provider in openrouter-free openrouter-free-2 openrouter-free-3 openrouter-free-4 openrouter-free-fallback; do
@@ -2843,7 +2856,14 @@ When run bash -c '
     end
     fb = by_name.fetch("openrouter-free-fallback")
     abort "wrong priority on openrouter-free-fallback: #{fb["priority"]}" unless fb["priority"] == 92
+    abort "expected disable-cooling: true on openrouter-free-fallback" unless fb["disable-cooling"] == true
     fb_rules = Array(fb["request-scoped-errors"])
+    fb_400_matches = ["Model is unavailable", "DEGRADED function cannot be invoked", "DEGRADED function"]
+    fb_400 = fb_rules.any? { |r| r["status"] == 400 && fb_400_matches.all? { |m| Array(r["match"]).include?(m) } && r["action"] == "continue" }
+    fb_400_cool = fb_rules.any? { |r| r["status"] == 400 && %w[continue-and-cooldown stop-and-cooldown].include?(r["action"]) }
+    fb_404 = fb_rules.any? { |r| r["status"] == 404 && Array(r["match-regexr"]).include?(".*") && r["action"] == "continue" }
+    fb_404_cool = fb_rules.any? { |r| r["status"] == 404 && %w[continue-and-cooldown stop-and-cooldown].include?(r["action"]) }
+    abort "missing rendered 400/404 continue (no cooldown) rules on openrouter-free-fallback" unless fb_400 && !fb_400_cool && fb_404 && !fb_404_cool
     fb_500 = fb_rules.any? { |r| r["status"] == 500 && Array(r["match-regexr"]).include?(".*") && r["action"] == "continue" }
     fb_529 = fb_rules.any? { |r| r["status"] == 529 && Array(r["match-regexr"]).include?(".*") && r["action"] == "continue" }
     abort "missing rendered 500/529 continue rules on openrouter-free-fallback" unless fb_500 && fb_529

@@ -2292,11 +2292,12 @@ openai-compatibility:
   # free tiers; never serves priority:free, gpt-6-*, or claude-*. Keep cooling
   # disabled (disable-cooling: true) and all request-scoped-errors rules
   # matcher-backed (CLIProxyAPI drops rules without match/match-regexr):
-  # permanent 401/402/404/410 and degraded-function 400s stay explicit without
-  # retrying client-side 400 validation errors, content-filter / max-size 403s
-  # stop immediately, and transient 403/429/500/502/503/504/529 errors continue
-  # without cooling so a transient rate-limit or overload wave never blackholes
-  # model: "free" into auth_unavailable.
+  # permanent 401/402/410 stay explicit with cooldown, content-filter / max-size
+  # 403s stop immediately, and degraded-function or "Model is unavailable" 400s
+  # plus 403/404/429/500/502/503/504/529 errors continue without cooling (never
+  # retrying client-side 400 validation errors) so a transient capacity/routing
+  # rejection or overload wave never blackholes model: "free" or $0 fallback
+  # routes into auth_unavailable.
   - name: "openrouter-free-fallback"
     priority: 92
     base-url: "__OPENROUTER_BASE_URL__"
@@ -2309,7 +2310,7 @@ openai-compatibility:
           - "Model is unavailable"
           - "DEGRADED function cannot be invoked"
           - "DEGRADED function"
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 401
         match-regexr: [".*"]
         action: "continue-and-cooldown"
@@ -2331,7 +2332,7 @@ openai-compatibility:
         action: "continue"
       - status: 404
         match-regexr: [".*"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 410
         match-regexr: [".*"]
         action: "continue-and-cooldown"

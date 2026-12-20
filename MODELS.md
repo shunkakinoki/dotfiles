@@ -185,9 +185,11 @@ remains disabled while its `/min99/v1` sellers are dry. Active `free` providers
 (`openrouter-free-3`, `openrouter-free-fallback`, `nvidia-free` through
 `nvidia-free-5`) likewise set `disable-cooling: true` with `429`/`502`/`503`/`504`
 (plus `500`/`529` on `nvidia-free` through `nvidia-free-5` and
+`openrouter-free-fallback`, and degraded-function `400` plus `404` on
 `openrouter-free-fallback`) mapped to `action: "continue"` (while preserving
-`401`/`402`/`404`/`410` and degraded-function `400` rules) so transient
-rate-limit and overload waves never blackhole `model: "free"` into
+`401`/`402`/`410` cooldown rules, plus `404` and degraded-function `400`
+cooldown rules on the other pools) so transient rate-limit, routing, and
+overload waves never blackhole `model: "free"` or `$0` fallback routes into
 `auth_unavailable`.
 DeepSeek spillover (`surplus-deepseek-bulk-fallback`) targets liquid `/min99/v1`
 `openai-gpt-oss-120b` so dry `/min99` windows cool down immediately instead of
@@ -410,7 +412,7 @@ terminal client errors.
 | `surplus-deepseek` | HTTP 400, `Model is unavailable` | provider rate limit | continue (no cooldown) |
 | `nvidia` | HTTP 400, `Model is unavailable` | provider rate limit | continue and cool down |
 | `nvidia-free`, `nvidia-free-2`, `nvidia-free-3`, `nvidia-free-4`, `nvidia-free-5` | HTTP 400, `Model is unavailable`, `DEGRADED function`, `DEGRADED function cannot be invoked` | provider rate limit (continue without cooldown) | HTTP 400: continue and cool down; HTTP 422 (`input rejected by content safety screening`) and HTTP 500/502/503/504/529: continue without cooldown |
-| `openrouter-free-fallback` | HTTP 400, `Model is unavailable`, `DEGRADED function`, `DEGRADED function cannot be invoked` | provider rate limit (continue without cooldown) | HTTP 400: continue and cool down; HTTP 403 (non-content-filter) and HTTP 500/502/503/504/529: continue without cooldown |
+| `openrouter-free-fallback` | HTTP 400, `Model is unavailable`, `DEGRADED function`, `DEGRADED function cannot be invoked` | provider rate limit (continue without cooldown) | HTTP 400 (degraded/unavailable), HTTP 403 (non-content-filter), HTTP 404, and HTTP 500/502/503/504/529: continue without cooldown |
 | `opencode` | HTTP 400, `Upstream request failed: Model is unavailable` | provider rate limit | continue and cool down |
 | `ollama-cloud` | HTTP 400, `Model is unavailable` | provider rate limit | continue and cool down |
 | `aliyun` | HTTP 400, `Model is unavailable` | provider rate limit | continue and cool down |
