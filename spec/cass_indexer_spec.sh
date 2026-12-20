@@ -73,6 +73,16 @@ It 'bounds root-disk reads and writes on Linux'
 When run bash -c "grep -q 'IOAccounting = true' '$MODULE' && grep -q 'IOReadBandwidthMax = \"/ 10M\"' '$MODULE' && grep -q 'IOWriteBandwidthMax = \"/ 10M\"' '$MODULE' && grep -q 'IOReadIOPSMax = \"/ 50\"' '$MODULE' && grep -q 'IOWriteIOPSMax = \"/ 25\"' '$MODULE'"
 The status should be success
 End
+
+It 'schedules cass-daily with idle I/O, low CPU priority, and memory limits on Linux'
+When run bash -c "grep -q 'Nice = 19;' '$MODULE' && grep -q 'IOSchedulingClass = \"idle\";' '$MODULE' && grep -q 'MemoryHigh = \"2G\";' '$MODULE' && grep -q 'MemoryMax = \"4G\";' '$MODULE'"
+The status should be success
+End
+
+It 'staggers cass-daily timer away from top-of-hour bursts on Linux and Darwin'
+When run bash -c "grep -q 'OnCalendar = \"\\*-\\*-\\* 04:23:00\";' '$MODULE' && grep -q 'RandomizedDelaySec = \"10m\";' '$MODULE' && grep -q 'Hour = 4;' '$MODULE' && grep -q 'Minute = 23;' '$MODULE' && grep -q 'LowPriorityIO = true;' '$MODULE'"
+The status should be success
+End
 End
 
 Describe 'cass/hydrate.sh'
