@@ -1344,6 +1344,9 @@ freellmapi-fallback
 nvidia-free
 openrouter-free-fallback
 nvidia-free-2
+nvidia-free-3
+nvidia-free-4
+nvidia-free-5
 z-ai
 kimi
 qwen
@@ -1946,7 +1949,12 @@ supply_cooldown_503_matches = {
   nvidia_free_expected = {
     "nvidia-free" => { priority: 96, model: "qwen/qwen4-35b-a3b" },
     "nvidia-free-2" => { priority: 94, model: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning" },
+    "nvidia-free-3" => { priority: 93, model: "poolside/laguna-xs-2.1" },
+    "nvidia-free-4" => { priority: 92, model: "thinkingmachines/inkling-2-small" },
+    "nvidia-free-5" => { priority: 91, model: "thinkingmachines/inkling-2-mini" },
   }
+  nvidia_filter_params = %w[provider prompt_cache_key reasoning include_reasoning route transforms usage]
+  safety_422 = ["input rejected by content safety screening", "content safety screening"]
   payload_filters = config.fetch("payload").fetch("filter")
   nvidia_free_expected.each do |name, spec|
     provider = config.fetch("openai-compatibility").find { |p| p.fetch("name") == name }
@@ -1964,13 +1972,15 @@ supply_cooldown_503_matches = {
     rules = provider.fetch("request-scoped-errors")
     has_degraded_400 = rules.any? { |r| r["status"] == 400 && degraded_400.all? { |m| Array(r["match"]).include?(m) } && r["action"] == "continue-and-cooldown" }
     abort "#{file} #{name}: expected 400 DEGRADED function continue-and-cooldown rule" unless has_degraded_400
+    has_safety_422 = rules.any? { |r| r["status"] == 422 && safety_422.all? { |m| Array(r["match"]).include?(m) } && r["action"] == "continue" }
+    abort "#{file} #{name}: expected 422 content-safety-screening continue (no cooldown) rule" unless has_safety_422
     has_429 = rules.any? { |r| r["status"] == 429 && Array(r["match-regexr"]).include?(".*") && r["action"] == "continue-and-cooldown" }
     abort "#{file} #{name}: expected matcher-backed 429 continue-and-cooldown rule" unless has_429
     has_filter = payload_filters.any? do |f|
       Array(f["models"]).any? { |m| m["name"] == spec[:model] && m["protocol"] == "openai" } &&
-        %w[provider prompt_cache_key].all? { |p| Array(f["params"]).include?(p) }
+        nvidia_filter_params.all? { |p| Array(f["params"]).include?(p) }
     end
-    abort "#{file} #{name}: expected payload.filter stripping provider and prompt_cache_key for #{spec[:model]}" unless has_filter
+    abort "#{file} #{name}: expected payload.filter stripping #{nvidia_filter_params.join(", ")} for #{spec[:model]}" unless has_filter
   end
   %w[openrouter openrouter-presets].each do |name|
     provider = config.fetch("openai-compatibility").find { |p| p.fetch("name") == name }
@@ -2752,7 +2762,7 @@ The output should not include '__NVIDIA_API_KEY_ENTRIES__'
 The status should be success
 End
 
-It 'renders nvidia-free and nvidia-free-2 pools with direct proxy and strips provider/prompt_cache_key'
+It 'renders nvidia-free through nvidia-free-5 pools with direct proxy and strips non-NIM payload params'
 cp "$PWD/config/cliproxyapi/config.template.yaml" "$TEMP_HOME/.cli-proxy-api/config.template.yaml"
 printf '%s\n' 'NVIDIA_API_KEYS=' 'NVIDIA_API_KEY=nim-free-key' >"$TEMP_HOME/dotfiles/.env"
 When run bash -c '
@@ -2760,14 +2770,24 @@ When run bash -c '
   ruby -ryaml -e '\''
     doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
     by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
+    filters = doc.fetch("payload").fetch("filter")
+    expected_params = %w[provider prompt_cache_key reasoning include_reasoning route transforms usage]
     {
       "nvidia-free" => [96, "qwen/qwen4-35b-a3b"],
       "nvidia-free-2" => [94, "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"],
+      "nvidia-free-3" => [93, "poolside/laguna-xs-2.1"],
+      "nvidia-free-4" => [92, "thinkingmachines/inkling-2-small"],
+      "nvidia-free-5" => [91, "thinkingmachines/inkling-2-mini"],
     }.each do |name, (prio, model)|
       p = by_name.fetch(name)
       abort "wrong priority on #{name}" unless p["priority"] == prio
       abort "wrong entries on #{name}: #{p["api-key-entries"].inspect}" unless p["api-key-entries"] == [{"api-key" => "nim-free-key", "proxy-url" => "direct"}]
       abort "wrong models on #{name}: #{p["models"].inspect}" unless p["models"] == [{"name" => model, "alias" => "free"}]
+      has_filter = filters.any? do |f|
+        Array(f["models"]).any? { |m| m["name"] == model && m["protocol"] == "openai" } &&
+          expected_params.all? { |param| Array(f["params"]).include?(param) }
+      end
+      abort "missing rendered payload.filter for #{model}" unless has_filter
     end
   '\'' "$1/.cli-proxy-api/config.yaml" &&
   ! grep -Fq "__NVIDIA_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml"
