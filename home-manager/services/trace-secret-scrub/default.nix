@@ -27,7 +27,8 @@ in
       Environment = [ "PATH=${servicePath}" ];
       Nice = 19;
       IOSchedulingClass = "idle";
-      ExecStart = "${pkgs.bash}/bin/bash ${scrubScript} --all";
+      CPUQuota = "30%";
+      ExecStart = "${pkgs.bash}/bin/bash ${scrubScript} --recent-minutes 45";
       NoNewPrivileges = true;
       UMask = "0077";
     };
@@ -49,7 +50,8 @@ in
       ProgramArguments = [
         "${pkgs.bash}/bin/bash"
         "${scrubScript}"
-        "--all"
+        "--recent-minutes"
+        "45"
       ];
       EnvironmentVariables.PATH = servicePath;
       RunAtLoad = true;
