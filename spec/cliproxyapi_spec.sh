@@ -376,7 +376,7 @@ When run bash -c '
   grep -Fq "request-retry: 0" <<<"$bulk99" &&
   grep -Fq "api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__" <<<"$bulk99" &&
   ! grep -Fq '\''name: "surplus-bulk-min95"'\'' "$PWD/config/cliproxyapi/config.template.yaml" &&
-  for model in openai-gpt-oss-120b openai-gpt-oss-20b openai-gpt-oss-safeguard-20b gemma-4-31b-it gemma-4-26b-a4b-it qwen3-235b-a22b-2507 qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b qwen3-coder-30b-a3b-instruct; do
+  for model in openai-gpt-oss-120b openai-gpt-oss-20b openai-gpt-oss-safeguard-20b gemma-4-31b gemma-4-31b-it gemma-4-26b-a4b-it qwen3-235b-a22b-2507 qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b qwen3-coder-30b-a3b-instruct; do
     printf "%s\n" "$bulk99" | grep -A 1 "name: \"$model\"" | grep -Fq "alias: \"surplus-bulk\"" || exit 1
   done &&
   ! grep -Fq "glm-5.3-flash" <<<"$bulk99" &&
@@ -389,7 +389,7 @@ End
 # Over-cap /min99 pools kept routable by operator decision. The cap check warns
 # on these; any other over-cap route fails.
 surplus_known_over_cap_min99() {
-  echo "gemma-4-31b-it gemma-4-26b-a4b-it nvidia-nemotron-3-super-120b voxtral-small-24b-2507 openai-gpt-oss-safeguard-20b qwen3-coder-30b-a3b-instruct qwen3-32b ministral-3-8b-instruct qwen3-235b-a22b-2507 qwen3-coder-next qwen3-next-80b-a3b-instruct deepseek-v3.2 qwen-3-8-27b nvidia-nemotron-nano-12b-v2 openai-gpt-oss-safeguard-120b palmyra-vision-7b qwen3.6-27b minimax-m2 minimax-m2.5"
+  echo "gemma-4-31b gemma-4-31b-it gemma-4-26b-a4b-it nvidia-nemotron-3-super-120b voxtral-small-24b-2507 openai-gpt-oss-safeguard-20b qwen3-coder-30b-a3b-instruct qwen3-32b ministral-3-8b-instruct qwen3-235b-a22b-2507 qwen3-coder-next qwen3-next-80b-a3b-instruct deepseek-v3.2 qwen-3-8-27b nvidia-nemotron-nano-12b-v2 openai-gpt-oss-safeguard-120b palmyra-vision-7b qwen3.6-27b minimax-m2 minimax-m2.5"
 }
 
 # Approved /min98 step-downs whose agent-blended cost (98% input at 50% cache
@@ -483,7 +483,7 @@ When call check_surplus_bulk_cost_cap
 The status should be success
 The output should be blank
 The stderr should include 'warning: known over-cap /min99 pool gemma-4-31b-it'
-The stderr should not include 'warning: known over-cap /min99 pool gemma-4-31b ='
+The stderr should include 'warning: known over-cap /min99 pool gemma-4-31b ='
 The stderr should include 'warning: known over-cap /min99 pool gemma-4-26b-a4b-it'
 The stderr should not include 'openai-gpt-oss-20b'
 End
@@ -584,6 +584,7 @@ executor_models = %w[
   openai-gpt-oss-120b
   openai-gpt-oss-20b
   openai-gpt-oss-safeguard-20b
+  gemma-4-31b
   gemma-4-31b-it
   gemma-4-26b-a4b-it
   gemma-4-e2b
@@ -651,7 +652,7 @@ check_option1_executor_seal_all() {
   check_option1_executor_seal config/cliproxyapi/config.template.yaml || return 1
   surplus_tpl=$(sed -n '/^  - name: "surplus"$/,/^  - name: /p' "$PWD/config/cliproxyapi/config.tpl.yaml")
   openrouter_tpl=$(sed -n '/^  - name: "openrouter"$/,/^  - name: /p' "$PWD/config/cliproxyapi/config.tpl.yaml")
-  for token in __GPT_LUNA__ __GPT_OSS_120B__ __GEMMA_4_31B_IT__ __DEEPSEEK_FLASH_UNVERSIONED__ deepseek-v4.1-flash deepseek-v4-flash __GLM_5_3_FLASH__ __QWEN_235B__ __QWEN3_NEXT_80B_A3B_INSTRUCT__ __QWEN3_CODER_30B_A3B_INSTRUCT__ __NVIDIA_NEMOTRON_3_SUPER_120B__; do
+  for token in __GPT_LUNA__ __GPT_OSS_120B__ __GEMMA_4_31B__ __GEMMA_4_31B_IT__ __DEEPSEEK_FLASH_UNVERSIONED__ deepseek-v4.1-flash deepseek-v4-flash __GLM_5_3_FLASH__ __QWEN_235B__ __QWEN3_NEXT_80B_A3B_INSTRUCT__ __QWEN3_CODER_30B_A3B_INSTRUCT__ __NVIDIA_NEMOTRON_3_SUPER_120B__; do
     if grep -Fq "$token" <<<"$surplus_tpl"; then
       echo "leak in config.tpl.yaml surplus: $token" >&2
       return 1
@@ -862,7 +863,7 @@ end
   abort "#{tier} must stay enabled" if disabled_by_name[tier]
 end
 expected_pools = {
-  "min99" => min99_eligible - %w[voxtral-small-24b-2507 gemma-4-31b],
+  "min99" => min99_eligible - %w[voxtral-small-24b-2507],
   "min98" => min98_eligible,
   "min97" => min97_eligible,
 }
@@ -877,8 +878,6 @@ abort "unexpected /min95 shared pool routes: #{pools["min95"]}" unless pools["mi
     expected_exact =
       if deepseek.include?(id)
         []
-      elsif floor == "min99" && id == "gemma-4-31b"
-        %w[gemma-4-31b-it]
       elsif (floor == "min99" && min99_eligible.include?(id)) ||
             (floor == "min98" && min98_eligible.include?(id)) ||
             (floor == "min97" && min97_eligible.include?(id))
@@ -962,13 +961,37 @@ When run bash -c '
   filter=$(sed -n '\''/^  filter:/,/^# Optional payload configuration/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
   grep -Fq "support-prompt-cache-key: false" <<<"$bulk99" &&
   grep -Fq "\"prompt_cache_key\"" <<<"$filter" &&
-  for model in openai-gpt-oss-120b gemini-3.1-flash-lite gemma-4-31b-it gemma-4-26b-a4b-it gemma-4-e2b gemini-3-flash-preview gemini-3.8-flash glm-5.3 qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b qwen3-coder-30b-a3b-instruct qwen3-32b gemma-3-27b-it ministral-3-3b-instruct openai-gpt-oss-20b openai-gpt-oss-safeguard-20b qwen3.6-27b gpt-5.6-luna gemini-3-5-flash-lite qwen3-coder devstral-2-123b; do
+  for model in openai-gpt-oss-120b gemini-3.1-flash-lite gemma-4-31b gemma-4-31b-it gemma-4-26b-a4b-it gemma-4-e2b gemini-3-flash-preview gemini-3.8-flash glm-5.3 qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b qwen3-coder-30b-a3b-instruct qwen3-32b gemma-3-27b-it ministral-3-3b-instruct openai-gpt-oss-20b openai-gpt-oss-safeguard-20b qwen3.6-27b gpt-5.6-luna gemini-3-5-flash-lite qwen3-coder devstral-2-123b; do
     grep -Fq "name: \"$model\"" <<<"$filter" || exit 1
   done
   ! grep -Fq "name: \"glm-5.3-flash\"" <<<"$filter" &&
   grep -Fq "name: \"qwen-3-8-27b\"" <<<"$filter"
 '
 The status should be success
+End
+
+It 'routes gemma-4-31b directly in surplus-bulk and strips prompt_cache_key'
+check_direct_gemma_4_31b_surplus_bulk() {
+  ruby -ryaml - "$PWD/config/cliproxyapi/config.template.yaml" <<'RUBY'
+doc = YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true)
+by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
+bulk = by_name.fetch("surplus-bulk").fetch("models")
+cooled = by_name.fetch("surplus-bulk-cooled").fetch("models")
+abort "gemma-4-31b missing direct exact route in surplus-bulk" unless bulk.any? { |m| m["name"] == "gemma-4-31b" && m["alias"] == "gemma-4-31b" }
+abort "gemma-4-31b missing surplus-bulk pool route in surplus-bulk" unless bulk.any? { |m| m["name"] == "gemma-4-31b" && m["alias"] == "surplus-bulk" }
+abort "gemma-4-31b must not remain aliased in surplus-bulk-cooled" if cooled.any? { |m| m["name"] == "gemma-4-31b" || m["alias"] == "gemma-4-31b" }
+abort "gemma-4-31b-it must stay wired to gemma-4-31b-it in surplus-bulk-cooled" unless cooled.any? { |m| m["name"] == "gemma-4-31b-it" && m["alias"] == "gemma-4-31b-it" }
+filtered = doc.dig("payload", "filter").select do |rule|
+  Array(rule["params"]).include?("prompt_cache_key")
+end.flat_map do |rule|
+  Array(rule["models"]).select { |m| m["protocol"] == "openai" }.map { |m| m["name"] }
+end
+abort "gemma-4-31b missing from payload.filter(prompt_cache_key)" unless filtered.include?("gemma-4-31b")
+RUBY
+}
+When call check_direct_gemma_4_31b_surplus_bulk
+The status should be success
+The output should be blank
 End
 
 It 'includes every surplus-bulk and surplus-bulk-cooled model in payload.filter(prompt_cache_key)'
@@ -2319,7 +2342,7 @@ min99_core = %w[
   nvidia-nemotron-3-super-120b
   qwen3-235b-a22b-2507 qwen3-next-80b-a3b-instruct qwen3-coder-30b-a3b-instruct
   openai-gpt-oss-20b openai-gpt-oss-120b openai-gpt-oss-safeguard-20b
-  gemma-4-31b-it gemma-4-26b-a4b-it gemma-4-e2b
+  gemma-4-31b gemma-4-31b-it gemma-4-26b-a4b-it gemma-4-e2b
 ]
 min98_core = %w[openai-gpt-oss-120b gemma-4-e2b openai-gpt-oss-20b gemma-3-4b-it nvidia-nemotron-nano-9b-v2 nvidia-nemotron-3-nano-30b-a3b glm-4.7-flash]
 min97_core = %w[gemma-4-e2b openai-gpt-oss-20b]
@@ -2340,10 +2363,7 @@ end
   abort "dry/demoted /min99 model #{id} must live in surplus-bulk-cooled" unless min99_cooled_models.any? { |m| m["name"] == id && m["alias"] == id }
   abort "dry/demoted /min99 model #{id} must not stay uncooled in surplus-bulk" if min99_liquid_models.any? { |m| m["name"] == id || m["alias"] == id }
 end
-abort "bare gemma-4-31b must alias to gemma-4-31b-it in surplus-bulk-cooled" unless min99_cooled_models.any? { |m| m["name"] == "gemma-4-31b-it" && m["alias"] == "gemma-4-31b" }
-abort "bare gemma-4-31b must not target upstream gemma-4-31b in surplus-bulk-cooled" if min99_cooled_models.any? { |m| m["name"] == "gemma-4-31b" }
-abort "bare gemma-4-31b must not stay uncooled in surplus-bulk" if min99_liquid_models.any? { |m| m["name"] == "gemma-4-31b" || m["alias"] == "gemma-4-31b" }
-%w[openai-gpt-oss-120b qwen3-235b-a22b-2507 qwen3-coder-30b-a3b-instruct openai-gpt-oss-20b openai-gpt-oss-safeguard-20b gemma-4-26b-a4b-it gemma-4-e2b].each do |id|
+%w[openai-gpt-oss-120b qwen3-235b-a22b-2507 qwen3-coder-30b-a3b-instruct openai-gpt-oss-20b openai-gpt-oss-safeguard-20b gemma-4-26b-a4b-it gemma-4-31b gemma-4-e2b].each do |id|
   abort "liquid /min99 model #{id} must stay uncooled in surplus-bulk" unless min99_liquid_models.any? { |m| m["name"] == id && m["alias"] == id }
   abort "liquid /min99 model #{id} must not be cooled in surplus-bulk-cooled" if min99_cooled_models.any? { |m| m["name"] == id || m["alias"] == id }
 end

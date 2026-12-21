@@ -795,13 +795,13 @@
             "image"
           ],
           "cost": {
-            "input": 0.144,
-            "output": 0.408,
-            "cacheRead": 0.06,
-            "cacheWrite": 0
+            "input": 0.12,
+            "output": 0.36,
+            "cacheRead": 0.05,
+            "cacheWrite": 0.12
           },
           "contextWindow": 256000,
-          "maxTokens": 65536,
+          "maxTokens": 128000,
           "compat": {
             "supportsDeveloperRole": false,
             "supportsReasoningEffort": false,

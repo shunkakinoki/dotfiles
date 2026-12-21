@@ -621,7 +621,31 @@
           "name": "__GPT_OSS_SAFEGUARD_120B_PRETTY__ (via shunkakinoki's CLIProxy)"
         },
         "__GEMMA_4_31B__": {
-          "name": "__GEMMA_4_31B_PRETTY__ (via shunkakinoki's CLIProxy)"
+          "name": "__GEMMA_4_31B_PRETTY__ (via shunkakinoki's CLIProxy)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 256000,
+            "output": 128000
+          },
+          "cost": [
+            {
+              "input": 0.12,
+              "output": 0.36,
+              "cache": {
+                "read": 0.05,
+                "write": 0.12
+              }
+            }
+          ]
         },
         "__GEMMA_4_31B_IT__": {
           "name": "__GEMMA_4_31B_IT_PRETTY__ (via shunkakinoki's CLIProxy)"
@@ -1502,7 +1526,31 @@
           "name": "__GPT_OSS_SAFEGUARD_120B_PRETTY__ (via local CLIProxyAPI)"
         },
         "__GEMMA_4_31B__": {
-          "name": "__GEMMA_4_31B_PRETTY__ (via local CLIProxyAPI)"
+          "name": "__GEMMA_4_31B_PRETTY__ (via local CLIProxyAPI)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 256000,
+            "output": 128000
+          },
+          "cost": [
+            {
+              "input": 0.12,
+              "output": 0.36,
+              "cache": {
+                "read": 0.05,
+                "write": 0.12
+              }
+            }
+          ]
         },
         "__GEMMA_4_31B_IT__": {
           "name": "__GEMMA_4_31B_IT_PRETTY__ (via local CLIProxyAPI)"
