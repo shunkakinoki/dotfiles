@@ -515,6 +515,74 @@ openai-compatibility:
       - name: "morph-dsv41flash-abliterated"
         alias: "__DEEPSEEK_FLASH_UNCENSORED__"
         force-mapping: true
+  # Boundless inference cluster: generic canonical model IDs route through
+  # CLIProxyAPI session affinity (1h TTL) for maximum KV prefix cache reuse
+  # while failing over cleanly on 429 to lower-priority providers serving the
+  # same model ID. Omitted at render time when BOUNDLESS_API_KEY is unset.
+  - name: "boundless"
+    priority: 303
+    base-url: "https://api.inference.boundless.network/v1"
+    support-prompt-cache-key: true
+    disable-cooling: false
+    request-retry: 0
+    request-scoped-errors:
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
+      - status: 402
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 404
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 410
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 429
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 502
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 503
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 504
+        match-regexr: [".*"]
+        action: "continue"
+    api-key-entries: __BOUNDLESS_API_KEY_ENTRIES__
+    models:
+      - name: "deepseek/deepseek-v4.1-flash-1214"
+        alias: "deepseek-v4.1-flash"
+        force-mapping: true
+      - name: "qwen/qwen4-35b-a3b"
+        alias: "qwen4-35b-a3b"
+        force-mapping: true
+      - name: "z-ai/glm-5.3-flash"
+        alias: "glm-5.3-flash"
+        force-mapping: true
+      - name: "z-ai/glm-5.3"
+        alias: "__GLM_5_3__"
+        force-mapping: true
+      - name: "xiaomi/mimo-v2.6-flash"
+        alias: "mimo-v2.6-flash"
+        force-mapping: true
+      - name: "thinkingmachines/inkling-2-mini"
+        alias: "inkling-2-mini"
+        force-mapping: true
+      - name: "harness-hub/inkling-2-mini-pi-adapted"
+        alias: "inkling-2-mini-pi"
+        force-mapping: true
+      - name: "moonshotai/kimi-k3.1-pro"
+        alias: "kimi-k3.1-pro"
+        force-mapping: true
+      - name: "amazon/ergo"
+        alias: "ergo"
+        force-mapping: true
   # Keyless OpenCode Zen free models over the global proxy; remove when they end.
   - name: "opencode-campaign"
     priority: 302

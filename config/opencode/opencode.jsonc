@@ -200,7 +200,10 @@
           "name": "Deepseek V4.1 Flash 1017 (via shunkakinoki's CLIProxy)"
         },
         "deepseek-v4.1-flash": {
-          "name": "Deepseek V4.1 Flash 1017 (via shunkakinoki's CLIProxy)"
+          "name": "Deepseek V4.1 Flash 1017 (via shunkakinoki's CLIProxy)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          }
         },
         "deepseek-v4.1-flash-uncensored": {
           "name": "Deepseek V4.1 Flash Uncensored (via shunkakinoki's CLIProxy)",
@@ -732,6 +735,209 @@
           "compatibility": {
             "supportsPromptCacheKey": true
           }
+        },
+        "qwen4-35b-a3b": {
+          "name": "Qwen4 35B A3B (via shunkakinoki's CLIProxy)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.048,
+              "output": 0.288,
+              "cache": {
+                "read": 0.0024,
+                "write": 0
+              }
+            }
+          ]
+        },
+        "glm-5.3-flash": {
+          "name": "GLM 5.3 Flash (via shunkakinoki's CLIProxy)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.065,
+              "output": 0.217,
+              "cache": {
+                "read": 0.013,
+                "write": 0
+              }
+            }
+          ]
+        },
+        "mimo-v2.6-flash": {
+          "name": "MiMo V2.6 Flash (via shunkakinoki's CLIProxy)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.112,
+              "output": 0.224,
+              "cache": {
+                "read": 0.00224,
+                "write": 0
+              }
+            }
+          ]
+        },
+        "inkling-2-mini": {
+          "name": "Inkling 2 Mini (via shunkakinoki's CLIProxy)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.034,
+              "output": 0.135,
+              "cache": {
+                "read": 0.0068,
+                "write": 0
+              }
+            }
+          ]
+        },
+        "inkling-2-mini-pi": {
+          "name": "Inkling 2 Mini Pi Adapted (via shunkakinoki's CLIProxy)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.034,
+              "output": 0.135,
+              "cache": {
+                "read": 0.0068,
+                "write": 0
+              }
+            }
+          ]
+        },
+        "kimi-k3.1-pro": {
+          "name": "Kimi K3.1 Pro (via shunkakinoki's CLIProxy)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.788,
+              "output": 3.94,
+              "cache": {
+                "read": 0.093,
+                "write": 0
+              }
+            }
+          ]
+        },
+        "ergo": {
+          "name": "Ergo (via shunkakinoki's CLIProxy)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.765,
+              "output": 2.295,
+              "cache": {
+                "read": 0.0255,
+                "write": 0
+              }
+            }
+          ]
         }
       }
     },
@@ -780,7 +986,10 @@
           "name": "Deepseek V4.1 Flash 1017 (via local CLIProxyAPI)"
         },
         "deepseek-v4.1-flash": {
-          "name": "Deepseek V4.1 Flash 1017 (via local CLIProxyAPI)"
+          "name": "Deepseek V4.1 Flash 1017 (via local CLIProxyAPI)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          }
         },
         "deepseek-v4.1-flash-uncensored": {
           "name": "Deepseek V4.1 Flash Uncensored (via local CLIProxyAPI)",
@@ -1312,6 +1521,209 @@
           "compatibility": {
             "supportsPromptCacheKey": true
           }
+        },
+        "qwen4-35b-a3b": {
+          "name": "Qwen4 35B A3B (via local CLIProxyAPI)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.048,
+              "output": 0.288,
+              "cache": {
+                "read": 0.0024,
+                "write": 0
+              }
+            }
+          ]
+        },
+        "glm-5.3-flash": {
+          "name": "GLM 5.3 Flash (via local CLIProxyAPI)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.065,
+              "output": 0.217,
+              "cache": {
+                "read": 0.013,
+                "write": 0
+              }
+            }
+          ]
+        },
+        "mimo-v2.6-flash": {
+          "name": "MiMo V2.6 Flash (via local CLIProxyAPI)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.112,
+              "output": 0.224,
+              "cache": {
+                "read": 0.00224,
+                "write": 0
+              }
+            }
+          ]
+        },
+        "inkling-2-mini": {
+          "name": "Inkling 2 Mini (via local CLIProxyAPI)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.034,
+              "output": 0.135,
+              "cache": {
+                "read": 0.0068,
+                "write": 0
+              }
+            }
+          ]
+        },
+        "inkling-2-mini-pi": {
+          "name": "Inkling 2 Mini Pi Adapted (via local CLIProxyAPI)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.034,
+              "output": 0.135,
+              "cache": {
+                "read": 0.0068,
+                "write": 0
+              }
+            }
+          ]
+        },
+        "kimi-k3.1-pro": {
+          "name": "Kimi K3.1 Pro (via local CLIProxyAPI)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.788,
+              "output": 3.94,
+              "cache": {
+                "read": 0.093,
+                "write": 0
+              }
+            }
+          ]
+        },
+        "ergo": {
+          "name": "Ergo (via local CLIProxyAPI)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.765,
+              "output": 2.295,
+              "cache": {
+                "read": 0.0255,
+                "write": 0
+              }
+            }
+          ]
         }
       }
     },

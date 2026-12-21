@@ -130,7 +130,8 @@
             "supportsDeveloperRole": false,
             "supportsReasoningEffort": false,
             "supportsStore": false,
-            "maxTokensField": "max_tokens"
+            "maxTokensField": "max_tokens",
+            "promptCacheKeyMode": "enabled"
           }
         },
         {
@@ -1278,6 +1279,174 @@
             "supportsReasoningEffort": false,
             "supportsStore": false,
             "maxTokensField": "max_tokens"
+          }
+        },
+        {
+          "id": "qwen4-35b-a3b",
+          "name": "Qwen4 35B A3B",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.048,
+            "output": 0.288,
+            "cacheRead": 0.0024,
+            "cacheWrite": 0
+          },
+          "contextWindow": 1048576,
+          "maxTokens": 65536,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens",
+            "promptCacheKeyMode": "enabled"
+          }
+        },
+        {
+          "id": "glm-5.3-flash",
+          "name": "GLM 5.3 Flash",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.065,
+            "output": 0.217,
+            "cacheRead": 0.013,
+            "cacheWrite": 0
+          },
+          "contextWindow": 1048576,
+          "maxTokens": 65536,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens",
+            "promptCacheKeyMode": "enabled"
+          }
+        },
+        {
+          "id": "mimo-v2.6-flash",
+          "name": "MiMo V2.6 Flash",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.112,
+            "output": 0.224,
+            "cacheRead": 0.00224,
+            "cacheWrite": 0
+          },
+          "contextWindow": 1048576,
+          "maxTokens": 65536,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens",
+            "promptCacheKeyMode": "enabled"
+          }
+        },
+        {
+          "id": "inkling-2-mini",
+          "name": "Inkling 2 Mini",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.034,
+            "output": 0.135,
+            "cacheRead": 0.0068,
+            "cacheWrite": 0
+          },
+          "contextWindow": 1048576,
+          "maxTokens": 65536,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens",
+            "promptCacheKeyMode": "enabled"
+          }
+        },
+        {
+          "id": "inkling-2-mini-pi",
+          "name": "Inkling 2 Mini (Pi Adapted)",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.034,
+            "output": 0.135,
+            "cacheRead": 0.0068,
+            "cacheWrite": 0
+          },
+          "contextWindow": 1048576,
+          "maxTokens": 65536,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens",
+            "promptCacheKeyMode": "enabled"
+          }
+        },
+        {
+          "id": "kimi-k3.1-pro",
+          "name": "Kimi K3.1 Pro",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.788,
+            "output": 3.94,
+            "cacheRead": 0.093,
+            "cacheWrite": 0
+          },
+          "contextWindow": 1048576,
+          "maxTokens": 65536,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens",
+            "promptCacheKeyMode": "enabled"
+          }
+        },
+        {
+          "id": "ergo",
+          "name": "Ergo",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.765,
+            "output": 2.295,
+            "cacheRead": 0.0255,
+            "cacheWrite": 0
+          },
+          "contextWindow": 1048576,
+          "maxTokens": 65536,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens",
+            "promptCacheKeyMode": "enabled"
           }
         }
       ]
