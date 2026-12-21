@@ -89,6 +89,11 @@ It 'does not export SURPLUS_BULK_PRIMARY_API_KEYS'
 When call load_with 'SURPLUS_BULK_PRIMARY_API_KEYS=surplus-primary-csv' bash SURPLUS_BULK_PRIMARY_API_KEYS
 The output should equal '<unset>'
 End
+
+It 'does not export BOT_ACCOUNT_* mailbox credentials'
+When call load_with 'BOT_ACCOUNT_SERVICE_01_PASSWORD=bot-password' bash BOT_ACCOUNT_SERVICE_01_PASSWORD
+The output should equal '<unset>'
+End
 End
 
 Describe 'missing printer'

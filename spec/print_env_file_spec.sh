@@ -139,6 +139,17 @@ The line 1 of output should equal 'CLIPROXY_API_KEY=cliproxy-value'
 The line 2 of output should equal 'AMP_API_KEY=amp-value'
 The lines of output should equal 2
 End
+
+It 'filters out BOT_ACCOUNT_* mailbox credentials while keeping other vars'
+When call print_env 'CLIPROXY_API_KEY=cliproxy-value
+BOT_ACCOUNT_SERVICE_01_EMAIL=team+service-01@example.com
+BOT_ACCOUNT_SERVICE_01_PASSWORD=bot-password
+export BOT_ACCOUNT_SERVICE_02_PASSWORD=bot-password-2
+AMP_API_KEY=amp-value'
+The line 1 of output should equal 'CLIPROXY_API_KEY=cliproxy-value'
+The line 2 of output should equal 'AMP_API_KEY=amp-value'
+The lines of output should equal 2
+End
 End
 
 Describe 'candidate resolution'

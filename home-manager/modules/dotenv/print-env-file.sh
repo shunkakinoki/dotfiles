@@ -42,10 +42,11 @@ emit_file() {
 
     case "$key" in
     '' | [0-9]* | *[!A-Za-z0-9_]*) continue ;;
-    # Upstream provider, proxy admin, objectstore, gateway, and GitHub App
-    # private keys belong only to services/hydrators that read ~/dotfiles/.env
-    # directly, never to interactive shells or the macOS GUI environment where
-    # agents can snapshot or log them.
+    # Upstream provider, proxy admin, objectstore, gateway, GitHub App private
+    # keys, and bot-account mailbox credentials belong only to
+    # services/hydrators that read ~/dotfiles/.env directly, never to
+    # interactive shells or the macOS GUI environment where agents can snapshot
+    # or log them.
     OPENROUTER_API_KEY | OPENROUTER_BYOK_API_KEY | OPENROUTER_BILLING_MANAGEMENT_KEY | \
       CLOUDFLARE_AI_GATEWAY_TOKEN | \
       CLIPROXY_MANAGEMENT_PASSWORD | CLIPROXY_MANAGEMENT_KEY | CPA_MANAGER_ADMIN_KEY | \
@@ -58,7 +59,7 @@ emit_file() {
       SURPLUS_BILLING_API_KEY | SURPLUS_BILLING_API_KEYS | SURPLUS_BILLING_API_KEY_* | \
       BOUNDLESS_API_KEY | BOUNDLESS_API_KEYS | BOUNDLESS_API_KEY_* | \
       HERMES_GATEWAY_TOKEN | OPENCLAW_GATEWAY_TOKEN | OPENCLAW_HOOKS_TOKEN | \
-      GH_FLEET_APP_*_PRIVATE_KEY_B64) continue ;;
+      GH_FLEET_APP_*_PRIVATE_KEY_B64 | BOT_ACCOUNT_*) continue ;;
     # `doppler secrets download` adds these config markers. Exported, they
     # retarget every implicit `doppler` call at the downloaded config.
     DOPPLER_PROJECT | DOPPLER_CONFIG | DOPPLER_ENVIRONMENT) continue ;;
