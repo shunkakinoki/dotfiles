@@ -82,6 +82,24 @@ let
     common = commonScript;
   };
 
+  # Claude ids to serve before models.json makes them a client default, so a new
+  # model can be tested through the proxy first.
+  previewClaudeModels = [
+    "claude-opus-5-6"
+    "claude-sonnet-5-6"
+  ];
+
+  # start.sh adds these to the proxy's model catalog when the official one lacks
+  # them, so a models.json bump needs no proxy upgrade.
+  claudeModels = pkgs.writeText "cliproxyapi-claude-models.json" (
+    builtins.toJSON (
+      lib.unique (
+        lib.filter (lib.hasPrefix "claude-") (lib.attrValues (lib.importJSON ../../../models.json))
+        ++ previewClaudeModels
+      )
+    )
+  );
+
   # Smart wrapper that handles both NixOS and non-NixOS Linux
   # On NixOS: docker group is properly inherited, or use /run/wrappers/bin/sg
   # On non-NixOS: systemd user session may lack docker group, use /usr/bin/sg
@@ -284,6 +302,7 @@ in
         X-SwitchMethod = "reload";
         X-Reload-Triggers = [
           "${config.home.file.".cli-proxy-api/config.template.yaml".source}"
+          "${claudeModels}"
         ]
         ++ lib.optional objectstoreEnabled "${kaminoMapping}";
       };
@@ -422,6 +441,18 @@ in
         MemoryDenyWriteExecute = true;
         RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6 AF_NETLINK";
       };
+    };
+
+    # A catalog that start.sh extended is a snapshot, so re-render it to follow
+    # the official one and to drop it once upstream lists every models.json id.
+    systemd.user.timers.cliproxyapi-model-catalog = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
+      Unit.Description = "Refresh the CLIProxyAPI model catalog";
+      Timer = {
+        OnCalendar = "*-*-* 00/6:20:00";
+        RandomizedDelaySec = "10min";
+        Unit = "cliproxyapi-env-reload.service";
+      };
+      Install.WantedBy = [ "timers.target" ];
     };
 
     systemd.user.paths.cliproxyapi-backup-auth = lib.mkIf objectstoreEnabled {
@@ -660,6 +691,8 @@ in
       };
       Install.WantedBy = [ "timers.target" ];
     };
+
+    xdg.configFile."cliproxyapi/claude-models.json".source = claudeModels;
 
     # The tunnels only run on kyber, so other hosts must not route keys to them.
     xdg.configFile."cliproxyapi/kamino-tunnels.json" = lib.mkIf objectstoreEnabled {
