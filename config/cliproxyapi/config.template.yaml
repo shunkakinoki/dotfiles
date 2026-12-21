@@ -2101,14 +2101,10 @@ openai-compatibility:
       - status: 503
         match:
           - "minimum_discount_supply_cooldown"
-        action: "continue-and-cooldown"
-      - status: 503
-        match:
-          - "minimum_discount_supply_cooldown"
           - "no_healthy_sellers"
           - "no_healthy_trusted_sellers"
           - "minimum_discount_not_met"
-        action: "continue"
+        action: "continue-and-cooldown"
       - status: 503
         match-regexr: [".*"]
         action: "continue"
