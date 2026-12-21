@@ -380,7 +380,7 @@ above it is cooling down or unavailable.
 | `surplus-deepseek-bulk-fallback` | 134 | DeepSeek spillover (`deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash`, `deepseek-v4-flash`) through `/min99/v1` `openai-gpt-oss-120b` only |
 | `freellmapi`, `freellmapi-fallback` | 98-97 | Optional local FreeLLMAPI (`auto:smart` / `auto:balanced`) `$0` spillover between OpenRouter NVIDIA `:free` tiers and `openrouter/free` |
 | `nvidia-free-3`, `nvidia-free-4`, `nvidia-free-2`, `nvidia-free-5` | 96-93 | Direct `$0` NVIDIA NIM primary `free` pool (`poolside/laguna-xs-2.1` 96, `thinkingmachines/inkling-2-small` 95, `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` 94, `thinkingmachines/inkling-2-mini` 93) aliased to `free` with independent per-model RPM buckets ahead of daily-capped `openrouter-free-fallback` |
-| `openrouter-free-fallback` | 92 | Isolated `$0` `openrouter/free` router fallback for `free` and last-resort bulk spillover below the four primary direct NIM pools (ignores `google-ai-studio` via `payload.override-raw`) |
+| `openrouter-free-fallback` | 92 | Isolated `$0` `openrouter/free` router fallback for `free` only below the four primary direct NIM pools (ignores `google-ai-studio` and `nvidia` via `payload.override-raw`; no Surplus bulk spillover) |
 | `nvidia-free` | 91 | Direct `$0` NVIDIA NIM tail fallback (`qwen/qwen4-35b-a3b`) aliased to `free` below `openrouter-free-fallback` |
 | `ollama-cloud` | 300 | `deepseek-v4.1-flash` aliased to `deepseek-v4.1-flash-1017` |
 | `aliyun` | 200 | `deepseek-v4-flash-0731` aliased to `deepseek-v4.1-flash-1017` |
@@ -412,7 +412,7 @@ terminal client errors.
 | `surplus-deepseek` | HTTP 400, `Model is unavailable` | provider rate limit | continue (no cooldown) |
 | `nvidia` | HTTP 400, `Model is unavailable` | provider rate limit | continue and cool down |
 | `nvidia-free`, `nvidia-free-2`, `nvidia-free-3`, `nvidia-free-4`, `nvidia-free-5` | HTTP 400, `Model is unavailable`, `DEGRADED function`, `DEGRADED function cannot be invoked` | provider rate limit (continue without cooldown) | HTTP 400: continue and cool down; HTTP 422 (`input rejected by content safety screening`) and HTTP 500/502/503/504/529: continue without cooldown |
-| `openrouter-free-fallback` | HTTP 400, `Model is unavailable`, `DEGRADED function`, `DEGRADED function cannot be invoked` | provider rate limit (continue without cooldown) | HTTP 400 (degraded/unavailable), HTTP 403 (non-content-filter), HTTP 404, and HTTP 500/502/503/504/529: continue without cooldown |
+| `openrouter-free-fallback` | HTTP 400, `Model is unavailable`, `DEGRADED function`, `DEGRADED function cannot be invoked`, `requires a non-empty 'tools' array` | provider rate limit (continue without cooldown) | HTTP 400 (degraded/unavailable/tool-only), HTTP 403 (non-content-filter), HTTP 404, and HTTP 500/502/503/504/529: continue without cooldown |
 | `opencode` | HTTP 400, `Upstream request failed: Model is unavailable` | provider rate limit | continue and cool down |
 | `ollama-cloud` | HTTP 400, `Model is unavailable` | provider rate limit | continue and cool down |
 | `aliyun` | HTTP 400, `Model is unavailable` | provider rate limit | continue and cool down |
