@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 const HOOK_TIMEOUT_MS = 5000;
@@ -28,7 +28,7 @@ const FILE_WRITE_TOOLS = new Set([
 ]);
 
 const PROTECTED_PATH_PATTERNS: readonly RegExp[] = [
-  /(?:^|[/~])\.env(?:\.(?!example\b|sample\b|template\b)[^/]+)?$/i,
+  /(?:^|[/~])\.env(?:\.(?!(?:example|sample|template)$)[^/]+)?$/i,
   /(?:^|\/)\.(?:ssh|aws|cli-proxy-api|doppler|codex-t3)(?:\/|$)/,
   /(?:^|\/)\.config\/agenix(?:\/|$)/,
   /(?:^|\/)\.config\/opencode\/(?:service\.json|hooks\.json|plugins(?:\/|$))/,
@@ -89,8 +89,11 @@ function runCommandHook(
     }
     return `BLOCKED: security hook failed to execute (${hookPath}): ${result.error.message}`;
   }
-  if (result.status === 2) {
-    return (result.stderr || "").trim() || `BLOCKED by ${hookPath}`;
+  if (result.status !== 0) {
+    return (
+      (result.stderr || "").trim() ||
+      `BLOCKED by ${hookPath} (exit ${String(result.status ?? "signal")})`
+    );
   }
   return undefined;
 }
@@ -99,6 +102,32 @@ type ToolCallEvent = {
   readonly toolName?: unknown;
   readonly input?: unknown;
 };
+
+function normalizeSecretGuardInput(
+  input: Record<string, unknown>
+): Record<string, unknown> {
+  const normalized: Record<string, unknown> = { ...input };
+  if (Array.isArray(input.edits)) {
+    normalized.edits = input.edits.map((entry) => {
+      if (!entry || typeof entry !== "object") return entry;
+      const obj = entry as Record<string, unknown>;
+      if (
+        typeof obj.newText === "string" &&
+        typeof obj.new_string !== "string"
+      ) {
+        return { ...obj, new_string: obj.newText };
+      }
+      return obj;
+    });
+  }
+  if (
+    typeof input.newText === "string" &&
+    typeof input.new_string !== "string"
+  ) {
+    normalized.new_string = input.newText;
+  }
+  return normalized;
+}
 
 export function evaluatePiToolCall(
   event: ToolCallEvent,
@@ -121,7 +150,15 @@ export function evaluatePiToolCall(
           : typeof input.filePath === "string"
             ? input.filePath
             : "";
-    if (filePath && isProtectedSecretPath(filePath)) {
+    const resolvedPath = filePath
+      ? filePath.startsWith("~/")
+        ? filePath
+        : resolve(cwd, filePath)
+      : "";
+    if (
+      (filePath && isProtectedSecretPath(filePath)) ||
+      (resolvedPath && isProtectedSecretPath(resolvedPath))
+    ) {
       return {
         block: true,
         reason: `BLOCKED by pi security-guard: ${rawName} on protected secret path '${filePath}'`,
@@ -131,7 +168,7 @@ export function evaluatePiToolCall(
       const dir = customHooksDir ?? hooksDir();
       const payload = JSON.stringify({
         tool_name: rawName,
-        tool_input: input,
+        tool_input: normalizeSecretGuardInput(input),
       });
       const reason = runCommandHook(join(dir, "secret-guard.sh"), payload, cwd);
       if (reason) return { block: true, reason };

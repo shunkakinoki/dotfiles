@@ -177,7 +177,7 @@ const SECRET_RULES: readonly SecretRule[] = [
   // Generic high-sensitivity env/JSON secret assignments
   {
     regex:
-      /(\b[A-Z0-9_]*(?:PRIVATE_KEY|SECRET_KEY|API_KEY|API_SECRET|CLIENT_SECRET|ACCESS_TOKEN|AUTH_TOKEN|BEARER_TOKEN|BOT_TOKEN|TELEGRAM_TOKEN|SIGNING_KEY|ENCRYPTION_KEY|MASTER_KEY|WALLET_SECRET|WEBHOOK_SECRET|SESSION_SECRET|PASSWORD)\b["']?\s*[:=]\s*["']?)(?!\[REDACTED:|<|\$\{?|\{env:|__|process\.env|DUMMY|EXAMPLE|PLACEHOLDER|your_|true\b|false\b|null\b|undefined\b|none\b)[A-Za-z0-9_/+.-]{16,}/gu,
+      /(\b[A-Z0-9_]*(?:PRIVATE_KEY|SECRET_KEY|API_KEY|API_SECRET|CLIENT_SECRET|ACCESS_TOKEN|AUTH_TOKEN|BEARER_TOKEN|BOT_TOKEN|TELEGRAM_TOKEN|SIGNING_KEY|ENCRYPTION_KEY|MASTER_KEY|WALLET_SECRET|WEBHOOK_SECRET|SESSION_SECRET|PASSWORD)\b["']?\s*[:=]\s*["']?)(?!\[REDACTED:|<|\$\{?|\{env:|process\.env|DUMMY|EXAMPLE|PLACEHOLDER|your_|(?:true|false|null|undefined|none)(?:$|[\s,"'}]))[A-Za-z0-9_/+.-]{16,}/gu,
     replacement: "$1[REDACTED:generic-secret]",
   },
 ];

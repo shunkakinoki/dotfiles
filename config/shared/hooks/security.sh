@@ -286,8 +286,9 @@ for segment in "${segments[@]}"; do
     exit 2
   fi
 
-  env_file_re="(^|[[:space:]/~'\"])\\.env(\\.local|\\.production|\\.prod|\\.staging|\\.dev|\\.development|\\.development\\.local|\\.production\\.local|\\.secret|\\.private)?([[:space:]'\"/]|$)"
-  if [[ $segment =~ $env_file_re ]]; then
+  env_file_re="(^|[[:space:]/~'\"])\\.env(\\.[^[:space:]'\"/]+)?([[:space:]'\"/]|$)"
+  env_template_re="(^|[[:space:]/~'\"])\\.env\\.(example|sample|template)([[:space:]'\"]|$)"
+  if [[ $segment =~ $env_file_re ]] && ! [[ $segment =~ $env_template_re ]]; then
     echo "BLOCKED by security.sh: Command '$segment' references protected .env file" >&2
     exit 2
   fi
@@ -322,12 +323,12 @@ for segment in "${segments[@]}"; do
   fi
 
   if [[ $normalized =~ ^rm[[:space:]]+-[a-zA-Z]*[rR][a-zA-Z]*f|^rm[[:space:]]+-[a-zA-Z]*f[a-zA-Z]*[rR] ]] &&
-    [[ $normalized =~ [[:space:]](/|\.|./|~|\$HOME|\$\{HOME\})([[:space:]]|$) ]]; then
+    [[ $normalized =~ [[:space:]](/|\.|\\./|~|\$HOME|\$\{HOME\})([[:space:]]|$) ]]; then
     echo "BLOCKED by security.sh: Command '$segment' runs destructive rm -rf on root, home, or current directory" >&2
     exit 2
   fi
 
-  if [[ $segment =~ core\.hooksPath ]] ||
+  if { [[ $segment =~ core\.hooksPath ]] && ! [[ $normalized =~ ^git([[:space:]]+-[a-zA-Z]+([[:space:]]+[^[:space:]]+)?)*[[:space:]]+config[[:space:]]+(--get|--get-all|--show-origin|--list|-l) ]]; } ||
     [[ $segment =~ ([>]|tee|cp|mv|install|chmod|ln|sed[[:space:]]+-i).*\.git/hooks ]]; then
     echo "BLOCKED by security.sh: Command '$segment' modifies git hooks" >&2
     exit 2
