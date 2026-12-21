@@ -166,15 +166,15 @@
         "apiKey": "{env:CLIPROXY_API_KEY}"
       },
       "models": {
-        "claude-opus-5-6": {
-          "name": "Claude Opus 5.6 (via shunkakinoki's CLIProxy)",
+        "claude-opus-5-5": {
+          "name": "Claude Opus 5.5 (via shunkakinoki's CLIProxy)",
           "compatibility": {
             "supportsPromptCacheKey": true,
             "cacheFormat": "anthropic"
           }
         },
-        "claude-sonnet-5-6": {
-          "name": "Claude Sonnet 5.6 (via shunkakinoki's CLIProxy)",
+        "claude-sonnet-5-5": {
+          "name": "Claude Sonnet 5.5 (via shunkakinoki's CLIProxy)",
           "compatibility": {
             "supportsPromptCacheKey": true,
             "cacheFormat": "anthropic"
@@ -1125,15 +1125,15 @@
         "apiKey": "{env:CLIPROXY_API_KEY}"
       },
       "models": {
-        "claude-opus-5-6": {
-          "name": "Claude Opus 5.6 (via local CLIProxyAPI)",
+        "claude-opus-5-5": {
+          "name": "Claude Opus 5.5 (via local CLIProxyAPI)",
           "compatibility": {
             "supportsPromptCacheKey": true,
             "cacheFormat": "anthropic"
           }
         },
-        "claude-sonnet-5-6": {
-          "name": "Claude Sonnet 5.6 (via local CLIProxyAPI)",
+        "claude-sonnet-5-5": {
+          "name": "Claude Sonnet 5.5 (via local CLIProxyAPI)",
           "compatibility": {
             "supportsPromptCacheKey": true,
             "cacheFormat": "anthropic"
