@@ -30,7 +30,7 @@ When run env -i HOME="$TEMP_DIR" PATH="$PATH" OPENCODE_SERVICE_NO_RESTART=1 bash
   svc='$TEMP_DIR/.config/opencode/service.json'
   mode=\$(stat -c '%a' \"\$svc\" 2>/dev/null || stat -f '%Lp' \"\$svc\")
   printf 'mode=%s\n' \"\$mode\"
-  jq -e '.env == {OPENCODE_DB: \"opencode-v2.db\", CLIPROXY_API_KEY: \"dummy-cliproxy-key\", OPENCODE_API_KEY: \"dummy-opencode-key\", OLLAMA_API_KEY: \"dummy-ollama-key\", XAI_API_KEY: \"dummy-xai-key\"}' \"\$svc\" >/dev/null
+  jq -e '.env == {OPENCODE_DB: \"opencode-v2.db\", OPENCODE_DISABLE_CLAUDE_CODE: \"1\", CLIPROXY_API_KEY: \"dummy-cliproxy-key\", OPENCODE_API_KEY: \"dummy-opencode-key\", OLLAMA_API_KEY: \"dummy-ollama-key\", XAI_API_KEY: \"dummy-xai-key\"}' \"\$svc\" >/dev/null
   echo ok
 "
 The status should be success
@@ -78,7 +78,7 @@ cat >"$TEMP_DIR/.config/opencode/service.json" <<'EOF'
 EOF
 When run env -i HOME="$TEMP_DIR" PATH="$PATH" OPENCODE_SERVICE_NO_RESTART=1 bash -euo pipefail -c "
   bash '$SCRIPT'
-  jq -e '.password == \"keep-this-service-password\" and .env.OPENCODE_DB == \"opencode-v2.db\" and .env.CLIPROXY_API_KEY == \"existing-cliproxy-key\" and .env.CUSTOM_FLAG == \"keep-me\"' '$TEMP_DIR/.config/opencode/service.json' >/dev/null
+  jq -e '.password == \"keep-this-service-password\" and .env.OPENCODE_DB == \"opencode-v2.db\" and .env.OPENCODE_DISABLE_CLAUDE_CODE == \"1\" and .env.CLIPROXY_API_KEY == \"existing-cliproxy-key\" and .env.CUSTOM_FLAG == \"keep-me\"' '$TEMP_DIR/.config/opencode/service.json' >/dev/null
   echo ok
 "
 The status should be success

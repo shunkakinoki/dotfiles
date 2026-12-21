@@ -75,9 +75,9 @@ CLIPROXY_API_KEY="$cliproxy_api_key" \
   OPENCODE_API_KEY="$opencode_api_key" \
   OLLAMA_API_KEY="$ollama_api_key" \
   XAI_API_KEY="$xai_api_key" \
-  jq --slurp --arg db "opencode-v2.db" '
+  jq --slurp --arg db "opencode-v2.db" --arg disable_claude "1" '
     (.[0] // {})
-    | .env = ((.env // {}) + {OPENCODE_DB: $db})
+    | .env = ((.env // {}) + {OPENCODE_DB: $db, OPENCODE_DISABLE_CLAUDE_CODE: $disable_claude})
     | if (env.CLIPROXY_API_KEY // "") != "" then .env.CLIPROXY_API_KEY = env.CLIPROXY_API_KEY else . end
     | if (env.OPENCODE_API_KEY // "") != "" then .env.OPENCODE_API_KEY = env.OPENCODE_API_KEY else . end
     | if (env.OLLAMA_API_KEY // "") != "" then .env.OLLAMA_API_KEY = env.OLLAMA_API_KEY else . end
