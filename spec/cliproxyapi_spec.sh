@@ -2851,8 +2851,13 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     provider = by_name.fetch("boundless")
     abort "unexpected base-url" unless provider["base-url"] == "https://api.inference.boundless.network/v1"
     abort "expected support-prompt-cache-key: true" unless provider["support-prompt-cache-key"] == true
-    abort "expected disable-cooling: false" unless provider["disable-cooling"] == false
+    abort "expected disable-cooling: true" unless provider["disable-cooling"] == true
     abort "expected request-retry: 0" unless provider["request-retry"] == 0
+    errors_by_status = provider.fetch("request-scoped-errors").each_with_object({}) { |e, h| h[e.fetch("status")] = e.fetch("action") }
+    abort "expected 429 action continue" unless errors_by_status[429] == "continue"
+    [400, 402, 404, 410].each do |code|
+      abort "expected #{code} action continue-and-cooldown" unless errors_by_status[code] == "continue-and-cooldown"
+    end
     expected_keys = [{"api-key" => "boundless-test-key", "proxy-url" => "direct"}]
     abort "unexpected api-key-entries: #{provider["api-key-entries"].inspect}" unless provider["api-key-entries"] == expected_keys
     glm_alias = ARGV[1].end_with?(".tpl.yaml") ? "__GLM_5_3__" : "glm-5.3"

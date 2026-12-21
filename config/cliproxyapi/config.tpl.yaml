@@ -519,11 +519,14 @@ openai-compatibility:
   # CLIProxyAPI session affinity (1h TTL) for maximum KV prefix cache reuse
   # while failing over cleanly on 429 to lower-priority providers serving the
   # same model ID. Omitted at render time when BOUNDLESS_API_KEY is unset.
+  # Keep cooling disabled and 429 as "continue": Boundless Unlimited returns
+  # transient Retry-After 429s on micro-bursts; cooling the sole key globally
+  # in CLIProxyAPI locks out all clients for 40s+ even well under hourly spend.
   - name: "boundless"
     priority: 303
     base-url: "https://api.inference.boundless.network/v1"
     support-prompt-cache-key: true
-    disable-cooling: false
+    disable-cooling: true
     request-retry: 0
     request-scoped-errors:
       - status: 400
@@ -544,7 +547,7 @@ openai-compatibility:
         action: "continue-and-cooldown"
       - status: 429
         match-regexr: [".*"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 502
         match-regexr: [".*"]
         action: "continue"
