@@ -356,6 +356,42 @@
       "cache_read_input_token_cost_per_million_tokens": 0,
       "cache_creation_input_token_cost_per_million_tokens": 0,
       "source": "https://models.dev/api.json"
+    },
+    "glm-5.3-flash": {
+      "input_cost_per_million_tokens": 0.065,
+      "output_cost_per_million_tokens": 0.217,
+      "cache_read_input_token_cost_per_million_tokens": 0.013,
+      "source": "https://api.inference.boundless.network/v1/models"
+    },
+    "mimo-v2.6-flash": {
+      "input_cost_per_million_tokens": 0.112,
+      "output_cost_per_million_tokens": 0.224,
+      "cache_read_input_token_cost_per_million_tokens": 0.00224,
+      "source": "https://api.inference.boundless.network/v1/models"
+    },
+    "inkling-2-mini": {
+      "input_cost_per_million_tokens": 0.034,
+      "output_cost_per_million_tokens": 0.135,
+      "cache_read_input_token_cost_per_million_tokens": 0.0068,
+      "source": "https://api.inference.boundless.network/v1/models"
+    },
+    "inkling-2-mini-pi": {
+      "input_cost_per_million_tokens": 0.034,
+      "output_cost_per_million_tokens": 0.135,
+      "cache_read_input_token_cost_per_million_tokens": 0.0068,
+      "source": "https://api.inference.boundless.network/v1/models"
+    },
+    "kimi-k3.1-pro": {
+      "input_cost_per_million_tokens": 0.788,
+      "output_cost_per_million_tokens": 3.94,
+      "cache_read_input_token_cost_per_million_tokens": 0.093,
+      "source": "https://api.inference.boundless.network/v1/models"
+    },
+    "ergo": {
+      "input_cost_per_million_tokens": 0.765,
+      "output_cost_per_million_tokens": 2.295,
+      "cache_read_input_token_cost_per_million_tokens": 0.0255,
+      "source": "https://api.inference.boundless.network/v1/models"
     }
   }
 }

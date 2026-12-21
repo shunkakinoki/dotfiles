@@ -804,7 +804,7 @@ providers.fetch("openai-compatibility").each do |provider|
     upstream = model.fetch("name")
     id = model["alias"] || upstream
     abort "EOL NVIDIA google/gemma-4-31b-it route still present in #{name}" if upstream == "google/gemma-4-31b-it"
-    abort "EOL glm-5.3-flash route still present in #{name}" if upstream.include?("glm-5.3-flash") || id == "glm-5.3-flash"
+    abort "EOL glm-5.3-flash route still present in #{name}" if name != "boundless" && (upstream.include?("glm-5.3-flash") || id == "glm-5.3-flash")
     abort "active provider #{name} must not target upstream deepseek-v4.1-flash" if !disabled_by_name[name] && upstream == "deepseek-v4.1-flash"
     abort "openrouter paid tier must not route openrouter/free: #{id}" if name == "openrouter" && upstream == "openrouter/free"
     free_by_tier[name] << id if free_tiers[name] == upstream
@@ -1313,6 +1313,7 @@ End
 It 'lists providers in descending priority order'
 When run bash -c "awk '/^openai-compatibility:/{p=1; next} p && /^# Official/{exit} p && /^  - name: /{print}' '$PWD/config/cliproxyapi/config.template.yaml' | sed 's/^  - name: //; s/\"//g'"
 The output should equal 'morph-deepseek
+boundless
 opencode-campaign
 surplus-bulk
 surplus-bulk-cooled
@@ -2270,8 +2271,8 @@ done'
 The status should be success
 End
 
-It 'removes EOL NVIDIA google/gemma-4-31b-it and glm-5.3-flash routes across all providers'
-When run bash -c '! grep -Fq "google/gemma-4-31b-it" "$PWD/config/cliproxyapi/config.tpl.yaml" && ! grep -Fq "google/gemma-4-31b-it" "$PWD/config/cliproxyapi/config.template.yaml" && ! grep -Fq "glm-5.3-flash" "$PWD/config/cliproxyapi/config.tpl.yaml" && ! grep -Fq "glm-5.3-flash" "$PWD/config/cliproxyapi/config.template.yaml"'
+It 'removes EOL NVIDIA google/gemma-4-31b-it and non-Boundless glm-5.3-flash routes'
+When run bash -c '! grep -Fq "google/gemma-4-31b-it" "$PWD/config/cliproxyapi/config.tpl.yaml" && ! grep -Fq "google/gemma-4-31b-it" "$PWD/config/cliproxyapi/config.template.yaml" && ruby -ryaml -e "ARGV.each { |f| YAML.safe_load(File.read(f), aliases: true).fetch(\"openai-compatibility\").each { |p| next if p[\"name\"] == \"boundless\"; p.fetch(\"models\", []).each { |m| abort \"EOL glm-5.3-flash in #{f}:#{p[\"name\"]}\" if m[\"name\"].to_s.include?(\"glm-5.3-flash\") || m[\"alias\"].to_s.include?(\"glm-5.3-flash\") } } }" "$PWD/config/cliproxyapi/config.tpl.yaml" "$PWD/config/cliproxyapi/config.template.yaml"'
 The status should be success
 End
 
@@ -2764,6 +2765,60 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     abort "neighboring providers should remain" unless names.include?("openrouter") && names.include?("openrouter-free-fallback")
   '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
   if grep -Fq "__FREELLMAPI_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml" || grep -Fq "__FREELLMAPI_BASE_URL__" "$1/.cli-proxy-api/config.yaml"; then exit 1; fi
+done' _ "$TEMP_HOME" "$PWD"
+The status should be success
+End
+
+It 'renders Boundless provider with prompt cache key enabled and generic canonical aliases when configured'
+printf '%s\n' 'BOUNDLESS_API_KEY=boundless-test-key' >"$TEMP_HOME/dotfiles/.env"
+When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
+  cp -f "$2/$file" "$1/.cli-proxy-api/config.template.yaml"
+  env -u BOUNDLESS_API_KEY -u BOUNDLESS_API_KEYS HOME="$1" bash "$1/start.sh" render || exit 1
+  ruby -ryaml -e '\''
+    doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
+    by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
+    provider = by_name.fetch("boundless")
+    abort "unexpected base-url" unless provider["base-url"] == "https://api.inference.boundless.network/v1"
+    abort "expected support-prompt-cache-key: true" unless provider["support-prompt-cache-key"] == true
+    abort "expected disable-cooling: false" unless provider["disable-cooling"] == false
+    abort "expected request-retry: 0" unless provider["request-retry"] == 0
+    expected_keys = [{"api-key" => "boundless-test-key", "proxy-url" => "direct"}]
+    abort "unexpected api-key-entries: #{provider["api-key-entries"].inspect}" unless provider["api-key-entries"] == expected_keys
+    glm_alias = ARGV[1].end_with?(".tpl.yaml") ? "__GLM_5_3__" : "glm-5.3"
+    expected_models = {
+      "deepseek-v4.1-flash" => "deepseek/deepseek-v4.1-flash-1214",
+      "qwen4-35b-a3b" => "qwen/qwen4-35b-a3b",
+      "glm-5.3-flash" => "z-ai/glm-5.3-flash",
+      glm_alias => "z-ai/glm-5.3",
+      "mimo-v2.6-flash" => "xiaomi/mimo-v2.6-flash",
+      "inkling-2-mini" => "thinkingmachines/inkling-2-mini",
+      "inkling-2-mini-pi" => "harness-hub/inkling-2-mini-pi-adapted",
+      "kimi-k3.1-pro" => "moonshotai/kimi-k3.1-pro",
+      "ergo" => "amazon/ergo"
+    }
+    actual_models = provider.fetch("models").each_with_object({}) { |m, h| h[m.fetch("alias")] = m.fetch("name") }
+    abort "unexpected models: #{actual_models.inspect}" unless actual_models == expected_models
+    unless provider.fetch("models").all? { |m| m["force-mapping"] == true }
+      abort "expected force-mapping: true on all boundless models"
+    end
+  '\'' "$1/.cli-proxy-api/config.yaml" "$file" || exit 1
+  if grep -Fq "__BOUNDLESS_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml"; then exit 1; fi
+done' _ "$TEMP_HOME" "$PWD"
+The status should be success
+End
+
+It 'omits Boundless provider block when credentials are unset'
+printf 'BOUNDLESS_API_KEY=\nBOUNDLESS_API_KEYS=\n' >"$TEMP_HOME/dotfiles/.env"
+When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
+  cp -f "$2/$file" "$1/.cli-proxy-api/config.template.yaml"
+  env -u BOUNDLESS_API_KEY -u BOUNDLESS_API_KEYS HOME="$1" bash "$1/start.sh" render || exit 1
+  ruby -ryaml -e '\''
+    doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
+    names = doc.fetch("openai-compatibility").map { |p| p.fetch("name") }
+    abort "boundless should be omitted" if names.include?("boundless")
+    abort "neighboring providers should remain" unless names.include?("morph-deepseek") && names.include?("opencode-campaign")
+  '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
+  if grep -Fq "__BOUNDLESS_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml"; then exit 1; fi
 done' _ "$TEMP_HOME" "$PWD"
 The status should be success
 End
