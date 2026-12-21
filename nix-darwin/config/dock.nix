@@ -43,7 +43,7 @@
       "/Applications/Notion.app"
       "/Applications/iTerm.app"
       "/Applications/Ghostty.app"
-      "/Applications/Rex Beta.app"
+      "/Applications/Rex.app"
       "/Applications/Linear.app"
       "/Applications/Tailscale.app"
       "/Applications/Visual Studio Code.app"
