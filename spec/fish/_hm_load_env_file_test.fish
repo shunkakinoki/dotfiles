@@ -45,6 +45,13 @@ _hm_load_env_file
 @test "filters OPENROUTER_BYOK_API_KEY" (set -q OPENROUTER_BYOK_API_KEY; echo $status) = 1
 @test "filters OPENROUTER_BILLING_MANAGEMENT_KEY" (set -q OPENROUTER_BILLING_MANAGEMENT_KEY; echo $status) = 1
 
+# ── filtered bot-account credentials ───────────────────────
+set -e BOT_ACCOUNT_SERVICE_01_PASSWORD
+printf "CLIPROXY_API_KEY=cp-val\nBOT_ACCOUNT_SERVICE_01_PASSWORD=bot-password\n" > $tmpdir/t.env
+set -x DOTFILES_ENV_FILE $tmpdir/t.env
+_hm_load_env_file
+@test "filters BOT_ACCOUNT_* mailbox credentials" (set -q BOT_ACCOUNT_SERVICE_01_PASSWORD; echo $status) = 1
+
 # ── missing env file ───────────────────────────────────────
 set -e DOTFILES_ENV_FILE
 set -x HOME $tmpdir
