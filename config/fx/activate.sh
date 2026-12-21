@@ -5,13 +5,14 @@
 # do not expose experimental.hooks or the `fx hook` CLI and refuse to start if
 # experimental.hooks remains in settings.json; builds that support them advertise
 # experimental.hooks in `fx config schema` and `hook` in `fx --help`.
-# Usage: activate.sh <hooks_json> <fx_bin> [jq_bin] [flock_bin]
+# Usage: activate.sh <hooks_json> <fx_bin> [jq_bin] [flock_bin] [cliproxy_base_url]
 set -euo pipefail
 umask 077
 HOOKS_JSON="$1"
 FX_BIN="$2"
 JQ_BIN="${3:-jq}"
 FLOCK_BIN="${4:-flock}"
+CLIPROXY_BASE_URL="${5:-}"
 FX_DIR="${FX_HOME:-$HOME/.fx}"
 
 install -d -m 700 "$FX_DIR"
@@ -43,6 +44,43 @@ elif [ -f "$FX_DIR/settings.json" ] && "$JQ_BIN" -e '(.experimental | type) == "
       chmod 600 "$settings_tmp"
       mv -f "$settings_tmp" "$FX_DIR/settings.json"
     fi
+  ) 9>>"$FX_DIR/settings.lock"
+fi
+
+# Register the managed cliproxyapi custom provider and prompt-cache / Turn-1
+# context defaults under fx's settings.lock while preserving user overrides.
+if [ -n "$CLIPROXY_BASE_URL" ]; then
+  cliproxy_v1="${CLIPROXY_BASE_URL%/}/v1"
+  (
+    "$FLOCK_BIN" -w 10 9
+    input_file=/dev/null
+    if [ -f "$FX_DIR/settings.json" ]; then
+      input_file="$FX_DIR/settings.json"
+    fi
+    settings_tmp=$(mktemp "$FX_DIR/settings.json.XXXXXX")
+    trap 'rm -f "$settings_tmp"' EXIT
+    # shellcheck disable=SC2016
+    "$JQ_BIN" --slurp --arg base_url "$cliproxy_v1" '
+      (.[0] // {})
+      | .providers = ((.providers // {}) + {
+          cliproxyapi: {
+            protocol: "openai-chat-completions",
+            base_url: $base_url,
+            auth: { type: "bearer", env: "CLIPROXY_API_KEY" }
+          }
+        })
+      | .cache_warming = (if has("cache_warming") then .cache_warming else true end)
+      | .context_limits = (
+          {
+            skill_catalog_bytes: 2048,
+            skill_description_bytes: 120,
+            mcp_server_instructions_bytes: 1024,
+            mcp_description_bytes: 120
+          } + (.context_limits // {})
+        )
+    ' "$input_file" >"$settings_tmp"
+    chmod 600 "$settings_tmp"
+    mv -f "$settings_tmp" "$FX_DIR/settings.json"
   ) 9>>"$FX_DIR/settings.lock"
 fi
 

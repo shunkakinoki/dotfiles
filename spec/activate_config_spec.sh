@@ -659,6 +659,40 @@ The line 3 of output should equal '-w 10 9'
 The line 4 of output should equal '0'
 End
 
+It 'configures cliproxyapi provider and cache/context defaults while preserving user overrides'
+fx_install_cliproxyapi() {
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  mkdir -p "$tmp/fx-home"
+  printf '%s\n' '{"provider":"google","context_limits":{"skill_catalog_bytes":4096}}' >"$tmp/fx-home/settings.json"
+  cat >"$tmp/fx" <<'EOF'
+#!/bin/sh
+if [ "$1" = "config" ] && [ "$2" = "schema" ]; then
+  printf '%s\n' '{"properties":{"providers":{"type":"object"}}}'
+  exit 0
+fi
+if [ "$1" = "--help" ]; then
+  printf 'Commands:\n  config   Show and change fx settings\n'
+  exit 0
+fi
+exit 2
+EOF
+  chmod +x "$tmp/fx"
+  cat >"$tmp/flock-noop" <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+  chmod +x "$tmp/flock-noop"
+  FX_HOME="$tmp/fx-home" bash "$SCRIPT" "$HOOKS_JSON" "$tmp/fx" jq "$tmp/flock-noop" "http://127.0.0.1:8318" || return 1
+  { stat -c '%a' "$tmp/fx-home/settings.json" 2>/dev/null || stat -f '%Lp' "$tmp/fx-home/settings.json"; } || return 1
+  jq -e '.provider == "google" and .cache_warming == true and .providers.cliproxyapi == {protocol:"openai-chat-completions",base_url:"http://127.0.0.1:8318/v1",auth:{type:"bearer",env:"CLIPROXY_API_KEY"}} and .context_limits == {skill_catalog_bytes:4096,skill_description_bytes:120,mcp_server_instructions_bytes:1024,mcp_description_bytes:120}' "$tmp/fx-home/settings.json" >/dev/null
+  echo ok
+}
+When run fx_install_cliproxyapi
+The line 1 of output should equal '600'
+The line 2 of output should equal 'ok'
+End
+
 It 'drops the empty experimental object after pruning experimental.hooks on stable fx'
 fx_install_stable_empty() {
   tmp=$(mktemp -d)
