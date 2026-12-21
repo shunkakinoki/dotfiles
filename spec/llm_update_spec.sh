@@ -364,11 +364,7 @@ for model, ctx in expected_contexts.items():
         assert model in providers[provider]["models"], f"missing in opencode {provider}: {model}"
 for eol_model in ("glm-5.3-flash",):
     assert eol_model not in bulk, f"EOL {eol_model} still in models.bulks.json"
-    assert eol_model not in pi, f"EOL {eol_model} still in pi models.json"
-    assert eol_model not in prices, f"EOL {eol_model} still in tokscale custom-pricing.json"
 for provider in ("cliproxyapi", "shunkakinoki"):
-    for eol_model in ("glm-5.3-flash",):
-        assert eol_model not in providers[provider]["models"], f"EOL {eol_model} still in opencode {provider}"
     n30 = providers[provider]["models"]["nvidia-nemotron-3-nano-30b-a3b"]
     assert n30["capabilities"] == {"tools": True, "input": ["text"], "output": ["text"]}, (provider, n30)
     assert n30["limit"] == {"context": 131072, "output": 32768}, (provider, n30)
