@@ -31,6 +31,7 @@ const PROTECTED_PATH_PATTERNS: readonly RegExp[] = [
   /(?:^|[/~])\.env(?:\.(?!(?:example|sample|template)$)[^/]+)?$/i,
   /(?:^|\/)\.(?:ssh|aws|cli-proxy-api|doppler|codex-t3)(?:\/|$)/,
   /(?:^|\/)\.config\/agenix(?:\/|$)/,
+  /(?:^|\/)\.config\/gh(?:\/|$)/,
   /(?:^|\/)\.config\/opencode\/(?:service\.json|hooks\.json|plugins(?:\/|$))/,
   /(?:^|\/)\.pi\/agent\/extensions(?:\/|$)/,
   /(?:^|\/)\.t3\/userdata\/secrets(?:\/|$)/,
