@@ -49,12 +49,12 @@ fi
 # stdin from /dev/null keeps submit non-interactive (skips the "star the repo"
 # prompt seen on a TTY).
 #
-# Wrap with `timeout`: Kyber's cold scan reads multi-gigabyte client histories
-# and Tokscale's source-message cache while the host is under sustained disk
-# pressure. Keep a finite ceiling so a genuinely wedged scan cannot overlap the
-# next three-hour timer slot, but allow the observed cold scan more than the
-# previous four-minute budget.
-timeout 900 bun "$TOKSCALE_BIN" --no-spinner submit </dev/null
+# Wrap with `timeout`: busy hosts scan multi-gigabyte live SQLite stores
+# (OpenCode, Devin CLI) and Tokscale's source-message cache under sustained
+# disk I/O contention. Keep a finite 45-minute ceiling so a genuinely wedged
+# scan cannot overlap the next three-hour timer slot, while giving slow I/O
+# hosts headroom past the previous 15-minute budget.
+timeout 2700 bun "$TOKSCALE_BIN" --no-spinner submit </dev/null
 if [ "$cursor_status" -ne 0 ]; then
   exit "$cursor_status"
 fi

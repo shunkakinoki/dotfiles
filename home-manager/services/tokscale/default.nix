@@ -41,7 +41,10 @@ let
   );
   # Beskar alone pulls VM Pool sessions so each pool VM's usage is counted once.
   vmPoolSessionsRoot = "${config.home.homeDirectory}/.local/share/vm-pool-sessions";
-  # Every 3 hours, aligned to the wall clock.
+  # Every 3 hours, staggered to :35 so Tokscale avoids the :00 contention spike
+  # from dotfiles-updater (00/3:00), opencode-history-archive (hourly, 30m cap),
+  # branch-archive, mempalace-exporter, disk-cleanup, and t3-connect.
+  calendarMinute = 35;
   calendarHours = [
     0
     3
@@ -69,7 +72,7 @@ in
       };
       StartCalendarInterval = map (hour: {
         Hour = hour;
-        Minute = 0;
+        Minute = calendarMinute;
       }) calendarHours;
       RunAtLoad = true;
       StandardOutPath = "${config.home.homeDirectory}/Library/Logs/tokscale.log";
@@ -110,7 +113,7 @@ in
     Unit.Description = "Submit local usage data to Tokscale every three hours";
     Timer = {
       OnBootSec = "1min";
-      OnCalendar = "*-*-* 0/3:00:00";
+      OnCalendar = "*-*-* 0/3:35:00";
       Persistent = true;
       Unit = "tokscale.service";
     };
