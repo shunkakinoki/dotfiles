@@ -1118,9 +1118,10 @@ openai-compatibility:
         alias: "openai-gpt-oss-20b"
       - name: "mistral-5-nano"
         alias: "mistral-5-nano"
-  # Untrusted Surplus bulk pool (/min99/v1 -> /min98/v1 -> /min97/v1) using the
-  # canonical Surplus bulk API keys. Opt-in only via explicit untrusted/<model>
-  # aliases with force-mapping: true so canonical trusted routes stay isolated.
+  # Untrusted Surplus bulk pool (/min99/v1 -> /min98/v1 -> /min97/v1) using a
+  # dedicated SURPLUS_UNTRUSTED_API_KEY* pool (trusted_only: false; omitted
+  # when unset). Opt-in only via explicit untrusted/<model> aliases with
+  # force-mapping: true so canonical trusted routes and budgets stay isolated.
   - name: "surplus-bulk-untrusted"
     priority: 305
     base-url: "https://api.surplusintelligence.ai/min99/v1"
@@ -1195,7 +1196,7 @@ openai-compatibility:
       - status: 504
         match-regexr: [".*"]
         action: "continue"
-    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
+    api-key-entries: __SURPLUS_UNTRUSTED_API_KEY_ENTRIES__
     models:
       - name: "gpt-6-luna"
         alias: "untrusted/gpt-6-luna"
@@ -1421,7 +1422,7 @@ openai-compatibility:
       - status: 504
         match-regexr: [".*"]
         action: "continue"
-    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
+    api-key-entries: __SURPLUS_UNTRUSTED_API_KEY_ENTRIES__
     models:
       - name: "glm-5.3-flash"
         alias: "untrusted/glm-5.3-flash"
@@ -1524,7 +1525,7 @@ openai-compatibility:
       - status: 504
         match-regexr: [".*"]
         action: "continue"
-    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
+    api-key-entries: __SURPLUS_UNTRUSTED_API_KEY_ENTRIES__
     models:
       - name: "openai-gpt-oss-20b"
         alias: "untrusted/openai-gpt-oss-20b"

@@ -1074,9 +1074,10 @@ openai-compatibility:
         action: "continue"
     api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     models: [] # __SURPLUS_BULK_MIN97_MODELS__
-  # Untrusted Surplus bulk pool (/min99/v1 -> /min98/v1 -> /min97/v1) using the
-  # canonical Surplus bulk API keys. Opt-in only via explicit untrusted/<model>
-  # aliases with force-mapping: true so canonical trusted routes stay isolated.
+  # Untrusted Surplus bulk pool (/min99/v1 -> /min98/v1 -> /min97/v1) using a
+  # dedicated SURPLUS_UNTRUSTED_API_KEY* pool (trusted_only: false; omitted
+  # when unset). Opt-in only via explicit untrusted/<model> aliases with
+  # force-mapping: true so canonical trusted routes and budgets stay isolated.
   - name: "surplus-bulk-untrusted"
     priority: 305
     base-url: "https://api.surplusintelligence.ai/min99/v1"
@@ -1151,7 +1152,7 @@ openai-compatibility:
       - status: 504
         match-regexr: [".*"]
         action: "continue"
-    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
+    api-key-entries: __SURPLUS_UNTRUSTED_API_KEY_ENTRIES__
     models: [] # __SURPLUS_BULK_UNTRUSTED_MODELS__
   - name: "surplus-bulk-untrusted-min98"
     priority: 304
@@ -1227,7 +1228,7 @@ openai-compatibility:
       - status: 504
         match-regexr: [".*"]
         action: "continue"
-    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
+    api-key-entries: __SURPLUS_UNTRUSTED_API_KEY_ENTRIES__
     models: [] # __SURPLUS_BULK_UNTRUSTED_MIN98_MODELS__
   - name: "surplus-bulk-untrusted-min97"
     priority: 303
@@ -1303,7 +1304,7 @@ openai-compatibility:
       - status: 504
         match-regexr: [".*"]
         action: "continue"
-    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
+    api-key-entries: __SURPLUS_UNTRUSTED_API_KEY_ENTRIES__
     models: [] # __SURPLUS_BULK_UNTRUSTED_MIN97_MODELS__
   # Cross-model /min99 fallback strictly below same-model step-down (<= 295).
   # Disabled while live /min99 sellers for qwen3-235b-a22b-2507 are dry so
