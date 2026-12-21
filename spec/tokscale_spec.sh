@@ -26,9 +26,9 @@ When run bash -c "cat '$SCRIPT'"
 The output should include '/dev/null'
 End
 
-It 'allows a Kyber cold scan to run for up to fifteen minutes'
-When run bash -c "grep -F 'timeout 900 bun' '$SCRIPT'"
-The output should include 'timeout 900 bun'
+It 'allows slow I/O scans to run for up to 45 minutes'
+When run bash -c "grep -F 'timeout 2700 bun' '$SCRIPT'"
+The output should include 'timeout 2700 bun'
 End
 
 It 'uses the bun global tokscale entrypoint'
@@ -293,10 +293,11 @@ When run bash -c "awk '/calendarHours = \\[/,/\\];/' '$CONFIG' | grep -Eo '[0-9]
 The output should equal '0,3,6,9,12,15,18,21'
 End
 
-It 'maps the fixed hours to launchd calendar intervals at minute zero'
-When run bash -c "grep -A4 -F 'StartCalendarInterval = map' '$CONFIG'"
+It 'maps the fixed hours to launchd calendar intervals at minute 35'
+When run bash -c "grep -E 'calendarMinute = |Hour = hour;|Minute = calendarMinute;' '$CONFIG'"
+The output should include 'calendarMinute = 35;'
 The output should include 'Hour = hour;'
-The output should include 'Minute = 0;'
+The output should include 'Minute = calendarMinute;'
 End
 
 It 'submits when the macOS user agent loads after startup'
@@ -340,10 +341,10 @@ The output should include 'pkgs.python3'
 The output should include './sync-cursor.py'
 End
 
-It 'runs the Linux timer on fixed three-hour wall-clock slots'
+It 'runs the Linux timer on staggered three-hour wall-clock slots'
 When run bash -c "cat '$CONFIG'"
 The output should include 'systemd.user.timers.tokscale'
-The output should include 'OnCalendar = "*-*-* 0/3:00:00";'
+The output should include 'OnCalendar = "*-*-* 0/3:35:00";'
 The output should include 'Persistent = true;'
 The output should include 'Unit = "tokscale.service";'
 End
