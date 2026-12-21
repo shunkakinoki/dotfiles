@@ -375,4 +375,47 @@ When run env PATH="$restricted_bin" bash "$SCRIPT"
 The status should be success
 The stderr should include "opencode-history-archive: host=custom-host "
 End
+
+It 'prunes aged Pi files when HARNESS_ARCHIVE_MAX_FILES is hit, does not starve downstream harnesses, and bounds Pi find depth'
+cat >"$ENV_FILE" <<'EOF'
+TRACES_R2_ACCESS_KEY_ID="test-key"
+TRACES_R2_SECRET_ACCESS_KEY="test-secret"
+CLOUDFLARE_ACCOUNT_ID="cfacct999"
+EOF
+
+pi_root="${TEST_ROOT}/pi/sessions"
+codex_root="${TEST_ROOT}/codex/sessions"
+mkdir -p "${pi_root}/proj-a/nested" "${codex_root}/2024/01/02"
+
+# Two expired Pi sessions at depth 2 and one deeper file at depth 3 (ignored by -maxdepth 2).
+printf '{"type":"turn","text":"pi 1"}\n' >"${pi_root}/proj-a/old-1.jsonl"
+printf '{"type":"turn","text":"pi 2"}\n' >"${pi_root}/proj-a/old-2.jsonl"
+printf '{"type":"turn","text":"pi deep"}\n' >"${pi_root}/proj-a/nested/deep.jsonl"
+touch -t 202401050000 "${pi_root}/proj-a/old-1.jsonl" "${pi_root}/proj-a/old-2.jsonl" "${pi_root}/proj-a/nested/deep.jsonl"
+
+# One expired Codex session at depth 4 to verify downstream harnesses are not starved.
+printf '{"type":"turn","text":"codex 1"}\n' >"${codex_root}/2024/01/02/old-codex.jsonl"
+touch -t 202401050000 "${codex_root}/2024/01/02/old-codex.jsonl"
+
+# Pre-seed both Pi sessions in the manifest and mock R2 to verify cached >14d files
+# still prune when hitting HARNESS_ARCHIVE_MAX_FILES=1 on Pi.
+for name in old-1.jsonl old-2.jsonl; do
+  f="${pi_root}/proj-a/${name}"
+  mt="$(stat -c '%Y' "$f" 2>/dev/null || stat -f '%m' "$f")"
+  sz="$(stat -c '%s' "$f" 2>/dev/null || stat -f '%z' "$f")"
+  printf 'pi/proj-a/%s\t%s\t%s\n' "$name" "$mt" "$sz" >>"${STATE_DIR}/jsonl-uploaded.tsv"
+  mkdir -p "${MOCK_R2}/objects/traces/harness-history/testhost/pi/proj-a"
+  printf 'compressed' >"${MOCK_R2}/objects/traces/harness-history/testhost/pi/proj-a/${name}.zst"
+done
+
+export HARNESS_ARCHIVE_MAX_FILES=1
+export HARNESS_HISTORY_SPECS="pi:${pi_root};codex:${codex_root}"
+
+When run bash "$SCRIPT"
+The status should be success
+The stderr should include 'harness-history-archive: host=testhost bucket=traces archived=1 pruned=2 cached=1 skipped_recent=0 skipped_held=0 failed=0'
+The path "${codex_root}/2024/01/02/old-codex.jsonl" should not be exist
+The path "${pi_root}/proj-a/nested/deep.jsonl" should be file
+Assert sh -c "count=\$(find '${pi_root}/proj-a' -maxdepth 1 -type f -name 'old-*.jsonl' | wc -l); [ \"\$count\" -eq 1 ]"
+End
 End

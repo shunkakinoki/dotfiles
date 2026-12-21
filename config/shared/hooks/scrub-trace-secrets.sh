@@ -242,8 +242,14 @@ scrub_find_matches() {
 }
 
 rg_list_matches() {
+  local dir="$1"
+  local max_depth="${2:-}"
+  local -a rg_args=(-j 1 -l -0 --no-config --no-messages -g '*.jsonl')
+  if [ -n "$max_depth" ]; then
+    rg_args+=(--max-depth "$max_depth")
+  fi
   local rg_rc=0
-  rg -j 1 -l -0 --no-config --no-messages -g '*.jsonl' -e "$SECRET_TRIGGER_REGEX" "$1" 2>/dev/null || rg_rc=$?
+  rg "${rg_args[@]}" -e "$SECRET_TRIGGER_REGEX" "$dir" 2>/dev/null || rg_rc=$?
   if [ "$rg_rc" -eq 0 ] || [ "$rg_rc" -eq 1 ]; then
     return 0
   fi
@@ -251,7 +257,7 @@ rg_list_matches() {
 }
 
 scrub_rg_matches() {
-  if ! rg_list_matches "$1" | (scrub_null_delimited); then
+  if ! rg_list_matches "$1" "${2:-}" | (scrub_null_delimited); then
     return 1
   fi
   return 0
@@ -278,7 +284,7 @@ scrub_pi_session_by_id() {
   [[ $session_id =~ ^[A-Za-z0-9._-]+$ ]] || return 0
   local sessions_dir="${PI_SESSIONS_DIR:-${HOME}/.pi/agent/sessions}"
   [ -d "$sessions_dir" ] || return 0
-  scrub_find_matches "$sessions_dir" -type f -name "*${session_id}*.jsonl" -print0
+  scrub_find_matches "$sessions_dir" -maxdepth 2 -type f -name "*${session_id}*.jsonl" -print0 -quit
 }
 
 scrub_claude_session_by_id() {
@@ -309,21 +315,27 @@ scrub_openclaw_session_by_id() {
 scrub_all_traces() {
   local max_age_minutes="${1:-}"
   local ref_stamp="${2:-}"
-  local rc=0 dir
-  for dir in \
-    "${PI_SESSIONS_DIR:-${HOME}/.pi/agent/sessions}" \
-    "${CLAUDE_PROJECTS_DIR:-${HOME}/.claude/projects}" \
-    "${CODEX_SESSIONS_DIR:-${HOME}/.codex/sessions}" \
-    "${OPENCLAW_STATE_DIR:-${HOME}/.openclaw}/agents"; do
+  local rc=0 spec max_depth dir
+  for spec in \
+    "2:${PI_SESSIONS_DIR:-${HOME}/.pi/agent/sessions}" \
+    ":${CLAUDE_PROJECTS_DIR:-${HOME}/.claude/projects}" \
+    "4:${CODEX_SESSIONS_DIR:-${HOME}/.codex/sessions}" \
+    ":${OPENCLAW_STATE_DIR:-${HOME}/.openclaw}/agents"; do
+    max_depth="${spec%%:*}"
+    dir="${spec#*:}"
     [ -d "$dir" ] || continue
+    local -a find_args=("$dir")
+    if [ -n "$max_depth" ]; then
+      find_args+=(-maxdepth "$max_depth")
+    fi
     if [ -n "$ref_stamp" ]; then
-      scrub_find_matches "$dir" -type f -name '*.jsonl' -newer "$ref_stamp" -print0 || rc=1
+      scrub_find_matches "${find_args[@]}" -type f -name '*.jsonl' -newer "$ref_stamp" -print0 || rc=1
     elif [ -n "$max_age_minutes" ]; then
-      scrub_find_matches "$dir" -type f -name '*.jsonl' -mmin "-${max_age_minutes}" -print0 || rc=1
+      scrub_find_matches "${find_args[@]}" -type f -name '*.jsonl' -mmin "-${max_age_minutes}" -print0 || rc=1
     elif [ "$HAS_RG" -eq 1 ]; then
-      scrub_rg_matches "$dir" || rc=1
+      scrub_rg_matches "$dir" "$max_depth" || rc=1
     else
-      scrub_find_matches "$dir" -type f -name '*.jsonl' -print0 || rc=1
+      scrub_find_matches "${find_args[@]}" -type f -name '*.jsonl' -print0 || rc=1
     fi
   done
   scrub_codex_snapshots "$max_age_minutes" "$ref_stamp" || rc=1
