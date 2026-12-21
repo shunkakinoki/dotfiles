@@ -1248,7 +1248,7 @@ End
 It 'keeps provider selection sticky per client session'
 When run bash -c "sed -n '/^routing:/,/^[a-z]/p' '$PWD/config/cliproxyapi/config.template.yaml'"
 The output should include 'session-affinity: true'
-The output should include 'session-affinity-ttl: "30m"'
+The output should include 'session-affinity-ttl: "1h"'
 The output should include 'strategy: "round-robin"'
 The status should be success
 End
@@ -1386,6 +1386,11 @@ When run bash -c "for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
   grep -Fq 'name: \"anthropic/*\"' \"\$file\" || exit 1
   grep -Fq 'name: \"openai/*\"' \"\$file\" || exit 1
   grep -Fq 'name: \"google/gemini-*\"' \"\$file\" || exit 1
+  grep -Fq 'provider_order' \"\$file\" || exit 1
+  grep -Fq 'name: \"gemma-4-26b-a4b-it\"' \"\$file\" || exit 1
+  grep -Fq '[\"google\", \"cloudflare-workers-ai\"]' \"\$file\" || exit 1
+  grep -Fq 'name: \"deepseek-v4.1-flash-1214\"' \"\$file\" || exit 1
+  grep -Fq '[\"venice\", \"neuralwatt\", \"openrouter\", \"reka\", \"inferhub\"]' \"\$file\" || exit 1
   grep -Fq 'protocol: \"openai\"' \"\$file\" || exit 1
 done
 echo ok"
