@@ -135,7 +135,8 @@ prune_stale_entries() {
     if [ "$mode" = custody ]; then git_tree_is_safe_to_remove "$entry" || continue; fi
     rm -rf -- "$entry" || status=1
     # The main repository keeps the branch checked out until its stale worktree is pruned.
-    if [ -n "$common" ]; then
+    # A standalone clone took its git directory with it, so there is nothing to prune.
+    if [ -n "$common" ] && [ -d "$common" ]; then
       git --git-dir="$common" worktree prune || status=1
     fi
     if [ "$mode" = markers ] && [ ! -d "$entry" ]; then
@@ -200,6 +201,13 @@ done
 for repo in "$HOME/.t3/worktrees"/*/; do
   prune_stale_entries "${repo%/}" '*' "$((age_days * 1440))" pushed
 done
+# Antigravity uses the same <root>/<group>/<name> layout and never removes its
+# agent checkouts, which reach terabytes across groups.
+for group in "$HOME/.gemini/antigravity/worktrees"/*/; do
+  prune_stale_entries "${group%/}" '*' "$((age_days * 1440))" pushed
+done
+# Ad hoc worktrees beside ghq clones are abandoned once their branch is pushed.
+prune_stale_entries "$HOME/ghq" 'wt-*' "$((age_days * 1440))" pushed
 
 # Session databases, transcripts, and shell-history backups are durable data.
 # Their age never authorizes this cache cleaner to delete them.
