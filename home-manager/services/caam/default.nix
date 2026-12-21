@@ -111,9 +111,12 @@ in
     Unit = {
       Description = "Periodic CAAM vault sync";
     };
+    # OnUnitActiveSec never re-arms once systemd forgets the service's last run,
+    # which leaves the timer `elapsed` for good. A wall-clock schedule does.
     Timer = {
       OnBootSec = "2min";
-      OnUnitActiveSec = "${toString syncIntervalSeconds}s";
+      OnCalendar = "*:0/${toString (syncIntervalSeconds / 60)}";
+      RandomizedDelaySec = "2min";
       Persistent = true;
       Unit = "caam-sync.service";
     };

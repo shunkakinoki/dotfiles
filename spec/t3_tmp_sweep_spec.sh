@@ -78,7 +78,7 @@ End
 It 'schedules t3-tmp-sweep hourly in the Nix module'
 When run bash -c "sed -n '/systemd.user.timers.t3-tmp-sweep =/,/^  };/p' '$PWD/home-manager/services/t3-connect/default.nix'"
 The status should be success
-The output should include 'OnUnitActiveSec = "1h";'
+The output should include 'OnCalendar = "hourly";'
 End
 
 sweep_pruned_subtrees() {
