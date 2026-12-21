@@ -53,6 +53,18 @@ case "$url" in
   {"model":"qwen3-liquid-new","best_trusted_offer_discount_pct":99.5,"healthy_seller_count":90,"best_input_per_1m":100,"best_output_per_1m":200,"direct_input_per_1m":20000,"direct_output_per_1m":40000,"providers":[{"provider":"groq","trusted":true,"best_discount_pct":99.5,"healthy_seller_count":40}]}
 ]}
 JSON
+  elif [ "${FAKE_UNTRUSTED_SCENARIO:-0}" = "1" ]; then
+    cat <<'JSON'
+{"markets":[
+  {"model":"openai-gpt-oss-120b","best_live_discount_pct":99.9,"best_trusted_offer_discount_pct":99.9,"healthy_seller_count":200,"best_input_per_1m":60,"best_output_per_1m":240,"direct_input_per_1m":35000,"direct_output_per_1m":100000},
+  {"model":"gpt-6-luna","best_live_discount_pct":99.2,"best_trusted_offer_discount_pct":0,"healthy_seller_count":45,"best_cache_read_per_1m":10,"best_input_per_1m":100,"best_output_per_1m":500,"direct_input_per_1m":100000,"direct_output_per_1m":500000},
+  {"model":"glm-5.3-flash","best_live_discount_pct":96.5,"best_trusted_offer_discount_pct":0,"healthy_seller_count":25,"best_cache_read_per_1m":13,"best_input_per_1m":65,"best_output_per_1m":217,"direct_input_per_1m":65000,"direct_output_per_1m":217000},
+  {"model":"claude-low-discount","best_live_discount_pct":95.9,"best_trusted_offer_discount_pct":0,"healthy_seller_count":80,"best_input_per_1m":50,"best_output_per_1m":100},
+  {"model":"claude-thin-sellers","best_live_discount_pct":99.0,"best_trusted_offer_discount_pct":0,"healthy_seller_count":19,"best_input_per_1m":50,"best_output_per_1m":100},
+  {"model":"claude-over-cap","best_live_discount_pct":99.0,"best_trusted_offer_discount_pct":0,"healthy_seller_count":80,"best_input_per_1m":1200,"best_output_per_1m":2000},
+  {"model":"flux-image-untrusted","best_live_discount_pct":99.5,"best_trusted_offer_discount_pct":0,"healthy_seller_count":80,"best_input_per_1m":10,"best_output_per_1m":10}
+]}
+JSON
   else
     cat <<'JSON'
 {"markets":[
@@ -174,6 +186,18 @@ JSON
   {"name":"surplus-bulk-min96","base-url":"https://api.surplusintelligence.ai/min96/v1","models":[]}
 ]}
 JSON
+  elif [ "${FAKE_UNTRUSTED_SCENARIO:-0}" = "1" ]; then
+    cat <<'JSON'
+{"openai-compatibility":[
+  {"name":"surplus-bulk","base-url":"https://api.surplusintelligence.ai/min99/v1","models":[
+    {"name":"openai-gpt-oss-120b","alias":"surplus-bulk"},
+    {"name":"openai-gpt-oss-120b","alias":"openai-gpt-oss-120b"}
+  ]},
+  {"name":"surplus-bulk-untrusted","base-url":"https://api.surplusintelligence.ai/min99/v1","models":[
+    {"name":"openai-gpt-oss-120b","alias":"untrusted/openai-gpt-oss-120b","force-mapping":true}
+  ]}
+]}
+JSON
   elif [ "${FAKE_ALL_PRESENT:-0}" = "1" ]; then
     cat <<'JSON'
 {"openai-compatibility":[
@@ -189,6 +213,18 @@ JSON
     {"name":"palmyra-vision-7b","alias":"surplus-bulk"},
     {"name":"palmyra-vision-7b","alias":"palmyra-vision-7b"}
   ]}
+]}
+JSON
+  elif [ "${FAKE_UNTRUSTED_SCENARIO:-0}" = "1" ]; then
+    cat <<'JSON'
+{"markets":[
+  {"model":"openai-gpt-oss-120b","best_live_discount_pct":99.9,"best_trusted_offer_discount_pct":99.9,"healthy_seller_count":200,"best_input_per_1m":60,"best_output_per_1m":240,"direct_input_per_1m":35000,"direct_output_per_1m":100000},
+  {"model":"gpt-6-luna","best_live_discount_pct":99.2,"best_trusted_offer_discount_pct":0,"healthy_seller_count":45,"best_cache_read_per_1m":10,"best_input_per_1m":100,"best_output_per_1m":500,"direct_input_per_1m":100000,"direct_output_per_1m":500000},
+  {"model":"glm-5.3-flash","best_live_discount_pct":96.5,"best_trusted_offer_discount_pct":0,"healthy_seller_count":25,"best_cache_read_per_1m":13,"best_input_per_1m":65,"best_output_per_1m":217,"direct_input_per_1m":65000,"direct_output_per_1m":217000},
+  {"model":"claude-low-discount","best_live_discount_pct":95.9,"best_trusted_offer_discount_pct":0,"healthy_seller_count":80,"best_input_per_1m":50,"best_output_per_1m":100},
+  {"model":"claude-thin-sellers","best_live_discount_pct":99.0,"best_trusted_offer_discount_pct":0,"healthy_seller_count":19,"best_input_per_1m":50,"best_output_per_1m":100},
+  {"model":"claude-over-cap","best_live_discount_pct":99.0,"best_trusted_offer_discount_pct":0,"healthy_seller_count":80,"best_input_per_1m":1200,"best_output_per_1m":2000},
+  {"model":"flux-image-untrusted","best_live_discount_pct":99.5,"best_trusted_offer_discount_pct":0,"healthy_seller_count":80,"best_input_per_1m":10,"best_output_per_1m":10}
 ]}
 JSON
   else
@@ -403,6 +439,64 @@ JSON
 ' _ "$TEMP_SYNC"
 The status should be success
 The output should include 'openai-gpt-oss-120b,palmyra-vision-7b,qwen-3-8-27b,qwen3.6-27b'
+The contents of file "$CURL_LOG" should not include 'PATCH '
+End
+
+It 'auto-refreshes surplus-bulk-untrusted for qualifying <= $1/1B untrusted LLMs and ensures payload.filter covers untrusted/*'
+When run bash -c '
+  mkdir -p "$1/.cli-proxy-api"
+  cat >"$1/.cli-proxy-api/config.yaml" <<YAML
+payload:
+  filter:
+    - models:
+        - name: "openai-gpt-oss-120b"
+          protocol: "openai"
+      params:
+        - "prompt_cache_key"
+YAML
+  FAKE_UNTRUSTED_SCENARIO=1 HOME="$1" bash "$1/sync-surplus-models.sh" || exit 1
+  untrusted_patch=$(grep "^BODY .*\"name\":\"surplus-bulk-untrusted\"" "$CURL_LOG" | sed "s/^BODY //")
+  echo "has_gpt6=$(printf "%s" "$untrusted_patch" | jq -r "[.value.models[] | select(.name == \"gpt-6-luna\" and .alias == \"untrusted/gpt-6-luna\" and .[\"force-mapping\"] == true)] | length")"
+  echo "has_glm53=$(printf "%s" "$untrusted_patch" | jq -r "[.value.models[] | select(.name == \"glm-5.3-flash\" and .alias == \"untrusted/glm-5.3-flash\" and .[\"force-mapping\"] == true)] | length")"
+  echo "has_low_disc=$(printf "%s" "$untrusted_patch" | jq -r "[.value.models[].name] | index(\"claude-low-discount\") != null")"
+  echo "has_thin=$(printf "%s" "$untrusted_patch" | jq -r "[.value.models[].name] | index(\"claude-thin-sellers\") != null")"
+  echo "has_over_cap=$(printf "%s" "$untrusted_patch" | jq -r "[.value.models[].name] | index(\"claude-over-cap\") != null")"
+  echo "has_flux=$(printf "%s" "$untrusted_patch" | jq -r "[.value.models[].name] | index(\"flux-image-untrusted\") != null")"
+  grep -Fq "name: \"untrusted/*\"" "$1/.cli-proxy-api/config.yaml" && echo "filter_present=true"
+' _ "$TEMP_SYNC"
+The status should be success
+The output should include 'Added 2 untrusted Surplus model(s) to surplus-bulk-untrusted: glm-5.3-flash, gpt-6-luna'
+The output should include 'Added payload.filter prompt_cache_key rule for untrusted/*'
+The output should include 'has_gpt6=1'
+The output should include 'has_glm53=1'
+The output should include 'has_low_disc=false'
+The output should include 'has_thin=false'
+The output should include 'has_over_cap=false'
+The output should include 'has_flux=false'
+The output should include 'filter_present=true'
+End
+
+It 'reports pending surplus-bulk-untrusted additions in --dry-run without calling PATCH or editing config.yaml'
+When run bash -c '
+  mkdir -p "$1/.cli-proxy-api"
+  cat >"$1/.cli-proxy-api/config.yaml" <<YAML
+payload:
+  filter:
+    - models:
+        - name: "openai-gpt-oss-120b"
+          protocol: "openai"
+      params:
+        - "prompt_cache_key"
+YAML
+  FAKE_UNTRUSTED_SCENARIO=1 HOME="$1" bash "$1/sync-surplus-models.sh" --dry-run || exit 1
+  ! grep -Fq "name: \"untrusted/*\"" "$1/.cli-proxy-api/config.yaml" && echo "config_untouched=true"
+' _ "$TEMP_SYNC"
+The status should be success
+The output should include 'Dry run: would add payload.filter prompt_cache_key rule for untrusted/*'
+The output should include 'Dry run: would add 2 untrusted model(s) to surplus-bulk-untrusted:'
+The output should include '+ untrusted/gpt-6-luna'
+The output should include '+ untrusted/glm-5.3-flash'
+The output should include 'config_untouched=true'
 The contents of file "$CURL_LOG" should not include 'PATCH '
 End
 End
