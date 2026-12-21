@@ -738,6 +738,10 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "__MINIMAX_M2_5__"
         alias: "surplus-bulk"
+      - name: "__MISTRAL_5_NANO__"
+        alias: "surplus-bulk"
+      - name: "__MISTRAL_5_FLASH__"
+        alias: "surplus-bulk"
       - name: "__GPT_OSS_120B__"
         alias: "__GPT_OSS_120B__"
       - name: "__QWEN_235B__"
@@ -786,6 +790,10 @@ openai-compatibility:
         alias: "__MINIMAX_M2__"
       - name: "__MINIMAX_M2_5__"
         alias: "__MINIMAX_M2_5__"
+      - name: "__MISTRAL_5_NANO__"
+        alias: "__MISTRAL_5_NANO__"
+      - name: "__MISTRAL_5_FLASH__"
+        alias: "__MISTRAL_5_FLASH__"
   # Dry/thin /min99 bulk pool: chronically dry or restricted /min99 models cool
   # down on 404 minimum_discount_not_met/no_healthy_sellers and 503
   # minimum_discount_supply_cooldown/no_healthy_sellers so they do not storm,
@@ -976,7 +984,8 @@ openai-compatibility:
   # Uncooled /min97 step-down strictly for approved models whose agent-blended cost
   # is <= $1.00 / 1B and 0%-cache cost is <= $1.50 / 1B at 3% of list price
   # (openai-gpt-oss-20b: $0.788 / 1B blended, $0.972 / 1B 0%-cache;
-  # gemma-4-e2b: $0.724 / 1B blended, $1.224 / 1B 0%-cache). Transient dry 404s
+  # gemma-4-e2b: $0.724 / 1B blended, $1.224 / 1B 0%-cache;
+  # mistral-5-nano: $0.763 / 1B blended, $1.307 / 1B 0%-cache). Transient dry 404s
   # and 503 supply/seller shortages continue without cooling so step-down never
   # cools out the provider auth.
   - name: "surplus-bulk-min97"
@@ -1198,6 +1207,10 @@ openai-compatibility:
         alias: "__MINIMAX_M2__"
       - name: "__QWEN_235B__"
         alias: "__MINIMAX_M2_5__"
+      - name: "__QWEN_235B__"
+        alias: "__MISTRAL_5_NANO__"
+      - name: "__QWEN_235B__"
+        alias: "__MISTRAL_5_FLASH__"
   # Split from "surplus" so DeepSeek can outrank the OAuth tier (pinned to 300)
   # without also moving gpt-6-luna off Codex OAuth. Disabled while live /min99
   # sellers for both upstream DeepSeek IDs are dry (~75% max discount),
@@ -2971,6 +2984,10 @@ payload:
         - name: "__QWEN_27B__"
           protocol: "openai"
         - name: "__PALMYRA_VISION_7B__"
+          protocol: "openai"
+        - name: "__MISTRAL_5_NANO__"
+          protocol: "openai"
+        - name: "__MISTRAL_5_FLASH__"
           protocol: "openai"
       params:
         - "prompt_cache_key"

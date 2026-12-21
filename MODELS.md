@@ -114,6 +114,7 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
 3. Admit each model only on floors where the cost rule holds:
    - **`/min99/v1` within the cap**: `openai-gpt-oss-120b` (`$0.93`),
      `openai-gpt-oss-20b` (`$0.42`), `gemma-4-e2b` (`$0.44`),
+     `mistral-5-nano` (`$0.498`), `mistral-5-flash` (`$0.996`),
      `gemma-3-12b-it` (`$0.75`),
      `gemma-3-4b-it` (`$0.50`), `nvidia-nemotron-nano-9b-v2` (`$0.77`),
      `nvidia-nemotron-3-nano-30b-a3b` (`$0.78`), `glm-4.7-flash` (`$0.94`).
@@ -134,6 +135,7 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
      `<= $1.00 / 1B` and `0%`-cache `98/2` `<= $1.50 / 1B`):
      `openai-gpt-oss-120b` (`$0.909` blended / `$1.492` 0%-cache),
      `gemma-4-e2b` (`$0.483` / `$0.816`),
+     `mistral-5-nano` (`$0.509` / `$0.871`),
      `openai-gpt-oss-20b` (`$0.526` / `$0.648`),
      `gemma-3-4b-it` (`$0.673` / `$0.918`),
      `nvidia-nemotron-nano-9b-v2` (`$0.768` / `$1.268`),
@@ -141,7 +143,8 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
      `glm-4.7-flash` (`$0.842` / `$1.346`).
    - **`/min97/v1`** (auto-derived by `scripts/llm-update.sh`, agent-blended
      `<= $1.00 / 1B` and `0%`-cache `98/2` `<= $1.50 / 1B`):
-     `gemma-4-e2b` (`$0.724` blended / `$1.224` 0%-cache) and
+     `gemma-4-e2b` (`$0.724` blended / `$1.224` 0%-cache),
+     `mistral-5-nano` (`$0.763` blended / `$1.307` 0%-cache), and
      `openai-gpt-oss-20b` (`$0.788` blended / `$0.972` 0%-cache).
 4. Never silently downgrade high/medium coding models (including
    `qwen3-235b-a22b-2507`, `qwen3-coder-next`,
@@ -376,8 +379,8 @@ above it is cooling down or unavailable.
 | Provider | Priority | DeepSeek / Surplus models served |
 | --- | --- | --- |
 | `surplus-bulk`, `surplus-bulk-cooled` | 305 | `/min99/v1` exact bulk IDs and shared `surplus-bulk` alias (`<= $1.00 / 1B` worst case, plus the named over-cap deep pools) |
-| `surplus-bulk-min98` | 304 | Auto-derived `/min98/v1` step-down (`<= $1.00/1B` blended, `<= $1.50/1B` 0%-cache): `openai-gpt-oss-120b`, `gemma-4-e2b`, `openai-gpt-oss-20b`, `gemma-3-4b-it`, `nvidia-nemotron-nano-9b-v2`, `nvidia-nemotron-3-nano-30b-a3b`, `glm-4.7-flash` |
-| `surplus-bulk-min97` | 303 | Auto-derived `/min97/v1` step-down (`<= $1.00/1B` blended, `<= $1.50/1B` 0%-cache): `gemma-4-e2b`, `openai-gpt-oss-20b` |
+| `surplus-bulk-min98` | 304 | Auto-derived `/min98/v1` step-down (`<= $1.00/1B` blended, `<= $1.50/1B` 0%-cache): `openai-gpt-oss-120b`, `gemma-4-e2b`, `mistral-5-nano`, `openai-gpt-oss-20b`, `gemma-3-4b-it`, `nvidia-nemotron-nano-9b-v2`, `nvidia-nemotron-3-nano-30b-a3b`, `glm-4.7-flash` |
+| `surplus-bulk-min97` | 303 | Auto-derived `/min97/v1` step-down (`<= $1.00/1B` blended, `<= $1.50/1B` 0%-cache): `gemma-4-e2b`, `mistral-5-nano`, `openai-gpt-oss-20b` |
 | `morph-deepseek` | 304 | `morph-dsv41flash-abliterated` -> `deepseek-v4.1-flash-uncensored` only |
 | `surplus-deepseek` | 301 | Disabled; `/min99/v1` `deepseek-v4.1-flash-1214` and `deepseek-v4-flash` aliased to `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1017`, `deepseek-v4-flash` |
 | `surplus-bulk-fallback` | 295 | Disabled; cross-model `/min99/v1` fallback (`qwen3-235b-a22b-2507`) for eligible bulk IDs |

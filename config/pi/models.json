@@ -1282,6 +1282,54 @@
           }
         },
         {
+          "id": "mistral-5-nano",
+          "name": "Mistral 5 Nano",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0.042,
+            "output": 0.12,
+            "cacheRead": 0.005,
+            "cacheWrite": 0.042
+          },
+          "contextWindow": 1048576,
+          "maxTokens": 262144,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
+          "id": "mistral-5-flash",
+          "name": "Mistral 5 Flash",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0.084,
+            "output": 0.24,
+            "cacheRead": 0.01,
+            "cacheWrite": 0.084
+          },
+          "contextWindow": 1048576,
+          "maxTokens": 262144,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
           "id": "qwen4-35b-a3b",
           "name": "Qwen4 35B A3B",
           "api": "openai-completions",
