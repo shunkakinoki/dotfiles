@@ -738,6 +738,8 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "minimax-m2.5"
         alias: "surplus-bulk"
+      - name: "mistral-5-nano"
+        alias: "surplus-bulk"
       - name: "openai-gpt-oss-120b"
         alias: "openai-gpt-oss-120b"
       - name: "qwen3-235b-a22b-2507"
@@ -786,6 +788,8 @@ openai-compatibility:
         alias: "minimax-m2"
       - name: "minimax-m2.5"
         alias: "minimax-m2.5"
+      - name: "mistral-5-nano"
+        alias: "mistral-5-nano"
   # Dry/thin /min99 bulk pool: chronically dry or restricted /min99 models cool
   # down on 404 minimum_discount_not_met/no_healthy_sellers and 503
   # minimum_discount_supply_cooldown/no_healthy_sellers so they do not storm,
@@ -983,6 +987,8 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "nvidia-nemotron-nano-9b-v2"
         alias: "surplus-bulk"
+      - name: "mistral-5-nano"
+        alias: "surplus-bulk"
       - name: "nvidia-nemotron-3-nano-30b-a3b"
         alias: "surplus-bulk"
       - name: "glm-4.7-flash"
@@ -997,6 +1003,8 @@ openai-compatibility:
         alias: "gemma-3-4b-it"
       - name: "nvidia-nemotron-nano-9b-v2"
         alias: "nvidia-nemotron-nano-9b-v2"
+      - name: "mistral-5-nano"
+        alias: "mistral-5-nano"
       - name: "nvidia-nemotron-3-nano-30b-a3b"
         alias: "nvidia-nemotron-3-nano-30b-a3b"
       - name: "glm-4.7-flash"
@@ -1087,10 +1095,14 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "openai-gpt-oss-20b"
         alias: "surplus-bulk"
+      - name: "mistral-5-nano"
+        alias: "surplus-bulk"
       - name: "gemma-4-e2b"
         alias: "gemma-4-e2b"
       - name: "openai-gpt-oss-20b"
         alias: "openai-gpt-oss-20b"
+      - name: "mistral-5-nano"
+        alias: "mistral-5-nano"
   # Cross-model /min99 fallback strictly below same-model step-down (<= 295).
   # Disabled while live /min99 sellers for qwen3-235b-a22b-2507 are dry so
   # failed bulk requests do not amplify 503 RPM against the shared Surplus
@@ -1234,6 +1246,8 @@ openai-compatibility:
         alias: "minimax-m2"
       - name: "qwen3-235b-a22b-2507"
         alias: "minimax-m2.5"
+      - name: "qwen3-235b-a22b-2507"
+        alias: "mistral-5-nano"
   # Split from "surplus" so DeepSeek can outrank the OAuth tier (pinned to 300)
   # without also moving gpt-6-luna off Codex OAuth. Disabled while live /min99
   # sellers for both upstream DeepSeek IDs are dry (~75% max discount),
@@ -3027,6 +3041,8 @@ payload:
         - name: "qwen-3-8-27b"
           protocol: "openai"
         - name: "palmyra-vision-7b"
+          protocol: "openai"
+        - name: "mistral-5-nano"
           protocol: "openai"
       params:
         - "prompt_cache_key"

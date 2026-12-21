@@ -822,6 +822,33 @@
             }
           ]
         },
+        "mistral-5-nano": {
+          "name": "Mistral 5 Nano (via shunkakinoki's CLIProxy)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 262144
+          },
+          "cost": [
+            {
+              "input": 0.042,
+              "output": 0.12,
+              "cache": {
+                "read": 0.005,
+                "write": 0.042
+              }
+            }
+          ]
+        },
         "palmyra-vision-7b": {
           "name": "Palmyra Vision 7b (via shunkakinoki's CLIProxy)",
           "capabilities": {
@@ -1723,6 +1750,33 @@
               "cache": {
                 "read": 0.0495,
                 "write": 0.45
+              }
+            }
+          ]
+        },
+        "mistral-5-nano": {
+          "name": "Mistral 5 Nano (via local CLIProxyAPI)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 262144
+          },
+          "cost": [
+            {
+              "input": 0.042,
+              "output": 0.12,
+              "cache": {
+                "read": 0.005,
+                "write": 0.042
               }
             }
           ]

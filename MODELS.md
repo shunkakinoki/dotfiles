@@ -116,7 +116,8 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
      `openai-gpt-oss-20b` (`$0.42`), `gemma-4-e2b` (`$0.44`),
      `gemma-3-12b-it` (`$0.75`),
      `gemma-3-4b-it` (`$0.50`), `nvidia-nemotron-nano-9b-v2` (`$0.77`),
-     `nvidia-nemotron-3-nano-30b-a3b` (`$0.78`), `glm-4.7-flash` (`$0.94`).
+     `nvidia-nemotron-3-nano-30b-a3b` (`$0.78`), `glm-4.7-flash` (`$0.94`),
+     `mistral-5-nano` (`$0.50`).
    - **`/min99/v1` named exceptions above the cap** (required deep pools kept
      routable by operator decision; the spec warns on them and fails on any
      other over-cap route): `gemma-4-31b-it` (`$1.44` 0%-cache, `$0.88`
@@ -137,12 +138,14 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
      `openai-gpt-oss-20b` (`$0.526` / `$0.648`),
      `gemma-3-4b-it` (`$0.673` / `$0.918`),
      `nvidia-nemotron-nano-9b-v2` (`$0.768` / `$1.268`),
-     `nvidia-nemotron-3-nano-30b-a3b` (`$0.802` / `$1.272`), and
-     `glm-4.7-flash` (`$0.842` / `$1.346`).
+     `nvidia-nemotron-3-nano-30b-a3b` (`$0.802` / `$1.272`),
+     `glm-4.7-flash` (`$0.842` / `$1.346`), and
+     `mistral-5-nano` (`$0.509` / `$0.871`).
    - **`/min97/v1`** (auto-derived by `scripts/llm-update.sh`, agent-blended
      `<= $1.00 / 1B` and `0%`-cache `98/2` `<= $1.50 / 1B`):
-     `gemma-4-e2b` (`$0.724` blended / `$1.224` 0%-cache) and
-     `openai-gpt-oss-20b` (`$0.788` blended / `$0.972` 0%-cache).
+     `gemma-4-e2b` (`$0.724` blended / `$1.224` 0%-cache),
+     `openai-gpt-oss-20b` (`$0.788` blended / `$0.972` 0%-cache), and
+     `mistral-5-nano` (`$0.763` blended / `$1.307` 0%-cache).
 4. Never silently downgrade high/medium coding models (including
    `qwen3-235b-a22b-2507`, `qwen3-coder-next`,
    `qwen3-next-80b-a3b-instruct`, `nvidia-nemotron-3-super-120b`, and

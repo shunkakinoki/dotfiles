@@ -403,7 +403,7 @@ surplus_known_over_cap_min98() {
 # read + 2% output) is <= $1.00 / 1B and 0%-cache (98/2) cost is <= $1.50 / 1B
 # even though the strict 90/10 0%-cache formula exceeds $1.00 / 1B.
 surplus_known_over_cap_min97() {
-  echo "openai-gpt-oss-20b gemma-4-e2b"
+  echo "openai-gpt-oss-20b gemma-4-e2b mistral-5-nano"
 }
 
 check_surplus_bulk_cost_cap() {
@@ -746,13 +746,13 @@ min99_eligible = %w[
   gemma-4-31b-it gemma-4-31b gemma-3-27b-it gemma-3-12b-it gemma-3-4b-it ministral-3-8b-instruct ministral-3-3b-instruct
   voxtral-small-24b-2507 nvidia-nemotron-nano-9b-v2 glm-4.7-flash
   deepseek-v3.2 qwen-3-8-27b nvidia-nemotron-nano-12b-v2 openai-gpt-oss-safeguard-120b palmyra-vision-7b
-  qwen3.6-27b minimax-m2 minimax-m2.5
+  qwen3.6-27b minimax-m2 minimax-m2.5 mistral-5-nano
 ]
 min98_eligible = %w[
-  openai-gpt-oss-120b gemma-4-e2b openai-gpt-oss-20b gemma-3-4b-it nvidia-nemotron-nano-9b-v2 nvidia-nemotron-3-nano-30b-a3b glm-4.7-flash
+  openai-gpt-oss-120b gemma-4-e2b openai-gpt-oss-20b gemma-3-4b-it nvidia-nemotron-nano-9b-v2 nvidia-nemotron-3-nano-30b-a3b glm-4.7-flash mistral-5-nano
 ]
 min97_eligible = %w[
-  gemma-4-e2b openai-gpt-oss-20b
+  gemma-4-e2b openai-gpt-oss-20b mistral-5-nano
 ]
 isolated_coding = []
 low_fallback = %w[openai-gpt-oss-120b openai-gpt-oss-20b]

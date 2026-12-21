@@ -247,6 +247,13 @@
       "cache_read_input_token_cost_per_million_tokens": 0.0225,
       "source": "https://api.surplusintelligence.ai/v1/models"
     },
+    "mistral-5-nano": {
+      "input_cost_per_million_tokens": 0.042,
+      "output_cost_per_million_tokens": 0.12,
+      "cache_read_input_token_cost_per_million_tokens": 0.005,
+      "cache_creation_input_token_cost_per_million_tokens": 0.042,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
     "glm-5.4": {
       "input_cost_per_million_tokens": 1.4,
       "output_cost_per_million_tokens": 4.4,

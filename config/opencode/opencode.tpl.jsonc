@@ -822,6 +822,33 @@
             }
           ]
         },
+        "__MISTRAL_5_NANO__": {
+          "name": "__MISTRAL_5_NANO_PRETTY__ (via shunkakinoki's CLIProxy)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 262144
+          },
+          "cost": [
+            {
+              "input": 0.042,
+              "output": 0.12,
+              "cache": {
+                "read": 0.005,
+                "write": 0.042
+              }
+            }
+          ]
+        },
         "__PALMYRA_VISION_7B__": {
           "name": "__PALMYRA_VISION_7B_PRETTY__ (via shunkakinoki's CLIProxy)",
           "capabilities": {
@@ -1723,6 +1750,33 @@
               "cache": {
                 "read": 0.0495,
                 "write": 0.45
+              }
+            }
+          ]
+        },
+        "__MISTRAL_5_NANO__": {
+          "name": "__MISTRAL_5_NANO_PRETTY__ (via local CLIProxyAPI)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 262144
+          },
+          "cost": [
+            {
+              "input": 0.042,
+              "output": 0.12,
+              "cache": {
+                "read": 0.005,
+                "write": 0.042
               }
             }
           ]
