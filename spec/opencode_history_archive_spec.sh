@@ -418,4 +418,28 @@ The path "${codex_root}/2024/01/02/old-codex.jsonl" should not be exist
 The path "${pi_root}/proj-a/nested/deep.jsonl" should be file
 Assert sh -c "count=\$(find '${pi_root}/proj-a' -maxdepth 1 -type f -name 'old-*.jsonl' | wc -l); [ \"\$count\" -eq 1 ]"
 End
+
+It 'archives fx v1/v2 session transcripts to R2, prunes expired session logs, and retains v2/index.jsonl'
+export TRACES_R2_ACCESS_KEY_ID='test-key'
+export TRACES_R2_SECRET_ACCESS_KEY='test-secret'
+export TRACES_R2_ENDPOINT='https://mock.r2.invalid'
+fx_root="${TEST_ROOT}/fx/sessions"
+mkdir -p "${fx_root}/legacy-1" "${fx_root}/v2/sess-a"
+printf '{"type":"event","text":"fx v1"}\n' >"${fx_root}/legacy-1/events.jsonl"
+printf '{"type":"event","text":"fx v2"}\n' >"${fx_root}/v2/sess-a/log.jsonl"
+printf '{"id":"sess-a"}\n' >"${fx_root}/v2/index.jsonl"
+touch -t 202401050000 "${fx_root}/legacy-1/events.jsonl" "${fx_root}/v2/sess-a/log.jsonl" "${fx_root}/v2/index.jsonl"
+
+export HARNESS_HISTORY_SPECS="fx:${fx_root}"
+
+When run bash "$SCRIPT"
+The status should be success
+The stderr should include 'harness-history-archive: host=testhost bucket=traces archived=3 pruned=2 cached=0 skipped_recent=0 skipped_held=0 failed=0'
+The path "${MOCK_R2}/objects/traces/harness-history/testhost/fx/legacy-1/events.jsonl.zst" should be file
+The path "${MOCK_R2}/objects/traces/harness-history/testhost/fx/v2/sess-a/log.jsonl.zst" should be file
+The path "${MOCK_R2}/objects/traces/harness-history/testhost/fx/v2/index.jsonl.zst" should be file
+The path "${fx_root}/legacy-1/events.jsonl" should not be exist
+The path "${fx_root}/v2/sess-a/log.jsonl" should not be exist
+The path "${fx_root}/v2/index.jsonl" should be file
+End
 End
