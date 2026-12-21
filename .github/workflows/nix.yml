@@ -3,20 +3,16 @@ on:
   push:
     branches:
       - main
-  pull_request:
-    branches:
-      - main
   schedule:
     - cron: '0 4 * * *'
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.sha }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.sha }}
   cancel-in-progress: true
 jobs:
   nix-darwin:
-    if: github.event_name != 'pull_request'
     runs-on: macos-latest
     timeout-minutes: 300
     steps:
@@ -41,7 +37,6 @@ jobs:
           HOST: galactica
         run: make build
   nix-flake:
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
@@ -74,7 +69,6 @@ jobs:
       - name: Check Formatting
         run: make nix-format-check
   nix-linux:
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
@@ -114,7 +108,6 @@ jobs:
           HOST: kamino100
         run: make build
   nix-nixos:
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
