@@ -2867,7 +2867,7 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     abort "unexpected base-url" unless provider["base-url"] == "https://api.inference.boundless.network/v1"
     abort "expected support-prompt-cache-key: true" unless provider["support-prompt-cache-key"] == true
     abort "expected disable-cooling: true" unless provider["disable-cooling"] == true
-    abort "expected request-retry: 0" unless provider["request-retry"] == 0
+    abort "expected request-retry: 3" unless provider["request-retry"] == 3
     errors_by_status = provider.fetch("request-scoped-errors").each_with_object({}) { |e, h| h[e.fetch("status")] = e.fetch("action") }
     abort "expected 429 action continue" unless errors_by_status[429] == "continue"
     [400, 402, 404, 410].each do |code|
