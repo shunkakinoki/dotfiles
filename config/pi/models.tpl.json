@@ -1255,6 +1255,30 @@
             "supportsStore": false,
             "maxTokensField": "max_tokens"
           }
+        },
+        {
+          "id": "__QWEN_27B__",
+          "name": "__QWEN_27B_PRETTY__",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0.2,
+            "output": 1.96,
+            "cacheRead": 0.0495,
+            "cacheWrite": 0.45
+          },
+          "contextWindow": 262144,
+          "maxTokens": 65536,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
         }
       ]
     },

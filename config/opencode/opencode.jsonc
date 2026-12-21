@@ -445,7 +445,7 @@
         "qwen3-coder-30b-a3b-instruct": {
           "name": "Qwen3 Coder 30b A3b Instruct (via shunkakinoki's CLIProxy)",
           "capabilities": {
-            "tools": true,
+            "tools": false,
             "input": [
               "text"
             ],
@@ -720,6 +720,9 @@
         },
         "qwen3.6-27b": {
           "name": "Qwen3.6 27b (via shunkakinoki's CLIProxy)"
+        },
+        "qwen-3-8-27b": {
+          "name": "Qwen 3.8 27b (via shunkakinoki's CLIProxy)"
         },
         "palmyra-vision-7b": {
           "name": "Palmyra Vision 7b (via shunkakinoki's CLIProxy)"
@@ -1022,7 +1025,7 @@
         "qwen3-coder-30b-a3b-instruct": {
           "name": "Qwen3 Coder 30b A3b Instruct (via local CLIProxyAPI)",
           "capabilities": {
-            "tools": true,
+            "tools": false,
             "input": [
               "text"
             ],
@@ -1297,6 +1300,9 @@
         },
         "qwen3.6-27b": {
           "name": "Qwen3.6 27b (via local CLIProxyAPI)"
+        },
+        "qwen-3-8-27b": {
+          "name": "Qwen 3.8 27b (via local CLIProxyAPI)"
         },
         "palmyra-vision-7b": {
           "name": "Palmyra Vision 7b (via local CLIProxyAPI)"
