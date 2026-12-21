@@ -40,12 +40,15 @@ End
 It 'scrubs daemon-only secrets inherited from systemd EnvironmentFile'
 cat >"$TEMP_HOME/herdr-check" <<'CLI'
 #!/usr/bin/env bash
-printf 'or=%s cf=%s mgmt=%s obj=%s app=%s ok=%s\n' \
+printf 'or=%s cf=%s mgmt=%s obj=%s app=%s sp=%s sps=%s sp2=%s ok=%s\n' \
   "${OPENROUTER_API_KEY:-unset}" \
   "${CLOUDFLARE_AI_GATEWAY_TOKEN:-unset}" \
   "${CLIPROXY_MANAGEMENT_PASSWORD:-unset}" \
   "${OBJECTSTORE_SECRET_KEY:-unset}" \
   "${GH_FLEET_APP_TEST_PRIVATE_KEY_B64:-unset}" \
+  "${SURPLUS_BULK_PRIMARY_API_KEY:-unset}" \
+  "${SURPLUS_BULK_PRIMARY_API_KEYS:-unset}" \
+  "${SURPLUS_BULK_PRIMARY_API_KEY_2:-unset}" \
   "${HERDR_TEST_VALUE:-unset}"
 CLI
 chmod +x "$TEMP_HOME/herdr-check"
@@ -56,9 +59,12 @@ When run env -u DOTFILES_ENV_FILE -u HM_PRINT_ENV_FILE \
   CLIPROXY_MANAGEMENT_PASSWORD=leaked-mgmt \
   OBJECTSTORE_SECRET_KEY=leaked-obj \
   GH_FLEET_APP_TEST_PRIVATE_KEY_B64=leaked-pem \
+  SURPLUS_BULK_PRIMARY_API_KEY=leaked-sp \
+  SURPLUS_BULK_PRIMARY_API_KEYS=leaked-sps \
+  SURPLUS_BULK_PRIMARY_API_KEY_2=leaked-sp2 \
   bash "$SCRIPT" "$TEMP_HOME/herdr-check"
 The status should be success
-The output should equal 'or=unset cf=unset mgmt=unset obj=unset app=unset ok=value with spaces'
+The output should equal 'or=unset cf=unset mgmt=unset obj=unset app=unset sp=unset sps=unset sp2=unset ok=value with spaces'
 End
 
 Describe 'Herdr package ownership'

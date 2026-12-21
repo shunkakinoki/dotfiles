@@ -218,9 +218,23 @@ user-manager)
   ;;
 start-herdr)
   systemctl_bin="${2:?systemctl binary required}"
+  herdr_mode="${3:?herdr mode required}"
   export XDG_RUNTIME_DIR=/run/user/0
   "$systemctl_bin" --user daemon-reload || true
-  "$systemctl_bin" --user enable --now herdr-server.service || true
+  if [ "$herdr_mode" = enabled ]; then
+    "$systemctl_bin" --user enable --now herdr-server.service || true
+  else
+    # Removing a unit file leaves an already-running or failed unit loaded, so
+    # CI boxes stop, disable and clear every agent unit by name.
+    for unit in herdr-server.service t3code.service t3-connect.timer t3-connect.service t3-tmp-sweep.timer t3-tmp-sweep.service; do
+      "$systemctl_bin" --user stop -- "$unit" 2>/dev/null || true
+      "$systemctl_bin" --user disable -- "$unit" 2>/dev/null || true
+      "$systemctl_bin" --user reset-failed -- "$unit" 2>/dev/null || true
+      if "$systemctl_bin" --user is-active --quiet -- "$unit"; then
+        still_active="${still_active:-} $unit"
+      fi
+    done
+  fi
   if units=$("$systemctl_bin" --user list-unit-files --type=timer --state=enabled --no-legend 2>/dev/null); then
     while read -r unit _; do
       [ -n "$unit" ] || continue
@@ -228,6 +242,10 @@ start-herdr)
     done <<<"$units"
   else
     echo "Warning: could not list enabled user timers." >&2
+  fi
+  if [ -n "${still_active:-}" ]; then
+    echo "CI box agent units still active after stop:$still_active" >&2
+    exit 1
   fi
   ;;
 login-shell)

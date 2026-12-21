@@ -8,12 +8,28 @@ import {
   loadFallbackConfig,
 } from "../config/pi/fallback.ts";
 
-test("a Surplus coding model fails over to the next Surplus model before free without thrashing", () => {
+test("a Surplus coding model fails over across Surplus models without free or thrashing", () => {
   const config = loadFallbackConfig(resolve("config/pi/fallback.json"));
   expect(config.enabled).toBe(true);
   expect(config.retry_on_errors).toContain(524);
-  expect(config.max_fallback_attempts).toBe(8);
-  expect(config.fallback_models.at(-1)).toBe("cliproxyapi/free");
+  expect(config.max_fallback_attempts).toBe(9);
+  expect(config.fallback_models).toEqual([
+    "cliproxyapi/gemma-4-26b-a4b-it",
+    "cliproxyapi/gemma-4-31b",
+    "cliproxyapi/openai-gpt-oss-120b",
+    "cliproxyapi/openai-gpt-oss-safeguard-20b",
+    "cliproxyapi/openai-gpt-oss-20b",
+    "cliproxyapi/qwen3-coder-next",
+    "cliproxyapi/nvidia-nemotron-3-super-120b",
+    "cliproxyapi/qwen3-235b-a22b-2507",
+    "cliproxyapi/qwen3-next-80b-a3b-instruct",
+  ]);
+  expect(config.fallback_models).not.toContain("cliproxyapi/free");
+  expect(config.fallback_models).not.toContain("shunkakinoki/free");
+  expect(config.fallback_models).not.toContain("cliproxyapi/glm-4.7-flash");
+  expect(config.fallback_models).not.toContain(
+    "cliproxyapi/nvidia-nemotron-3-nano-30b-a3b"
+  );
   expect(config.fallback_models.length).toBeGreaterThan(1);
 
   const policy = createFallbackPolicy(config);
@@ -22,8 +38,8 @@ test("a Surplus coding model fails over to the next Surplus model before free wi
   const start = 1_000_000;
 
   // Walk the entire chain on transient 524/503 blips: every Surplus model is
-  // tried in order before cliproxyapi/free, and cooled-down models are never
-  // revisited within the cooldown window.
+  // tried in order, and cooled-down models are never revisited within the
+  // cooldown window.
   for (let i = 1; i < config.fallback_models.length; i += 1) {
     policy.recordStatus(i === 1 ? 524 : 503);
     const decision = policy.onError(current, "upstream error", start + i * 100);
@@ -37,9 +53,9 @@ test("a Surplus coding model fails over to the next Surplus model before free wi
     current = decision.to;
   }
 
-  expect(current).toBe("cliproxyapi/free");
+  expect(current).toBe(config.fallback_models.at(-1));
 
-  // Failing on the final free fallback exhausts the chain instead of thrashing
+  // Failing on the final fallback exhausts the chain instead of thrashing
   // back to any cooled-down Surplus model.
   policy.recordStatus(429);
   const exhausted = policy.onError(

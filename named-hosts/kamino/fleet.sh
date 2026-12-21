@@ -130,7 +130,19 @@ while IFS= read -r machine; do
     jq -c '. + {node_id: $id, reason: "missing or invalid Tailscale IP"}' --arg id "$node_id" <<<"$result" >>"$results"
     continue
   fi
-  probe='export XDG_RUNTIME_DIR=/run/user/0; id -un && hostname && /root/.nix-profile/bin/herdr --version && /root/.nix-profile/bin/tmux -V && /root/.nix-profile/bin/zellij --version && /usr/bin/systemctl --user is-active herdr-server && /root/.nix-profile/bin/herdr status server >/dev/null'
+  if [ "$(jq -r '.ci_box // false' <<<"$machine")" = true ]; then
+    # CI boxes must run no agent services. The state is printed rather than
+    # negated so a failed user-bus query fails verify instead of passing it.
+    probe='export XDG_RUNTIME_DIR=/run/user/0; id -un && hostname && /root/.nix-profile/bin/tmux -V && /root/.nix-profile/bin/zellij --version && { /usr/bin/systemctl --user is-active herdr-server || true; }'
+    expected_lines=5
+    version_count=2
+    pass_reason='identity, tmux and Zellij verified; no Herdr server'
+  else
+    probe='export XDG_RUNTIME_DIR=/run/user/0; id -un && hostname && /root/.nix-profile/bin/herdr --version && /root/.nix-profile/bin/tmux -V && /root/.nix-profile/bin/zellij --version && /usr/bin/systemctl --user is-active herdr-server && /root/.nix-profile/bin/herdr status server >/dev/null'
+    expected_lines=6
+    version_count=3
+    pass_reason='identity, Herdr server, tmux and Zellij verified'
+  fi
   if ! output=$(tailscale ssh "$user@$hostname" "/bin/sh -c '$probe'" 2>/dev/null); then
     jq -c '. + {node_id: $id, reason: "SSH or tools/service probe failed; check login, host key and Herdr"}' --arg id "$node_id" <<<"$result" >>"$results"
     continue
@@ -139,15 +151,24 @@ while IFS= read -r machine; do
   while IFS= read -r line; do
     lines+=("$line")
   done <<<"$output"
-  if [ "${#lines[@]}" -ne 6 ] || [ "${lines[0]}" != "$user" ]; then
+  versions=("${lines[@]:2:version_count}")
+  missing_version=false
+  for version in "${versions[@]}"; do
+    [ -n "$version" ] || missing_version=true
+  done
+  if [ "${#lines[@]}" -ne "$expected_lines" ] || [ "${lines[0]}" != "$user" ]; then
     reason='unexpected SSH user or probe output'
   elif [ "${lines[1]%%.*}" != "$name" ]; then
     reason='SSH hostname differs from declaration'
-  elif [ "${lines[5]}" != active ] || [ -z "${lines[2]}" ] || [ -z "${lines[3]}" ] || [ -z "${lines[4]}" ]; then
+  elif "$missing_version" || { [ "$expected_lines" -eq 6 ] && [ "${lines[5]}" != active ]; }; then
     reason='tools or Herdr service not healthy'
+  elif [ "$expected_lines" -eq 5 ] && [ "${lines[4]}" = active ]; then
+    reason='CI box runs a Herdr server; it must run no agent services'
+  elif [ "$expected_lines" -eq 5 ] && [ "${lines[4]}" != inactive ]; then
+    reason='CI box Herdr server not confirmed stopped'
   else
-    jq -c '. + {status: "pass", node_id: $id, reason: "identity, Herdr server, tmux and Zellij verified", versions: $versions}' \
-      --arg id "$node_id" --argjson versions "$(printf '%s\n' "${lines[@]:2:3}" | jq -Rsc 'split("\n")[:-1]')" <<<"$result" >>"$results"
+    jq -c '. + {status: "pass", node_id: $id, reason: $reason, versions: $versions}' \
+      --arg id "$node_id" --arg reason "$pass_reason" --argjson versions "$(printf '%s\n' "${versions[@]}" | jq -Rsc 'split("\n")[:-1]')" <<<"$result" >>"$results"
     continue
   fi
   jq -c --arg id "$node_id" --arg reason "$reason" '. + {node_id: $id, reason: $reason}' <<<"$result" >>"$results"

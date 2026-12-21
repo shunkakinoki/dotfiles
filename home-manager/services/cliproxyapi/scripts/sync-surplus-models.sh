@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# Discover live Surplus coding models capped at <=$1.00/1B across floor tiers
-# (min99, min98, min97, min96) and advertise any missing ones in CLIProxyAPI
-# via the management API.
+# Discover live Trusted Surplus coding/bulk LLMs whose agent-blended price
+# (98% input at 90% cache read + 2% output <= $1.00/1B on /min99; strict 90/10
+# worst-case <= $1.00/1B on /min98) qualifies, and advertise any missing liquid
+# ones in CLIProxyAPI via the management API. Models already managed in a cooled
+# sibling provider (such as surplus-bulk-cooled) are never duplicated into the
+# uncooled pool and any existing cooled duplicates are pruned. Non-duplicate
+# already-advertised models are never removed.
 # jq programs stay single-quoted.
 # shellcheck disable=SC2016
 set -euo pipefail
@@ -12,35 +16,44 @@ CURL="${CLIPROXY_SYNC_CURL:-@curl@}"
 DEFAULT_MANAGEMENT_URL="@management_url@"
 SURPLUS_MARKETS_URL="${CLIPROXY_SURPLUS_MARKETS_URL:-https://api.surplusintelligence.ai/api/markets}"
 PRIMARY_PROVIDER_NAME="surplus-bulk"
+COOLED_SUFFIX="-cooled"
 POOL_ALIAS="surplus-bulk"
-# provider_name:min_discount_pct:floor_price_multiplier:enforce_floor_cap
+# provider_name:min_discount_pct:floor_price_multiplier
 TIERS=(
-  "surplus-bulk:99:0.01:0"
-  "surplus-bulk-min98:98:0.02:1"
-  "surplus-bulk-min97:97:0.03:1"
-  "surplus-bulk-min96:96:0.04:1"
+  "surplus-bulk:99:0.01"
+  "surplus-bulk-min98:98:0.02"
 )
 DRY_RUN=0
+DETAIL_CACHE_DIR=""
+
+cleanup() {
+  if [ -n "$DETAIL_CACHE_DIR" ]; then
+    rm -rf "$DETAIL_CACHE_DIR"
+  fi
+}
+trap cleanup EXIT
 
 usage() {
   cat <<'EOF'
 Usage: cliproxy-sync-surplus-models [--dry-run]
 
-Poll the Surplus markets API once and sync eligible coding models (<= $1.00 / 1B
-blended 90% input / 10% output, >=10 healthy sellers) across floor providers:
-  - surplus-bulk       (>=99% live discount)
-  - surplus-bulk-min98 (>=98% discount, <= $1.00 / 1B worst-case at 2% of list)
-  - surplus-bulk-min97 (>=97% discount, <= $1.00 / 1B worst-case at 3% of list)
-  - surplus-bulk-min96 (>=96% discount, <= $1.00 / 1B worst-case at 4% of list)
+Poll the Surplus markets API once and sync eligible coding models (>=10 healthy
+sellers, >=3 live healthy available trusted offers at the tier's discount floor,
+worst-case blended 90% input / 10% output at the tier's discount floor
+<= $1.00 / 1B) across floor providers:
+  - surplus-bulk       (>=99% discount, worst case at 1% of list; skips models
+                        managed in surplus-bulk-cooled and prunes duplicates)
+  - surplus-bulk-min98 (>=98% discount, worst case at 2% of list)
 
 Options:
-  --dry-run   Print eligible models and pending additions without calling PATCH.
+  --dry-run   Print eligible models and pending changes without calling PATCH.
   -h, --help  Show this help message.
 
 Environment:
-  CLIPROXY_MANAGEMENT_URL      Override the management API base URL.
-  CLIPROXY_MANAGEMENT_PASSWORD Management API bearer token (or CLIPROXY_MANAGEMENT_KEY).
-  CLIPROXY_SURPLUS_MARKETS_URL Override the Surplus markets endpoint.
+  CLIPROXY_MANAGEMENT_URL          Override the management API base URL.
+  CLIPROXY_MANAGEMENT_PASSWORD     Management API bearer token (or CLIPROXY_MANAGEMENT_KEY).
+  CLIPROXY_SURPLUS_MARKETS_URL     Override the Surplus markets endpoint.
+  CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS Minimum live healthy offers at the tier floor (default: 3).
 EOF
 }
 
@@ -72,6 +85,15 @@ fi
 
 MANAGEMENT_URL="${CLIPROXY_MANAGEMENT_URL:-$DEFAULT_MANAGEMENT_URL}"
 MANAGEMENT_KEY="${CLIPROXY_MANAGEMENT_PASSWORD:-${CLIPROXY_MANAGEMENT_KEY:-}}"
+MIN_HEALTHY_FLOOR_OFFERS="${CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS:-3}"
+PI_MODELS_FILE="${CLIPROXY_SYNC_PI_MODELS_FILE:-${HOME}/.pi/agent/models.json}"
+OPENCODE_CONFIG_FILE="${CLIPROXY_SYNC_OPENCODE_CONFIG_FILE:-${HOME}/.config/opencode/opencode.jsonc}"
+
+case "$MIN_HEALTHY_FLOOR_OFFERS" in
+'' | *[!0-9]*)
+  die "CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS must be a non-negative integer: $MIN_HEALTHY_FLOOR_OFFERS"
+  ;;
+esac
 
 # Keys go to curl through a config file descriptor, never through argv.
 curl_bearer() {
@@ -107,52 +129,279 @@ fetch_markets() {
     die "failed to fetch Surplus markets from $SURPLUS_MARKETS_URL"
 }
 
+fetch_market_detail() {
+  local model="$1" encoded cache_file
+  encoded="$("$JQ" -rn --arg m "$model" '$m | @uri')"
+  cache_file="${DETAIL_CACHE_DIR}/${encoded}.json"
+  if [ -f "$cache_file" ]; then
+    cat "$cache_file"
+    return 0
+  fi
+  if "$CURL" -sS --fail --max-time 15 "${SURPLUS_MARKETS_URL%/}/${encoded}" >"$cache_file"; then
+    cat "$cache_file"
+    return 0
+  fi
+  rm -f "$cache_file"
+  return 1
+}
+
+healthy_floor_offer_count() {
+  local detail="$1" min_disc="$2" max_disc_excl="${3:-}"
+  "$JQ" -r --argjson min_disc "$min_disc" --arg max_disc_excl "$max_disc_excl" '
+    if (.offers | type) == "array" then
+      [
+        .offers[]
+        | select(
+            (.discount_pct // 0) >= $min_disc
+            and ($max_disc_excl == "" or (.discount_pct // 0) < ($max_disc_excl | tonumber))
+            and .healthy == true
+            and .available == true
+            and .trusted == true
+          )
+      ] | length
+    else
+      0
+    end
+  ' <<<"$detail"
+}
+
+filter_healthy_floor_models() {
+  local candidates="$1" min_disc="$2" upper_managed="${3:-[]}"
+  local model detail offer_count is_upper_managed max_disc_excl
+  local admitted="[]" skipped="[]"
+
+  while IFS= read -r model; do
+    [ -n "$model" ] || continue
+    if [ "$MIN_HEALTHY_FLOOR_OFFERS" -eq 0 ]; then
+      admitted="$("$JQ" -c --arg m "$model" '. + [$m]' <<<"$admitted")"
+      continue
+    fi
+    if ! detail="$(fetch_market_detail "$model" 2>/dev/null)"; then
+      skipped="$("$JQ" -c --arg m "$model" '. + [$m]' <<<"$skipped")"
+      continue
+    fi
+    max_disc_excl=""
+    if [ "$min_disc" -lt 99 ]; then
+      is_upper_managed="$("$JQ" -r --arg m "$model" 'index($m) != null' <<<"$upper_managed")"
+      if [ "$is_upper_managed" = "true" ]; then
+        max_disc_excl="99"
+      fi
+    fi
+    if ! offer_count="$(healthy_floor_offer_count "$detail" "$min_disc" "$max_disc_excl" 2>/dev/null)"; then
+      offer_count=0
+    fi
+    if [ "$offer_count" -ge "$MIN_HEALTHY_FLOOR_OFFERS" ]; then
+      admitted="$("$JQ" -c --arg m "$model" '. + [$m]' <<<"$admitted")"
+    else
+      skipped="$("$JQ" -c --arg m "$model" '. + [$m]' <<<"$skipped")"
+    fi
+  done < <("$JQ" -r '.[]' <<<"$candidates")
+
+  "$JQ" -nc --argjson admitted "$admitted" --argjson skipped "$skipped" \
+    '{admitted: $admitted, skipped: $skipped}'
+}
+
 eligible_models_for_tier() {
-  local markets="$1" min_disc="$2" multiplier="$3" enforce_floor_cap="$4"
+  local markets="$1" min_disc="$2" multiplier="$3"
   "$JQ" -c \
     --argjson min_disc "$min_disc" \
-    --argjson multiplier "$multiplier" \
-    --argjson enforce_floor_cap "$enforce_floor_cap" '
+    --argjson multiplier "$multiplier" '
     (if type == "object" then .markets else . end) // []
     | [
         .[]
         | select((.best_trusted_offer_discount_pct // 0) >= $min_disc)
         | select((.healthy_seller_count // 0) >= 10)
-        | select(((.best_input_per_1m // 999999) * 0.9 + (.best_output_per_1m // 999999) * 0.1) <= 1000)
         | select(
-            ($enforce_floor_cap == 0) or
-            ((((.direct_input_per_1m // 999999999) * 0.9 + (.direct_output_per_1m // 999999999) * 0.1) * $multiplier) <= 1000)
+            ((.providers | type) != "array")
+            or ([.providers[] | select((.trusted == true or (has("trusted") | not)) and (.best_discount_pct // 0) >= $min_disc and (.healthy_seller_count // 0) > 0)] | length) > 0
           )
-        | select((.model // "") | test("^(qwen|gemma-4|openai-gpt-oss|nvidia-nemotron-3|deepseek|devstral|kimi)"; "i"))
-        | select((.model // "") | test("(image|video|t2v|i2v|vision|\\bvl\\b|uncensored|embed|tts|asr|audio|speech|whisper|realtime|e2ee|thinking-only)"; "i") | not)
+        | (.best_input_per_1m // 999999) as $best_in
+        | (.best_output_per_1m // 999999) as $best_out
+        | (.best_cache_read_per_1m // $best_in) as $best_cr
+        | select(
+            if $min_disc >= 99 then
+              (0.98 * (0.90 * $best_cr + 0.10 * $best_in) + 0.02 * $best_out) <= 1000
+            else
+              (($best_in * 0.9 + $best_out * 0.1) <= 1000)
+              and ((((.direct_input_per_1m // 999999999) * 0.9 + (.direct_output_per_1m // 999999999) * 0.1) * $multiplier) <= 1000)
+            end
+          )
+        | select((.model // "") | test("^(qwen|gemma-[34]|openai-gpt-oss|nvidia-nemotron|ministral|deepseek|devstral|kimi|glm|palmyra|minimax)"; "i"))
+        | select((.model // "") == "palmyra-vision-7b" or ((.model // "") | test("(image|video|t2v|i2v|vision|\\bvl\\b|uncensored|embed|tts|asr|audio|speech|whisper|realtime|e2ee|thinking-only)"; "i") | not))
         | .model
       ]
     | unique
   ' <<<"$markets"
 }
 
-main() {
-  local markets compat="" tier provider_name min_disc multiplier enforce_floor_cap
-  local eligible eligible_count provider missing missing_count patch_body
-  local any_eligible=0
+sync_pi_models_json() {
+  local markets="$1" managed_models="$2"
+  local missing missing_count tmp_file
 
+  [ -f "$PI_MODELS_FILE" ] || return 0
+  [ -w "$(dirname "$PI_MODELS_FILE")" ] || return 0
+
+  missing="$("$JQ" -c --argjson managed "$managed_models" '
+    ([.providers.cliproxyapi.models[]?.id]) as $existing |
+    [
+      $managed[] |
+      select(test("^(voxtral|whisper|tts|embed|flux)-"; "i") | not) |
+      select(. as $id | ($existing | index($id)) == null)
+    ] | unique
+  ' "$PI_MODELS_FILE" 2>/dev/null)" || return 0
+
+  missing_count="$("$JQ" -r 'length' <<<"$missing")"
+  if [ "$missing_count" -eq 0 ]; then
+    return 0
+  fi
+
+  if [ "$DRY_RUN" = "1" ]; then
+    echo "Dry run: would sync ${missing_count} Surplus model(s) into ${PI_MODELS_FILE}:"
+    "$JQ" -r '.[] | "  + \(.)"' <<<"$missing"
+    return 0
+  fi
+
+  tmp_file="$(mktemp "$(dirname "$PI_MODELS_FILE")/.models.json.XXXXXX")"
+  if "$JQ" --argjson missing "$missing" --argjson markets "$markets" '
+    ((if ($markets | type) == "object" then $markets.markets else $markets end) // []) as $mlist |
+    (reduce $mlist[] as $m ({}; if ($m.model // "") != "" then .[$m.model] = $m else . end)) as $by_id |
+    .providers.cliproxyapi.models += [
+      $missing[] as $id |
+      ($by_id[$id] // {}) as $m |
+      {
+        id: $id,
+        name: $id,
+        api: "openai-completions",
+        reasoning: false,
+        input: ["text"],
+        cost: {
+          input: ((($m.direct_input_per_1m // 0) | tonumber) / 1000000),
+          output: ((($m.direct_output_per_1m // 0) | tonumber) / 1000000),
+          cacheRead: 0,
+          cacheWrite: 0
+        },
+        contextWindow: 128000,
+        maxTokens: 8192,
+        compat: {
+          supportsDeveloperRole: false,
+          supportsReasoningEffort: false,
+          supportsStore: false,
+          maxTokensField: "max_tokens"
+        }
+      }
+    ]
+  ' "$PI_MODELS_FILE" >"$tmp_file"; then
+    mv -f "$tmp_file" "$PI_MODELS_FILE"
+    echo "Synced ${missing_count} Surplus model(s) into ${PI_MODELS_FILE}: $("$JQ" -r 'join(", ")' <<<"$missing")"
+  else
+    rm -f "$tmp_file"
+    return 1
+  fi
+}
+
+sync_opencode_config_jsonc() {
+  local managed_models="$1"
+  local clean_json missing missing_count tmp_file
+
+  [ -f "$OPENCODE_CONFIG_FILE" ] || return 0
+  [ -w "$(dirname "$OPENCODE_CONFIG_FILE")" ] || return 0
+
+  clean_json="$(sed '/^[[:space:]]*\/\//d' "$OPENCODE_CONFIG_FILE")"
+  missing="$("$JQ" -c --argjson managed "$managed_models" '
+    (.providers // {}) as $p |
+    [
+      $managed[] as $id |
+      select($id | test("^(voxtral|whisper|tts|embed|flux)-"; "i") | not) |
+      select(
+        (($p.shunkakinoki.models // {}) | has($id) | not)
+        or (($p.cliproxyapi.models // {}) | has($id) | not)
+      ) |
+      $id
+    ] | unique
+  ' <<<"$clean_json" 2>/dev/null)" || return 0
+
+  missing_count="$("$JQ" -r 'length' <<<"$missing")"
+  if [ "$missing_count" -eq 0 ]; then
+    return 0
+  fi
+
+  if [ "$DRY_RUN" = "1" ]; then
+    echo "Dry run: would sync ${missing_count} Surplus model(s) into ${OPENCODE_CONFIG_FILE}:"
+    "$JQ" -r '.[] | "  + \(.)"' <<<"$missing"
+    return 0
+  fi
+
+  tmp_file="$(mktemp "$(dirname "$OPENCODE_CONFIG_FILE")/.opencode.jsonc.XXXXXX")"
+  if "$JQ" --argjson missing "$missing" '
+    reduce $missing[] as $id (.;
+      if (.providers.shunkakinoki.models // null) != null and ((.providers.shunkakinoki.models | has($id)) | not) then
+        .providers.shunkakinoki.models[$id] = {name: ($id + " (via CLIProxy)")}
+      else . end
+      | if (.providers.cliproxyapi.models // null) != null and ((.providers.cliproxyapi.models | has($id)) | not) then
+        .providers.cliproxyapi.models[$id] = {name: ($id + " (via local CLIProxyAPI)")}
+      else . end
+    )
+  ' <<<"$clean_json" >"$tmp_file"; then
+    mv -f "$tmp_file" "$OPENCODE_CONFIG_FILE"
+    echo "Synced ${missing_count} Surplus model(s) into ${OPENCODE_CONFIG_FILE}: $("$JQ" -r 'join(", ")' <<<"$missing")"
+  else
+    rm -f "$tmp_file"
+    return 1
+  fi
+}
+
+sync_harness_configs() {
+  local markets="$1" managed_models="$2"
+  sync_pi_models_json "$markets" "$managed_models"
+  sync_opencode_config_jsonc "$managed_models"
+}
+
+main() {
+  local markets compat="" tier provider_name cooled_name min_disc multiplier
+  local eligible eligible_count provider cooled_models cooled_duplicates duplicate_count
+  local candidate_missing candidate_missing_count offer_check missing missing_count skipped skipped_count
+  local min99_managed="[]"
+  local patch_body
+  local any_eligible=0 any_changed=0
+
+  DETAIL_CACHE_DIR="$(mktemp -d)"
   markets="$(fetch_markets)"
 
-  if [ "$DRY_RUN" = "1" ] && [ -z "$MANAGEMENT_KEY" ]; then
-    for tier in "${TIERS[@]}"; do
-      IFS=':' read -r provider_name min_disc multiplier enforce_floor_cap <<<"$tier"
-      eligible="$(eligible_models_for_tier "$markets" "$min_disc" "$multiplier" "$enforce_floor_cap")"
-      eligible_count="$("$JQ" -r 'length' <<<"$eligible")"
-      echo "Eligible Surplus models for ${provider_name} (min${min_disc}, ${eligible_count}):"
-      "$JQ" -r '.[] | "  - \(.)"' <<<"$eligible"
-    done
-    echo "Dry run: CLIPROXY_MANAGEMENT_PASSWORD unset; skipping management API diff."
+  if [ -z "$MANAGEMENT_KEY" ]; then
+    if [ "$DRY_RUN" = "1" ]; then
+      for tier in "${TIERS[@]}"; do
+        IFS=':' read -r provider_name min_disc multiplier <<<"$tier"
+        eligible="$(eligible_models_for_tier "$markets" "$min_disc" "$multiplier")"
+        eligible_count="$("$JQ" -r 'length' <<<"$eligible")"
+        echo "Eligible Surplus models for ${provider_name} (min${min_disc}, ${eligible_count}):"
+        "$JQ" -r '.[] | "  - \(.)"' <<<"$eligible"
+      done
+      echo "Dry run: CLIPROXY_MANAGEMENT_PASSWORD unset; skipping management API diff."
+      return 0
+    fi
+    # Client/worker hosts without a local CLIProxyAPI management key still sync
+    # eligible Surplus models into local harness configs (pi, opencode).
+    min99_managed="$(eligible_models_for_tier "$markets" 99 0.01)"
+    if [ "$min99_managed" != "[]" ]; then
+      sync_harness_configs "$markets" "$min99_managed"
+    fi
+    return 0
+  fi
+
+  if ! compat="$(management GET /openai-compatibility 2>/dev/null)"; then
+    # Local CLIProxyAPI management API unreachable (e.g. non-router host); fall
+    # back to syncing local harness configs from live Surplus markets.
+    min99_managed="$(eligible_models_for_tier "$markets" 99 0.01)"
+    if [ "$min99_managed" != "[]" ]; then
+      sync_harness_configs "$markets" "$min99_managed"
+    fi
     return 0
   fi
 
   for tier in "${TIERS[@]}"; do
-    IFS=':' read -r provider_name min_disc multiplier enforce_floor_cap <<<"$tier"
-    eligible="$(eligible_models_for_tier "$markets" "$min_disc" "$multiplier" "$enforce_floor_cap")"
+    IFS=':' read -r provider_name min_disc multiplier <<<"$tier"
+    cooled_name="${provider_name}${COOLED_SUFFIX}"
+    eligible="$(eligible_models_for_tier "$markets" "$min_disc" "$multiplier")"
     eligible_count="$("$JQ" -r 'length' <<<"$eligible")"
 
     if [ "$DRY_RUN" = "1" ]; then
@@ -160,10 +409,9 @@ main() {
       "$JQ" -r '.[] | "  - \(.)"' <<<"$eligible"
     fi
 
-    if [ "$eligible_count" -eq 0 ]; then
-      continue
+    if [ "$eligible_count" -gt 0 ]; then
+      any_eligible=1
     fi
-    any_eligible=1
 
     if [ -z "$compat" ]; then
       compat="$(management GET /openai-compatibility)" || exit 1
@@ -178,34 +426,83 @@ main() {
       continue
     fi
 
-    missing="$("$JQ" -c --argjson eligible "$eligible" '
-      ([.models[]?.name] | unique) as $existing
-      | [$eligible[] | select(. as $id | ($existing | index($id)) == null)]
-    ' <<<"$provider")"
-    missing_count="$("$JQ" -r 'length' <<<"$missing")"
+    cooled_models="$("$JQ" -c --arg name "$cooled_name" '
+      [.["openai-compatibility"][]? | select(.name == $name) | .models[]?.name] | unique
+    ' <<<"$compat")"
 
-    if [ "$missing_count" -eq 0 ]; then
-      echo "All ${eligible_count} eligible Surplus models are already advertised in ${provider_name}."
+    cooled_duplicates="$("$JQ" -c --argjson cooled "$cooled_models" '
+      [.models[]?.name | select(. as $id | ($cooled | index($id)) != null)] | unique
+    ' <<<"$provider")"
+    duplicate_count="$("$JQ" -r 'length' <<<"$cooled_duplicates")"
+
+    candidate_missing="$("$JQ" -c --argjson eligible "$eligible" --argjson cooled "$cooled_models" '
+      (([.models[]?.name] + $cooled) | unique) as $managed
+      | [$eligible[] | select(. as $id | ($managed | index($id)) == null)]
+    ' <<<"$provider")"
+    candidate_missing_count="$("$JQ" -r 'length' <<<"$candidate_missing")"
+
+    missing="[]"
+    skipped="[]"
+    if [ "$candidate_missing_count" -gt 0 ]; then
+      offer_check="$(filter_healthy_floor_models "$candidate_missing" "$min_disc" "$min99_managed")"
+      missing="$("$JQ" -c '.admitted' <<<"$offer_check")"
+      skipped="$("$JQ" -c '.skipped' <<<"$offer_check")"
+    fi
+    if [ "$min_disc" -eq 99 ]; then
+      min99_managed="$("$JQ" -c --argjson cooled "$cooled_models" --argjson added "$missing" '
+        (([.models[]?.name] + $cooled + $added) | unique)
+      ' <<<"$provider")"
+    fi
+    missing_count="$("$JQ" -r 'length' <<<"$missing")"
+    skipped_count="$("$JQ" -r 'length' <<<"$skipped")"
+
+    if [ "$skipped_count" -gt 0 ]; then
+      echo "Skipped ${skipped_count} Surplus model(s) for ${provider_name} (<${MIN_HEALTHY_FLOOR_OFFERS} healthy >=${min_disc}% offers): $("$JQ" -r 'join(", ")' <<<"$skipped")"
+    fi
+
+    if [ "$missing_count" -eq 0 ] && [ "$duplicate_count" -eq 0 ]; then
+      if [ "$eligible_count" -gt 0 ] && [ "$skipped_count" -eq 0 ]; then
+        echo "All ${eligible_count} eligible Surplus models are already advertised in ${provider_name}."
+      fi
       continue
     fi
 
     if [ "$DRY_RUN" = "1" ]; then
-      echo "Dry run: would add ${missing_count} model(s) to ${provider_name}:"
-      "$JQ" -r '.[] | "  + \(.)"' <<<"$missing"
+      if [ "$duplicate_count" -gt 0 ]; then
+        echo "Dry run: would remove ${duplicate_count} cooled duplicate model(s) from ${provider_name}:"
+        "$JQ" -r '.[] | "  - \(.)"' <<<"$cooled_duplicates"
+      fi
+      if [ "$missing_count" -gt 0 ]; then
+        echo "Dry run: would add ${missing_count} model(s) to ${provider_name}:"
+        "$JQ" -r '.[] | "  + \(.)"' <<<"$missing"
+      fi
       continue
     fi
 
     patch_body="$("$JQ" -nc --arg name "$provider_name" --arg alias "$POOL_ALIAS" \
-      --argjson provider "$provider" --argjson missing "$missing" '
-      ($provider | .models = ((.models // []) + [$missing[] | {name: ., alias: $alias}, {name: ., alias: .}])) as $updated
+      --argjson provider "$provider" --argjson duplicates "$cooled_duplicates" --argjson missing "$missing" '
+      ($provider | .models = (
+        [(.models // [])[] | select(.name as $id | ($duplicates | index($id)) == null)]
+        + [$missing[] | {name: ., alias: $alias}, {name: ., alias: .}]
+      )) as $updated
       | {name: $name, value: $updated}
     ')"
 
     management PATCH /openai-compatibility "$patch_body" >/dev/null
-    echo "Added ${missing_count} Surplus model(s) to ${provider_name}: $("$JQ" -r 'join(", ")' <<<"$missing")"
+    any_changed=1
+    if [ "$duplicate_count" -gt 0 ]; then
+      echo "Removed ${duplicate_count} cooled duplicate model(s) from ${provider_name}: $("$JQ" -r 'join(", ")' <<<"$cooled_duplicates")"
+    fi
+    if [ "$missing_count" -gt 0 ]; then
+      echo "Added ${missing_count} Surplus model(s) to ${provider_name}: $("$JQ" -r 'join(", ")' <<<"$missing")"
+    fi
   done
 
-  if [ "$any_eligible" -eq 0 ] && [ "$DRY_RUN" = "0" ]; then
+  if [ "$min99_managed" != "[]" ]; then
+    sync_harness_configs "$markets" "$min99_managed"
+  fi
+
+  if [ "$any_eligible" -eq 0 ] && [ "$any_changed" -eq 0 ] && [ "$DRY_RUN" = "0" ]; then
     echo "No eligible Surplus models found; nothing to sync."
   fi
 }

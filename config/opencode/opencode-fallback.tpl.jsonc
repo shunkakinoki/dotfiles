@@ -2,19 +2,19 @@
   "enabled": true,
   "retry_on_errors": [401, 404, 429, 500, 502, 503, 504, 524],
   "retryable_error_patterns": ["unknown provider for model", "Model is unavailable"],
-  "max_fallback_attempts": 8,
+  "max_fallback_attempts": 9,
   "cooldown_seconds": 60,
   "timeout_seconds": 30,
   "notify_on_fallback": true,
   "fallback_models": [
+    "shunkakinoki/__GEMMA_26B__",
+    "shunkakinoki/__GEMMA_4_31B__",
+    "shunkakinoki/__GPT_OSS_120B__",
+    "shunkakinoki/__GPT_OSS_SAFEGUARD_20B__",
+    "shunkakinoki/__GPT_OSS_20B__",
     "shunkakinoki/__QWEN3_CODER_NEXT__",
     "shunkakinoki/__NVIDIA_NEMOTRON_3_SUPER_120B__",
-    "shunkakinoki/__GPT_OSS_120B__",
-    "shunkakinoki/__GEMMA_26B__",
     "shunkakinoki/__QWEN_235B__",
-    "shunkakinoki/__QWEN3_NEXT_80B_A3B_INSTRUCT__",
-    "shunkakinoki/__GPT_OSS_20B__",
-    "shunkakinoki/free",
-    "cliproxyapi/free"
+    "shunkakinoki/__QWEN3_NEXT_80B_A3B_INSTRUCT__"
   ]
 }

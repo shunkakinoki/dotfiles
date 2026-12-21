@@ -8,6 +8,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MODELS="$ROOT/models.json"
 BULK_MODELS="$ROOT/models.bulks.json"
 FREE_MODELS="$ROOT/models.free.json"
+CUSTOM_PRICING="$ROOT/config/tokscale/custom-pricing.json"
 
 [[ -f $MODELS ]] || {
   echo "ERROR: models.json not found" >&2
@@ -111,7 +112,9 @@ case "$neon_model" in
 esac
 
 neon_aliases_file="$(mktemp)"
-trap 'rm -f "$neon_aliases_file"' EXIT
+surplus_min98_file="$(mktemp)"
+surplus_min97_file="$(mktemp)"
+trap 'rm -f "$neon_aliases_file" "$surplus_min98_file" "$surplus_min97_file"' EXIT
 neon_display="$(printf '%s\n' "${neon_model#gemini-}" | awk -F- '{ for (i = 1; i <= NF; i++) $i = toupper(substr($i, 1, 1)) substr($i, 2); OFS = " "; print }')"
 neon_display="Gemini ${neon_display}"
 for tier in low medium high xhigh; do
@@ -222,8 +225,93 @@ for src in "${!TEMPLATES[@]}"; do
     echo "ERROR: sed failed for $src" >&2
     exit 1
   fi
+  if [[ $src == "config/cliproxyapi/config.tpl.yaml" ]] && grep -Eq "__SURPLUS_BULK_MIN9[78]_MODELS__" "$tmp"; then
+    [[ -f $CUSTOM_PRICING ]] || {
+      rm -f "$tmp"
+      echo "ERROR: custom-pricing.json not found at $CUSTOM_PRICING" >&2
+      exit 1
+    }
+    # Derive /min98 and /min97 step-down models automatically from the exact
+    # /min99 bulk models (surplus-bulk + surplus-bulk-cooled) and
+    # config/tokscale/custom-pricing.json:
+    #   agent_blended (98% input @ 50% cache read + 2% output) <= $1.00 / 1B
+    #   AND 0%-cache worst case (98% input + 2% output) <= $1.50 / 1B.
+    min99_exact_models="$(
+      awk '
+        /^  - name: "surplus-bulk"$/ || /^  - name: "surplus-bulk-cooled"$/ { in_blk = 1; next }
+        /^  - name: / { in_blk = 0 }
+        in_blk && /^      - name: "/ {
+          line = $0
+          sub(/^      - name: "/, "", line)
+          sub(/".*$/, "", line)
+          last_name = line
+          next
+        }
+        in_blk && /^        alias: "/ {
+          line = $0
+          sub(/^        alias: "/, "", line)
+          sub(/".*$/, "", line)
+          if (line == last_name && !seen[line]++) print line
+        }
+      ' "$tmp"
+    )"
+    # shellcheck disable=SC2016
+    render_surplus_floor_models() {
+      local min_pct="$1"
+      local out_file="$2"
+      local eligible
+      eligible="$(
+        printf '%s
+' "$min99_exact_models" | jq -R -r --slurpfile pricing "$CUSTOM_PRICING" --argjson min_pct "$min_pct" '
+          select(length > 0) as $id |
+          ($pricing[0].models[$id] // empty) as $r |
+          select($r != null) |
+          ((100 - $min_pct) * 10) as $scale |
+          ($r.input_cost_per_million_tokens | tonumber) as $in |
+          ($r.output_cost_per_million_tokens | tonumber) as $out |
+          (($r.cache_read_input_token_cost_per_million_tokens // $r.input_cost_per_million_tokens) | tonumber) as $cr |
+          ((((0.98 * (0.5 * $in + 0.5 * $cr)) + (0.02 * $out)) * $scale) <= 1.0000001) as $ok_blended |
+          ((((0.98 * $in) + (0.02 * $out)) * $scale) <= 1.5000001) as $ok_zero_cache |
+          select($ok_blended and $ok_zero_cache) |
+          $id
+        '
+      )"
+      : >"$out_file"
+      if [[ -z $eligible ]]; then
+        printf '    models: []
+' >"$out_file"
+        return 0
+      fi
+      printf '    models:
+' >"$out_file"
+      while IFS= read -r mid; do
+        [[ -n $mid ]] || continue
+        printf '      - name: "%s"
+        alias: "surplus-bulk"
+' "$mid" >>"$out_file"
+      done <<<"$eligible"
+      while IFS= read -r mid; do
+        [[ -n $mid ]] || continue
+        printf '      - name: "%s"
+        alias: "%s"
+' "$mid" "$mid" >>"$out_file"
+      done <<<"$eligible"
+    }
+    render_surplus_floor_models 98 "$surplus_min98_file"
+    render_surplus_floor_models 97 "$surplus_min97_file"
+  fi
   expanded_tmp="$(mktemp "$ROOT/.llm-update.XXXXXX")"
-  if ! awk -v marker='__GEMINI_NEON_ANTIGRAVITY_ALIASES__' -v block="$neon_aliases_file" '
+  if ! awk -v marker='__GEMINI_NEON_ANTIGRAVITY_ALIASES__' -v block="$neon_aliases_file" -v m98='__SURPLUS_BULK_MIN98_MODELS__' -v b98="$surplus_min98_file" -v m97='__SURPLUS_BULK_MIN97_MODELS__' -v b97="$surplus_min97_file" '
+    index($0, m98) {
+      while ((getline line < b98) > 0) print line
+      close(b98)
+      next
+    }
+    index($0, m97) {
+      while ((getline line < b97) > 0) print line
+      close(b97)
+      next
+    }
     index($0, marker) {
       prefix = substr($0, 1, index($0, marker) - 1)
       sub(/[[:space:]]+$/, "", prefix)
@@ -239,9 +327,9 @@ for src in "${!TEMPLATES[@]}"; do
     exit 1
   fi
   mv -f "$expanded_tmp" "$tmp"
-  if awk 'index($0, "__GEMINI_NEON_ANTIGRAVITY_ALIASES__") { found = 1; exit } END { exit !found }' "$tmp"; then
+  if awk 'index($0, "__GEMINI_NEON_ANTIGRAVITY_ALIASES__") || index($0, "__SURPLUS_BULK_MIN98_MODELS__") || index($0, "__SURPLUS_BULK_MIN97_MODELS__") { found = 1; exit } END { exit !found }' "$tmp"; then
     rm -f "$tmp"
-    echo "ERROR: unexpanded __GEMINI_NEON_ANTIGRAVITY_ALIASES__ placeholder remained in $dst" >&2
+    echo "ERROR: unexpanded dynamic placeholder remained in $dst" >&2
     exit 1
   fi
   if ! mv -f "$tmp" "$ROOT/$dst"; then
@@ -251,6 +339,100 @@ for src in "${!TEMPLATES[@]}"; do
   fi
   echo "OK: $dst"
 done
+
+# Guarantee that every exact text/LLM model registered in surplus-bulk /
+# surplus-bulk-cooled is callable via both pi (cliproxyapi provider) and
+# opencode (shunkakinoki + cliproxyapi providers).
+if [[ -f "$ROOT/config/cliproxyapi/config.template.yaml" ]]; then
+  surplus_bulk_text_models="$(
+    awk '
+      /^  - name: "surplus-bulk"$/ || /^  - name: "surplus-bulk-cooled"$/ { in_blk = 1; next }
+      /^  - name: / { in_blk = 0 }
+      in_blk && /^      - name: "/ {
+        line = $0
+        sub(/^      - name: "/, "", line)
+        sub(/".*$/, "", line)
+        last_name = line
+        next
+      }
+      in_blk && /^        alias: "/ {
+        line = $0
+        sub(/^        alias: "/, "", line)
+        sub(/".*$/, "", line)
+        if (line == last_name && !seen[line]++) print line
+      }
+    ' "$ROOT/config/cliproxyapi/config.template.yaml" |
+      awk '!/^(voxtral|whisper|tts|embed|flux)-/'
+  )"
+
+  if [[ -n $surplus_bulk_text_models && -f "$ROOT/config/pi/models.json" ]]; then
+    pi_tmp="$(mktemp "$ROOT/.llm-update.XXXXXX")"
+    pricing_arg=()
+    if [[ -f $CUSTOM_PRICING ]]; then
+      pricing_arg=(--slurpfile pricing "$CUSTOM_PRICING")
+    else
+      pricing_arg=(--argjson pricing '[{"models":{}}]')
+    fi
+    # shellcheck disable=SC2016
+    if jq --arg models "$surplus_bulk_text_models" "${pricing_arg[@]}" "$JQ_PRETTY"'
+      ($models | split("\n") | map(select(length > 0))) as $ids |
+      ([.providers.cliproxyapi.models[]?.id]) as $existing |
+      ($ids | map(select(. as $id | ($existing | index($id)) == null))) as $missing |
+      if ($missing | length) == 0 then .
+      else
+        .providers.cliproxyapi.models += [
+          $missing[] as $id |
+          ($pricing[0].models[$id] // {}) as $p |
+          {
+            id: $id,
+            name: ($id | pretty),
+            api: "openai-completions",
+            reasoning: false,
+            input: ["text"],
+            cost: {
+              input: ($p.input_cost_per_million_tokens // 0),
+              output: ($p.output_cost_per_million_tokens // 0),
+              cacheRead: ($p.cache_read_input_token_cost_per_million_tokens // 0),
+              cacheWrite: ($p.cache_creation_input_token_cost_per_million_tokens // 0)
+            },
+            contextWindow: 128000,
+            maxTokens: 8192,
+            compat: {
+              supportsDeveloperRole: false,
+              supportsReasoningEffort: false,
+              supportsStore: false,
+              maxTokensField: "max_tokens"
+            }
+          }
+        ]
+      end
+    ' "$ROOT/config/pi/models.json" >"$pi_tmp"; then
+      mv -f "$pi_tmp" "$ROOT/config/pi/models.json"
+    else
+      rm -f "$pi_tmp"
+      echo "ERROR: failed to sync surplus-bulk models into config/pi/models.json" >&2
+      exit 1
+    fi
+  fi
+
+  if [[ -n $surplus_bulk_text_models && -f "$ROOT/config/opencode/opencode.jsonc" ]]; then
+    oc_missing="$(
+      jq -rn --arg models "$surplus_bulk_text_models" --slurpfile oc <(sed '/^[[:space:]]*\/\//d' "$ROOT/config/opencode/opencode.jsonc") '
+        ($models | split("\n") | map(select(length > 0))) as $ids |
+        ($oc[0].providers // {}) as $p |
+        [
+          $ids[] as $id |
+          select((($p.shunkakinoki.models // {}) | has($id) | not) or (($p.cliproxyapi.models // {}) | has($id) | not)) |
+          $id
+        ] | join(", ")
+      '
+    )"
+    if [[ -n $oc_missing ]]; then
+      echo "ERROR: surplus-bulk text models missing from config/opencode/opencode.tpl.jsonc: $oc_missing" >&2
+      exit 1
+    fi
+  fi
+fi
 
 echo
 echo "All configs updated."

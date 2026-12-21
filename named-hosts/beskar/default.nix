@@ -126,10 +126,13 @@ home-manager.lib.homeManagerConfiguration {
         # Each t3code agent runs in its own transient app-t3code-agents-<id>.slice;
         # this prefix drop-in caps every one so a runaway test suite is OOM-killed
         # inside its lane instead of dragging all of user.slice into reclaim.
+        # Keep MemoryMax above /tmp's 32G tmpfs ceiling so tmpfs shmem charged to
+        # the slice cannot starve anonymous process memory into an OOM loop.
         # Swap is off so the kill lands in seconds rather than after a swap storm.
         xdg.configFile."systemd/user/app-t3code-agents-.slice.d/10-memory.conf".text = ''
           [Slice]
-          MemoryMax=32G
+          MemoryHigh=48G
+          MemoryMax=64G
           MemorySwapMax=0
         '';
 

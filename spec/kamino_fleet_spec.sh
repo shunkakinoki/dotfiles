@@ -11,7 +11,7 @@ setup() {
 if [ "$1 $2" = "status --json" ]; then
   case "${FLEET_MODE:-healthy}" in
     healthy) printf '%s\n' '{"BackendState":"Running","Peer":{"node-1":{"ID":"node-1","DNSName":"kamino1.example.ts.net.","Online":true,"TailscaleIPs":["100.64.0.1"]}}}' ;;
-    sshfail|wrongprobe) printf '%s\n' '{"BackendState":"Running","Peer":{"node-1":{"ID":"node-1","DNSName":"kamino1.example.ts.net.","Online":true,"TailscaleIPs":["100.64.0.1"]}}}' ;;
+    sshfail|wrongprobe|ciherdr|cibusfail|cifailed|ciunknown) printf '%s\n' '{"BackendState":"Running","Peer":{"node-1":{"ID":"node-1","DNSName":"kamino1.example.ts.net.","Online":true,"TailscaleIPs":["100.64.0.1"]}}}' ;;
     offline) printf '%s\n' '{"BackendState":"Running","Peer":{"node-1":{"ID":"node-1","DNSName":"kamino1.example.ts.net.","Online":false,"TailscaleIPs":["100.64.0.1"]}}}' ;;
     duplicate) printf '%s\n' '{"BackendState":"Running","Peer":{"node-1":{"ID":"node-1","DNSName":"kamino1.example.ts.net.","Online":true,"TailscaleIPs":["100.64.0.1"]},"node-2":{"ID":"node-2","DNSName":"kamino1.example.ts.net.","Online":true,"TailscaleIPs":["100.64.0.2"]}}}' ;;
     badip) printf '%s\n' '{"BackendState":"Running","Peer":{"node-1":{"ID":"node-1","DNSName":"kamino1.example.ts.net.","Online":true,"TailscaleIPs":["not-an-ip"]}}}' ;;
@@ -21,6 +21,15 @@ elif [ "$1" = ssh ]; then
   [ "${FLEET_MODE:-healthy}" != sshfail ] || exit 1
   if [ "${FLEET_MODE:-healthy}" = wrongprobe ]; then
     printf '%s\n' ubuntu kamino2.example.ts.net 'private-data'
+  elif [[ $3 != *'herdr --version'* ]]; then
+    [[ $3 == *'/usr/bin/systemctl --user is-active herdr-server'* ]] || exit 1
+    case "${FLEET_MODE:-healthy}" in
+      ciherdr) printf '%s\n' root kamino1.example.ts.net 'tmux 3' 'zellij 1' active ;;
+      cifailed) printf '%s\n' root kamino1.example.ts.net 'tmux 3' 'zellij 1' failed ;;
+      ciunknown) printf '%s\n' root kamino1.example.ts.net 'tmux 3' 'zellij 1' unknown ;;
+      cibusfail) printf '%s\n' root kamino1.example.ts.net 'tmux 3' 'zellij 1' ;;
+      *) printf '%s\n' root kamino1.example.ts.net 'tmux 3' 'zellij 1' inactive ;;
+    esac
   else
     printf '%s\n' root kamino1.example.ts.net 'herdr 1' 'tmux 3' 'zellij 1' active
   fi
@@ -43,6 +52,42 @@ When run env PATH="$TEST_ROOT/bin:$PATH" bash "$SCRIPT" --inventory "$TEST_ROOT/
 The status should be success
 The output should include '"status": "pass"'
 The output should include '"node_id": "node-1"'
+End
+
+It 'verifies a CI box without a Herdr server'
+jq -n '{machines: [{name: "kamino1", hostname: "kamino1.example.ts.net", user: "root", ci_box: true}]}' >"$TEST_ROOT/inventory.json"
+When run env PATH="$TEST_ROOT/bin:$PATH" bash "$SCRIPT" --inventory "$TEST_ROOT/inventory.json" verify --json
+The status should be success
+The output should include '"status": "pass"'
+The output should include 'no Herdr server'
+End
+
+It 'fails a CI box whose Herdr server is active'
+jq -n '{machines: [{name: "kamino1", hostname: "kamino1.example.ts.net", user: "root", ci_box: true}]}' >"$TEST_ROOT/inventory.json"
+When run env FLEET_MODE=ciherdr PATH="$TEST_ROOT/bin:$PATH" bash "$SCRIPT" --inventory "$TEST_ROOT/inventory.json" verify --json
+The status should equal 1
+The output should include 'CI box runs a Herdr server'
+End
+
+It 'fails a CI box whose Herdr state cannot be queried'
+jq -n '{machines: [{name: "kamino1", hostname: "kamino1.example.ts.net", user: "root", ci_box: true}]}' >"$TEST_ROOT/inventory.json"
+When run env FLEET_MODE=cibusfail PATH="$TEST_ROOT/bin:$PATH" bash "$SCRIPT" --inventory "$TEST_ROOT/inventory.json" verify --json
+The status should equal 1
+The output should include 'unexpected SSH user or probe output'
+End
+
+It 'fails a CI box whose Herdr state is failed'
+jq -n '{machines: [{name: "kamino1", hostname: "kamino1.example.ts.net", user: "root", ci_box: true}]}' >"$TEST_ROOT/inventory.json"
+When run env FLEET_MODE=cifailed PATH="$TEST_ROOT/bin:$PATH" bash "$SCRIPT" --inventory "$TEST_ROOT/inventory.json" verify --json
+The status should equal 1
+The output should include 'CI box Herdr server not confirmed stopped'
+End
+
+It 'fails a CI box whose Herdr state is unknown'
+jq -n '{machines: [{name: "kamino1", hostname: "kamino1.example.ts.net", user: "root", ci_box: true}]}' >"$TEST_ROOT/inventory.json"
+When run env FLEET_MODE=ciunknown PATH="$TEST_ROOT/bin:$PATH" bash "$SCRIPT" --inventory "$TEST_ROOT/inventory.json" verify --json
+The status should equal 1
+The output should include 'CI box Herdr server not confirmed stopped'
 End
 
 It 'fails closed when no machine matches the pattern'

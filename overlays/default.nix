@@ -64,7 +64,7 @@
     inherit (prev.stdenv.hostPlatform) system;
   })
   (_: prev: {
-    # The orchestration repo pins `bun@1.4.4` and its bootstrap
+    # The orchestration repo pins `bun@1.5.0` and its bootstrap
     # (`scripts/orchestration-bootstrap.ts`) refuses to run without
     # `process.execve`, which the locked nixpkgs-unstable bun (1.3.13) lacks.
     # Every fleet lane shells out to `$HOME/.bun/bin/bun`, so a stale bun fails
@@ -72,21 +72,21 @@
     # declares; the derivation only installs the released binary.
     bun = prev.bun.overrideAttrs (
       finalAttrs: old: {
-        version = "1.4.4";
+        version = "1.5.0";
         __intentionallyOverridingVersion = true;
         passthru = old.passthru // {
           sources = {
             "aarch64-darwin" = prev.fetchurl {
               url = "https://github.com/oven-sh/bun/releases/download/bun-v${finalAttrs.version}/bun-darwin-aarch64.zip";
-              hash = "sha256-wkDX8My5DCY6hJ/NsJt+5iYw2SE0jtaq/ahrnVd7xRA=";
+              hash = "sha256-8ZTCyXwYzzseVbW+hrzG8x2PthThltomaYbfRAJ+bmc=";
             };
             "aarch64-linux" = prev.fetchurl {
               url = "https://github.com/oven-sh/bun/releases/download/bun-v${finalAttrs.version}/bun-linux-aarch64.zip";
-              hash = "sha256-uqa7NvUdblhWHgK76oJQOKnfRU9nPW13bou/hvjHhQ4=";
+              hash = "sha256-JPAjC8twdHz0iSAZeiK6TgV9Z2NjgaOnZLanf3Bi8Vk=";
             };
             "x86_64-linux" = prev.fetchurl {
               url = "https://github.com/oven-sh/bun/releases/download/bun-v${finalAttrs.version}/bun-linux-x64-baseline.zip";
-              hash = "sha256-4ERutVmVdy65iUvrrppr42jZhai5Jx7hJEhvmUbu3XY=";
+              hash = "sha256-leV+7L4V1FcLA1O60Onu4zZWyKTlM67oZ3ga2+LacB0=";
             };
           };
         };
@@ -159,14 +159,14 @@
           });
         }
         // (
-          # t3code 0.1.16 pins one pnpm deps hash, but fetchPnpmDeps resolves
+          # t3code 0.1.17 pins one pnpm deps hash, but fetchPnpmDeps resolves
           # platform-specific optional packages, so it only reproduces on the
           # system upstream generated it from. Every x86_64-linux build fails on
           # the fixed-output mismatch; other systems keep the upstream hash.
           # https://github.com/numtide/llm-agents.nix
           let
             pnpmDepsHashes = {
-              x86_64-linux = "sha256-lFfft09I1X4vK5owe3flHzTedI3xmwzriyypshwDxRc=";
+              x86_64-linux = "sha256-31IUuLbrxYU+VN0UNEYZW5T/OO4bX1FKWqDoFSC21mk=";
             };
             hash = pnpmDepsHashes.${prev.stdenv.hostPlatform.system} or null;
             t3code = prev.llm-agents.t3code.overrideAttrs (
@@ -205,16 +205,16 @@
   (_: prev: {
     boat-cli = prev.stdenvNoCC.mkDerivation rec {
       pname = "boat-cli";
-      version = "1.0.161";
+      version = "1.0.180";
       src = prev.fetchurl {
         url = "https://github.com/ariana-dot-dev/agent-server/releases/download/boat-cli-v${version}/boat-${
           if prev.stdenv.hostPlatform.isDarwin then "darwin" else "linux"
         }-${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "x64"}";
         sha256 =
           {
-            "aarch64-darwin" = "0n2x3mn117h35ck3jvi0i14h70v1fn6f5vk5zwl1rfkcsrl9w7jb";
-            "aarch64-linux" = "0l6hb168y8ga3anmyp0bgbn9d0ka10g6w0si9g6ps5cki0f3mkqb";
-            "x86_64-linux" = "07xx9vl5szksfck399g8k9l91580m2hq3ld3zmgv55pfc6jcav2n";
+            "aarch64-darwin" = "16v8xlc5wh30fkw9m7mapz35jaddj9ingw8fjdparjnm74lksx9f";
+            "aarch64-linux" = "1csrqhdqxvwryicfzyyhfbxhx8ifm8zhixzp9kdbyxpix2w3lgpq";
+            "x86_64-linux" = "1q2bbzfbv9brq1q3hg91k3nm8fi7ln428lma4gs3cr7p8s46n348";
           }
           .${prev.stdenv.hostPlatform.system};
       };
@@ -227,20 +227,20 @@
 
     blacksmith-testbox-cli = prev.stdenvNoCC.mkDerivation rec {
       pname = "blacksmith-testbox-cli";
-      version = "0.7.186";
+      version = "0.7.219";
       src = prev.fetchurl {
         url = "https://clireleases.blacksmith.sh/cli/v${version}/${
           if prev.stdenv.hostPlatform.isDarwin then "darwin" else "linux"
         }/${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "amd64"}/blacksmith";
         sha256 =
           if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isx86_64 then
-            "5c60b0ab00ed2f5095bcffff05cee8e1f3bfcedbe388c7a2530acd50ec579b81"
+            "6c0431fd9908c308fa15eb9d1e8d59dc801377562117f78b5f27aa7817c88123"
           else if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isAarch64 then
-            "6e43c383f7a7d8ed16c9201a9bd9e3edff1b8d7f7d9218b93a4dce9074082b37"
+            "cfe4818af74ed2adfc76df46cd501c0018ff12aa91e9a8711b7fb46c8ee866a3"
           else if prev.stdenv.hostPlatform.isDarwin && prev.stdenv.hostPlatform.isAarch64 then
-            "1a98989f45a9b5eb58e1e0a1500098f5c6865ba51b471fdda4616364ba3f67c7"
+            "daecb96b6ba14e5a1acfbfed8720c080cf251397b433c5b35d8e8d044f6ac51c"
           else
-            "19d576448c29d256f0557fef4acf5908d3f2153a22223017906d3f106da8430c";
+            "953d14225788350c5f9c1757540be66cf90eeeb3cc6bc75efec4a65bb9096bac";
       };
       dontUnpack = true;
       installPhase = ''
@@ -283,17 +283,17 @@
 
     devin = prev.stdenvNoCC.mkDerivation rec {
       pname = "devin";
-      version = "3000.17.20";
+      version = "3000.17.27";
       src = prev.fetchurl {
         url = "https://static.devin.ai/cli/${version}/devin-${version}-${
           if prev.stdenv.hostPlatform.isAarch64 then "aarch64" else "x86_64"
         }-${if prev.stdenv.hostPlatform.isDarwin then "apple-darwin" else "unknown-linux"}.tar.gz";
         sha256 =
           {
-            "aarch64-darwin" = "3d3d5e31f123eaa31f856cd4eeefa4ebf924642ccc58ad199ba2dc39d8337bce";
-            "x86_64-darwin" = "763534d55761bf8b6587f38acb21fca0dcbd4029c950d2af428d7229b05fb811";
-            "aarch64-linux" = "5d029c66ba12c87b300fb3b5b1635959a1afde421f2e7925d2857cf770a63125";
-            "x86_64-linux" = "a78743a1469192f4d747a6bda4b20781b86d1c7820a4f85012eccb0e11edec18";
+            "aarch64-darwin" = "4ce1d19d770d69f70f07c52a10fabf3c96adbe9c1dafa7f33b5b48ab3610db64";
+            "x86_64-darwin" = "ef571c667c07a1936c53e7972aa0cf85895e0deb8ba221b3f11dff222335f12e";
+            "aarch64-linux" = "c015a8051078adc7d76508ff505105cc7e79b1965d1303cc293a106ac17fbd7d";
+            "x86_64-linux" = "bd0167ec46273de70bd95596b0afaee2b18cb695879529ec3de2702cc0715dc9";
           }
           .${prev.stdenv.hostPlatform.system};
       };
@@ -311,17 +311,17 @@
     # vercel-labs/fx agent harness; nixpkgs `fx` is an unrelated JSON viewer.
     fx-harness = prev.stdenvNoCC.mkDerivation rec {
       pname = "fx";
-      version = "0.0.20";
+      version = "0.0.21";
       src = prev.fetchurl {
         url = "https://github.com/vercel-labs/fx/releases/download/v${version}/fx-${
           if prev.stdenv.hostPlatform.isDarwin then "macos" else "linux"
         }-${if prev.stdenv.hostPlatform.isAarch64 then "aarch64" else "x86_64"}.tar.gz";
         sha256 =
           {
-            "aarch64-darwin" = "b0a2a869349ddbbefd6d1002e2a80f14ee89ab9e9d4c310a400fbd6a23260b65";
-            "x86_64-darwin" = "d79075bcc168e15dcb79463dd4b067e1202809f927507f36f980a57962f76ec6";
-            "aarch64-linux" = "cbe0e41a57e031d841f333a83ca18acc3dd0a33943ecbe91a428420a6adb72c8";
-            "x86_64-linux" = "20bd61ac3d0558344d540f114d05088fc9f9f4cfeacfed394e785c9ac5af684a";
+            "aarch64-darwin" = "a1f799cb78d43198de20aa1eca492fdbcc9a291dbfa24b2a183a2f80fa81d3eb";
+            "x86_64-darwin" = "5b839e25648152e8d434f834e93652a48e1c6ab0dd8be6ee838b6212f7097997";
+            "aarch64-linux" = "4577b9ee7bdd052a4ff77301b7205ddf39fad1ad7060a1535e9a9b18ef015bfa";
+            "x86_64-linux" = "60aed37d851e524c262187e4b7a3403ed6a85581f0dbf735a1f71b01467a22b1";
           }
           .${prev.stdenv.hostPlatform.system};
       };
@@ -336,20 +336,20 @@
 
     moshi-hook = prev.stdenv.mkDerivation rec {
       pname = "moshi-hook";
-      version = "0.4.86";
+      version = "0.4.88";
       src = prev.fetchurl {
         url = "https://cdn.getmoshi.app/hook/v${version}/moshi-hook_${
           if prev.stdenv.hostPlatform.isDarwin then "Darwin" else "Linux"
         }_${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "x86_64"}.tar.gz";
         sha256 =
           if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isx86_64 then
-            "6f77ed775dd4a13be89b06e51e55e8e95a6db4e81e9b0f09fd1dde150e1ddcbd"
+            "11b79f8d9926774bef981bf80aca6420dba8084e6f36940358109d7b2384ed7b"
           else if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isAarch64 then
-            "99b1e47cca249a101f735ba1b8fdaabb361a42a48082eda82e956e95c5f5ef31"
+            "9d6bca489ee5a43feea073563fcdfc66973c06c83a888588d5d4ea43ec776a84"
           else if prev.stdenv.hostPlatform.isDarwin && prev.stdenv.hostPlatform.isAarch64 then
-            "623fe075a4ec333fdbaf1f2903d7189f9f30c9f88a8fa3375ee3934ea7dc34e9"
+            "c04de198d6517e7aea887a7d6fb4835e5308567032e5407239b8b4e6067925c9"
           else
-            "f97e555ffe9445e3a36c0da2d1d7fc1d4288499788abb98e2a2d0dea326455c1";
+            "7c9358b4ee1ddde09b40f1e8230951cd47c2bfe068e2a7824b60ff91696c4eac";
       };
       sourceRoot = ".";
       dontConfigure = true;

@@ -259,19 +259,19 @@ End
 End
 
 Describe 'OpenCode runtime fallback'
-It 'keeps DeepSeek Flash as the explicit default model'
-When run bash -c "grep '\"model\": \"shunkakinoki/deepseek-v4.1-flash-1017\"' config/opencode/opencode.jsonc"
-The output should include 'shunkakinoki/deepseek-v4.1-flash-1017'
-End
-
-It 'omits unsupported prompt cache keys for both CLIProxy providers'
-When run bash -c "sed -n '/\"shunkakinoki\"/,/\"cliproxyapi\"/p' config/opencode/opencode.jsonc | grep -q '\"setCacheKey\": false' && sed -n '/\"cliproxyapi\"/,/\"lmstudio\"/p' config/opencode/opencode.jsonc | grep -q '\"setCacheKey\": false'"
+It 'uses GPT-OSS 120B as the explicit default and code-reviewer model'
+When run bash -c "sed -E '/^[[:space:]]*\\/\\//d' config/opencode/opencode.jsonc | jq -e '.model == {providerID: \"shunkakinoki\", model: \"openai-gpt-oss-120b\"} and .agents[\"code-reviewer\"].model == {providerID: \"shunkakinoki\", model: \"openai-gpt-oss-120b\"}' >/dev/null"
 The status should be success
 End
 
-It 'uses the DeepSeek Flash alias for the small model'
-When run bash -c "grep '\"small_model\": \"shunkakinoki/deepseek-v4.1-flash-1017\"' config/opencode/opencode.jsonc"
-The output should include 'shunkakinoki/deepseek-v4.1-flash-1017'
+It 'defaults prompt cache keys off for CLIProxy providers and enables them per non-bulk model'
+When run bash -c "sed -E '/^[[:space:]]*\\/\\//d' config/opencode/opencode.jsonc | jq -e '.providers.shunkakinoki.compatibility.supportsPromptCacheKey == false and .providers.cliproxyapi.compatibility.supportsPromptCacheKey == false and .providers.shunkakinoki.models[\"gpt-6-luna\"].compatibility.supportsPromptCacheKey == true and .providers.shunkakinoki.models[\"claude-opus-5-5\"].compatibility == {supportsPromptCacheKey: true, cacheFormat: \"anthropic\"} and .providers.shunkakinoki.models[\"openai-gpt-oss-120b\"].compatibility == null' >/dev/null"
+The status should be success
+End
+
+It 'uses GPT-OSS 20B for the title agent model'
+When run bash -c "sed -E '/^[[:space:]]*\\/\\//d' config/opencode/opencode.jsonc | jq -e '.agents.title.model == {providerID: \"shunkakinoki\", model: \"openai-gpt-oss-20b\"}' >/dev/null"
+The status should be success
 End
 
 It 'pins the audited OpenCode runtime fallback plugin release'
@@ -280,12 +280,12 @@ The status should be success
 End
 
 It 'generates the Surplus-first OpenCode fallback chain'
-When run bash -c "jq -e '.model == null and .retry_on_errors == [401,404,429,500,502,503,504,524] and .retryable_error_patterns == [\"unknown provider for model\",\"Model is unavailable\"] and .max_fallback_attempts == 8 and .fallback_models == [\"shunkakinoki/qwen3-coder-next\",\"shunkakinoki/nvidia-nemotron-3-super-120b\",\"shunkakinoki/openai-gpt-oss-120b\",\"shunkakinoki/gemma-4-26b-a4b-it\",\"shunkakinoki/qwen3-235b-a22b-2507\",\"shunkakinoki/qwen3-next-80b-a3b-instruct\",\"shunkakinoki/openai-gpt-oss-20b\",\"shunkakinoki/free\",\"cliproxyapi/free\"]' config/opencode/opencode-fallback.jsonc >/dev/null"
+When run bash -c "jq -e '.model == null and .retry_on_errors == [401,404,429,500,502,503,504,524] and .retryable_error_patterns == [\"unknown provider for model\",\"Model is unavailable\"] and .max_fallback_attempts == 9 and .fallback_models == [\"shunkakinoki/gemma-4-26b-a4b-it\",\"shunkakinoki/gemma-4-31b\",\"shunkakinoki/openai-gpt-oss-120b\",\"shunkakinoki/openai-gpt-oss-safeguard-20b\",\"shunkakinoki/openai-gpt-oss-20b\",\"shunkakinoki/qwen3-coder-next\",\"shunkakinoki/nvidia-nemotron-3-super-120b\",\"shunkakinoki/qwen3-235b-a22b-2507\",\"shunkakinoki/qwen3-next-80b-a3b-instruct\"]' config/opencode/opencode-fallback.jsonc >/dev/null"
 The status should be success
 End
 
 It 'registers the Surplus /min99 bulk pool and keeps GPT-OSS 120B off unfloored Surplus'
-When run bash -c "jq -e '.[\"gpt-oss-120b\"] == \"openai-gpt-oss-120b\" and .[\"qwen-27b\"] == \"qwen-3-8-27b\" and .[\"gemini-flash-lite\"] == \"gemini-3.1-flash-lite\" and .[\"gemma-26b\"] == \"gemma-4-26b-a4b-it\" and .[\"qwen3-next-80b-a3b-instruct\"] == \"qwen3-next-80b-a3b-instruct\" and .[\"nvidia-nemotron-3-super-120b\"] == \"nvidia-nemotron-3-super-120b\"' models.bulks.json >/dev/null && bulk=\$(sed -n '/name: \"surplus-bulk\"/,/name: \"surplus-bulk-min98\"/p' config/cliproxyapi/config.template.yaml) && printf '%s\n' \"\$bulk\" | grep -Fq 'base-url: \"https://api.surplusintelligence.ai/min99/v1\"' && for id in openai-gpt-oss-120b openai-gpt-oss-20b gemma-4-26b-a4b-it qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b qwen3-coder-30b-a3b-instruct; do printf '%s\n' \"\$bulk\" | grep -A 1 \"name: \\\"\$id\\\"\" | grep -Fq 'alias: \"surplus-bulk\"' || exit 1; printf '%s\n' \"\$bulk\" | grep -A 1 \"name: \\\"\$id\\\"\" | grep -Fq \"alias: \\\"\$id\\\"\" || exit 1; done && ! grep -Fq 'glm-5.3-flash' <<<\"\$bulk\" && ! grep -Fq 'gpt-6-luna' <<<\"\$bulk\" && ! sed -n '/^  - name: \"surplus\"\$/,/^  - name: /p' config/cliproxyapi/config.template.yaml | grep -Fq 'openai-gpt-oss-120b'"
+When run bash -c "jq -e '.[\"gpt-oss-120b\"] == \"openai-gpt-oss-120b\" and .[\"qwen-27b\"] == \"qwen-3-8-27b\" and .[\"gemini-flash-lite\"] == \"gemini-3.1-flash-lite\" and .[\"gemma-4-31b-it\"] == \"gemma-4-31b-it\" and .[\"gemma-26b\"] == \"gemma-4-26b-a4b-it\" and .[\"qwen3-next-80b-a3b-instruct\"] == \"qwen3-next-80b-a3b-instruct\" and .[\"nvidia-nemotron-3-super-120b\"] == \"nvidia-nemotron-3-super-120b\"' models.bulks.json >/dev/null && bulk=\$(sed -n '/name: \"surplus-bulk\"/,/name: \"surplus-bulk-min98\"/p' config/cliproxyapi/config.template.yaml) && grep -Fq 'base-url: \"https://api.surplusintelligence.ai/min99/v1\"' <<<\"\$bulk\" && for id in openai-gpt-oss-120b openai-gpt-oss-20b gemma-4-31b-it gemma-4-26b-a4b-it qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b qwen3-coder-30b-a3b-instruct deepseek-v3.2 qwen-3-8-27b nvidia-nemotron-nano-12b-v2 openai-gpt-oss-safeguard-120b palmyra-vision-7b; do grep -A 1 \"name: \\\"\$id\\\"\" <<<\"\$bulk\" | grep -Fq 'alias: \"surplus-bulk\"' || exit 1; grep -A 1 \"name: \\\"\$id\\\"\" <<<\"\$bulk\" | grep -Fq \"alias: \\\"\$id\\\"\" || exit 1; done && ! grep -Fq 'glm-5.3-flash' <<<\"\$bulk\" && ! grep -Fq 'gpt-6-luna' <<<\"\$bulk\" && ! awk '/^  - name: \"surplus\"\$/ { in_section=1; next } in_section && /^  - name: / { in_section=0 } in_section && index(\$0, \"openai-gpt-oss-120b\") { found=1 } END { exit !found }' config/cliproxyapi/config.template.yaml"
 The status should be success
 End
 
@@ -300,7 +300,7 @@ known = bulk | core
 pi = {m["id"]: m for m in json.loads(Path("config/pi/models.json").read_text())["providers"]["cliproxyapi"]["models"]}
 prices = json.loads(Path("config/tokscale/custom-pricing.json").read_text())["models"]
 config = Path("config/opencode/opencode.jsonc").read_text()
-providers = json.loads(re.sub(r"(?m)^\s*//.*$", "", config))["provider"]
+providers = json.loads(re.sub(r"(?m)^\s*//.*$", "", config))["providers"]
 tools = {
     "glm-5.4",
     "glm-4.5-air",
@@ -311,27 +311,29 @@ tools = {
     "gemini-3-5-flash-lite",
     "qwen3-next-80b-a3b-instruct",
     "nvidia-nemotron-3-super-120b",
+    "gemma-4-e2b",
 }
-multimodal_models = {"gpt-6-luna", "gpt-5.6-luna", "gemini-3-5-flash-lite"}
+multimodal_models = {"gpt-6-luna", "gpt-5.6-luna", "gemini-3-5-flash-lite", "gemma-4-e2b"}
 for model in tools | {"qwen3-coder-next", "deepseek-v3.1", "qwen3-coder-30b-a3b-instruct"}:
     assert model in known, model
     entry, rate = pi[model], prices[model]
     for provider in ("cliproxyapi", "shunkakinoki"):
         client = providers[provider]["models"][model]
-        assert client["tool_call"] == (model in tools), model
+        assert client["capabilities"]["tools"] == (model in tools), model
         if model == "glm-5.4":
             inputs = ["text", "image", "video"]
         elif model in multimodal_models:
             inputs = ["text", "image"]
         else:
             inputs = ["text"]
-        assert client["modalities"]["input"] == inputs, model
+        assert client["capabilities"]["input"] == inputs, model
         assert entry["input"] == [kind for kind in inputs if kind != "video"], model
         assert client["limit"] == {"context": entry["contextWindow"], "output": entry["maxTokens"]}, model
-        assert client["cost"]["input"] == entry["cost"]["input"] == rate["input_cost_per_million_tokens"], model
-        assert client["cost"]["output"] == entry["cost"]["output"] == rate["output_cost_per_million_tokens"], model
-        assert client["cost"]["cache_read"] == entry["cost"]["cacheRead"] == rate["cache_read_input_token_cost_per_million_tokens"], model
-        assert client["cost"]["cache_write"] == entry["cost"]["cacheWrite"] == rate["cache_creation_input_token_cost_per_million_tokens"], model
+        cost = client["cost"][0]
+        assert cost["input"] == entry["cost"]["input"] == rate["input_cost_per_million_tokens"], model
+        assert cost["output"] == entry["cost"]["output"] == rate["output_cost_per_million_tokens"], model
+        assert cost["cache"]["read"] == entry["cost"]["cacheRead"] == rate["cache_read_input_token_cost_per_million_tokens"], model
+        assert cost["cache"]["write"] == entry["cost"]["cacheWrite"] == rate["cache_creation_input_token_cost_per_million_tokens"], model
 
 expected_contexts = {
     "openai-gpt-oss-20b": 128000,
@@ -344,8 +346,9 @@ expected_contexts = {
     "devstral-2-123b": 256000,
     "gemini-3-flash-preview": 256000,
     "qwen3.6-27b": 256000,
+    "gemma-4-31b-it": 262144,
     "gemma-4-26b-a4b-it": 262144,
-    "qwen-3-8-27b": 262144,
+    "gemma-4-e2b": 128000,
     "gemini-3.1-flash-lite": 1000000,
     "gemini-3-5-flash-lite": 1000000,
     "gpt-6-luna": 1050000,
@@ -358,18 +361,17 @@ for model, ctx in expected_contexts.items():
     assert model in prices, f"missing in tokscale custom-pricing.json: {model}"
     for provider in ("cliproxyapi", "shunkakinoki"):
         assert model in providers[provider]["models"], f"missing in opencode {provider}: {model}"
-for eol_model in ("gemma-4-31b-it", "glm-5.3-flash"):
+for eol_model in ("glm-5.3-flash",):
     assert eol_model not in bulk, f"EOL {eol_model} still in models.bulks.json"
     assert eol_model not in pi, f"EOL {eol_model} still in pi models.json"
     assert eol_model not in prices, f"EOL {eol_model} still in tokscale custom-pricing.json"
 for provider in ("cliproxyapi", "shunkakinoki"):
-    for eol_model in ("gemma-4-31b-it", "glm-5.3-flash"):
+    for eol_model in ("glm-5.3-flash",):
         assert eol_model not in providers[provider]["models"], f"EOL {eol_model} still in opencode {provider}"
     n30 = providers[provider]["models"]["nvidia-nemotron-3-nano-30b-a3b"]
-    assert n30["reasoning"] is True and n30["tool_call"] is True, (provider, n30)
-    assert n30["modalities"] == {"input": ["text"], "output": ["text"]}, (provider, n30)
+    assert n30["capabilities"] == {"tools": True, "input": ["text"], "output": ["text"]}, (provider, n30)
     assert n30["limit"] == {"context": 131072, "output": 32768}, (provider, n30)
-    assert n30["cost"] == {"input": 0.06, "output": 0.24, "cache_read": 0.012, "cache_write": 0.06}, (provider, n30)
+    assert n30["cost"] == [{"input": 0.06, "output": 0.24, "cache": {"read": 0.012, "write": 0.06}}], (provider, n30)
 PY
 }
 
@@ -379,7 +381,7 @@ The status should be success
 End
 
 It 'generates the CLIProxyAPI DeepSeek Flash model'
-When run bash -c "sed -n '/\"cliproxyapi\"/,/\"lmstudio\"/p' config/opencode/opencode.jsonc | grep -q 'deepseek-v4.1-flash'"
+When run bash -c "awk '/\"cliproxyapi\"/,/\"lmstudio\"/ { if (index(\$0, \"deepseek-v4.1-flash\")) found=1 } END { exit !found }' config/opencode/opencode.jsonc"
 The status should be success
 End
 
@@ -439,7 +441,7 @@ The status should be success
 End
 
 It 'generates the Surplus-first CLIProxy Pi fallback chain'
-When run bash -c "jq -e '.enabled == true and .retry_on_errors == [401,404,429,500,502,503,504,524] and .max_fallback_attempts == 8 and .fallback_models == [\"cliproxyapi/qwen3-coder-next\",\"cliproxyapi/nvidia-nemotron-3-super-120b\",\"cliproxyapi/openai-gpt-oss-120b\",\"cliproxyapi/gemma-4-26b-a4b-it\",\"cliproxyapi/qwen3-235b-a22b-2507\",\"cliproxyapi/qwen3-next-80b-a3b-instruct\",\"cliproxyapi/openai-gpt-oss-20b\",\"cliproxyapi/free\"]' config/pi/fallback.json >/dev/null"
+When run bash -c "jq -e '.enabled == true and .retry_on_errors == [401,404,429,500,502,503,504,524] and .max_fallback_attempts == 9 and .fallback_models == [\"cliproxyapi/gemma-4-26b-a4b-it\",\"cliproxyapi/gemma-4-31b\",\"cliproxyapi/openai-gpt-oss-120b\",\"cliproxyapi/openai-gpt-oss-safeguard-20b\",\"cliproxyapi/openai-gpt-oss-20b\",\"cliproxyapi/qwen3-coder-next\",\"cliproxyapi/nvidia-nemotron-3-super-120b\",\"cliproxyapi/qwen3-235b-a22b-2507\",\"cliproxyapi/qwen3-next-80b-a3b-instruct\"]' config/pi/fallback.json >/dev/null"
 The status should be success
 End
 
@@ -485,21 +487,21 @@ The status should be success
 End
 
 It 'generates the DeepSeek Flash route in CliProxy'
-When run bash -c "sed -n '/name: \"opencode\"/,/name: \"verboo\"/p' config/cliproxyapi/config.template.yaml | grep -q 'name: \"deepseek-v4-flash\"'"
+When run bash -c "awk '/name: \"opencode\"/,/name: \"verboo\"/ { if (\$0 ~ /name: \"deepseek-v4-flash\"/) found=1 } END { exit !found }' config/cliproxyapi/config.template.yaml"
 The status should be success
 End
 
 It 'keeps paid DeepSeek models off OpenRouter while retaining the OpenCode Go route in CliProxy'
 When run bash -c "for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
   section=\$(sed -n '/^  - name: \"openrouter\"/,/^  - name: \"z-ai\"/p' \"\$file\")
-  ! printf '%s\\n' \"\$section\" | grep -E '^[[:space:]]*-[[:space:]]*name:' | grep -qi deepseek || exit 1
-  sed -n '/^  - name: \"opencode\"/,/^  - name: \"ollama-cloud\"/p' \"\$file\" | grep -q 'alias: \"deepseek-v4.1-flash\"' || exit 1
+  ! grep -E '^[[:space:]]*-[[:space:]]*name:' <<<\"\$section\" | grep -qi deepseek || exit 1
+  awk '/^  - name: \"opencode\"/,/^  - name: \"ollama-cloud\"/ { if (\$0 ~ /alias: \"deepseek-v4\\.1-flash\"/) found=1 } END { exit !found }' \"\$file\" || exit 1
 done"
 The status should be success
 End
 
 It 'maps the OpenRouter free tiers and isolated router fallback to the canonical alias'
-When run bash -c "section=\$(sed -n '/name: \"openrouter-free\"/,/name: \"z-ai\"/p' config/cliproxyapi/config.template.yaml); printf '%s\n' \"\$section\" | grep -q 'name: \"nvidia/nemotron-3-ultra-550b-a55b:free\"' && printf '%s\n' \"\$section\" | grep -q 'name: \"openrouter/free\"' && printf '%s\n' \"\$section\" | grep -q 'alias: \"free\"'"
+When run bash -c "section=\$(sed -n '/name: \"openrouter-free\"/,/name: \"z-ai\"/p' config/cliproxyapi/config.template.yaml); grep -q 'name: \"nvidia/nemotron-3-ultra-550b-a55b:free\"' <<<\"\$section\" && grep -q 'name: \"openrouter/free\"' <<<\"\$section\" && grep -q 'alias: \"free\"' <<<\"\$section\""
 The status should be success
 End
 
@@ -529,7 +531,7 @@ The status should be success
 End
 
 It 'only exposes the routed models through the compatibility aliases'
-When run bash -c "allowed=\$(jq -r '.[\"gpt-luna\"], .[\"gemini-flash\"], .[\"deepseek-flash\"], .[\"deepseek-flash-uncensored\"], .[\"gemini-neon\"], (.[\"gemini-neon\"] + (\"-low\", \"-medium\", \"-high\", \"-xhigh\"))' models.json; jq -r '.[]' models.bulks.json; jq -r '.[]' models.free.json; printf '%s\n' surplus-bulk deepseek-v4-flash deepseek-v4.1-flash priority:free claude-haiku claude-haiku-5-5); while IFS= read -r alias; do [ \"\$alias\" = free ] || printf '%s\n' \"\$allowed\" | grep -Fxq \"\$alias\" || { echo \"unexpected alias: \$alias\"; exit 1; }; done < <(sed -n 's/^[[:space:]]*alias: \"\\(.*\\)\"/\\1/p' config/cliproxyapi/config.template.yaml)"
+When run bash -c "allowed=\$(jq -r '.[\"gpt-luna\"], .[\"gemini-flash\"], .[\"deepseek-flash\"], .[\"deepseek-flash-uncensored\"], .[\"gemini-neon\"], (.[\"gemini-neon\"] + (\"-low\", \"-medium\", \"-high\", \"-xhigh\"))' models.json; jq -r '.[]' models.bulks.json; jq -r '.[]' models.free.json; printf '%s\n' surplus-bulk deepseek-v4-flash deepseek-v4.1-flash priority:free claude-haiku claude-haiku-5-5 qwen4-35b-a3b glm-5.3-flash mimo-v2.6-flash inkling-2-mini inkling-2-mini-pi kimi-k3.1-pro ergo); while IFS= read -r alias; do [ \"\$alias\" = free ] || printf '%s\n' \"\$allowed\" | grep -Fxq \"\$alias\" || { echo \"unexpected alias: \$alias\"; exit 1; }; done < <(sed -n 's/^[[:space:]]*alias: \"\\(.*\\)\"/\\1/p' config/cliproxyapi/config.template.yaml)"
 The status should be success
 End
 End

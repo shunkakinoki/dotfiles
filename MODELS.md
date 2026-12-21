@@ -87,71 +87,117 @@ substitutions.
 
 ### Bulk routing rules
 
-Every Surplus bulk provider (`surplus-bulk*`, `surplus-deepseek-bulk*`) enforces
-a strict **`<= $1.00 / 1B` blended agent cost cap** (`<= $1.50 / 1B` worst-case),
-verified programmatically in `spec/cliproxyapi_spec.sh`:
+Every active Surplus bulk provider (`surplus-bulk*`, `surplus-deepseek*`)
+follows one cost rule, except the named over-cap `/min99/v1` deep pools below,
+which the cross-model fallback tiers and DeepSeek spillover route to: the **worst-case blended price** (90% input + 10% output
+at the tier's discount floor) must be **`<= $1.00 / 1B`**. Surplus only accepts
+whole-number floors, so `/min99/v1` is the tightest tier; `/min99/v1`,
+`/min98/v1`, and `/min97/v1` are used. `scripts/llm-update.sh` automatically
+derives the `/min98/v1` and `/min97/v1` model lists from `surplus-bulk` +
+`surplus-bulk-cooled` and `config/tokscale/custom-pricing.json` so every
+step-down model satisfies agent-blended cost (`98%` input at `50%` cache read +
+`2%` output) `<= $1.00 / 1B` and `0%`-cache (`98/2`) cost `<= $1.50 / 1B`.
+`spec/cliproxyapi_spec.sh` verifies it:
 
 ```
-agent_usd_per_1b(in, out, min_pct) = ((0.98 * 0.5 * in) + (0.02 * out)) * 1000 * (1 - min_pct / 100)
+worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1 - min_pct / 100)
 ```
 
-1. Try the exact model across all eligible discount floors first: `/min99/v1`
-   (`surplus-bulk`, priority `305`), then `/min98/v1` (`surplus-bulk-min98`,
-   priority `304`), then `/min95/v1` (`surplus-bulk-min95`, priority `303`).
+1. Try the exact model on `/min99/v1` (`surplus-bulk` / `surplus-bulk-cooled`,
+   priority `305`), then automatically step down to `/min98/v1`
+   (`surplus-bulk-min98`, priority `304`) and `/min97/v1`
+   (`surplus-bulk-min97`, priority `303`) for models whose exact pricing proves
+   `<= $1.00 / 1B` agent-blended and `<= $1.50 / 1B` `0%`-cache (`98/2`).
    Cross-model fallbacks run strictly below same-model step-down (`<= 295`).
-2. Keep native Claude, Grok, and flagship GPT Astra/Sol models out of the bulk catalog.
-   The open-weight GPT-OSS models and `gpt-6-luna` (at `/min99/v1` only) are eligible.
-3. Admit each model ONLY on `/min<N>/v1` floors where `agent_usd_per_1b <= $1.00`:
-   - **Removed from all Surplus bulk tiers** (`> $1.00 / 1B` even at `/min99/v1`,
-     still served by `$0` free fallback routes or non-Surplus providers):
-     `gemini-3-flash-preview` (`$3.05`), `devstral-2-123b` (`$2.36`),
-     `qwen3.6-27b` (`$2.21`), `gemini-3-5-flash-lite` (`$1.97`),
-     `qwen3-coder` (`$1.67`), `gemini-3.1-flash-lite` (`$1.53`),
-     `gpt-5.6-luna` (`$1.22`), plus higher-list-price models (`glm-5.4`,
-     `glm-5.3`, `glm-5`, `glm-4.5-air`, `gemini-3.8-flash`, `gemini-3-6-flash`,
-     `kimi-k2.5`, `kimi-k2-thinking`, `minimax-m2.5`, `minimax-m2`,
-     `deepseek-v3.1`, `deepseek-v3.2`, `magistral-small-2509`,
-     `ministral-3-14b-instruct`, `nvidia-nemotron-nano-12b-v2`).
-   - **`/min99/v1` (`surplus-bulk` / `surplus-bulk-cooled`, prio `305`)**: `gpt-6-luna` (`$0.59`),
-     `nvidia-nemotron-3-super-120b` (`$0.45`),
-     `qwen3-235b-a22b-2507` (`$0.69`), `qwen3-next-80b-a3b-instruct` (`$0.69`),
-     `qwen3-coder-30b-a3b-instruct` (`$0.63`), `qwen3-coder-next` (`$0.75`),
-     `openai-gpt-oss-20b` (`$0.18`), `openai-gpt-oss-120b` (`$0.40`),
-     `openai-gpt-oss-safeguard-20b` (`$0.64`),
-     `openai-gpt-oss-safeguard-120b` (`$0.86`), `gemma-4-26b-a4b-it` (`$0.52`),
-     `gemma-4-31b` (`$0.66`), `gemma-3-12b-it` (`$0.34`), `gemma-3-4b-it`
-     (`$0.24`), `glm-4.7-flash` (`$0.38`), `nvidia-nemotron-3-nano-30b-a3b`
-     (`$0.34`), `nvidia-nemotron-nano-9b-v2` (`$0.34`),
-     `ministral-3-8b-instruct` (`$0.77`), `voxtral-small-24b-2507` (`$0.55`),
-     `palmyra-vision-7b` (`$0.86`), plus the sole explicit live-99.9%-realized
-     exception `qwen-3-8-27b` (`$0.22/1B` realized, strictly `/min99/v1` only).
-   - **`/min98/v1` (`surplus-bulk-min98`, prio `304`)**: `openai-gpt-oss-20b`
-     (`$0.35`), `openai-gpt-oss-120b` (`$0.81`), `nvidia-nemotron-3-super-120b`
-     (`$0.90`), `gemma-3-4b-it` (`$0.48`), `nvidia-nemotron-nano-9b-v2`
-     (`$0.68`), `nvidia-nemotron-3-nano-30b-a3b` (`$0.68`), `gemma-3-12b-it`
-     (`$0.69`), `glm-4.7-flash` (`$0.75`).
-   - **`/min95/v1` (`surplus-bulk-min95`, prio `303`)**: `openai-gpt-oss-20b`
-     (`$0.89`) only.
+2. Keep native Claude, Grok, and flagship GPT models out of the bulk catalog.
+   `gpt-6-luna` is served only via Codex OAuth.
+3. Admit each model only on floors where the cost rule holds:
+   - **`/min99/v1` within the cap**: `openai-gpt-oss-120b` (`$0.93`),
+     `openai-gpt-oss-20b` (`$0.42`), `gemma-4-e2b` (`$0.44`),
+     `gemma-3-12b-it` (`$0.75`),
+     `gemma-3-4b-it` (`$0.50`), `nvidia-nemotron-nano-9b-v2` (`$0.77`),
+     `nvidia-nemotron-3-nano-30b-a3b` (`$0.78`), `glm-4.7-flash` (`$0.94`).
+   - **`/min99/v1` named exceptions above the cap** (required deep pools kept
+     routable by operator decision; the spec warns on them and fails on any
+     other over-cap route): `gemma-4-31b-it` (`$1.44` 0%-cache, `$0.88`
+     blended), `gemma-4-31b` (`$1.42`), `gemma-4-26b-a4b-it`
+     (`$1.16`), `nvidia-nemotron-3-super-120b` (`$1.08`),
+     `voxtral-small-24b-2507` (`$1.20`), `openai-gpt-oss-safeguard-20b`
+     (`$1.36`), `qwen3-coder-30b-a3b-instruct` (`$1.43`),
+     `ministral-3-8b-instruct` (`$1.50`), `qwen3-235b-a22b-2507` (`$1.69`),
+     `qwen3-coder-next` (`$1.88`), `qwen3-next-80b-a3b-instruct` (`$1.96`),
+     plus Trusted `<= $1.00 / 1B` agent-blended `/min99/v1` LLMs:
+     `deepseek-v3.2`, `qwen-3-8-27b`, `nvidia-nemotron-nano-12b-v2`,
+     `openai-gpt-oss-safeguard-120b`, `palmyra-vision-7b`, `qwen3.6-27b`,
+     `minimax-m2`, `minimax-m2.5`.
+   - **`/min98/v1`** (auto-derived by `scripts/llm-update.sh`, agent-blended
+     `<= $1.00 / 1B` and `0%`-cache `98/2` `<= $1.50 / 1B`):
+     `openai-gpt-oss-120b` (`$0.909` blended / `$1.492` 0%-cache),
+     `gemma-4-e2b` (`$0.483` / `$0.816`),
+     `openai-gpt-oss-20b` (`$0.526` / `$0.648`),
+     `gemma-3-4b-it` (`$0.673` / `$0.918`),
+     `nvidia-nemotron-nano-9b-v2` (`$0.768` / `$1.268`),
+     `nvidia-nemotron-3-nano-30b-a3b` (`$0.802` / `$1.272`), and
+     `glm-4.7-flash` (`$0.842` / `$1.346`).
+   - **`/min97/v1`** (auto-derived by `scripts/llm-update.sh`, agent-blended
+     `<= $1.00 / 1B` and `0%`-cache `98/2` `<= $1.50 / 1B`):
+     `gemma-4-e2b` (`$0.724` blended / `$1.224` 0%-cache) and
+     `openai-gpt-oss-20b` (`$0.788` blended / `$0.972` 0%-cache).
 4. Never silently downgrade high/medium coding models (including
-   `qwen3-235b-a22b-2507`, `deepseek-v4.1-flash*`, `gpt-6-luna`,
-   `qwen3-coder-next`, `qwen3-next-80b-a3b-instruct`,
-   `nvidia-nemotron-3-super-120b`, and `qwen3-coder-30b-a3b-instruct`) onto
-   `openai-gpt-oss-120b` or `openai-gpt-oss-20b`, and never route coding
-   cross-model fallbacks to `/min95/v1`.
+   `qwen3-235b-a22b-2507`, `qwen3-coder-next`,
+   `qwen3-next-80b-a3b-instruct`, `nvidia-nemotron-3-super-120b`, and
+   `qwen3-coder-30b-a3b-instruct`) onto `openai-gpt-oss-120b` or
+   `openai-gpt-oss-20b`, and never downgrade `deepseek-v4.1-flash*` onto
+   `openai-gpt-oss-20b`.
+5. **Anti-amplification invariant**: every active Surplus bulk and DeepSeek
+   spillover provider (`surplus-bulk*`, `surplus-deepseek-bulk*`) must bind
+   the bounded primary bulk pool (`__SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__`,
+   capped by `SURPLUS_BULK_PRIMARY_MAX_KEYS`, default `3`, with optional
+   explicit `SURPLUS_BULK_PRIMARY_API_KEYS` override so independent per-key
+   `1,200 RPM` buckets fail over cleanly on `429` without unbounded key
+   sharding) with `request-retry: 0`, keep at most **1** cross-model `/min99/v1`
+   fallback route per concrete model (with `surplus-bulk*` step-down tiers
+   using `disable-cooling: true` and `action: "continue"` on transient dry
+   `404` and `503` supply/seller shortages so `/min99 -> /min98 -> /min97`
+   always steps down without cooling out the provider, the active DeepSeek
+   cross-model fallback `surplus-deepseek-bulk-fallback` cooling on both dry
+   `404` and `503` `minimum_discount_supply_cooldown`, and disabled
+   `surplus-bulk-fallback` keeping cooling disabled and continuing on `503`),
+   and bound total active Surplus routes
+   per concrete model to **`<= 3`**. `spec/cliproxyapi_spec.sh` enforces these
+   bounds.
 
-`gpt-6-luna` stays isolated on clean same-model `/min99/v1`
-routes without cross-model fallback thrash.
+`cliproxy-sync-surplus-models` applies the same rule to live `/api/markets`
+list prices on both floors and verifies live healthy available trusted offer
+depth (`CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS`, default `3`; set to `0` to skip
+detail offer checks) at the tier's discount floor before advertising new
+models. For `/min98/v1`, models already managed on `/min99/v1` require at least
+`CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS` incremental healthy offers strictly below
+`99%` (`[98%, 99%)`) so identical offer pools are never duplicated onto `/min98`.
+It skips models already managed in `surplus-bulk-cooled`, prunes any
+cooled-sibling duplicates from uncooled `surplus-bulk`, and never removes
+other already-advertised models.
 
-Remaining eligible bulk models and DeepSeek spillover use strictly
-`<= $1.00 / 1B` cross-model fallback tiers:
-
-```
-/min99 gpt-6-luna ($0.59/1B) -> /min98 nvidia-nemotron-3-super-120b ($0.90/1B)
-```
-
-Low-tier bulk models may additionally fall back to `/min98` `openai-gpt-oss-120b`
-(`$0.81/1B`) and `/min95` `openai-gpt-oss-20b` (`$0.89/1B`) after the peer coding
-tiers.
+`surplus-bulk-min98` and `surplus-bulk-min97` are active with
+`disable-cooling: true` and `request-retry: 0`, continuing without cooling on
+transient dry `404` and `503` supply/seller shortages
+(`minimum_discount_supply_cooldown`, `no_healthy_sellers`,
+`no_healthy_trusted_sellers`, `minimum_discount_not_met`) so `/min99 -> /min98
+-> /min97` step-down never blacks out capacity within the `<= 3` active-route
+anti-amplification bound; `surplus-bulk-fallback` (`qwen3-235b-a22b-2507`)
+remains disabled while its `/min99/v1` sellers are dry. Active `free` providers
+(`openrouter-free-3`, `openrouter-free-fallback`, `nvidia-free` through
+`nvidia-free-5`) likewise set `disable-cooling: true` with `429`/`502`/`503`/`504`
+(plus `500`/`529` on `nvidia-free` through `nvidia-free-5` and
+`openrouter-free-fallback`, and degraded-function `400` plus `404` on
+`openrouter-free-fallback`) mapped to `action: "continue"` (while preserving
+`401`/`402`/`410` cooldown rules, plus `404` and degraded-function `400`
+cooldown rules on the other pools) so transient rate-limit, routing, and
+overload waves never blackhole `model: "free"` or `$0` fallback routes into
+`auth_unavailable`.
+DeepSeek spillover (`surplus-deepseek-bulk-fallback`) targets liquid `/min99/v1`
+`openai-gpt-oss-120b` so dry `/min99` windows cool down immediately instead of
+amplifying `404` requests into account-wide `429` cooldowns.
 
 A fallback can have a shorter context window or output limit than the requested
 model. On bulk and DeepSeek spillover routes, HTTP 400 responses matching
@@ -216,7 +262,7 @@ Harnesses that support runtime fallback use one chain, in this order:
 
 ```
 deepseek-v4.1-flash-1017  (primary)
-  -> free           (OpenRouter free router, last resort)
+  -> free           (CLIProxy multi-provider $0 pool: OpenRouter :free / openrouter/free, optional FreeLLMAPI, and direct NVIDIA NIM routes)
 ```
 
 Rules:
@@ -234,7 +280,8 @@ Rules:
 
 | Harness | Default | Fallback chain | Config |
 | --- | --- | --- | --- |
-| OpenCode | `shunkakinoki/deepseek-v4.1-flash-1017` | shared chain, `shunkakinoki/` prefix | [opencode-fallback.tpl.jsonc](config/opencode/opencode-fallback.tpl.jsonc) |
+| OpenCode | `shunkakinoki/openai-gpt-oss-120b` | Surplus bulk chain (no `free`, `glm-4.7-flash`, or `nvidia-nemotron-3-nano-30b-a3b`), `shunkakinoki/` prefix | [opencode-fallback.tpl.jsonc](config/opencode/opencode-fallback.tpl.jsonc) |
+| Pi | `cliproxyapi/free` (`defaultModel`) | Surplus bulk chain (no `free`, `glm-4.7-flash`, or `nvidia-nemotron-3-nano-30b-a3b`), `cliproxyapi/` prefix | [fallback.tpl.json](config/pi/fallback.tpl.json) |
 | OpenClaw | `cliproxy/deepseek-v4.1-flash-1017` | shared chain, `cliproxy/` prefix | [openclaw.tpl.json](config/openclaw/openclaw.tpl.json) |
 | Hermes | `cliproxy/deepseek-v4.1-flash-1017` | shared chain via `fallback_providers` | [config.tpl.yaml](config/hermes/config.tpl.yaml) |
 | OMP | `cliproxyapi/deepseek-v4.1-flash-1017` | shared chain, `cliproxyapi/` prefix | [config.tpl.yml](config/omp/config.tpl.yml) |
@@ -245,7 +292,7 @@ OpenCode fallback is driven by the `opencode-runtime-fallback@0.2.3` plugin:
 | --- | --- |
 | `retry_on_errors` | `401, 404, 429, 500, 502, 503, 504, 524` |
 | `retryable_error_patterns` | `unknown provider for model`, `Model is unavailable` |
-| `max_fallback_attempts` | `5` |
+| `max_fallback_attempts` | `9` |
 | `cooldown_seconds` | `60` |
 | `timeout_seconds` | `30` |
 
@@ -260,8 +307,8 @@ Hermes also runs a Mixture-of-Agents preset: reference models
 
 | Harness | Role | Model | Config |
 | --- | --- | --- | --- |
-| OpenCode | `small_model` | `shunkakinoki/deepseek-v4.1-flash-1017` | [opencode.tpl.jsonc](config/opencode/opencode.tpl.jsonc) |
-| OpenCode | `code-reviewer` agent | `shunkakinoki/deepseek-v4.1-flash-1017` | [opencode.tpl.jsonc](config/opencode/opencode.tpl.jsonc) |
+| OpenCode | `title` agent | `shunkakinoki/openai-gpt-oss-20b` | [opencode.tpl.jsonc](config/opencode/opencode.tpl.jsonc) |
+| OpenCode | `code-reviewer` agent | `shunkakinoki/openai-gpt-oss-120b` | [opencode.tpl.jsonc](config/opencode/opencode.tpl.jsonc) |
 | OMP | `smol`, `commit`, `task` | `cliproxyapi/free` | [config.tpl.yml](config/omp/config.tpl.yml) |
 | OMP | `slow`, `vision`, `plan` | `cliproxyapi/deepseek-v4.1-flash-1017` | |
 | Codex | default | `gpt-6.2-sol` | [config.tpl.toml](config/codex/config.tpl.toml) |
@@ -270,7 +317,6 @@ Hermes also runs a Mixture-of-Agents preset: reference models
 | Claude Code | subagents, `opus` alias | `claude-opus-5-5` | [settings.tpl.json](config/claude/settings.tpl.json) |
 | Claude Code | `sonnet`, `haiku` aliases | `claude-sonnet-5-5` | |
 | Antigravity | default | `gemini-3.8-flash` (native Antigravity provider) | [settings.tpl.json](config/antigravity/settings.tpl.json) |
-| Pi | `defaultModel` | `free` (provider `cliproxyapi`) | [settings.tpl.json](config/pi/settings.tpl.json) |
 | Factory (droid) | session default | `deepseek-v4-flash-0731` (Droid Core) | [settings.tpl.json](config/factory/settings.tpl.json) |
 | Factory (droid) | custom models | `custom:deepseek-v4.1-flash-1017-0`, `custom:free-1` via `https://cliproxy.shunkakinoki.com/v1` | [settings.tpl.json](config/factory/settings.tpl.json) |
 | aichat | default | `cliproxy:deepseek-v4.1-flash-1017` | [config.tpl.yaml](config/aichat/config.tpl.yaml) |
@@ -329,17 +375,17 @@ above it is cooling down or unavailable.
 
 | Provider | Priority | DeepSeek / Surplus models served |
 | --- | --- | --- |
-| `surplus-bulk` | 305 | `/min99/v1` exact bulk IDs `<= $1.00 / 1B` (+ `qwen-3-8-27b` live-99.9% exception) and shared `surplus-bulk` alias |
-| `surplus-bulk-min98` | 304 | `/min98/v1` exact bulk IDs `<= $1.00 / 1B` (`openai-gpt-oss-20b`, `openai-gpt-oss-120b`, `nvidia-nemotron-3-super-120b`, plus low-cost small models) and shared pool |
+| `surplus-bulk`, `surplus-bulk-cooled` | 305 | `/min99/v1` exact bulk IDs and shared `surplus-bulk` alias (`<= $1.00 / 1B` worst case, plus the named over-cap deep pools) |
+| `surplus-bulk-min98` | 304 | Auto-derived `/min98/v1` step-down (`<= $1.00/1B` blended, `<= $1.50/1B` 0%-cache): `openai-gpt-oss-120b`, `gemma-4-e2b`, `openai-gpt-oss-20b`, `gemma-3-4b-it`, `nvidia-nemotron-nano-9b-v2`, `nvidia-nemotron-3-nano-30b-a3b`, `glm-4.7-flash` |
+| `surplus-bulk-min97` | 303 | Auto-derived `/min97/v1` step-down (`<= $1.00/1B` blended, `<= $1.50/1B` 0%-cache): `gemma-4-e2b`, `openai-gpt-oss-20b` |
 | `morph-deepseek` | 304 | `morph-dsv41flash-abliterated` -> `deepseek-v4.1-flash-uncensored` only |
-| `surplus-bulk-min95` | 303 | `/min95/v1` `openai-gpt-oss-20b` (`$0.89/1B`) only |
-| `surplus-deepseek-min95` | 302 | `/min95/v1` `deepseek-v4.1-flash` and `deepseek-v4.1-flash-1017` aliased to `deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash`, `deepseek-v4-flash` |
-| `surplus-deepseek` | 301 | `/min90/v1` `deepseek-v4.1-flash` and `deepseek-v4.1-flash-1017` aliased to `deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash`, `deepseek-v4-flash` (`404` discount/seller dips continue without cooldown) |
-| `surplus-bulk-fallback` | 295 | Cross-model `/min99/v1` fallback (`gpt-6-luna`, `$0.59/1B`) for non-isolated eligible bulk IDs |
-| `surplus-bulk-min98-fallback` | 294 | Cross-model `/min98/v1` fallback (`nvidia-nemotron-3-super-120b`, `$0.90/1B`) for non-isolated eligible bulk IDs |
-| `surplus-bulk-min98-fallback-2`, `surplus-bulk-min95-fallback` | 293-292 | Low-tier-only cross-model fallbacks (`/min98` `openai-gpt-oss-120b` `$0.81/1B` and `/min95` `openai-gpt-oss-20b` `$0.89/1B`, zero coding downgrades) |
-| `surplus-deepseek-bulk-*` | 134, 133 | DeepSeek spillover through `/min99` `gpt-6-luna` (`$0.59/1B`) and `/min98` `nvidia-nemotron-3-super-120b` (`$0.90/1B`) only (zero `/min95` coding fallbacks) |
+| `surplus-deepseek` | 301 | Disabled; `/min99/v1` `deepseek-v4.1-flash-1214` and `deepseek-v4-flash` aliased to `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1017`, `deepseek-v4-flash` |
+| `surplus-bulk-fallback` | 295 | Disabled; cross-model `/min99/v1` fallback (`qwen3-235b-a22b-2507`) for eligible bulk IDs |
+| `surplus-deepseek-bulk-fallback` | 134 | DeepSeek spillover (`deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash`, `deepseek-v4-flash`) through `/min99/v1` `openai-gpt-oss-120b` only |
 | `freellmapi`, `freellmapi-fallback` | 98-97 | Optional local FreeLLMAPI (`auto:smart` / `auto:balanced`) `$0` spillover between OpenRouter NVIDIA `:free` tiers and `openrouter/free` |
+| `nvidia-free-3`, `nvidia-free-4`, `nvidia-free-2`, `nvidia-free-5` | 96-93 | Direct `$0` NVIDIA NIM primary `free` pool (`poolside/laguna-xs-2.1` 96, `thinkingmachines/inkling-2-small` 95, `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` 94, `thinkingmachines/inkling-2-mini` 93) aliased to `free` with independent per-model RPM buckets ahead of daily-capped `openrouter-free-fallback` |
+| `openrouter-free-fallback` | 92 | Isolated `$0` `openrouter/free` router fallback for `free` only below the four primary direct NIM pools (ignores `google-ai-studio` and `nvidia` via `payload.override-raw`; no Surplus bulk spillover) |
+| `nvidia-free` | 91 | Direct `$0` NVIDIA NIM tail fallback (`qwen/qwen4-35b-a3b`) aliased to `free` below `openrouter-free-fallback` |
 | `ollama-cloud` | 300 | `deepseek-v4.1-flash` aliased to `deepseek-v4.1-flash-1017` |
 | `aliyun` | 200 | `deepseek-v4-flash-0731` aliased to `deepseek-v4.1-flash-1017` |
 | `verboo`, `commandcode` | 150 | `deepseek-v4-flash-0731` aliased to `deepseek-v4.1-flash-1017` |
@@ -347,9 +393,8 @@ above it is cooling down or unavailable.
 | `opencode` | 90 | `deepseek-v4-flash` aliased to `deepseek-v4.1-flash-1017` |
 | `surplus` | 150 | `openai-gpt-oss-120b`, `gpt-6-luna`, `deepseek-v4.1-flash-uncensored` (explicit uncensored alias only), and standard `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1017`, `deepseek-v4-flash` spillover |
 
-Standard `deepseek-v4.1-flash-1017` requests now start at Surplus `/min95/v1`
-(`surplus-deepseek-min95`, priority 302) and `/min90/v1` (`surplus-deepseek`,
-priority 301), before lower tiers (`ollama-cloud`, `aliyun`, etc.) take over.
+Standard `deepseek-v4.1-flash-1017` requests go to flat-rate tiers
+(`ollama-cloud`, `opencode`, etc.) while `surplus-deepseek` stays disabled.
 Standard DeepSeek aliases never spill into `deepseek-v4.1-flash-uncensored`.
 `deepseek-v4.1-flash-uncensored` uses Morph's `morph-dsv41flash-abliterated` first,
 with the existing Surplus route as its lower-priority fallback.
@@ -368,9 +413,10 @@ terminal client errors.
 | --- | --- | --- | --- |
 | `morph-deepseek` | HTTP 400, `Model is unavailable` | provider rate limit | continue and cool down |
 | `surplus-bulk` | HTTP 400, `Model is unavailable` | provider rate limit | continue (no cooldown) |
-| `surplus-deepseek-min95` | HTTP 400, `Model is unavailable` | provider rate limit | continue (no cooldown) |
 | `surplus-deepseek` | HTTP 400, `Model is unavailable` | provider rate limit | continue (no cooldown) |
 | `nvidia` | HTTP 400, `Model is unavailable` | provider rate limit | continue and cool down |
+| `nvidia-free`, `nvidia-free-2`, `nvidia-free-3`, `nvidia-free-4`, `nvidia-free-5` | HTTP 400, `Model is unavailable`, `DEGRADED function`, `DEGRADED function cannot be invoked` | provider rate limit (continue without cooldown) | HTTP 400: continue and cool down; HTTP 422 (`input rejected by content safety screening`) and HTTP 500/502/503/504/529: continue without cooldown |
+| `openrouter-free-fallback` | HTTP 400, `Model is unavailable`, `DEGRADED function`, `DEGRADED function cannot be invoked`, `requires a non-empty 'tools' array` | provider rate limit (continue without cooldown) | HTTP 400 (degraded/unavailable/tool-only), HTTP 403 (non-content-filter), HTTP 404, and HTTP 500/502/503/504/529: continue without cooldown |
 | `opencode` | HTTP 400, `Upstream request failed: Model is unavailable` | provider rate limit | continue and cool down |
 | `ollama-cloud` | HTTP 400, `Model is unavailable` | provider rate limit | continue and cool down |
 | `aliyun` | HTTP 400, `Model is unavailable` | provider rate limit | continue and cool down |

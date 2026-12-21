@@ -69,13 +69,15 @@ lib.mkIf enabled {
     Service = {
       # roborev daemon run does not emit systemd readiness notifications.
       Type = "simple";
+      # Isolate quota-throttled background workers from interactive app.slice PSI metrics.
+      Slice = "background.slice";
       ExecStart = "${pkgs.bash}/bin/bash ${./start.sh} ${roborevBin} ${serverAddr}";
       Restart = "on-failure";
       RestartSec = 5;
       Environment = [
         "HOME=${homeDir}"
         "ROBOREV_DATA_DIR=${dataDir}"
-        "PATH=${homeDir}/.local/bin:${homeDir}/.bun/bin:/etc/profiles/per-user/${config.home.username}/bin:${homeDir}/.nix-profile/bin:/usr/local/bin:/usr/bin:/bin"
+        "PATH=${homeDir}/.local/bin:${homeDir}/.bun/bin:/etc/profiles/per-user/${config.home.username}/bin:${homeDir}/.nix-profile/bin:${pkgs.procps}/bin:${pkgs.util-linux}/bin:/run/current-system/sw/bin:/usr/local/bin:/usr/bin:/bin"
       ];
       NoNewPrivileges = true;
       UMask = "0077";
@@ -123,6 +125,14 @@ lib.mkIf enabled {
       CPUWeight = 20;
       IOWeight = 20;
       CPUQuota = "250%";
+      IOSchedulingClass = "idle";
+      IOAccounting = true;
+      IOReadBandwidthMax = "/ 20M";
+      IOWriteBandwidthMax = "/ 10M";
+      IOReadIOPSMax = "/ 200";
+      IOWriteIOPSMax = "/ 100";
+      MemoryHigh = "12G";
+      MemoryMax = "16G";
     };
     Install = {
       WantedBy = [ "default.target" ];

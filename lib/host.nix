@@ -59,6 +59,9 @@ rec {
   # Desktop machines with GUI - default false, override in named-hosts
   isDesktop = false;
 
+  # Crabbox-only CI worker that runs no agent services; set in named-hosts
+  isCiBox = false;
+
   # Install language server packages
   isDev = true;
 

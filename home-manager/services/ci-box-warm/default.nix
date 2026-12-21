@@ -6,22 +6,10 @@
   ...
 }:
 let
-  inherit (inputs.host) isKamino nodeName;
   homeDir = config.home.homeDirectory;
-  enabled =
-    isKamino
-    && builtins.elem nodeName [
-      "kamino8"
-      "kamino9"
-      "kamino10"
-      "kamino11"
-      "kamino12"
-      "kamino13"
-      "kamino14"
-      "kamino15"
-    ];
+  enabled = inputs.host.isCiBox or false;
   runWarm = pkgs.replaceVars ./run.sh {
-    inherit (pkgs) findutils jq;
+    inherit (pkgs) findutils git jq;
     bunBin = "${homeDir}/.bun/bin/bun";
   };
 in

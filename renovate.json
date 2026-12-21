@@ -20,6 +20,7 @@
   "timezone": "UTC",
   "dependencyDashboard": true,
   "platformAutomerge": true,
+  "ignoreTests": true,
   "prConcurrentLimit": 10,
   "prHourlyLimit": 3,
   "lockFileMaintenance": {

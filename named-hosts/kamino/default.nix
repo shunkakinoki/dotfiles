@@ -23,21 +23,14 @@ let
     k3s = null;
     nodeName = name;
     t3ConnectDisabled = builtins.elem name t3ConnectDisabledHosts;
+    inherit isCiBox;
   };
   # Crabbox static-SSH CI boxes. Tailnet port 22 reaches OpenSSH here because
   # Tailscale SSH sometimes closes a multiplexed session without sending
   # `exit-status`, which fails Crabbox workspace-owner calls closed.
-  ciBoxHosts = [
-    "kamino8"
-    "kamino9"
-    "kamino10"
-    "kamino11"
-    "kamino12"
-    "kamino13"
-    "kamino14"
-    "kamino15"
-  ];
+  inherit (import ./fleet.nix { }) ciBoxHosts;
   isCiBox = builtins.elem name ciBoxHosts;
+  herdrMode = if isCiBox then "disabled" else "enabled";
   tailscaleUpArgs = [
     "--hostname=${name}"
     "--accept-dns=true"
@@ -47,17 +40,7 @@ let
   ++ exitNodeArgs;
   # Crabbox-only CI workers. Activation removes any T3 link and service here
   # and the keepalive timer is not installed, so nothing recreates them.
-  t3ConnectDisabledHosts = [
-    "kamino7"
-    "kamino8"
-    "kamino9"
-    "kamino10"
-    "kamino11"
-    "kamino12"
-    "kamino13"
-    "kamino14"
-    "kamino15"
-  ];
+  t3ConnectDisabledHosts = [ "kamino7" ] ++ ciBoxHosts;
   t3ConnectMode = if host.t3ConnectDisabled then "disabled" else "publish-only";
   tunnelEntries = builtins.fromJSON (builtins.readFile ../../kamino-tunnels.json);
   hostTunnelEntries = builtins.filter (entry: entry.host == name) tunnelEntries;
@@ -263,9 +246,10 @@ inputs.home-manager.lib.homeManagerConfiguration {
         # fresh host can come up with herdr-server enabled yet dead, leaving
         # `herdr agent list` with `server_not_running`. Start it explicitly
         # like the T3 phase does so a worker always answers after activation.
+        # CI boxes still need the phase for its enabled-timer starts.
         home.activation.startKaminoHerdrServer = config.lib.dag.entryAfter [ "startKaminoUserManager" ] ''
           export XDG_RUNTIME_DIR=/run/user/0
-          $DRY_RUN_CMD ${pkgs.bash}/bin/bash ${./activate.sh} start-herdr ${pkgs.systemd}/bin/systemctl
+          $DRY_RUN_CMD ${pkgs.bash}/bin/bash ${./activate.sh} start-herdr ${pkgs.systemd}/bin/systemctl ${herdrMode}
         '';
 
         # The profile path survives bash upgrades and garbage collection, unlike
@@ -275,7 +259,7 @@ inputs.home-manager.lib.homeManagerConfiguration {
           $DRY_RUN_CMD ${pkgs.bash}/bin/bash ${./activate.sh} login-shell ${config.home.profileDirectory}/bin/bash /etc/shells
         '';
 
-        systemd.user.services.herdr-server = {
+        systemd.user.services.herdr-server = lib.mkIf (!isCiBox) {
           Unit = {
             Description = "Herdr headless server";
             # Pane shells and agents live in this unit's cgroup, so restarting it

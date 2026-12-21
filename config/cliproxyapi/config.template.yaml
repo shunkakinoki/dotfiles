@@ -133,10 +133,9 @@ request-retry: 3
 # skipped by this cap still age with the global round.
 max-retry-credentials: 0
 # Maximum cooldown wait in seconds between retry rounds.
-# Set to 0 or below to never wait for credential cooldown.
-# Bounded at 10s so 3 retry rounds stay well under Cloudflare's 100s origin
-# response timeout (HTTP 524) for public clients.
-max-retry-interval: 10
+# Set to 0 or below to never wait for credential cooldown so failover to the
+# next healthy key shard or fallback tier happens immediately (<50ms).
+max-retry-interval: 0
 # When true, disable auth/model cooldown scheduling globally (prevents blackout windows after failure states).
 disable-cooling: false
 # When true, persist per-auth cooldown status as .cds files next to auth files.
@@ -201,7 +200,7 @@ routing:
   # OAuth/Ollama (300), Aliyun (200),
   # Verboo/CommandCode/Surplus (150), OpenRouter (100), OpenCode Go (90), and lower tiers.
   # Failover still rebinds when the bound plan 429s.
-  session-affinity-ttl: "15m"
+  session-affinity-ttl: "1h"
   # When true (default), subagents (child sessions with parent references) inherit and bind
   # to the parent's upstream credential across all providers, maximizing Prompt/KV Cache
   # reuse and minimizing TTFT. Ignored when routing.session-affinity is false.
@@ -282,7 +281,7 @@ nonstream-keepalive-interval: 15
 # Streaming behavior (SSE keep-alives + safe bootstrap retries).
 streaming:
   keepalive-seconds: 15 # Default: 0 (disabled). <= 0 disables keep-alives.
-  bootstrap-retries: 1 # Default: 0 (disabled). Retries before first byte is sent.
+  bootstrap-retries: 4 # Default: 0 (disabled). Retries before first byte is sent.
 # Signature cache validation for thinking blocks (Antigravity/Claude).
 # When true (default), cached signatures are preferred and validated.
 # When false, client signatures are used directly after normalization (bypass mode for testing).
@@ -516,6 +515,74 @@ openai-compatibility:
       - name: "morph-dsv41flash-abliterated"
         alias: "deepseek-v4.1-flash-uncensored"
         force-mapping: true
+  # Boundless inference cluster: generic canonical model IDs route through
+  # CLIProxyAPI session affinity (1h TTL) for maximum KV prefix cache reuse
+  # while failing over cleanly on 429 to lower-priority providers serving the
+  # same model ID. Omitted at render time when BOUNDLESS_API_KEY is unset.
+  - name: "boundless"
+    priority: 303
+    base-url: "https://api.inference.boundless.network/v1"
+    support-prompt-cache-key: true
+    disable-cooling: false
+    request-retry: 0
+    request-scoped-errors:
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
+      - status: 402
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 404
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 410
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 429
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 502
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 503
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 504
+        match-regexr: [".*"]
+        action: "continue"
+    api-key-entries: __BOUNDLESS_API_KEY_ENTRIES__
+    models:
+      - name: "deepseek/deepseek-v4.1-flash-1214"
+        alias: "deepseek-v4.1-flash"
+        force-mapping: true
+      - name: "qwen/qwen4-35b-a3b"
+        alias: "qwen4-35b-a3b"
+        force-mapping: true
+      - name: "z-ai/glm-5.3-flash"
+        alias: "glm-5.3-flash"
+        force-mapping: true
+      - name: "z-ai/glm-5.3"
+        alias: "glm-5.3"
+        force-mapping: true
+      - name: "xiaomi/mimo-v2.6-flash"
+        alias: "mimo-v2.6-flash"
+        force-mapping: true
+      - name: "thinkingmachines/inkling-2-mini"
+        alias: "inkling-2-mini"
+        force-mapping: true
+      - name: "harness-hub/inkling-2-mini-pi-adapted"
+        alias: "inkling-2-mini-pi"
+        force-mapping: true
+      - name: "moonshotai/kimi-k3.1-pro"
+        alias: "kimi-k3.1-pro"
+        force-mapping: true
+      - name: "amazon/ergo"
+        alias: "ergo"
+        force-mapping: true
   # Keyless OpenCode Zen free models over the global proxy; remove when they end.
   - name: "opencode-campaign"
     priority: 302
@@ -538,24 +605,22 @@ openai-compatibility:
         alias: "muse-spark-1.3-contributor-free"
       - name: "jev-1.13-free"
         alias: "jev-1.13-free"
-  # Strict Option-1 cost cap across all Surplus bulk tiers:
-  #   - blended agent cost (98% input @ 50% cache + 2% output) <= $1.00 / 1B
-  #   - worst-case uncached cost (98% input @ 0% cache + 2% output) <= $1.50 / 1B
-  # Exact same-model discount step-down (/min99 -> /min98 -> /min97 -> /min96)
-  # runs strictly ahead of any cross-model fallback, and each model is admitted
-  # only on floors where both caps hold.
+  # Surplus cost rule: worst-case blended price (90% input + 10% output at the
+  # tier's discount floor) must be <= $1.00 / 1B; /min99 is the tightest floor.
+  # Exception: the named over-cap /min99 deep pools listed in MODELS.md stay
+  # routable on /min99 and in the cross-model fallbacks.
+  # Exact same-model step-down (/min99 -> /min98) runs strictly ahead of any
+  # cross-model fallback.
   # Liquid /min99 bulk pool: models with active /min99 sellers keep transient
   # 404/503 dips uncooled so a single no-seller response never blacks out the
-  # provider auth. Pinned to the primary bulk key to eliminate multi-key 404
-  # fanout. Chronically dry or restricted /min99 models (qwen3-next-80b-a3b-instruct,
-  # nvidia-nemotron-3-super-120b, nvidia-nemotron-3-nano-30b-a3b, glm-4.7-flash)
-  # live in surplus-bulk-cooled (below).
+  # provider auth. Chronically dry or restricted /min99 models live in
+  # surplus-bulk-cooled (below).
   - name: "surplus-bulk"
     priority: 305
     prefix: "surplus-bulk"
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
-    disable-cooling: false
+    disable-cooling: true
     request-retry: 0
     request-scoped-errors:
       - status: 400
@@ -574,6 +639,7 @@ openai-compatibility:
           - "Invalid model"
         action: "continue-and-cooldown"
       - status: 402
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 403
         match:
@@ -593,20 +659,36 @@ openai-compatibility:
           - "Invalid model"
         action: "continue-and-cooldown"
       - status: 404
+        match-regexr: [".*"]
         action: "continue"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
         action: "stop"
+      - status: 500
+        match-regexr: [".*"]
+        action: "continue"
       - status: 502
+        match-regexr: [".*"]
         action: "continue"
       - status: 503
+        match:
+          - "minimum_discount_supply_cooldown"
+          - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
+          - "minimum_discount_not_met"
+        action: "continue"
+      - status: 503
+        match-regexr: [".*"]
         action: "continue"
       - status: 504
+        match-regexr: [".*"]
         action: "continue"
     api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     models:
@@ -616,13 +698,17 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "qwen3-coder-30b-a3b-instruct"
         alias: "surplus-bulk"
+      - name: "qwen3-32b"
+        alias: "surplus-bulk"
       - name: "gemma-4-26b-a4b-it"
+        alias: "surplus-bulk"
+      - name: "gemma-4-e2b"
         alias: "surplus-bulk"
       - name: "openai-gpt-oss-20b"
         alias: "surplus-bulk"
       - name: "openai-gpt-oss-safeguard-20b"
         alias: "surplus-bulk"
-      - name: "gemma-4-31b"
+      - name: "gemma-3-27b-it"
         alias: "surplus-bulk"
       - name: "gemma-3-12b-it"
         alias: "surplus-bulk"
@@ -630,7 +716,25 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "ministral-3-8b-instruct"
         alias: "surplus-bulk"
+      - name: "ministral-3-3b-instruct"
+        alias: "surplus-bulk"
       - name: "nvidia-nemotron-nano-9b-v2"
+        alias: "surplus-bulk"
+      - name: "deepseek-v3.2"
+        alias: "surplus-bulk"
+      - name: "qwen-3-8-27b"
+        alias: "surplus-bulk"
+      - name: "nvidia-nemotron-nano-12b-v2"
+        alias: "surplus-bulk"
+      - name: "openai-gpt-oss-safeguard-120b"
+        alias: "surplus-bulk"
+      - name: "palmyra-vision-7b"
+        alias: "surplus-bulk"
+      - name: "qwen3.6-27b"
+        alias: "surplus-bulk"
+      - name: "minimax-m2"
+        alias: "surplus-bulk"
+      - name: "minimax-m2.5"
         alias: "surplus-bulk"
       - name: "openai-gpt-oss-120b"
         alias: "openai-gpt-oss-120b"
@@ -638,33 +742,57 @@ openai-compatibility:
         alias: "qwen3-235b-a22b-2507"
       - name: "qwen3-coder-30b-a3b-instruct"
         alias: "qwen3-coder-30b-a3b-instruct"
+      - name: "qwen3-32b"
+        alias: "qwen3-32b"
       - name: "gemma-4-26b-a4b-it"
         alias: "gemma-4-26b-a4b-it"
+      - name: "gemma-4-e2b"
+        alias: "gemma-4-e2b"
       - name: "openai-gpt-oss-20b"
         alias: "openai-gpt-oss-20b"
       - name: "openai-gpt-oss-safeguard-20b"
         alias: "openai-gpt-oss-safeguard-20b"
-      - name: "gemma-4-31b"
-        alias: "gemma-4-31b"
+      - name: "gemma-3-27b-it"
+        alias: "gemma-3-27b-it"
       - name: "gemma-3-12b-it"
         alias: "gemma-3-12b-it"
       - name: "gemma-3-4b-it"
         alias: "gemma-3-4b-it"
       - name: "ministral-3-8b-instruct"
         alias: "ministral-3-8b-instruct"
+      - name: "ministral-3-3b-instruct"
+        alias: "ministral-3-3b-instruct"
       - name: "voxtral-small-24b-2507"
         alias: "voxtral-small-24b-2507"
       - name: "nvidia-nemotron-nano-9b-v2"
         alias: "nvidia-nemotron-nano-9b-v2"
+      - name: "deepseek-v3.2"
+        alias: "deepseek-v3.2"
+      - name: "qwen-3-8-27b"
+        alias: "qwen-3-8-27b"
+      - name: "nvidia-nemotron-nano-12b-v2"
+        alias: "nvidia-nemotron-nano-12b-v2"
+      - name: "openai-gpt-oss-safeguard-120b"
+        alias: "openai-gpt-oss-safeguard-120b"
+      - name: "palmyra-vision-7b"
+        alias: "palmyra-vision-7b"
+      - name: "qwen3.6-27b"
+        alias: "qwen3.6-27b"
+      - name: "minimax-m2"
+        alias: "minimax-m2"
+      - name: "minimax-m2.5"
+        alias: "minimax-m2.5"
   # Dry/thin /min99 bulk pool: chronically dry or restricted /min99 models cool
-  # down on 404 minimum_discount_not_met so they do not storm, while 503 stays
-  # continue so no-seller responses never black out the provider auth for hours.
+  # down on 404 minimum_discount_not_met/no_healthy_sellers and 503
+  # minimum_discount_supply_cooldown/no_healthy_sellers so they do not storm,
+  # while generic 503 stays continue so transient upstream errors never black
+  # out the provider auth for hours.
   - name: "surplus-bulk-cooled"
     priority: 305
     prefix: "surplus-bulk"
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
-    disable-cooling: false
+    disable-cooling: true
     request-retry: 0
     request-scoped-errors:
       - status: 400
@@ -683,6 +811,7 @@ openai-compatibility:
           - "Invalid model"
         action: "continue-and-cooldown"
       - status: 402
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 403
         match:
@@ -693,24 +822,45 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
           - "no_healthy_trusted_sellers"
+        action: "continue"
+      - status: 404
+        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
           - "Invalid model"
         action: "continue-and-cooldown"
+      - status: 404
+        match-regexr: [".*"]
+        action: "continue"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
         action: "stop"
+      - status: 500
+        match-regexr: [".*"]
+        action: "continue"
       - status: 502
+        match-regexr: [".*"]
         action: "continue"
       - status: 503
+        match:
+          - "minimum_discount_supply_cooldown"
+          - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
+          - "minimum_discount_not_met"
+        action: "continue"
+      - status: 503
+        match-regexr: [".*"]
         action: "continue"
       - status: 504
+        match-regexr: [".*"]
         action: "continue"
     api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     models:
@@ -724,6 +874,8 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "glm-4.7-flash"
         alias: "surplus-bulk"
+      - name: "gemma-4-31b-it"
+        alias: "surplus-bulk"
       - name: "qwen3-coder-next"
         alias: "qwen3-coder-next"
       - name: "qwen3-next-80b-a3b-instruct"
@@ -734,14 +886,20 @@ openai-compatibility:
         alias: "nvidia-nemotron-3-nano-30b-a3b"
       - name: "glm-4.7-flash"
         alias: "glm-4.7-flash"
-  # Only liquid models <= $1.00 / 1B blended agent AND <= $1.50 / 1B worst-case
-  # at /min98/v1. Keep transient 404/503 dips uncooled so no-seller responses
-  # never black out the provider auth.
+      - name: "gemma-4-31b-it"
+        alias: "gemma-4-31b-it"
+      - name: "gemma-4-31b-it"
+        alias: "gemma-4-31b"
+  # Uncooled /min98 step-down strictly for approved models whose agent-blended cost
+  # (98% input at 50% cache read + 2% output) is <= $1.00 / 1B and 0%-cache
+  # (98/2) cost is <= $1.50 / 1B. Transient dry 404s and 503 supply/seller
+  # shortages continue without cooling so /min99 -> /min98 -> /min97 step-down
+  # never cools out the provider auth.
   - name: "surplus-bulk-min98"
     priority: 304
     base-url: "https://api.surplusintelligence.ai/min98/v1"
     support-prompt-cache-key: false
-    disable-cooling: false
+    disable-cooling: true
     request-retry: 0
     request-scoped-errors:
       - status: 400
@@ -760,6 +918,7 @@ openai-compatibility:
           - "Invalid model"
         action: "continue-and-cooldown"
       - status: 402
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 403
         match:
@@ -778,49 +937,79 @@ openai-compatibility:
           - "unknown model"
           - "Invalid model"
         action: "continue-and-cooldown"
+      - status: 404
+        match-regexr: [".*"]
+        action: "continue"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
         action: "stop"
+      - status: 500
+        match-regexr: [".*"]
+        action: "continue"
       - status: 502
+        match-regexr: [".*"]
         action: "continue"
       - status: 503
+        match:
+          - "minimum_discount_supply_cooldown"
+          - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
+          - "minimum_discount_not_met"
+        action: "continue"
+      - status: 503
+        match-regexr: [".*"]
         action: "continue"
       - status: 504
+        match-regexr: [".*"]
         action: "continue"
     api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     models:
-      - name: "openai-gpt-oss-20b"
-        alias: "surplus-bulk"
       - name: "openai-gpt-oss-120b"
         alias: "surplus-bulk"
-      - name: "nvidia-nemotron-nano-9b-v2"
+      - name: "gemma-4-e2b"
         alias: "surplus-bulk"
-      - name: "gemma-3-12b-it"
+      - name: "openai-gpt-oss-20b"
         alias: "surplus-bulk"
       - name: "gemma-3-4b-it"
         alias: "surplus-bulk"
-      - name: "openai-gpt-oss-20b"
-        alias: "openai-gpt-oss-20b"
+      - name: "nvidia-nemotron-nano-9b-v2"
+        alias: "surplus-bulk"
+      - name: "nvidia-nemotron-3-nano-30b-a3b"
+        alias: "surplus-bulk"
+      - name: "glm-4.7-flash"
+        alias: "surplus-bulk"
       - name: "openai-gpt-oss-120b"
         alias: "openai-gpt-oss-120b"
-      - name: "nvidia-nemotron-nano-9b-v2"
-        alias: "nvidia-nemotron-nano-9b-v2"
-      - name: "gemma-3-12b-it"
-        alias: "gemma-3-12b-it"
+      - name: "gemma-4-e2b"
+        alias: "gemma-4-e2b"
+      - name: "openai-gpt-oss-20b"
+        alias: "openai-gpt-oss-20b"
       - name: "gemma-3-4b-it"
         alias: "gemma-3-4b-it"
-  # Only models <= $1.00 / 1B blended agent AND <= $1.50 / 1B worst-case at /min97/v1:
-  # openai-gpt-oss-20b ($0.531/$0.972) and gemma-3-4b-it ($0.716/$1.377).
+      - name: "nvidia-nemotron-nano-9b-v2"
+        alias: "nvidia-nemotron-nano-9b-v2"
+      - name: "nvidia-nemotron-3-nano-30b-a3b"
+        alias: "nvidia-nemotron-3-nano-30b-a3b"
+      - name: "glm-4.7-flash"
+        alias: "glm-4.7-flash"
+  # Uncooled /min97 step-down strictly for approved models whose agent-blended cost
+  # is <= $1.00 / 1B and 0%-cache cost is <= $1.50 / 1B at 3% of list price
+  # (openai-gpt-oss-20b: $0.788 / 1B blended, $0.972 / 1B 0%-cache;
+  # gemma-4-e2b: $0.724 / 1B blended, $1.224 / 1B 0%-cache). Transient dry 404s
+  # and 503 supply/seller shortages continue without cooling so step-down never
+  # cools out the provider auth.
   - name: "surplus-bulk-min97"
     priority: 303
     base-url: "https://api.surplusintelligence.ai/min97/v1"
     support-prompt-cache-key: false
-    disable-cooling: false
+    disable-cooling: true
     request-retry: 0
     request-scoped-errors:
       - status: 400
@@ -839,6 +1028,7 @@ openai-compatibility:
           - "Invalid model"
         action: "continue-and-cooldown"
       - status: 402
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 403
         match:
@@ -857,108 +1047,59 @@ openai-compatibility:
           - "unknown model"
           - "Invalid model"
         action: "continue-and-cooldown"
+      - status: 404
+        match-regexr: [".*"]
+        action: "continue"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
         action: "stop"
+      - status: 500
+        match-regexr: [".*"]
+        action: "continue"
       - status: 502
+        match-regexr: [".*"]
         action: "continue"
       - status: 503
-        action: "continue"
-      - status: 504
-        action: "continue"
-    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
-    models:
-      - name: "openai-gpt-oss-20b"
-        alias: "surplus-bulk"
-      - name: "gemma-3-4b-it"
-        alias: "surplus-bulk"
-      - name: "openai-gpt-oss-20b"
-        alias: "openai-gpt-oss-20b"
-      - name: "gemma-3-4b-it"
-        alias: "gemma-3-4b-it"
-  # Only models <= $1.00 / 1B blended agent AND <= $1.50 / 1B worst-case at /min96/v1:
-  # openai-gpt-oss-20b ($0.708/$1.296).
-  - name: "surplus-bulk-min96"
-    priority: 302
-    base-url: "https://api.surplusintelligence.ai/min96/v1"
-    support-prompt-cache-key: false
-    disable-cooling: false
-    request-retry: 0
-    request-scoped-errors:
-      - status: 400
         match:
-          - "Model is unavailable"
-          - "is deprecated and no longer available"
-          - "Tool call id"
-          - "request_rejected"
-          - "Organization has been restricted"
-        action: "continue"
-      - status: 400
-        match:
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-        action: "continue-and-cooldown"
-      - status: 402
-        action: "continue-and-cooldown"
-      - status: 403
-        match:
-          - "model_not_in_key_scope"
-        action: "continue-and-cooldown"
-      - status: 404
-        match:
-          - "minimum_discount_not_met"
+          - "minimum_discount_supply_cooldown"
           - "no_healthy_sellers"
           - "no_healthy_trusted_sellers"
-        action: "continue"
-      - status: 404
-        match:
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-        action: "continue-and-cooldown"
-      - status: 410
-        action: "continue-and-cooldown"
-      - status: 429
-        action: "continue-and-cooldown"
-      - status: 500
-        match:
-          - "secret_masking_failed"
-        action: "stop"
-      - status: 502
+          - "minimum_discount_not_met"
         action: "continue"
       - status: 503
+        match-regexr: [".*"]
         action: "continue"
       - status: 504
+        match-regexr: [".*"]
         action: "continue"
     api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     models:
-      - name: "openai-gpt-oss-20b"
+      - name: "gemma-4-e2b"
         alias: "surplus-bulk"
       - name: "openai-gpt-oss-20b"
+        alias: "surplus-bulk"
+      - name: "gemma-4-e2b"
+        alias: "gemma-4-e2b"
+      - name: "openai-gpt-oss-20b"
         alias: "openai-gpt-oss-20b"
-  # Cross-model fallbacks run strictly below same-model step-down (<= 295) and
-  # strictly obey both <= $1.00 / 1B agent and <= $1.50 / 1B worst-case caps:
-  # - /min99 qwen3-235b-a22b-2507 ($0.686 agent / $1.238 worst) and
-  #   qwen3-coder-30b-a3b-instruct ($0.627 agent / $1.166 worst) stay uncooled on
-  #   the primary bulk key so transient dips never black out the provider auth;
-  #   thinner /min99 pools (nvidia-nemotron-3-super-120b, qwen3-next-80b-a3b-instruct)
-  #   cool on dry 404s only and never cool on 503. gpt-6-luna is excluded from all
-  #   Surplus bulk tiers and served exclusively via Codex OAuth.
-  # - /min98 openai-gpt-oss-120b ($0.81 agent / $1.49 worst) strictly for low-tier
-  #   non-coding aliases only (zero coding downgrades).
+  # Cross-model /min99 fallback strictly below same-model step-down (<= 295).
+  # Disabled while live /min99 sellers for qwen3-235b-a22b-2507 are dry so
+  # failed bulk requests do not amplify 503 RPM against the shared Surplus
+  # account rate limit. gpt-6-luna is excluded from all Surplus bulk tiers and
+  # served exclusively via Codex OAuth.
   - name: "surplus-bulk-fallback"
     priority: 295
+    disabled: true
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: false
-    disable-cooling: false
+    disable-cooling: true
     request-retry: 0
     request-scoped-errors:
       - status: 400
@@ -980,6 +1121,7 @@ openai-compatibility:
           - "Invalid model"
         action: "continue-and-cooldown"
       - status: 402
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 403
         match:
@@ -999,20 +1141,36 @@ openai-compatibility:
           - "Invalid model"
         action: "continue-and-cooldown"
       - status: 404
+        match-regexr: [".*"]
         action: "continue"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
         action: "stop"
+      - status: 500
+        match-regexr: [".*"]
+        action: "continue"
       - status: 502
+        match-regexr: [".*"]
         action: "continue"
       - status: 503
+        match:
+          - "minimum_discount_supply_cooldown"
+          - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
+          - "minimum_discount_not_met"
+        action: "continue"
+      - status: 503
+        match-regexr: [".*"]
         action: "continue"
       - status: 504
+        match-regexr: [".*"]
         action: "continue"
     api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     models:
@@ -1022,6 +1180,8 @@ openai-compatibility:
         alias: "qwen3-coder-next"
       - name: "qwen3-235b-a22b-2507"
         alias: "qwen3-coder-30b-a3b-instruct"
+      - name: "qwen3-235b-a22b-2507"
+        alias: "qwen3-32b"
       - name: "qwen3-235b-a22b-2507"
         alias: "qwen3-next-80b-a3b-instruct"
       - name: "qwen3-235b-a22b-2507"
@@ -1035,7 +1195,13 @@ openai-compatibility:
       - name: "qwen3-235b-a22b-2507"
         alias: "openai-gpt-oss-safeguard-20b"
       - name: "qwen3-235b-a22b-2507"
+        alias: "gemma-4-31b-it"
+      - name: "qwen3-235b-a22b-2507"
         alias: "gemma-4-31b"
+      - name: "qwen3-235b-a22b-2507"
+        alias: "gemma-4-e2b"
+      - name: "qwen3-235b-a22b-2507"
+        alias: "gemma-3-27b-it"
       - name: "qwen3-235b-a22b-2507"
         alias: "gemma-3-12b-it"
       - name: "qwen3-235b-a22b-2507"
@@ -1043,373 +1209,33 @@ openai-compatibility:
       - name: "qwen3-235b-a22b-2507"
         alias: "ministral-3-8b-instruct"
       - name: "qwen3-235b-a22b-2507"
+        alias: "ministral-3-3b-instruct"
+      - name: "qwen3-235b-a22b-2507"
         alias: "voxtral-small-24b-2507"
       - name: "qwen3-235b-a22b-2507"
         alias: "nvidia-nemotron-nano-9b-v2"
       - name: "qwen3-235b-a22b-2507"
         alias: "glm-4.7-flash"
-  - name: "surplus-bulk-fallback-2"
-    priority: 294
-    base-url: "https://api.surplusintelligence.ai/min99/v1"
-    support-prompt-cache-key: false
-    disable-cooling: false
-    request-retry: 0
-    request-scoped-errors:
-      - status: 400
-        match:
-          - "Model is unavailable"
-          - "is deprecated and no longer available"
-          - "Tool call id"
-          - "context_length_exceeded"
-          - "maximum context length"
-          - "max_tokens is too large"
-          - "request_rejected"
-          - "Organization has been restricted"
-        action: "continue"
-      - status: 400
-        match:
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-        action: "continue-and-cooldown"
-      - status: 402
-        action: "continue-and-cooldown"
-      - status: 403
-        match:
-          - "model_not_in_key_scope"
-        action: "continue-and-cooldown"
-      - status: 404
-        match:
-          - "minimum_discount_not_met"
-          - "no_healthy_sellers"
-          - "no_healthy_trusted_sellers"
-        action: "continue"
-      - status: 404
-        match:
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-        action: "continue-and-cooldown"
-      - status: 404
-        action: "continue"
-      - status: 410
-        action: "continue-and-cooldown"
-      - status: 429
-        action: "continue-and-cooldown"
-      - status: 500
-        match:
-          - "secret_masking_failed"
-        action: "stop"
-      - status: 502
-        action: "continue"
-      - status: 503
-        action: "continue"
-      - status: 504
-        action: "continue"
-    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
-    models:
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "openai-gpt-oss-120b"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "qwen3-235b-a22b-2507"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "qwen3-coder-next"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "qwen3-next-80b-a3b-instruct"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "nvidia-nemotron-3-super-120b"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "nvidia-nemotron-3-nano-30b-a3b"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "gemma-4-26b-a4b-it"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "openai-gpt-oss-20b"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "openai-gpt-oss-safeguard-20b"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "gemma-4-31b"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "gemma-3-12b-it"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "gemma-3-4b-it"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "ministral-3-8b-instruct"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "voxtral-small-24b-2507"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "nvidia-nemotron-nano-9b-v2"
-      - name: "qwen3-coder-30b-a3b-instruct"
-        alias: "glm-4.7-flash"
-  - name: "surplus-bulk-fallback-3"
-    priority: 293
-    base-url: "https://api.surplusintelligence.ai/min99/v1"
-    support-prompt-cache-key: false
-    disable-cooling: false
-    request-retry: 0
-    request-scoped-errors:
-      - status: 400
-        match:
-          - "Model is unavailable"
-          - "is deprecated and no longer available"
-          - "Tool call id"
-          - "context_length_exceeded"
-          - "maximum context length"
-          - "max_tokens is too large"
-          - "request_rejected"
-          - "Organization has been restricted"
-        action: "continue"
-      - status: 400
-        match:
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-        action: "continue-and-cooldown"
-      - status: 402
-        action: "continue-and-cooldown"
-      - status: 403
-        match:
-          - "model_not_in_key_scope"
-        action: "continue-and-cooldown"
-      - status: 404
-        match:
-          - "minimum_discount_not_met"
-          - "no_healthy_sellers"
-          - "no_healthy_trusted_sellers"
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-        action: "continue-and-cooldown"
-      - status: 410
-        action: "continue-and-cooldown"
-      - status: 429
-        action: "continue-and-cooldown"
-      - status: 500
-        match:
-          - "secret_masking_failed"
-        action: "stop"
-      - status: 502
-        action: "continue"
-      - status: 503
-        action: "continue"
-      - status: 504
-        action: "continue"
-    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
-    models:
-      - name: "nvidia-nemotron-3-super-120b"
-        alias: "openai-gpt-oss-120b"
-      - name: "nvidia-nemotron-3-super-120b"
-        alias: "qwen3-235b-a22b-2507"
-      - name: "nvidia-nemotron-3-super-120b"
-        alias: "qwen3-coder-next"
-      - name: "nvidia-nemotron-3-super-120b"
-        alias: "qwen3-coder-30b-a3b-instruct"
-      - name: "nvidia-nemotron-3-super-120b"
-        alias: "qwen3-next-80b-a3b-instruct"
-      - name: "nvidia-nemotron-3-super-120b"
-        alias: "nvidia-nemotron-3-nano-30b-a3b"
-      - name: "nvidia-nemotron-3-super-120b"
-        alias: "gemma-4-26b-a4b-it"
-      - name: "nvidia-nemotron-3-super-120b"
-        alias: "openai-gpt-oss-20b"
-      - name: "nvidia-nemotron-3-super-120b"
-        alias: "openai-gpt-oss-safeguard-20b"
-      - name: "nvidia-nemotron-3-super-120b"
-        alias: "gemma-4-31b"
-      - name: "nvidia-nemotron-3-super-120b"
-        alias: "gemma-3-12b-it"
-      - name: "nvidia-nemotron-3-super-120b"
-        alias: "gemma-3-4b-it"
-      - name: "nvidia-nemotron-3-super-120b"
-        alias: "ministral-3-8b-instruct"
-      - name: "nvidia-nemotron-3-super-120b"
-        alias: "voxtral-small-24b-2507"
-      - name: "nvidia-nemotron-3-super-120b"
-        alias: "nvidia-nemotron-nano-9b-v2"
-      - name: "nvidia-nemotron-3-super-120b"
-        alias: "glm-4.7-flash"
-  - name: "surplus-bulk-fallback-4"
-    priority: 292
-    base-url: "https://api.surplusintelligence.ai/min99/v1"
-    support-prompt-cache-key: false
-    disable-cooling: false
-    request-retry: 0
-    request-scoped-errors:
-      - status: 400
-        match:
-          - "Model is unavailable"
-          - "is deprecated and no longer available"
-          - "Tool call id"
-          - "context_length_exceeded"
-          - "maximum context length"
-          - "max_tokens is too large"
-          - "request_rejected"
-          - "Organization has been restricted"
-        action: "continue"
-      - status: 400
-        match:
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-        action: "continue-and-cooldown"
-      - status: 402
-        action: "continue-and-cooldown"
-      - status: 403
-        match:
-          - "model_not_in_key_scope"
-        action: "continue-and-cooldown"
-      - status: 404
-        match:
-          - "minimum_discount_not_met"
-          - "no_healthy_sellers"
-          - "no_healthy_trusted_sellers"
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-        action: "continue-and-cooldown"
-      - status: 410
-        action: "continue-and-cooldown"
-      - status: 429
-        action: "continue-and-cooldown"
-      - status: 500
-        match:
-          - "secret_masking_failed"
-        action: "stop"
-      - status: 502
-        action: "continue"
-      - status: 503
-        action: "continue"
-      - status: 504
-        action: "continue"
-    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
-    models:
-      - name: "qwen3-next-80b-a3b-instruct"
-        alias: "openai-gpt-oss-120b"
-      - name: "qwen3-next-80b-a3b-instruct"
-        alias: "qwen3-235b-a22b-2507"
-      - name: "qwen3-next-80b-a3b-instruct"
-        alias: "qwen3-coder-next"
-      - name: "qwen3-next-80b-a3b-instruct"
-        alias: "qwen3-coder-30b-a3b-instruct"
-      - name: "qwen3-next-80b-a3b-instruct"
-        alias: "nvidia-nemotron-3-super-120b"
-      - name: "qwen3-next-80b-a3b-instruct"
-        alias: "nvidia-nemotron-3-nano-30b-a3b"
-      - name: "qwen3-next-80b-a3b-instruct"
-        alias: "gemma-4-26b-a4b-it"
-      - name: "qwen3-next-80b-a3b-instruct"
-        alias: "openai-gpt-oss-20b"
-      - name: "qwen3-next-80b-a3b-instruct"
-        alias: "openai-gpt-oss-safeguard-20b"
-      - name: "qwen3-next-80b-a3b-instruct"
-        alias: "gemma-4-31b"
-      - name: "qwen3-next-80b-a3b-instruct"
-        alias: "gemma-3-12b-it"
-      - name: "qwen3-next-80b-a3b-instruct"
-        alias: "gemma-3-4b-it"
-      - name: "qwen3-next-80b-a3b-instruct"
-        alias: "ministral-3-8b-instruct"
-      - name: "qwen3-next-80b-a3b-instruct"
-        alias: "voxtral-small-24b-2507"
-      - name: "qwen3-next-80b-a3b-instruct"
-        alias: "nvidia-nemotron-nano-9b-v2"
-      - name: "qwen3-next-80b-a3b-instruct"
-        alias: "glm-4.7-flash"
-  - name: "surplus-bulk-min98-fallback-2"
-    priority: 291
-    base-url: "https://api.surplusintelligence.ai/min98/v1"
-    support-prompt-cache-key: false
-    disable-cooling: false
-    request-retry: 0
-    request-scoped-errors:
-      - status: 400
-        match:
-          - "Model is unavailable"
-          - "is deprecated and no longer available"
-          - "Tool call id"
-          - "context_length_exceeded"
-          - "maximum context length"
-          - "max_tokens is too large"
-          - "request_rejected"
-          - "Organization has been restricted"
-        action: "continue"
-      - status: 400
-        match:
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-        action: "continue-and-cooldown"
-      - status: 402
-        action: "continue-and-cooldown"
-      - status: 403
-        match:
-          - "model_not_in_key_scope"
-        action: "continue-and-cooldown"
-      - status: 404
-        match:
-          - "minimum_discount_not_met"
-          - "no_healthy_sellers"
-          - "no_healthy_trusted_sellers"
-        action: "continue"
-      - status: 404
-        match:
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-        action: "continue-and-cooldown"
-      - status: 410
-        action: "continue-and-cooldown"
-      - status: 429
-        action: "continue-and-cooldown"
-      - status: 500
-        match:
-          - "secret_masking_failed"
-        action: "stop"
-      - status: 502
-        action: "continue"
-      - status: 503
-        action: "continue"
-      - status: 504
-        action: "continue"
-    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
-    models:
-      - name: "openai-gpt-oss-120b"
-        alias: "openai-gpt-oss-20b"
-      - name: "openai-gpt-oss-120b"
-        alias: "openai-gpt-oss-safeguard-20b"
-      - name: "openai-gpt-oss-120b"
-        alias: "gemma-4-31b"
-      - name: "openai-gpt-oss-120b"
-        alias: "gemma-4-26b-a4b-it"
-      - name: "openai-gpt-oss-120b"
-        alias: "gemma-3-12b-it"
-      - name: "openai-gpt-oss-120b"
-        alias: "gemma-3-4b-it"
-      - name: "openai-gpt-oss-120b"
-        alias: "glm-4.7-flash"
-      - name: "openai-gpt-oss-120b"
-        alias: "nvidia-nemotron-3-nano-30b-a3b"
-      - name: "openai-gpt-oss-120b"
-        alias: "nvidia-nemotron-nano-9b-v2"
-      - name: "openai-gpt-oss-120b"
-        alias: "ministral-3-8b-instruct"
-      - name: "openai-gpt-oss-120b"
-        alias: "voxtral-small-24b-2507"
+      - name: "qwen3-235b-a22b-2507"
+        alias: "deepseek-v3.2"
+      - name: "qwen3-235b-a22b-2507"
+        alias: "qwen-3-8-27b"
+      - name: "qwen3-235b-a22b-2507"
+        alias: "nvidia-nemotron-nano-12b-v2"
+      - name: "qwen3-235b-a22b-2507"
+        alias: "openai-gpt-oss-safeguard-120b"
+      - name: "qwen3-235b-a22b-2507"
+        alias: "palmyra-vision-7b"
+      - name: "qwen3-235b-a22b-2507"
+        alias: "qwen3.6-27b"
+      - name: "qwen3-235b-a22b-2507"
+        alias: "minimax-m2"
+      - name: "qwen3-235b-a22b-2507"
+        alias: "minimax-m2.5"
   # Split from "surplus" so DeepSeek can outrank the OAuth tier (pinned to 300)
-  # without also moving gpt-6-luna off Codex OAuth. Enforces /min99/v1 on
-  # Option-1-safe upstream IDs (deepseek-v4.1-flash-1214 = $0.610 / $1.100,
-  # deepseek-v4-flash = $0.691 / $1.328) so bursts spill to flat-rate tiers
-  # (ollama-cloud, aliyun) and $0 free tiers instead of violating the Option-1 cap.
-  # Disabled while live /min99 sellers for both upstream DeepSeek IDs are dry
-  # (~75% max discount), avoiding multi-key 503 loops ahead of the healthy
-  # /min99 bulk fallbacks.
+  # without also moving gpt-6-luna off Codex OAuth. Disabled while live /min99
+  # sellers for both upstream DeepSeek IDs are dry (~75% max discount),
+  # avoiding multi-key 503 loops ahead of the healthy /min99 bulk fallbacks.
   - name: "surplus-deepseek"
     priority: 301
     disabled: true
@@ -1441,6 +1267,7 @@ openai-compatibility:
           - "Invalid model"
         action: "continue-and-cooldown"
       - status: 402
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 403
         match:
@@ -1457,18 +1284,26 @@ openai-compatibility:
           - "Invalid model"
         action: "continue-and-cooldown"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
         action: "stop"
+      - status: 500
+        match-regexr: [".*"]
+        action: "continue"
       - status: 502
+        match-regexr: [".*"]
         action: "continue"
       - status: 503
+        match-regexr: [".*"]
         action: "continue"
       - status: 504
+        match-regexr: [".*"]
         action: "continue"
     api-key-entries: __SURPLUS_DEEPSEEK_API_KEY_ENTRIES__
     models:
@@ -1493,8 +1328,10 @@ openai-compatibility:
         match: ["Model is unavailable"]
         action: "continue-and-cooldown"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
     api-key-entries: __NVIDIA_API_KEY_ENTRIES__
     models: []
@@ -1512,6 +1349,7 @@ openai-compatibility:
         match: ["Model is unavailable", "Upstream request failed: Model is unavailable"]
         action: "continue-and-cooldown"
       - status: 401
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
     # OpenCode Go rejects requests without a conversation header. Resolve the
     # canonical session from every client (opencode, Claude Code, Codex, ...)
@@ -1537,6 +1375,7 @@ openai-compatibility:
         match: ["Model is unavailable"]
         action: "continue-and-cooldown"
       - status: 402
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
     api-key-entries: __OLLAMA_API_KEY_ENTRIES__
     models:
@@ -1579,14 +1418,24 @@ openai-compatibility:
         match: ["Model is unavailable"]
         action: "continue-and-cooldown"
       - status: 401
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 402
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 403
+        match:
+          - "Request blocked by content filter"
+          - "exceeds maximum size for content filtering"
+        action: "stop"
+      - status: 403
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 502
         match:
@@ -1595,10 +1444,13 @@ openai-compatibility:
           - "\"code\":402"
         action: "continue-and-cooldown"
       - status: 502
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 503
+        match-regexr: [".*"]
         action: "continue"
       - status: 504
+        match-regexr: [".*"]
         action: "continue"
     api-key-entries:
       - api-key: "__OPENROUTER_BYOK_API_KEY__"
@@ -1619,6 +1471,7 @@ openai-compatibility:
         match: ["Model is unavailable"]
         action: "continue-and-cooldown"
       - status: 401
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
     api-key-entries:
       - api-key: "__VERBOO_API_KEY__"
@@ -1641,6 +1494,7 @@ openai-compatibility:
         match: ["Model is unavailable"]
         action: "continue-and-cooldown"
       - status: 401
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
     api-key-entries:
       - api-key: "__COMMANDCODE_API_KEY__"
@@ -1675,6 +1529,7 @@ openai-compatibility:
           - "Invalid model"
         action: "continue-and-cooldown"
       - status: 402
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 403
         match:
@@ -1691,18 +1546,26 @@ openai-compatibility:
           - "Invalid model"
         action: "continue-and-cooldown"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
         action: "stop"
+      - status: 500
+        match-regexr: [".*"]
+        action: "continue"
       - status: 502
+        match-regexr: [".*"]
         action: "continue"
       - status: 503
+        match-regexr: [".*"]
         action: "continue"
       - status: 504
+        match-regexr: [".*"]
         action: "continue"
     api-key-entries: __SURPLUS_API_KEY_ENTRIES__
     # Unfloored Surplus /v1 is restricted strictly to the explicit uncensored
@@ -1730,10 +1593,8 @@ openai-compatibility:
         alias: "deepseek-v4.1-flash-uncensored"
         force-mapping: true
   # Dedicated Surplus spillover for DeepSeek aliases once the Surplus DeepSeek
-  # routes and flat-rate DeepSeek providers are exhausted.
-  # Strictly <= $1.00 / 1B agent and <= $1.50 / 1B worst-case: /min99
-  # qwen3-235b-a22b-2507 ($0.686 agent / $1.238 worst); zero /min98 or /min95
-  # coding fallbacks, uncooled on transient 404/503 dips on the primary bulk key.
+  # routes and flat-rate DeepSeek providers are exhausted; single cooled
+  # /min99 hop with primary key and zero retries so dry floors cannot amplify.
   - name: "surplus-deepseek-bulk-fallback"
     priority: 134
     base-url: "https://api.surplusintelligence.ai/min99/v1"
@@ -1760,6 +1621,7 @@ openai-compatibility:
           - "Invalid model"
         action: "continue-and-cooldown"
       - status: 402
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 403
         match:
@@ -1770,135 +1632,103 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
           - "no_healthy_trusted_sellers"
-        action: "continue"
-      - status: 404
-        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
           - "Invalid model"
         action: "continue-and-cooldown"
-      - status: 404
-        action: "continue"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
         action: "stop"
+      - status: 500
+        match-regexr: [".*"]
+        action: "continue"
       - status: 502
+        match-regexr: [".*"]
         action: "continue"
       - status: 503
-        action: "continue"
-      - status: 504
-        action: "continue"
-    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
-    models:
-      - name: "qwen3-235b-a22b-2507"
-        alias: "deepseek-v4.1-flash-1017"
-      - name: "qwen3-235b-a22b-2507"
-        alias: "deepseek-v4.1-flash"
-      - name: "qwen3-235b-a22b-2507"
-        alias: "deepseek-v4-flash"
-  - name: "surplus-deepseek-bulk-fallback-2"
-    priority: 133
-    base-url: "https://api.surplusintelligence.ai/min99/v1"
-    support-prompt-cache-key: false
-    disable-cooling: false
-    request-retry: 0
-    request-scoped-errors:
-      - status: 400
         match:
-          - "Model is unavailable"
-          - "is deprecated and no longer available"
-          - "Tool call id"
-          - "context_length_exceeded"
-          - "maximum context length"
-          - "max_tokens is too large"
-          - "request_rejected"
-          - "Organization has been restricted"
-        action: "continue"
-      - status: 400
-        match:
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
+          - "minimum_discount_supply_cooldown"
         action: "continue-and-cooldown"
-      - status: 402
-        action: "continue-and-cooldown"
-      - status: 403
+      - status: 503
         match:
-          - "model_not_in_key_scope"
-        action: "continue-and-cooldown"
-      - status: 404
-        match:
-          - "minimum_discount_not_met"
+          - "minimum_discount_supply_cooldown"
           - "no_healthy_sellers"
           - "no_healthy_trusted_sellers"
-        action: "continue"
-      - status: 404
-        match:
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-        action: "continue-and-cooldown"
-      - status: 404
-        action: "continue"
-      - status: 410
-        action: "continue-and-cooldown"
-      - status: 429
-        action: "continue-and-cooldown"
-      - status: 500
-        match:
-          - "secret_masking_failed"
-        action: "stop"
-      - status: 502
+          - "minimum_discount_not_met"
         action: "continue"
       - status: 503
+        match-regexr: [".*"]
         action: "continue"
       - status: 504
+        match-regexr: [".*"]
         action: "continue"
     api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
     models:
-      - name: "qwen3-coder-30b-a3b-instruct"
+      - name: "openai-gpt-oss-120b"
         alias: "deepseek-v4.1-flash-1017"
-      - name: "qwen3-coder-30b-a3b-instruct"
+      - name: "openai-gpt-oss-120b"
         alias: "deepseek-v4.1-flash"
-      - name: "qwen3-coder-30b-a3b-instruct"
+      - name: "openai-gpt-oss-120b"
         alias: "deepseek-v4-flash"
   # Ordered $0/$0 OpenRouter NVIDIA free tiers (1M context flagship first).
   # Separate provider entries isolate per-model cooldowns from each other and
-  # from paid OpenRouter routes; 403, 410, and 429 cool down cleanly so rate-limited
-  # or retired upstreams do not storm. Bulk and DeepSeek $0 spillover stays single-tier
-  # on openrouter-free so Surplus dips do not multiply hits on the shared BYOK key.
+  # from paid OpenRouter routes; 410 and 429 cool down cleanly so rate-limited
+  # or retired upstreams do not storm, while matcher-backed 403 rules stop
+  # content-filter/max-size blocks and continue other 403s without cooling
+  # (CLIProxyAPI drops rules without match/match-regexr). Bulk and DeepSeek $0
+  # spillover stays single-tier on openrouter-free so Surplus dips do not
+  # multiply hits on the shared BYOK key.
   # Disabled: upstream returns recurring 429 rate limits and 502 timeouts.
   - name: "openrouter-free"
     priority: 104
     disabled: true
     base-url: "__OPENROUTER_BASE_URL__"
     support-prompt-cache-key: true
+    disable-cooling: false
     request-retry: 0
     request-scoped-errors:
       - status: 400
-        match: ["Model is unavailable"]
+        match:
+          - "Model is unavailable"
+          - "DEGRADED function cannot be invoked"
+          - "DEGRADED function"
         action: "continue-and-cooldown"
       - status: 403
-        action: "continue-and-cooldown"
+        match:
+          - "Request blocked by content filter"
+          - "exceeds maximum size for content filtering"
+        action: "stop"
+      - status: 403
+        match-regexr: [".*"]
+        action: "continue"
       - status: 404
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match: ["free-models-per-day-high-balance", "Too Many Requests"]
+        action: "continue-and-cooldown"
+      - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 502
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 503
+        match-regexr: [".*"]
         action: "continue"
       - status: 504
+        match-regexr: [".*"]
         action: "continue"
     api-key-entries:
       - api-key: "__OPENROUTER_API_KEY__"
@@ -1908,12 +1738,10 @@ openai-compatibility:
         alias: "priority:free"
       - name: "nvidia/nemotron-3-ultra-550b-a55b:free"
         alias: "free"
-      # Last-resort $0 failover for Surplus bulk routes when every /min99/v1,
-      # /min98/v1, and /min95/v1 bulk seller dips (404/502/503/402).
+      # Last-resort $0 failover for Surplus bulk routes when every /min99/v1 and
+      # /min98/v1 bulk seller dips (404/502/503/402).
       - name: "nvidia/nemotron-3-ultra-550b-a55b:free"
         alias: "surplus-bulk"
-      - name: "nvidia/nemotron-3-ultra-550b-a55b:free"
-        alias: "qwen-3-8-27b"
       - name: "nvidia/nemotron-3-ultra-550b-a55b:free"
         alias: "openai-gpt-oss-120b"
       - name: "nvidia/nemotron-3-ultra-550b-a55b:free"
@@ -1980,24 +1808,43 @@ openai-compatibility:
     disabled: true
     base-url: "__OPENROUTER_BASE_URL__"
     support-prompt-cache-key: true
+    disable-cooling: false
     request-retry: 0
     request-scoped-errors:
       - status: 400
-        match: ["Model is unavailable"]
+        match:
+          - "Model is unavailable"
+          - "DEGRADED function cannot be invoked"
+          - "DEGRADED function"
         action: "continue-and-cooldown"
       - status: 403
-        action: "continue-and-cooldown"
+        match:
+          - "Request blocked by content filter"
+          - "exceeds maximum size for content filtering"
+        action: "stop"
+      - status: 403
+        match-regexr: [".*"]
+        action: "continue"
       - status: 404
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match: ["free-models-per-day-high-balance", "Too Many Requests"]
+        action: "continue-and-cooldown"
+      - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 502
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 503
+        match-regexr: [".*"]
         action: "continue"
       - status: 504
+        match-regexr: [".*"]
         action: "continue"
     api-key-entries:
       - api-key: "__OPENROUTER_API_KEY__"
@@ -2011,24 +1858,49 @@ openai-compatibility:
     priority: 102
     base-url: "__OPENROUTER_BASE_URL__"
     support-prompt-cache-key: true
+    disable-cooling: true
     request-retry: 0
     request-scoped-errors:
       - status: 400
-        match: ["Model is unavailable"]
+        match:
+          - "Model is unavailable"
+          - "DEGRADED function cannot be invoked"
+          - "DEGRADED function"
+        action: "continue-and-cooldown"
+      - status: 401
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 402
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 403
-        action: "continue-and-cooldown"
+        match:
+          - "Request blocked by content filter"
+          - "exceeds maximum size for content filtering"
+        action: "stop"
+      - status: 403
+        match-regexr: [".*"]
+        action: "continue"
       - status: 404
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
-        action: "continue-and-cooldown"
+        match: ["free-models-per-day-high-balance", "Too Many Requests"]
+        action: "continue"
+      - status: 429
+        match-regexr: [".*"]
+        action: "continue"
       - status: 502
-        action: "continue-and-cooldown"
+        match-regexr: [".*"]
+        action: "continue"
       - status: 503
+        match-regexr: [".*"]
         action: "continue"
       - status: 504
+        match-regexr: [".*"]
         action: "continue"
     api-key-entries:
       - api-key: "__OPENROUTER_API_KEY__"
@@ -2045,24 +1917,43 @@ openai-compatibility:
     disabled: true
     base-url: "__OPENROUTER_BASE_URL__"
     support-prompt-cache-key: true
+    disable-cooling: false
     request-retry: 0
     request-scoped-errors:
       - status: 400
-        match: ["Model is unavailable"]
+        match:
+          - "Model is unavailable"
+          - "DEGRADED function cannot be invoked"
+          - "DEGRADED function"
         action: "continue-and-cooldown"
       - status: 403
-        action: "continue-and-cooldown"
+        match:
+          - "Request blocked by content filter"
+          - "exceeds maximum size for content filtering"
+        action: "stop"
+      - status: 403
+        match-regexr: [".*"]
+        action: "continue"
       - status: 404
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match: ["free-models-per-day-high-balance", "Too Many Requests"]
+        action: "continue-and-cooldown"
+      - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 502
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 503
+        match-regexr: [".*"]
         action: "continue"
       - status: 504
+        match-regexr: [".*"]
         action: "continue"
     api-key-entries:
       - api-key: "__OPENROUTER_API_KEY__"
@@ -2083,12 +1974,21 @@ openai-compatibility:
         match: ["Model is unavailable"]
         action: "continue-and-cooldown"
       - status: 402
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 403
+        match:
+          - "Request blocked by content filter"
+          - "exceeds maximum size for content filtering"
+        action: "stop"
+      - status: 403
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 502
         match:
@@ -2097,10 +1997,13 @@ openai-compatibility:
           - "\"code\":402"
         action: "continue-and-cooldown"
       - status: 502
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 503
+        match-regexr: [".*"]
         action: "continue"
       - status: 504
+        match-regexr: [".*"]
         action: "continue"
     api-key-entries:
       - api-key: "__OPENROUTER_API_KEY__"
@@ -2119,18 +2022,25 @@ openai-compatibility:
         match: ["Model is unavailable"]
         action: "continue-and-cooldown"
       - status: 401
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 403
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 404
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 502
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 503
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
     api-key-entries: __FREELLMAPI_API_KEY_ENTRIES__
     models:
@@ -2138,8 +2048,6 @@ openai-compatibility:
         alias: "free"
       - name: "auto:smart"
         alias: "surplus-bulk"
-      - name: "auto:smart"
-        alias: "qwen-3-8-27b"
       - name: "auto:smart"
         alias: "openai-gpt-oss-120b"
       - name: "auto:smart"
@@ -2209,18 +2117,25 @@ openai-compatibility:
         match: ["Model is unavailable"]
         action: "continue-and-cooldown"
       - status: 401
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 403
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 404
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 429
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 502
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 503
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
     api-key-entries: __FREELLMAPI_API_KEY_ENTRIES__
     models:
@@ -2228,8 +2143,6 @@ openai-compatibility:
         alias: "free"
       - name: "auto:balanced"
         alias: "surplus-bulk"
-      - name: "auto:balanced"
-        alias: "qwen-3-8-27b"
       - name: "auto:balanced"
         alias: "openai-gpt-oss-120b"
       - name: "auto:balanced"
@@ -2288,37 +2201,381 @@ openai-compatibility:
         alias: "deepseek-v4.1-flash"
       - name: "auto:balanced"
         alias: "deepseek-v4-flash"
-  # Isolated last-resort openrouter/free router fallback when all 4 explicit
-  # NVIDIA :free tiers fail. Separate auth prevents upstream model 403/429/502
-  # from poisoning paid openrouter or the NVIDIA free tiers; never serves priority:free.
-  - name: "openrouter-free-fallback"
-    priority: 95
-    base-url: "__OPENROUTER_BASE_URL__"
-    support-prompt-cache-key: true
+  # Direct $0 NVIDIA NIM pool for the `free` alias, giving `free` drought
+  # overflow independent non-OpenRouter per-model RPM buckets strictly below
+  # Surplus (305/304/303), openrouter-free* (104-101), and FreeLLMAPI (98-97).
+  # High-fill fast NIM models (`nvidia-free-3` 96, `nvidia-free-4` 95,
+  # `nvidia-free-2` 94, `nvidia-free-5` 93) serve ahead of daily-capped
+  # `openrouter-free-fallback` (92), while rate-limited `nvidia-free` (91) sits
+  # at the tail of the NIM tier. Separate provider entries isolate per-model
+  # cooldowns; payload.filter strips OpenRouter/non-NIM parameters (`provider`,
+  # `prompt_cache_key`, `reasoning`, `include_reasoning`, `route`, `transforms`,
+  # `usage`) after payload.override runs, and HTTP 422 content-safety-screening
+  # plus transient 429/500/502/503/504/529 errors continue without cooling so
+  # overload bursts fail over cleanly to healthy sibling `$0` pools.
+  - name: "nvidia-free-3"
+    priority: 96
+    base-url: "https://integrate.api.nvidia.com/v1"
+    support-prompt-cache-key: false
+    disable-cooling: true
     request-retry: 0
     request-scoped-errors:
       - status: 400
-        match: ["Model is unavailable"]
+        match:
+          - "Model is unavailable"
+          - "DEGRADED function cannot be invoked"
+          - "DEGRADED function"
+        action: "continue-and-cooldown"
+      - status: 401
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 402
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 403
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 404
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
       - status: 410
+        match-regexr: [".*"]
         action: "continue-and-cooldown"
+      - status: 422
+        match:
+          - "input rejected by content safety screening"
+          - "content safety screening"
+        action: "continue"
       - status: 429
-        action: "continue-and-cooldown"
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 500
+        match-regexr: [".*"]
+        action: "continue"
       - status: 502
-        action: "continue-and-cooldown"
+        match-regexr: [".*"]
+        action: "continue"
       - status: 503
+        match-regexr: [".*"]
         action: "continue"
       - status: 504
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 529
+        match-regexr: [".*"]
+        action: "continue"
+    api-key-entries: __NVIDIA_API_KEY_ENTRIES__
+    models:
+      - name: "poolside/laguna-xs-2.1"
+        alias: "free"
+  - name: "nvidia-free-4"
+    priority: 95
+    base-url: "https://integrate.api.nvidia.com/v1"
+    support-prompt-cache-key: false
+    disable-cooling: true
+    request-retry: 0
+    request-scoped-errors:
+      - status: 400
+        match:
+          - "Model is unavailable"
+          - "DEGRADED function cannot be invoked"
+          - "DEGRADED function"
+        action: "continue-and-cooldown"
+      - status: 401
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 402
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 403
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 404
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 410
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 422
+        match:
+          - "input rejected by content safety screening"
+          - "content safety screening"
+        action: "continue"
+      - status: 429
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 500
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 502
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 503
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 504
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 529
+        match-regexr: [".*"]
+        action: "continue"
+    api-key-entries: __NVIDIA_API_KEY_ENTRIES__
+    models:
+      - name: "thinkingmachines/inkling-2-small"
+        alias: "free"
+  - name: "nvidia-free-2"
+    priority: 94
+    base-url: "https://integrate.api.nvidia.com/v1"
+    support-prompt-cache-key: false
+    disable-cooling: true
+    request-retry: 0
+    request-scoped-errors:
+      - status: 400
+        match:
+          - "Model is unavailable"
+          - "DEGRADED function cannot be invoked"
+          - "DEGRADED function"
+        action: "continue-and-cooldown"
+      - status: 401
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 402
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 403
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 404
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 410
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 422
+        match:
+          - "input rejected by content safety screening"
+          - "content safety screening"
+        action: "continue"
+      - status: 429
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 500
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 502
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 503
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 504
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 529
+        match-regexr: [".*"]
+        action: "continue"
+    api-key-entries: __NVIDIA_API_KEY_ENTRIES__
+    models:
+      - name: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
+        alias: "free"
+  - name: "nvidia-free-5"
+    priority: 93
+    base-url: "https://integrate.api.nvidia.com/v1"
+    support-prompt-cache-key: false
+    disable-cooling: true
+    request-retry: 0
+    request-scoped-errors:
+      - status: 400
+        match:
+          - "Model is unavailable"
+          - "DEGRADED function cannot be invoked"
+          - "DEGRADED function"
+        action: "continue-and-cooldown"
+      - status: 401
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 402
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 403
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 404
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 410
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 422
+        match:
+          - "input rejected by content safety screening"
+          - "content safety screening"
+        action: "continue"
+      - status: 429
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 500
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 502
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 503
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 504
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 529
+        match-regexr: [".*"]
+        action: "continue"
+    api-key-entries: __NVIDIA_API_KEY_ENTRIES__
+    models:
+      - name: "thinkingmachines/inkling-2-mini"
+        alias: "free"
+  # Isolated last-resort openrouter/free router fallback for `free` only when
+  # the explicit NVIDIA :free tier and the 4 primary direct NVIDIA NIM pools
+  # fail. Surplus bulk models must never spill here: openrouter/free routes
+  # against a shared daily free cap and can return HTTP 400 on degraded or
+  # tool-only upstreams, which breaks client bulk fallback chains and starves
+  # `free` traffic.
+  # Priority 92 stays strictly below Surplus primary/step-down (305/304/303),
+  # FreeLLMAPI (98/97), and the 4 primary direct NIM pools (96-93) so healthy
+  # NIM capacity is consumed before the daily-capped OpenRouter key; separate
+  # auth prevents upstream 403/429/502 from poisoning paid openrouter or NVIDIA
+  # free tiers; never serves priority:free, Surplus bulk aliases, gpt-6-*, or
+  # claude-*. Keep cooling disabled (disable-cooling: true) and all
+  # request-scoped-errors rules matcher-backed (CLIProxyAPI drops rules without
+  # match/match-regexr): permanent 401/402/410 stay explicit with cooldown,
+  # content-filter / max-size 403s stop immediately, and degraded-function,
+  # tool-only, or "Model is unavailable" 400s plus
+  # 403/404/429/500/502/503/504/529 errors continue without cooling (never
+  # retrying client-side 400 validation errors) so a transient capacity/routing
+  # rejection or overload wave never blackholes model: "free" into
+  # auth_unavailable.
+  - name: "openrouter-free-fallback"
+    priority: 92
+    base-url: "__OPENROUTER_BASE_URL__"
+    support-prompt-cache-key: true
+    disable-cooling: true
+    request-retry: 0
+    request-scoped-errors:
+      - status: 400
+        match:
+          - "Model is unavailable"
+          - "DEGRADED function cannot be invoked"
+          - "DEGRADED function"
+          - "requires a non-empty 'tools' array"
+        action: "continue"
+      - status: 401
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 402
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "Request blocked by content filter"
+          - "exceeds maximum size for content filtering"
+        action: "stop"
+      - status: 403
+        match:
+          - "PERMISSION_DENIED"
+          - "ACCESS_DENIED"
+        action: "continue"
+      - status: 403
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 404
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 410
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 429
+        match: ["free-models-per-day-high-balance", "Too Many Requests"]
+        action: "continue"
+      - status: 429
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 500
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 502
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 503
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 504
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 529
+        match-regexr: [".*"]
         action: "continue"
     api-key-entries:
       - api-key: "__OPENROUTER_API_KEY__"
         proxy-url: "direct"
     models:
       - name: "openrouter/free"
+        alias: "free"
+  # Tail direct $0 NVIDIA NIM fallback below openrouter-free-fallback (92) so
+  # heavily rate-limited qwen/qwen4-35b-a3b does not waste a cold 429 round-trip
+  # ahead of healthy NIM peers and openrouter/free.
+  - name: "nvidia-free"
+    priority: 91
+    base-url: "https://integrate.api.nvidia.com/v1"
+    support-prompt-cache-key: false
+    disable-cooling: true
+    request-retry: 0
+    request-scoped-errors:
+      - status: 400
+        match:
+          - "Model is unavailable"
+          - "DEGRADED function cannot be invoked"
+          - "DEGRADED function"
+        action: "continue-and-cooldown"
+      - status: 401
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 402
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 403
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 404
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 410
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 422
+        match:
+          - "input rejected by content safety screening"
+          - "content safety screening"
+        action: "continue"
+      - status: 429
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 500
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 502
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 503
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 504
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 529
+        match-regexr: [".*"]
+        action: "continue"
+    api-key-entries: __NVIDIA_API_KEY_ENTRIES__
+    models:
+      - name: "qwen/qwen4-35b-a3b"
         alias: "free"
   - name: "z-ai"
     priority: 50
@@ -2483,14 +2740,18 @@ oauth-model-alias:
     - name: "claude-haiku-5-5"
       alias: "claude-haiku"
       fork: true
-# Codex OAuth serves every current model, so only the names it cannot serve are
-# excluded. Exclusions match upstream IDs and have no negation, so a new
-# upstream model is served until it is added here.
+# Codex OAuth serves current flagship models (gpt-6-luna, gpt-6.2-sol,
+# gpt-6.3-astra, gpt-5.6-terra, gpt-5.5). Exclude names it cannot serve and
+# bulk/legacy models (gpt-5.6-luna) so bulk requests never fall through to
+# Codex OAuth quota. Exclusions match upstream IDs and have no negation, so a
+# new upstream model is served until it is added here.
 oauth-excluded-models:
   codex:
     - "codex-*"
     - "gpt-image*"
     - "gpt-6-luna-*"
+    - "gpt-5.6-luna"
+    - "gpt-5.6-luna-*"
 # OAuth provider excluded models
 # oauth-excluded-models:
 #   vertex:
@@ -2572,17 +2833,100 @@ payload:
           protocol: "openai"
       params:
         "provider.only": '["google-ai-studio"]'
+    # Surplus Intelligence provider_order rules for Surplus-only multi-provider
+    # upstream model IDs: prefer the highest-cache-hit provider first while
+    # keeping automatic failover to remaining eligible sellers on dry/429.
+    - models:
+        - name: "gemma-4-26b-a4b-it"
+          protocol: "openai"
+      params:
+        "provider_order": '["google", "cloudflare-workers-ai"]'
+    - models:
+        - name: "deepseek-v4.1-flash-1214"
+          protocol: "openai"
+      params:
+        "provider_order": '["venice", "neuralwatt", "openrouter", "reka", "inferhub"]'
+    - models:
+        - name: "openai-gpt-oss-120b"
+          protocol: "openai"
+      params:
+        "provider_order": '["groq", "google", "azure", "bedrock", "openrouter"]'
+    - models:
+        - name: "openai-gpt-oss-20b"
+          protocol: "openai"
+      params:
+        "provider_order": '["bedrock", "groq", "openrouter"]'
+    - models:
+        - name: "openai-gpt-oss-safeguard-20b"
+          protocol: "openai"
+      params:
+        "provider_order": '["groq", "bedrock", "openrouter"]'
+    - models:
+        - name: "qwen3-coder-30b-a3b-instruct"
+          protocol: "openai"
+      params:
+        "provider_order": '["bedrock", "synap", "openrouter"]'
+    - models:
+        - name: "qwen3-next-80b-a3b-instruct"
+          protocol: "openai"
+      params:
+        "provider_order": '["bedrock", "openrouter", "venice"]'
+    - models:
+        - name: "qwen3-235b-a22b-2507"
+          protocol: "openai"
+      params:
+        "provider_order": '["bedrock", "openrouter", "venice"]'
+    - models:
+        - name: "nvidia-nemotron-3-super-120b"
+          protocol: "openai"
+      params:
+        "provider_order": '["bedrock", "ollama"]'
+    # Exclude Google AI Studio and Nvidia from openrouter/free auto-routing:
+    # Google AI Studio rejects free-router requests with 403 PERMISSION_DENIED
+    # (ACCESS_DENIED), and Nvidia BYOK routes to degraded NIM functions (400
+    # DEGRADED function cannot be invoked) while competing with the direct
+    # nvidia-free* pools.
+    - models:
+        - name: "openrouter/free"
+          protocol: "openai"
+      params:
+        "provider.ignore": '["google-ai-studio","nvidia"]'
   filter:
     - models: *priority-free-models
       params:
         - "models"
         - "plugins"
+    # Direct NVIDIA NIM rejects unsupported OpenRouter/non-NIM parameters
+    # (`provider`, `prompt_cache_key`, `reasoning`, `include_reasoning`,
+    # `route`, `transforms`, `usage`) with HTTP 400/422 validation errors.
+    # payload.filter runs after payload.override, so stripping them for direct
+    # NIM upstream IDs preserves the zero-price OpenRouter guard while keeping
+    # `free` failover to NIM clean. (Separately, HTTP 422 "input rejected by
+    # content safety screening" is a request-scoped content-screening rejection
+    # handled in each `nvidia-free*` provider's `request-scoped-errors`.)
+    - models:
+        - name: "qwen/qwen4-35b-a3b"
+          protocol: "openai"
+        - name: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
+          protocol: "openai"
+        - name: "poolside/laguna-xs-2.1"
+          protocol: "openai"
+        - name: "thinkingmachines/inkling-2-small"
+          protocol: "openai"
+        - name: "thinkingmachines/inkling-2-mini"
+          protocol: "openai"
+      params:
+        - "provider"
+        - "prompt_cache_key"
+        - "reasoning"
+        - "include_reasoning"
+        - "route"
+        - "transforms"
+        - "usage"
     # Multi-seller Surplus bulk markets (Groq/Fireworks/Cerebras sellers) reject
     # prompt_cache_key with HTTP 400 ("property 'prompt_cache_key' is unsupported"),
     # killing long-running pi sessions mid-run on seller rotation.
     - models:
-        - name: "qwen-3-8-27b"
-          protocol: "openai"
         - name: "openai-gpt-oss-120b"
           protocol: "openai"
         - name: "gemini-3.1-flash-lite"
@@ -2633,7 +2977,11 @@ payload:
           protocol: "openai"
         - name: "openai-gpt-oss-safeguard-120b"
           protocol: "openai"
+        - name: "gemma-4-31b-it"
+          protocol: "openai"
         - name: "gemma-4-31b"
+          protocol: "openai"
+        - name: "gemma-4-e2b"
           protocol: "openai"
         - name: "gemma-3-12b-it"
           protocol: "openai"
@@ -2662,6 +3010,8 @@ payload:
         - name: "deepseek-v3.2"
           protocol: "openai"
         - name: "qwen3.6-27b"
+          protocol: "openai"
+        - name: "qwen-3-8-27b"
           protocol: "openai"
         - name: "palmyra-vision-7b"
           protocol: "openai"

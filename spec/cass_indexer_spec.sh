@@ -73,6 +73,22 @@ It 'bounds root-disk reads and writes on Linux'
 When run bash -c "grep -q 'IOAccounting = true' '$MODULE' && grep -q 'IOReadBandwidthMax = \"/ 10M\"' '$MODULE' && grep -q 'IOWriteBandwidthMax = \"/ 10M\"' '$MODULE' && grep -q 'IOReadIOPSMax = \"/ 50\"' '$MODULE' && grep -q 'IOWriteIOPSMax = \"/ 25\"' '$MODULE'"
 The status should be success
 End
+
+It 'schedules cass-daily with idle I/O, low CPU priority, and memory limits on Linux'
+When run bash -c "grep -q 'Nice = 19;' '$MODULE' && grep -q 'IOSchedulingClass = \"idle\";' '$MODULE' && grep -q 'MemoryHigh = \"2G\";' '$MODULE' && grep -q 'MemoryMax = \"4G\";' '$MODULE'"
+The status should be success
+End
+
+It 'staggers cass-daily timer away from top-of-hour bursts on Linux and Darwin'
+When run bash -c "grep -q 'OnCalendar = \"\\*-\\*-\\* 04:23:00\";' '$MODULE' && grep -q 'RandomizedDelaySec = \"10m\";' '$MODULE' && grep -q 'Hour = 4;' '$MODULE' && grep -q 'Minute = 23;' '$MODULE' && grep -q 'LowPriorityIO = true;' '$MODULE'"
+The status should be success
+End
+
+It 'assigns the Linux cass-daily service to background.slice'
+When run bash -c "sed -n '/systemd\.user\.services\.cass-daily =/,/^  };/p' '$MODULE' | sed -n '/^    Service = {/,/^    };/p'"
+The status should be success
+The output should include 'Slice = "background.slice";'
+End
 End
 
 Describe 'cass/hydrate.sh'

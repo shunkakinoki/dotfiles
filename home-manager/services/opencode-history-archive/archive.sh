@@ -620,6 +620,12 @@ main() {
   maintain_main_databases
 
   if [ -z "$ACCESS_KEY" ] || [ -z "$SECRET_KEY" ] || [ -z "$ENDPOINT" ]; then
+    # A host with an agents/prd identity is expected to archive, so empty
+    # credentials there fail the unit instead of skipping unnoticed.
+    if [ -r "${AGENTS_PRD_ENV_FILE:-${HOME}/.config/agenix/agents-prd.env}" ]; then
+      echo "opencode-history-archive: agents/prd has no TRACES_R2_ACCESS_KEY_ID/TRACES_R2_SECRET_ACCESS_KEY/endpoint values; failing" >&2
+      exit 1
+    fi
     echo "opencode-history-archive: missing TRACES_R2_ACCESS_KEY_ID/TRACES_R2_SECRET_ACCESS_KEY/endpoint; skipping" >&2
     exit 0
   fi

@@ -4,6 +4,10 @@
       "baseUrl": "https://cliproxy.shunkakinoki.com/v1",
       "apiKey": "$CLIPROXY_API_KEY",
       "api": "openai-responses",
+      "compat": {
+        "sendSessionAffinityHeaders": true,
+        "sessionAffinityFormat": "openai"
+      },
       "models": [
         {
           "id": "gpt-6.2-sol",
@@ -21,23 +25,6 @@
           },
           "contextWindow": 400000,
           "maxTokens": 128000
-        },
-        {
-          "id": "gemini-3.8-flash",
-          "name": "Gemini 3.8 Flash",
-          "reasoning": false,
-          "input": [
-            "text",
-            "image"
-          ],
-          "cost": {
-            "input": 0,
-            "output": 0,
-            "cacheRead": 0,
-            "cacheWrite": 0
-          },
-          "contextWindow": 1000000,
-          "maxTokens": 65536
         },
         {
           "id": "claude-opus-5-5",
@@ -143,7 +130,8 @@
             "supportsDeveloperRole": false,
             "supportsReasoningEffort": false,
             "supportsStore": false,
-            "maxTokensField": "max_tokens"
+            "maxTokensField": "max_tokens",
+            "promptCacheKeyMode": "enabled"
           }
         },
         {
@@ -166,7 +154,8 @@
             "supportsDeveloperRole": false,
             "supportsReasoningEffort": false,
             "supportsStore": false,
-            "maxTokensField": "max_tokens"
+            "maxTokensField": "max_tokens",
+            "promptCacheKeyMode": "enabled"
           }
         },
         {
@@ -254,29 +243,6 @@
           },
           "contextWindow": 128000,
           "maxTokens": 16384,
-          "compat": {
-            "supportsDeveloperRole": false,
-            "supportsReasoningEffort": false,
-            "supportsStore": false,
-            "maxTokensField": "max_tokens"
-          }
-        },
-        {
-          "id": "qwen-3-8-27b",
-          "name": "Qwen 3.8 27b",
-          "api": "openai-completions",
-          "reasoning": true,
-          "input": [
-            "text"
-          ],
-          "cost": {
-            "input": 0.2,
-            "output": 0.6,
-            "cacheRead": 0,
-            "cacheWrite": 0
-          },
-          "contextWindow": 262144,
-          "maxTokens": 65536,
           "compat": {
             "supportsDeveloperRole": false,
             "supportsReasoningEffort": false,
@@ -517,6 +483,29 @@
           }
         },
         {
+          "id": "qwen3-32b",
+          "name": "Qwen3 32b",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.12,
+            "output": 0.4,
+            "cacheRead": 0.09,
+            "cacheWrite": 0.12
+          },
+          "contextWindow": 32000,
+          "maxTokens": 8000,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
           "id": "qwen3-next-80b-a3b-instruct",
           "name": "Qwen3 Next 80b A3b Instruct",
           "api": "openai-completions",
@@ -606,7 +595,8 @@
             "supportsDeveloperRole": false,
             "supportsReasoningEffort": false,
             "supportsStore": false,
-            "maxTokensField": "max_tokens"
+            "maxTokensField": "max_tokens",
+            "promptCacheKeyMode": "enabled"
           }
         },
         {
@@ -820,6 +810,77 @@
           }
         },
         {
+          "id": "gemma-4-31b-it",
+          "name": "Gemma 4 31b It",
+          "api": "openai-completions",
+          "reasoning": false,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0.12,
+            "output": 0.36,
+            "cacheRead": 0.05,
+            "cacheWrite": 0.12
+          },
+          "contextWindow": 262144,
+          "maxTokens": 131072,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
+          "id": "gemma-4-e2b",
+          "name": "Gemma 4 E2b",
+          "api": "openai-completions",
+          "reasoning": false,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0.04,
+            "output": 0.08,
+            "cacheRead": 0.006,
+            "cacheWrite": 0.04
+          },
+          "contextWindow": 128000,
+          "maxTokens": 64000,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
+          "id": "gemma-3-27b-it",
+          "name": "Gemma 3 27b It",
+          "api": "openai-completions",
+          "reasoning": false,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.08,
+            "output": 0.2,
+            "cacheRead": 0.018,
+            "cacheWrite": 0.08
+          },
+          "contextWindow": 40000,
+          "maxTokens": 4096,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
           "id": "gemma-3-12b-it",
           "name": "Gemma 3 12b It",
           "api": "openai-completions",
@@ -952,6 +1013,30 @@
             "output": 0.15,
             "cacheRead": 0.015,
             "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 8000,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
+          "id": "ministral-3-3b-instruct",
+          "name": "Ministral 3 3b Instruct",
+          "api": "openai-completions",
+          "reasoning": false,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0.1,
+            "output": 0.1,
+            "cacheRead": 0.01,
+            "cacheWrite": 0.1
           },
           "contextWindow": 128000,
           "maxTokens": 8000,
@@ -1170,6 +1255,198 @@
             "supportsReasoningEffort": false,
             "supportsStore": false,
             "maxTokensField": "max_tokens"
+          }
+        },
+        {
+          "id": "qwen-3-8-27b",
+          "name": "Qwen 3.8 27b",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0.2,
+            "output": 1.96,
+            "cacheRead": 0.0495,
+            "cacheWrite": 0.45
+          },
+          "contextWindow": 262144,
+          "maxTokens": 65536,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
+          "id": "qwen4-35b-a3b",
+          "name": "Qwen4 35B A3B",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.048,
+            "output": 0.288,
+            "cacheRead": 0.0024,
+            "cacheWrite": 0
+          },
+          "contextWindow": 1048576,
+          "maxTokens": 65536,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens",
+            "promptCacheKeyMode": "enabled"
+          }
+        },
+        {
+          "id": "glm-5.3-flash",
+          "name": "GLM 5.3 Flash",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.065,
+            "output": 0.217,
+            "cacheRead": 0.013,
+            "cacheWrite": 0
+          },
+          "contextWindow": 1048576,
+          "maxTokens": 65536,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens",
+            "promptCacheKeyMode": "enabled"
+          }
+        },
+        {
+          "id": "mimo-v2.6-flash",
+          "name": "MiMo V2.6 Flash",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.112,
+            "output": 0.224,
+            "cacheRead": 0.00224,
+            "cacheWrite": 0
+          },
+          "contextWindow": 1048576,
+          "maxTokens": 65536,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens",
+            "promptCacheKeyMode": "enabled"
+          }
+        },
+        {
+          "id": "inkling-2-mini",
+          "name": "Inkling 2 Mini",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.034,
+            "output": 0.135,
+            "cacheRead": 0.0068,
+            "cacheWrite": 0
+          },
+          "contextWindow": 1048576,
+          "maxTokens": 65536,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens",
+            "promptCacheKeyMode": "enabled"
+          }
+        },
+        {
+          "id": "inkling-2-mini-pi",
+          "name": "Inkling 2 Mini (Pi Adapted)",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.034,
+            "output": 0.135,
+            "cacheRead": 0.0068,
+            "cacheWrite": 0
+          },
+          "contextWindow": 1048576,
+          "maxTokens": 65536,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens",
+            "promptCacheKeyMode": "enabled"
+          }
+        },
+        {
+          "id": "kimi-k3.1-pro",
+          "name": "Kimi K3.1 Pro",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.788,
+            "output": 3.94,
+            "cacheRead": 0.093,
+            "cacheWrite": 0
+          },
+          "contextWindow": 1048576,
+          "maxTokens": 65536,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens",
+            "promptCacheKeyMode": "enabled"
+          }
+        },
+        {
+          "id": "ergo",
+          "name": "Ergo",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.765,
+            "output": 2.295,
+            "cacheRead": 0.0255,
+            "cacheWrite": 0
+          },
+          "contextWindow": 1048576,
+          "maxTokens": 65536,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens",
+            "promptCacheKeyMode": "enabled"
           }
         }
       ]

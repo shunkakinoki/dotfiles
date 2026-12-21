@@ -33,11 +33,6 @@
       "cache_creation_input_token_cost_per_million_tokens": 0,
       "source": "https://models.dev/api.json"
     },
-    "qwen-3-8-27b": {
-      "input_cost_per_million_tokens": 0.2,
-      "output_cost_per_million_tokens": 0.6,
-      "source": "https://models.dev/api.json"
-    },
     "openai-gpt-oss-120b": {
       "input_cost_per_million_tokens": 0.07,
       "output_cost_per_million_tokens": 0.3,
@@ -140,6 +135,20 @@
       "cache_creation_input_token_cost_per_million_tokens": 0.12,
       "source": "https://api.surplusintelligence.ai/v1/models"
     },
+    "gemma-4-31b-it": {
+      "input_cost_per_million_tokens": 0.12,
+      "output_cost_per_million_tokens": 0.36,
+      "cache_read_input_token_cost_per_million_tokens": 0.05,
+      "cache_creation_input_token_cost_per_million_tokens": 0.12,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "gemma-4-e2b": {
+      "input_cost_per_million_tokens": 0.04,
+      "output_cost_per_million_tokens": 0.08,
+      "cache_read_input_token_cost_per_million_tokens": 0.006,
+      "cache_creation_input_token_cost_per_million_tokens": 0.04,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
     "gemma-3-12b-it": {
       "input_cost_per_million_tokens": 0.0625,
       "output_cost_per_million_tokens": 0.1875,
@@ -223,6 +232,13 @@
       "input_cost_per_million_tokens": 0.32,
       "output_cost_per_million_tokens": 3.2,
       "cache_read_input_token_cost_per_million_tokens": 0.048,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "qwen-3-8-27b": {
+      "input_cost_per_million_tokens": 0.2,
+      "output_cost_per_million_tokens": 1.96,
+      "cache_read_input_token_cost_per_million_tokens": 0.0495,
+      "cache_creation_input_token_cost_per_million_tokens": 0.45,
       "source": "https://api.surplusintelligence.ai/v1/models"
     },
     "palmyra-vision-7b": {
@@ -313,12 +329,69 @@
       "cache_read_input_token_cost_per_million_tokens": 0.002,
       "source": "https://api.surplusintelligence.ai/v1/models"
     },
+    "qwen3-32b": {
+      "input_cost_per_million_tokens": 0.12,
+      "output_cost_per_million_tokens": 0.4,
+      "cache_read_input_token_cost_per_million_tokens": 0.09,
+      "cache_creation_input_token_cost_per_million_tokens": 0.12,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "gemma-3-27b-it": {
+      "input_cost_per_million_tokens": 0.08,
+      "output_cost_per_million_tokens": 0.2,
+      "cache_read_input_token_cost_per_million_tokens": 0.018,
+      "cache_creation_input_token_cost_per_million_tokens": 0.08,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "ministral-3-3b-instruct": {
+      "input_cost_per_million_tokens": 0.1,
+      "output_cost_per_million_tokens": 0.1,
+      "cache_read_input_token_cost_per_million_tokens": 0.01,
+      "cache_creation_input_token_cost_per_million_tokens": 0.1,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
     "free": {
       "input_cost_per_million_tokens": 0,
       "output_cost_per_million_tokens": 0,
       "cache_read_input_token_cost_per_million_tokens": 0,
       "cache_creation_input_token_cost_per_million_tokens": 0,
       "source": "https://models.dev/api.json"
+    },
+    "glm-5.3-flash": {
+      "input_cost_per_million_tokens": 0.065,
+      "output_cost_per_million_tokens": 0.217,
+      "cache_read_input_token_cost_per_million_tokens": 0.013,
+      "source": "https://api.inference.boundless.network/v1/models"
+    },
+    "mimo-v2.6-flash": {
+      "input_cost_per_million_tokens": 0.112,
+      "output_cost_per_million_tokens": 0.224,
+      "cache_read_input_token_cost_per_million_tokens": 0.00224,
+      "source": "https://api.inference.boundless.network/v1/models"
+    },
+    "inkling-2-mini": {
+      "input_cost_per_million_tokens": 0.034,
+      "output_cost_per_million_tokens": 0.135,
+      "cache_read_input_token_cost_per_million_tokens": 0.0068,
+      "source": "https://api.inference.boundless.network/v1/models"
+    },
+    "inkling-2-mini-pi": {
+      "input_cost_per_million_tokens": 0.034,
+      "output_cost_per_million_tokens": 0.135,
+      "cache_read_input_token_cost_per_million_tokens": 0.0068,
+      "source": "https://api.inference.boundless.network/v1/models"
+    },
+    "kimi-k3.1-pro": {
+      "input_cost_per_million_tokens": 0.788,
+      "output_cost_per_million_tokens": 3.94,
+      "cache_read_input_token_cost_per_million_tokens": 0.093,
+      "source": "https://api.inference.boundless.network/v1/models"
+    },
+    "ergo": {
+      "input_cost_per_million_tokens": 0.765,
+      "output_cost_per_million_tokens": 2.295,
+      "cache_read_input_token_cost_per_million_tokens": 0.0255,
+      "source": "https://api.inference.boundless.network/v1/models"
     }
   }
 }

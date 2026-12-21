@@ -1238,12 +1238,12 @@ launchctl-screenshot-clipboard: ## Restore and verify screenshot clipboard auto-
 	@bash home-manager/services/screenshot-clipboard/ensure-loaded.sh
 
 .PHONY: launchctl-brew-upgrader
-launchctl-brew-upgrader: ## Restart brew-updater launchd agent.
-	@echo "🔄 Restarting brew-updater..."
-	@launchctl unload ~/Library/LaunchAgents/org.nix-community.home.brew-updater.plist 2>/dev/null || true
+launchctl-brew-upgrader: ## Restart brew-upgrader launchd agent.
+	@echo "🔄 Restarting brew-upgrader..."
+	@launchctl unload ~/Library/LaunchAgents/org.nix-community.home.brew-upgrader.plist 2>/dev/null || true
 	@sleep 3
-	@launchctl load ~/Library/LaunchAgents/org.nix-community.home.brew-updater.plist
-	@echo "✅ brew-updater restarted"
+	@launchctl load ~/Library/LaunchAgents/org.nix-community.home.brew-upgrader.plist
+	@echo "✅ brew-upgrader restarted"
 
 .PHONY: launchctl-cliproxyapi
 launchctl-cliproxyapi: ## Restart cliproxyapi launchd agent.
@@ -1271,11 +1271,15 @@ launchctl-dotfiles-updater: ## Restart dotfiles-updater launchd agent.
 
 .PHONY: launchctl-openclaw
 launchctl-openclaw: ## Restart OpenClaw gateway launchd agent.
-	@echo "🔄 Restarting openclaw..."
-	@launchctl unload ~/Library/LaunchAgents/bot.molt.gateway.plist 2>/dev/null || true
-	@sleep 3
-	@launchctl load ~/Library/LaunchAgents/bot.molt.gateway.plist
-	@echo "✅ openclaw restarted"
+	@if [ -f ~/Library/LaunchAgents/bot.molt.gateway.plist ]; then \
+		echo "🔄 Restarting openclaw..."; \
+		launchctl unload ~/Library/LaunchAgents/bot.molt.gateway.plist 2>/dev/null || true; \
+		sleep 3; \
+		launchctl load ~/Library/LaunchAgents/bot.molt.gateway.plist; \
+		echo "✅ openclaw restarted"; \
+	else \
+		echo "⏭️ Skipping openclaw (plist not installed)"; \
+	fi
 
 .PHONY: launchctl-neverssl-keepalive
 launchctl-neverssl-keepalive: ## Restart neverssl-keepalive launchd agent.
@@ -1455,7 +1459,7 @@ cliproxy-update: ## Pull CLIProxyAPI (and CPA Manager Plus on kyber) images and 
 		echo "❌ $$name did not come back on :$$port" >&2; \
 		return 1; \
 	}; \
-	restart_if_changed cliproxyapi "$${CLIPROXYAPI_IMAGE:-eceasy/cli-proxy-api:latest@sha256:7cda7d890f8b72c0502779ebb51579940075baeec4de7aeae5d4458a6c6d2402}" 8317 && \
+	restart_if_changed cliproxyapi "$${CLIPROXYAPI_IMAGE:-eceasy/cli-proxy-api:latest@sha256:f5b2697cf0e36c1194cd2c9ce0ae95525f14a7ba96018df59b9983f7be97af32}" 8317 && \
 	if [ "$$target_host" = "kyber" ]; then \
 		restart_if_changed cpa-manager-plus "$${CPA_MANAGER_PLUS_IMAGE:-seakee/cpa-manager-plus:latest@sha256:75084cb59fbff0382c39f09926093de177d87ede20782437840c052132e1c773}" 18317; \
 	fi

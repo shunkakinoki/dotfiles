@@ -347,13 +347,13 @@ When call register_after_ready
 The status should be success
 End
 
-mock_npx_project() {
-  cat >"$MOCK_BIN/npx" <<'MOCK'
+mock_service_cli_project() {
+  cat >"$MOCK_BIN/service-cli" <<'MOCK'
 #!/usr/bin/env bash
 printf '%s\n' "$0 $*" >>"$MOCK_LOG"
 case " $* " in
 *" project add "*)
-  printf '%s\n' "${MOCK_NPX_ERROR:-}" >&2
+  printf '%s\n' "${MOCK_PROJECT_ERROR:-}" >&2
   exit 1
   ;;
 esac
@@ -364,16 +364,17 @@ MOCK
 It 'registers dotfiles and the orchestration checkout, not plain ghq repos'
 When run bash "$SCRIPT"
 The status should be success
-The contents of file "$MOCK_LOG" should include "npx --yes t3@1.2.3 project add $T3_CONNECT_PROJECT --title dotfiles"
-The contents of file "$MOCK_LOG" should include "npx --yes t3@1.2.3 project add $T3_CONNECT_WORKER_PROJECT --title worker-repo"
+The contents of file "$MOCK_LOG" should include "service-cli project add $T3_CONNECT_PROJECT --title dotfiles"
+The contents of file "$MOCK_LOG" should include "service-cli project add $T3_CONNECT_WORKER_PROJECT --title worker-repo"
 The contents of file "$MOCK_LOG" should not include 'plain-repo'
+The contents of file "$MOCK_LOG" should not include 'npx --yes t3@1.2.3 project add'
 End
 
 It 'registers the worker checkout even when dotfiles is absent'
 rm -rf "$T3_CONNECT_PROJECT"
 When run bash "$SCRIPT"
 The status should be success
-The contents of file "$MOCK_LOG" should include "npx --yes t3@1.2.3 project add $T3_CONNECT_WORKER_PROJECT --title worker-repo"
+The contents of file "$MOCK_LOG" should include "service-cli project add $T3_CONNECT_WORKER_PROJECT --title worker-repo"
 The contents of file "$MOCK_LOG" should not include "project add $T3_CONNECT_PROJECT"
 End
 
@@ -385,15 +386,15 @@ The contents of file "$MOCK_LOG" should not include 'project add'
 End
 
 It 'treats an already-registered project as the steady state'
-export MOCK_NPX_ERROR='ProjectAlreadyExistsError: An active project already exists.'
-mock_npx_project
+export MOCK_PROJECT_ERROR='ProjectAlreadyExistsError: An active project already exists.'
+mock_service_cli_project
 When run bash "$SCRIPT"
 The status should be success
 End
 
 It 'propagates other project registration failures'
-export MOCK_NPX_ERROR='network unavailable'
-mock_npx_project
+export MOCK_PROJECT_ERROR='network unavailable'
+mock_service_cli_project
 When run bash "$SCRIPT"
 The status should be failure
 The stderr should include 'network unavailable'

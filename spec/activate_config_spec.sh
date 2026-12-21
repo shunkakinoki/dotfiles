@@ -587,11 +587,22 @@ Describe 'config/fx/activate.sh'
 SCRIPT="$PWD/config/fx/activate.sh"
 HOOKS_JSON="$PWD/config/fx/hooks.json"
 
-It 'installs hooks.json into FX_HOME with private permissions, enables and trusts hooks'
+It 'installs hooks.json into FX_HOME with private permissions, enables and trusts hooks when supported'
 fx_install() {
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
-  printf '#!/bin/sh\nprintf "%%s\\n" "$(pwd) $FX_HOME $*" >>"$FX_HOME/fx-args"\n' >"$tmp/fx"
+  cat >"$tmp/fx" <<'EOF'
+#!/bin/sh
+if [ "$1" = "config" ] && [ "$2" = "schema" ]; then
+  printf '%s\n' '{"properties":{"experimental":{"properties":{"hooks":{"type":"boolean"}}}}}'
+  exit 0
+fi
+if [ "$1" = "--help" ]; then
+  printf 'Commands:\n  hook <command> ...   Manage hooks\n'
+  exit 0
+fi
+printf '%s\n' "$(pwd) $FX_HOME $*" >>"$FX_HOME/fx-args"
+EOF
   chmod +x "$tmp/fx"
   FX_HOME="$tmp/fx-home" bash "$SCRIPT" "$HOOKS_JSON" "$tmp/fx" || return 1
   cmp -s "$HOOKS_JSON" "$tmp/fx-home/hooks.json" || return 1
@@ -605,6 +616,113 @@ The line 2 of output should end with 'fx-home config set experimental.hooks true
 The line 3 of output should end with 'fx-home hook trust'
 The line 3 of output should not start with "$PWD "
 The line 4 of output should equal '0'
+End
+
+It 'prunes only experimental.hooks under settings.lock and preserves sibling experimental keys'
+fx_install_stable_sibling() {
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  mkdir -p "$tmp/fx-home"
+  printf '%s\n' '{"theme":"dark","experimental":{"hooks":true,"monitor":true}}' >"$tmp/fx-home/settings.json"
+  cat >"$tmp/fx" <<'EOF'
+#!/bin/sh
+if [ "$1" = "config" ] && [ "$2" = "schema" ]; then
+  printf '%s\n' '{"properties":{"theme":{"type":"string"}}}'
+  exit 0
+fi
+if [ "$1" = "--help" ]; then
+  printf 'Commands:\n  config   Show and change fx settings\n'
+  exit 0
+fi
+printf '%s\n' "unexpected: $*" >&2
+exit 2
+EOF
+  chmod +x "$tmp/fx"
+  cat >"$tmp/flock-spy" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >>"$FX_HOME/flock-args"
+exec flock "$@"
+EOF
+  chmod +x "$tmp/flock-spy"
+  FX_HOME="$tmp/fx-home" bash "$SCRIPT" "$HOOKS_JSON" "$tmp/fx" jq "$tmp/flock-spy" || return 1
+  cmp -s "$HOOKS_JSON" "$tmp/fx-home/hooks.json" || return 1
+  { stat -c '%a' "$tmp/fx-home/settings.json" 2>/dev/null || stat -f '%Lp' "$tmp/fx-home/settings.json"; } || return 1
+  jq -c . "$tmp/fx-home/settings.json"
+  cat "$tmp/fx-home/flock-args"
+  test -f "$tmp/fx-home/settings.lock" || return 1
+  find "$tmp/fx-home" \( -name 'hooks.json.*' -o -name 'settings.json.*' \) | wc -l | tr -d ' '
+}
+When run fx_install_stable_sibling
+The line 1 of output should equal '600'
+The line 2 of output should equal '{"theme":"dark","experimental":{"monitor":true}}'
+The line 3 of output should equal '-w 10 9'
+The line 4 of output should equal '0'
+End
+
+It 'configures cliproxyapi provider and cache/context defaults while preserving user overrides'
+fx_install_cliproxyapi() {
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  mkdir -p "$tmp/fx-home"
+  printf '%s\n' '{"provider":"google","context_limits":{"skill_catalog_bytes":4096}}' >"$tmp/fx-home/settings.json"
+  cat >"$tmp/fx" <<'EOF'
+#!/bin/sh
+if [ "$1" = "config" ] && [ "$2" = "schema" ]; then
+  printf '%s\n' '{"properties":{"providers":{"type":"object"}}}'
+  exit 0
+fi
+if [ "$1" = "--help" ]; then
+  printf 'Commands:\n  config   Show and change fx settings\n'
+  exit 0
+fi
+exit 2
+EOF
+  chmod +x "$tmp/fx"
+  cat >"$tmp/flock-noop" <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+  chmod +x "$tmp/flock-noop"
+  FX_HOME="$tmp/fx-home" bash "$SCRIPT" "$HOOKS_JSON" "$tmp/fx" jq "$tmp/flock-noop" "http://127.0.0.1:8318" || return 1
+  { stat -c '%a' "$tmp/fx-home/settings.json" 2>/dev/null || stat -f '%Lp' "$tmp/fx-home/settings.json"; } || return 1
+  jq -e '.provider == "google" and .cache_warming == true and .providers.cliproxyapi == {protocol:"openai-chat-completions",base_url:"http://127.0.0.1:8318/v1",auth:{type:"bearer",env:"CLIPROXY_API_KEY"}} and .context_limits == {skill_catalog_bytes:4096,skill_description_bytes:120,mcp_server_instructions_bytes:1024,mcp_description_bytes:120}' "$tmp/fx-home/settings.json" >/dev/null
+  echo ok
+}
+When run fx_install_cliproxyapi
+The line 1 of output should equal '600'
+The line 2 of output should equal 'ok'
+End
+
+It 'drops the empty experimental object after pruning experimental.hooks on stable fx'
+fx_install_stable_empty() {
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  mkdir -p "$tmp/fx-home"
+  printf '%s\n' '{"theme":"dark","experimental":{"hooks":true}}' >"$tmp/fx-home/settings.json"
+  cat >"$tmp/fx" <<'EOF'
+#!/bin/sh
+if [ "$1" = "config" ] && [ "$2" = "schema" ]; then
+  printf '%s\n' '{"properties":{"theme":{"type":"string"}}}'
+  exit 0
+fi
+if [ "$1" = "--help" ]; then
+  printf 'Commands:\n  config   Show and change fx settings\n'
+  exit 0
+fi
+printf '%s\n' "unexpected: $*" >&2
+exit 2
+EOF
+  chmod +x "$tmp/fx"
+  FX_HOME="$tmp/fx-home" bash "$SCRIPT" "$HOOKS_JSON" "$tmp/fx" || return 1
+  cmp -s "$HOOKS_JSON" "$tmp/fx-home/hooks.json" || return 1
+  { stat -c '%a' "$tmp/fx-home/settings.json" 2>/dev/null || stat -f '%Lp' "$tmp/fx-home/settings.json"; } || return 1
+  jq -c . "$tmp/fx-home/settings.json"
+  find "$tmp/fx-home" \( -name 'hooks.json.*' -o -name 'settings.json.*' \) | wc -l | tr -d ' '
+}
+When run fx_install_stable_empty
+The line 1 of output should equal '600'
+The line 2 of output should equal '{"theme":"dark"}'
+The line 3 of output should equal '0'
 End
 
 It 'registers the shared Bash guards'
