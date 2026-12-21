@@ -147,6 +147,11 @@ SURPLUS_API_KEY="..."
 # deduplicated across every Surplus route so every pool uses full account RPM)
 # SURPLUS_BULK_API_KEYS="first-bulk-key,second-bulk-key"
 # SURPLUS_BULK_API_KEY="..."
+# Optional dedicated Surplus untrusted key(s) for surplus-bulk-untrusted* tiers
+# (trusted_only: false; omitted cleanly when unset; never unioned into trusted pools)
+# Supports CSV pools (SURPLUS_UNTRUSTED_API_KEYS) and suffixed accounts (SURPLUS_UNTRUSTED_API_KEY_*).
+# SURPLUS_UNTRUSTED_API_KEYS="first-untrusted-key,second-untrusted-key"
+# SURPLUS_UNTRUSTED_API_KEY="..."
 # SURPLUS_DEEPSEEK_API_KEYS="first-deepseek-key,second-deepseek-key"
 # SURPLUS_DEEPSEEK_API_KEY="..."
 COMMANDCODE_API_KEY="..."
@@ -159,6 +164,8 @@ NVIDIA_API_KEY="..."
 
 Surplus pools isolate dedicated bulk/DeepSeek keys from the general key when
 dedicated pools are configured: `surplus-bulk*` uses `SURPLUS_BULK_API_KEY*`,
+`surplus-bulk-untrusted*` uses only dedicated `SURPLUS_UNTRUSTED_API_KEY*`
+(omitted cleanly when unset and never unioned into trusted pools),
 `surplus-deepseek*` uses `SURPLUS_DEEPSEEK_API_KEY*` followed by
 `SURPLUS_BULK_API_KEY*` (falling back to `SURPLUS_API_KEY*` only when neither
 dedicated pool is set, so a daily-capped `SURPLUS_API_KEY` stays isolated to

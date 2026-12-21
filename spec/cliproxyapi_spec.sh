@@ -300,6 +300,8 @@ The output should include '__SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__'
 The output should include 'SURPLUS_BULK_API_KEYS'
 The output should include '__SURPLUS_DEEPSEEK_API_KEY_ENTRIES__'
 The output should include 'SURPLUS_DEEPSEEK_API_KEYS'
+The output should include '__SURPLUS_UNTRUSTED_API_KEY_ENTRIES__'
+The output should include 'SURPLUS_UNTRUSTED_API_KEYS'
 The status should be success
 End
 
@@ -2561,10 +2563,12 @@ doc.fetch("openai-compatibility").each do |provider|
   key_fanout =
     if keys == "__SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__"
       1
+    elsif name.start_with?("surplus-bulk-untrusted") && keys == "__SURPLUS_UNTRUSTED_API_KEY_ENTRIES__"
+      1
     elsif keys.is_a?(Array) && keys.size == 1
       1
     else
-      abort "anti-amplification violated on #{name}: must bind bounded primary key pool (__SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__), got #{keys.inspect}"
+      abort "anti-amplification violated on #{name}: must bind bounded primary key pool (__SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__) or dedicated untrusted pool (__SURPLUS_UNTRUSTED_API_KEY_ENTRIES__), got #{keys.inspect}"
     end
 
   retry_count = provider.fetch("request-retry", 0).to_i
@@ -3011,16 +3015,24 @@ done' _ "$TEMP_HOME" "$PWD"
 The status should be success
 End
 
-It 'renders surplus-bulk-untrusted step-down tiers with canonical Surplus keys, untrusted/* force-mapping aliases, and prompt_cache_key filter'
-printf '%s\n' 'SURPLUS_BULK_API_KEY=surplus-canonical-test-key' >"$TEMP_HOME/dotfiles/.env"
+It 'renders surplus-bulk-untrusted step-down tiers with dedicated SURPLUS_UNTRUSTED_API_KEY* pool, untrusted/* force-mapping aliases, and prompt_cache_key filter'
+printf '%s\n' \
+  'SURPLUS_BULK_API_KEY=surplus-canonical-test-key' \
+  'SURPLUS_UNTRUSTED_API_KEYS=surplus-untrusted-1,surplus-untrusted-2' \
+  'SURPLUS_UNTRUSTED_API_KEY=surplus-untrusted-ignored' \
+  'SURPLUS_UNTRUSTED_API_KEY_2=surplus-untrusted-3' >"$TEMP_HOME/dotfiles/.env"
 When run bash -c '
   cp -f "$2/config/cliproxyapi/config.template.yaml" "$1/.cli-proxy-api/config.template.yaml"
-  env -u SURPLUS_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_PRIMARY_API_KEY -u SURPLUS_BULK_PRIMARY_API_KEYS HOME="$1" bash "$1/start.sh" render || exit 1
+  env -u SURPLUS_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_PRIMARY_API_KEY -u SURPLUS_BULK_PRIMARY_API_KEYS -u SURPLUS_UNTRUSTED_API_KEY -u SURPLUS_UNTRUSTED_API_KEYS HOME="$1" bash "$1/start.sh" render || exit 1
   ruby -ryaml -rjson -e '\''
     doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
     bulks = JSON.parse(File.read(ARGV[1])).values.uniq
     by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
-    expected_keys = [{"api-key" => "surplus-canonical-test-key", "proxy-url" => "direct"}]
+    expected_keys = [
+      {"api-key" => "surplus-untrusted-1", "proxy-url" => "direct"},
+      {"api-key" => "surplus-untrusted-2", "proxy-url" => "direct"},
+      {"api-key" => "surplus-untrusted-3", "proxy-url" => "direct"}
+    ]
     {
       "surplus-bulk-untrusted" => ["https://api.surplusintelligence.ai/min99/v1", 305],
       "surplus-bulk-untrusted-min98" => ["https://api.surplusintelligence.ai/min98/v1", 304],
@@ -3031,7 +3043,7 @@ When run bash -c '
       abort "#{name}: unexpected priority #{p["priority"]}" unless p["priority"] == prio
       abort "#{name}: expected request-retry: 0" unless p["request-retry"] == 0
       abort "#{name}: expected support-prompt-cache-key: false" unless p["support-prompt-cache-key"] == false
-      abort "#{name}: unexpected api-key-entries" unless p["api-key-entries"] == expected_keys
+      abort "#{name}: unexpected api-key-entries: #{p["api-key-entries"].inspect}" unless p["api-key-entries"] == expected_keys
       abort "#{name}: expected disable-cooling: false" unless p["disable-cooling"] == false
       rules = p.fetch("request-scoped-errors")
       { 404 => "continue", 429 => "continue" }.each do |st, expected_action|
@@ -3048,9 +3060,11 @@ When run bash -c '
     (%w[gpt-6-luna gpt-5.6-luna glm-5.3-flash] + bulks).uniq.each do |id|
       abort "missing untrusted/#{id} in surplus-bulk-untrusted" unless min99_models["untrusted/#{id}"] == id
     end
-    # Trusted surplus-bulk stays isolated from gpt-6-luna and untrusted/* aliases
-    trusted_models = by_name.fetch("surplus-bulk").fetch("models")
+    # Trusted surplus-bulk stays isolated from gpt-6-luna, untrusted/* aliases, and untrusted keys
+    trusted_bulk = by_name.fetch("surplus-bulk")
+    trusted_models = trusted_bulk.fetch("models")
     abort "trusted surplus-bulk must remain untouched" if trusted_models.any? { |m| m["name"] == "gpt-6-luna" || m["alias"].to_s.start_with?("untrusted/") }
+    abort "trusted surplus-bulk must not receive untrusted keys" unless trusted_bulk.fetch("api-key-entries") == [{"api-key" => "surplus-canonical-test-key", "proxy-url" => "direct"}]
     # payload.filter strips prompt_cache_key for untrusted/*
     filters = doc.fetch("payload").fetch("filter")
     has_untrusted_filter = filters.any? do |f|
@@ -3059,7 +3073,26 @@ When run bash -c '
     end
     abort "missing payload.filter prompt_cache_key rule for untrusted/*" unless has_untrusted_filter
   '\'' "$1/.cli-proxy-api/config.yaml" "$2/models.bulks.json" || exit 1
+  if grep -Fq "__SURPLUS_UNTRUSTED_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml"; then exit 1; fi
 ' _ "$TEMP_HOME" "$PWD"
+The status should be success
+End
+
+It 'omits surplus-bulk-untrusted provider blocks when SURPLUS_UNTRUSTED_API_KEY* is unset'
+printf '%s\n' 'SURPLUS_API_KEY=surplus-shared-key' 'SURPLUS_BULK_API_KEY=surplus-bulk-key' 'SURPLUS_UNTRUSTED_API_KEY=' 'SURPLUS_UNTRUSTED_API_KEYS=' >"$TEMP_HOME/dotfiles/.env"
+When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
+  cp -f "$2/$file" "$1/.cli-proxy-api/config.template.yaml"
+  env -u SURPLUS_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_PRIMARY_API_KEY -u SURPLUS_BULK_PRIMARY_API_KEYS -u SURPLUS_UNTRUSTED_API_KEY -u SURPLUS_UNTRUSTED_API_KEYS HOME="$1" bash "$1/start.sh" render || exit 1
+  ruby -ryaml -e '\''
+    doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
+    names = doc.fetch("openai-compatibility").map { |p| p.fetch("name") }
+    %w[surplus-bulk-untrusted surplus-bulk-untrusted-min98 surplus-bulk-untrusted-min97].each do |omitted|
+      abort "#{omitted} should be omitted when SURPLUS_UNTRUSTED_API_KEY* is unset" if names.include?(omitted)
+    end
+    abort "neighboring providers should remain" unless names.include?("surplus-bulk-min97") && names.include?("surplus-bulk-fallback")
+  '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
+  if grep -Fq "__SURPLUS_UNTRUSTED_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml"; then exit 1; fi
+done' _ "$TEMP_HOME" "$PWD"
 The status should be success
 End
 

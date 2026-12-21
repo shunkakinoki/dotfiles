@@ -158,7 +158,12 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
    capped by `SURPLUS_BULK_PRIMARY_MAX_KEYS`, default `3`, with optional
    explicit `SURPLUS_BULK_PRIMARY_API_KEYS` override so independent per-key
    `1,200 RPM` buckets fail over cleanly on `429` without unbounded key
-   sharding) with `request-retry: 0`, keep at most **1** cross-model `/min99/v1`
+   sharding; opt-in `surplus-bulk-untrusted*` tiers instead bind the dedicated
+   `__SURPLUS_UNTRUSTED_API_KEY_ENTRIES__` pool backed by
+   `SURPLUS_UNTRUSTED_API_KEY` — supporting CSV pools
+   `SURPLUS_UNTRUSTED_API_KEYS` and suffixed accounts
+   `SURPLUS_UNTRUSTED_API_KEY_*` — and are omitted cleanly when unset so
+   untrusted spend stays isolated from trusted bulk keys) with `request-retry: 0`, keep at most **1** cross-model `/min99/v1`
    fallback route per concrete model, keep per-model cooling enabled
    (`disable-cooling: false`) across every `surplus-bulk*` and
    `surplus-deepseek-bulk*` tier with marketplace-wide `503` supply/seller
@@ -391,6 +396,7 @@ above it is cooling down or unavailable.
 | `surplus-bulk`, `surplus-bulk-cooled` | 305 | `/min99/v1` exact bulk IDs and shared `surplus-bulk` alias (`<= $1.00 / 1B` worst case, plus the named over-cap deep pools) |
 | `surplus-bulk-min98` | 304 | Auto-derived `/min98/v1` step-down (`<= $1.00/1B` blended, `<= $1.50/1B` 0%-cache): `openai-gpt-oss-120b`, `gemma-4-e2b`, `mistral-5-nano`, `openai-gpt-oss-20b`, `gemma-3-4b-it`, `nvidia-nemotron-nano-9b-v2`, `nvidia-nemotron-3-nano-30b-a3b`, `glm-4.7-flash` |
 | `surplus-bulk-min97` | 303 | Auto-derived `/min97/v1` step-down (`<= $1.00/1B` blended, `<= $1.50/1B` 0%-cache): `gemma-4-e2b`, `mistral-5-nano`, `openai-gpt-oss-20b` |
+| `surplus-bulk-untrusted`, `surplus-bulk-untrusted-min98`, `surplus-bulk-untrusted-min97` | 305-303 | Opt-in `untrusted/<model>` -> `<model>` (`force-mapping: true`) tiers backed by dedicated `SURPLUS_UNTRUSTED_API_KEY` (supports CSV pools `SURPLUS_UNTRUSTED_API_KEYS` and suffixed accounts `SURPLUS_UNTRUSTED_API_KEY_*`; omitted cleanly when unset) |
 | `morph-deepseek` | 304 | `morph-dsv41flash-abliterated` -> `deepseek-v4.1-flash-uncensored` only |
 | `surplus-deepseek` | 301 | Disabled; `/min99/v1` `deepseek-v4.1-flash-1214` and `deepseek-v4-flash` aliased to `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1017`, `deepseek-v4-flash` |
 | `surplus-bulk-fallback` | 295 | Disabled; cross-model `/min99/v1` fallback (`qwen3-235b-a22b-2507`) for eligible bulk IDs |
