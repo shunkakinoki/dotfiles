@@ -316,7 +316,8 @@ in
     };
     Timer = {
       OnBootSec = "15m";
-      OnUnitActiveSec = "1h";
+      # A wall-clock schedule, for the same reason as t3-connect above.
+      OnCalendar = "hourly";
       Persistent = true;
     };
     Install = {
