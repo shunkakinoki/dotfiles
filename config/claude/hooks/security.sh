@@ -60,6 +60,10 @@ matches_pattern() {
 secret_path_patterns=(
   ".cli-proxy-api/"
   ".config/agenix/"
+  ".config/opencode/service.json"
+  ".config/opencode/hooks.json"
+  ".config/opencode/plugins/"
+  ".pi/agent/extensions/"
   ".t3/userdata/secrets/"
   ".doppler/"
   ".ssh/id_"
@@ -82,7 +86,6 @@ secret_path_patterns=(
   ".netrc"
   ".git-credentials"
   ".aws/"
-  "dotfiles/.env"
   "hm-dotenv.cache"
   "/proc/self/environ"
   "/etc/rancher/k3s/k3s.yaml"

@@ -103,4 +103,29 @@ describe("pi secret-scrub extension", () => {
     expect(res.text).not.toContain("abandon ability able");
     expect(res.text).not.toContain(fakeMaster);
   });
+
+  test("redacts generic API_KEY/ACCESS_TOKEN env vars, bare sk- keys, x-access-token URLs, and Cookie headers", () => {
+    const fakeBareSk = `sk-${"ab12cd34".repeat(5)}`;
+    const fakeApiKey = ["live", "ApiKeyValue", "aaaa1111bbbb2222"].join("");
+    const fakeTok = ["ghs", "aaaa1111bbbb2222cccc3333"].join("_");
+    const sample = [
+      `OPENCODE_API_KEY=${fakeBareSk}`,
+      `CUSTOM_API_KEY=${fakeApiKey}`,
+      `https://x-access-token:${fakeTok}@github.com/org/repo.git`,
+      "Cookie: session_id=abcdef0123456789abcdef0123456789",
+      "CUSTOM_API_KEY=<PLACEHOLDER_VALUE_123456>",
+    ].join("\n");
+    const res = scrubSecretText(sample);
+    expect(res.changed).toBe(true);
+    expect(res.text).toContain("OPENCODE_API_KEY=[REDACTED:api-key]");
+    expect(res.text).toContain("CUSTOM_API_KEY=[REDACTED:generic-secret]");
+    expect(res.text).toContain(
+      "https://x-access-token:[REDACTED:git-token]@github.com/org/repo.git"
+    );
+    expect(res.text).toContain("Cookie: [REDACTED:cookie]");
+    expect(res.text).toContain("CUSTOM_API_KEY=<PLACEHOLDER_VALUE_123456>");
+    expect(res.text).not.toContain(fakeBareSk);
+    expect(res.text).not.toContain(fakeApiKey);
+    expect(res.text).not.toContain(fakeTok);
+  });
 });

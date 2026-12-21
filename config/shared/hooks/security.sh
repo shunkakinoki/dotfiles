@@ -72,6 +72,10 @@ deny_patterns=(
 secret_path_patterns=(
   ".cli-proxy-api/"
   ".config/agenix/"
+  ".config/opencode/service.json"
+  ".config/opencode/hooks.json"
+  ".config/opencode/plugins/"
+  ".pi/agent/extensions/"
   ".t3/userdata/secrets/"
   ".doppler/"
   ".ssh/id_"
@@ -79,6 +83,13 @@ secret_path_patterns=(
   ".hermes/.env"
   ".hermes/config.yaml"
   ".openclaw/openclaw.json"
+  ".roborev/config.toml"
+  ".paperclip/generated.env"
+  ".local/state/docker-postgres/password"
+  ".claude/settings.json"
+  ".claude/hooks/"
+  "dotfiles/config/shared/hooks/"
+  "config/database.yml"
   ".codex/auth.json"
   ".codex-t3/"
   ".factory/settings.json"
@@ -87,13 +98,55 @@ secret_path_patterns=(
   ".netrc"
   ".git-credentials"
   ".aws/"
-  "dotfiles/.env"
   "hm-dotenv.cache"
   "/proc/self/environ"
   "/etc/rancher/k3s/k3s.yaml"
   "/var/lib/rancher/k3s/server/cred/"
   "/var/lib/rancher/k3s/server/db/state.db"
 )
+
+# Strip leading env/wrapper tokens so `env sudo ...`, `FOO=1 sudo ...`,
+# `command rm -rf /`, or `nohup ...` cannot bypass prefix deny patterns.
+strip_command_wrappers() {
+  local seg="$1"
+  local -a words=()
+  local old_noglob=0
+  [[ $- == *f* ]] && old_noglob=1
+  set -f
+  # shellcheck disable=SC2206
+  words=($seg)
+  [[ $old_noglob -eq 0 ]] && set +f
+  local i=0 n=${#words[@]} w uw
+  while ((i < n)); do
+    w="${words[$i]}"
+    uw="${w//[\'\"\\]/}"
+    case "$uw" in
+    env | command | nohup | time | setsid | nice | ionice) i=$((i + 1)) ;;
+    timeout)
+      i=$((i + 1))
+      while ((i < n)); do
+        w="${words[$i]}"
+        case "$w" in
+        -k | --kill-after | -s | --signal) i=$((i + 2)) ;;
+        -*) i=$((i + 1)) ;;
+        *)
+          i=$((i + 1))
+          break
+          ;;
+        esac
+      done
+      ;;
+    -u | --unset | -C | --chdir | -S | --split-string | -n) i=$((i + 2)) ;;
+    -- | [A-Za-z_][A-Za-z0-9_]*=*) i=$((i + 1)) ;;
+    *) break ;;
+    esac
+  done
+  if ((i >= n)); then
+    printf ''
+    return 0
+  fi
+  printf '%s' "${words[*]:i}"
+}
 
 # Classify a command segment for `git clean`:
 #   0 -> destructive / unsafe / unparseable git clean (BLOCK)
@@ -233,6 +286,18 @@ for segment in "${segments[@]}"; do
     exit 2
   fi
 
+  env_file_re="(^|[[:space:]/~'\"])\\.env(\\.local|\\.production|\\.prod|\\.staging|\\.dev|\\.development|\\.development\\.local|\\.production\\.local|\\.secret|\\.private)?([[:space:]'\"/]|$)"
+  if [[ $segment =~ $env_file_re ]]; then
+    echo "BLOCKED by security.sh: Command '$segment' references protected .env file" >&2
+    exit 2
+  fi
+
+  cred_dir_re="(^|[[:space:]/'\"])(secrets|credentials)/"
+  if [[ $segment =~ $cred_dir_re ]] || [[ $segment =~ credentials\.json ]]; then
+    echo "BLOCKED by security.sh: Command '$segment' references protected secrets/credentials path" >&2
+    exit 2
+  fi
+
   for secret_path in "${secret_path_patterns[@]}"; do
     if [[ $segment == *"$secret_path"* ]]; then
       echo "BLOCKED by security.sh: Command '$segment' references protected secret path '$secret_path'" >&2
@@ -240,10 +305,43 @@ for segment in "${segments[@]}"; do
     fi
   done
 
+  normalized="$(strip_command_wrappers "$segment")"
+
+  # Block bare environment dumps (`env`, `printenv`, `export -p`) that leak
+  # host API keys into model context; `env VAR=val cmd` stays allowed.
+  if [[ $segment =~ ^(command[[:space:]]+)?(env|printenv)([[:space:]]*)$ ]] ||
+    [[ $segment =~ (^|[[:space:]])export[[:space:]]+-p([[:space:]]|$) ]] ||
+    [[ $normalized =~ ^printenv([[:space:]]|$) ]]; then
+    echo "BLOCKED by security.sh: Command '$segment' dumps process environment variables" >&2
+    exit 2
+  fi
+
+  if [[ $normalized =~ ^gh[[:space:]]+auth[[:space:]]+token([[:space:]]|$) ]]; then
+    echo "BLOCKED by security.sh: Command '$segment' prints raw GitHub auth token" >&2
+    exit 2
+  fi
+
+  if [[ $normalized =~ ^rm[[:space:]]+-[a-zA-Z]*[rR][a-zA-Z]*f|^rm[[:space:]]+-[a-zA-Z]*f[a-zA-Z]*[rR] ]] &&
+    [[ $normalized =~ [[:space:]](/|\.|./|~|\$HOME|\$\{HOME\})([[:space:]]|$) ]]; then
+    echo "BLOCKED by security.sh: Command '$segment' runs destructive rm -rf on root, home, or current directory" >&2
+    exit 2
+  fi
+
+  if [[ $segment =~ core\.hooksPath ]] ||
+    [[ $segment =~ ([>]|tee|cp|mv|install|chmod|ln|sed[[:space:]]+-i).*\.git/hooks ]]; then
+    echo "BLOCKED by security.sh: Command '$segment' modifies git hooks" >&2
+    exit 2
+  fi
+
+  if [[ $normalized =~ ^git([[:space:]]+-[a-zA-Z]+([[:space:]]+[^[:space:]]+)?)*[[:space:]]+push[[:space:]].*(--force|-f)([[:space:]]|$).*[[:space:]](main|master)([[:space:]]|$) ]]; then
+    echo "BLOCKED by security.sh: Command '$segment' force-pushes to a protected branch" >&2
+    exit 2
+  fi
+
   for pattern in "${deny_patterns[@]}"; do
     # Only exempt positively recognized safe dry-run `git clean` invocations.
     [[ $pattern == "git clean" && $git_clean_rc -eq 2 ]] && continue
-    if [[ $segment == $pattern* ]]; then
+    if [[ $segment == $pattern* || ($normalized != "" && $normalized == $pattern*) ]]; then
       echo "BLOCKED by security.sh: Command '$segment' matches deny pattern '$pattern'" >&2
       exit 2
     fi

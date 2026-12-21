@@ -126,6 +126,40 @@ When run bash "$SCRIPT"
 The status should eq 2
 The stderr should include 'BLOCKED'
 End
+
+It 'blocks wrapper bypasses, env dumps, gh auth token, .env, .git/hooks, and rm -rf .'
+When run bash -c '
+  for cmd in \
+    "env sudo id" \
+    "git -C . push -f origin main" \
+    "rm -rf ." \
+    "rm -rf ~" \
+    "cat ~/.env" \
+    "cat .env.local" \
+    "env" \
+    "printenv DOPPLER_TOKEN" \
+    "gh auth token" \
+    "echo evil > .git/hooks/pre-commit" \
+    "git config core.hooksPath /tmp/hooks" \
+    "cat ~/.config/opencode/service.json"; do
+    status=0
+    jq -n --arg cmd "$cmd" "{tool_name: \"bash\", tool_input: {command: \$cmd}}" | bash "'"$SCRIPT"'" 2>/dev/null || status=$?
+    if [ "$status" -ne 2 ]; then
+      echo "FAILED TO BLOCK: $cmd (got $status)"
+      exit 1
+    fi
+  done
+  for cmd in "cat .env.example" "cat dotfiles/.env.example" "env FOO=1 git status"; do
+    jq -n --arg cmd "$cmd" "{tool_name: \"bash\", tool_input: {command: \$cmd}}" | bash "'"$SCRIPT"'" || {
+      echo "FALSE POSITIVE: $cmd"
+      exit 2
+    }
+  done
+  echo ok
+'
+The status should be success
+The output should equal 'ok'
+End
 End
 
 Describe 'edge cases'

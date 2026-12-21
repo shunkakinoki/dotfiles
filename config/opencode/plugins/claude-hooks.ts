@@ -24,10 +24,22 @@ function preToolUse(): Entry[] {
   return parsed.hooks?.PreToolUse ?? [];
 }
 
-// OpenCode 2.x names the shell tool `shell`; hooks.json matchers and the
-// shared hook scripts key on the 1.x name `bash`.
+// OpenCode 2.x names the shell tool `shell` and patch/file tools variably;
+// hooks.json matchers and the shared hook scripts key on canonical names.
 function toolName(tool: string): string {
-  return tool === "shell" ? "bash" : tool;
+  switch (tool) {
+    case "shell":
+      return "bash";
+    case "apply_patch":
+      return "patch";
+    case "write_file":
+    case "file_write":
+      return "write";
+    case "edit_file":
+      return "edit";
+    default:
+      return tool;
+  }
 }
 
 async function runHook(
