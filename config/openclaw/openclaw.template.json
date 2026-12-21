@@ -14,8 +14,8 @@
         "api": "openai-completions",
         "models": [
           {
-            "id": "claude-opus-5-6",
-            "name": "Claude Opus 5.6",
+            "id": "claude-opus-5-5",
+            "name": "Claude Opus 5.5",
             "reasoning": true,
             "input": [
               "text",
@@ -31,8 +31,8 @@
             "maxTokens": 32000
           },
           {
-            "id": "claude-sonnet-5-6",
-            "name": "Claude Sonnet 5.6",
+            "id": "claude-sonnet-5-5",
+            "name": "Claude Sonnet 5.5",
             "reasoning": false,
             "input": [
               "text",

@@ -128,8 +128,8 @@ providers:
           output: 0
           cacheRead: 0
           cacheWrite: 0
-      - id: claude-opus-5-6
-        name: Claude Opus 5.6 (via shunkakinoki's CLIProxy)
+      - id: claude-opus-5-5
+        name: Claude Opus 5.5 (via shunkakinoki's CLIProxy)
         reasoning: true
         input:
           - text
@@ -142,8 +142,8 @@ providers:
           output: 0
           cacheRead: 0
           cacheWrite: 0
-      - id: claude-sonnet-5-6
-        name: Claude Sonnet 5.6 (via shunkakinoki's CLIProxy)
+      - id: claude-sonnet-5-5
+        name: Claude Sonnet 5.5 (via shunkakinoki's CLIProxy)
         reasoning: false
         input:
           - text

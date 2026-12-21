@@ -19,8 +19,8 @@ Never hand-edit a generated config. Edit the `.tpl.*` file, regenerate, and comm
 
 | Placeholder | Model ID |
 | --- | --- |
-| `__CLAUDE_OPUS__` | `claude-opus-5-6` |
-| `__CLAUDE_SONNET__` | `claude-sonnet-5-6` |
+| `__CLAUDE_OPUS__` | `claude-opus-5-5` |
+| `__CLAUDE_SONNET__` | `claude-sonnet-5-5` |
 | `__CLAUDE_HAIKU__` | `claude-haiku-5-5` |
 | `__GPT_ASTRA__` | `gpt-6.3-astra` |
 | `__GPT_SOL__` | `gpt-6.2-sol` |
@@ -322,8 +322,8 @@ Hermes also runs a Mixture-of-Agents preset: reference models
 | Codex | default | `gpt-6.2-sol` | [config.tpl.toml](config/codex/config.tpl.toml) |
 | Codex | subagents | `gpt-6-luna` | |
 | Codex | `qwen-local` profile | `qwen3.5-0.8b-optiq` (LM Studio) | |
-| Claude Code | subagents, `opus` alias | `claude-opus-5-6` | [settings.tpl.json](config/claude/settings.tpl.json) |
-| Claude Code | `sonnet`, `haiku` aliases | `claude-sonnet-5-6` | |
+| Claude Code | subagents, `opus` alias | `claude-opus-5-5` | [settings.tpl.json](config/claude/settings.tpl.json) |
+| Claude Code | `sonnet`, `haiku` aliases | `claude-sonnet-5-5` | |
 | Antigravity | default | `gemini-3.8-flash` (native Antigravity provider) | [settings.tpl.json](config/antigravity/settings.tpl.json) |
 | Factory (droid) | session default | `deepseek-v4-flash-0731` (Droid Core) | [settings.tpl.json](config/factory/settings.tpl.json) |
 | Factory (droid) | custom models | `custom:deepseek-v4.1-flash-1017-0`, `custom:free-1` via `https://cliproxy.shunkakinoki.com/v1` | [settings.tpl.json](config/factory/settings.tpl.json) |
