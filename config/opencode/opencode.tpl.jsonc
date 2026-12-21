@@ -719,16 +719,111 @@
           "name": "__GLM_4_7_FLASH_PRETTY__ (via shunkakinoki's CLIProxy)"
         },
         "__DEEPSEEK_V3_2__": {
-          "name": "__DEEPSEEK_V3_2_PRETTY__ (via shunkakinoki's CLIProxy)"
+          "name": "__DEEPSEEK_V3_2_PRETTY__ (via shunkakinoki's CLIProxy)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 160000,
+            "output": 32768
+          },
+          "cost": [
+            {
+              "input": 0.312,
+              "output": 0.456,
+              "cache": {
+                "read": 0.114,
+                "write": 0
+              }
+            }
+          ]
         },
         "__QWEN_3_6_27B__": {
-          "name": "__QWEN_3_6_27B_PRETTY__ (via shunkakinoki's CLIProxy)"
+          "name": "__QWEN_3_6_27B_PRETTY__ (via shunkakinoki's CLIProxy)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 256000,
+            "output": 32768
+          },
+          "cost": [
+            {
+              "input": 0.32,
+              "output": 3.2,
+              "cache": {
+                "read": 0.048,
+                "write": 0
+              }
+            }
+          ]
         },
         "__QWEN_27B__": {
-          "name": "__QWEN_27B_PRETTY__ (via shunkakinoki's CLIProxy)"
+          "name": "__QWEN_27B_PRETTY__ (via shunkakinoki's CLIProxy)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 262144,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.2,
+              "output": 1.96,
+              "cache": {
+                "read": 0.0495,
+                "write": 0.45
+              }
+            }
+          ]
         },
         "__PALMYRA_VISION_7B__": {
-          "name": "__PALMYRA_VISION_7B_PRETTY__ (via shunkakinoki's CLIProxy)"
+          "name": "__PALMYRA_VISION_7B_PRETTY__ (via shunkakinoki's CLIProxy)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 4000,
+            "output": 2000
+          },
+          "cost": [
+            {
+              "input": 0.15,
+              "output": 0.6,
+              "cache": {
+                "read": 0.0225,
+                "write": 0
+              }
+            }
+          ]
         },
         "__FREE_MINIMAX_FLASH__": {
           "name": "MiniMax M3.1 Flash Free (via CLIProxy)",
@@ -1505,16 +1600,111 @@
           "name": "__GLM_4_7_FLASH_PRETTY__ (via local CLIProxyAPI)"
         },
         "__DEEPSEEK_V3_2__": {
-          "name": "__DEEPSEEK_V3_2_PRETTY__ (via local CLIProxyAPI)"
+          "name": "__DEEPSEEK_V3_2_PRETTY__ (via local CLIProxyAPI)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 160000,
+            "output": 32768
+          },
+          "cost": [
+            {
+              "input": 0.312,
+              "output": 0.456,
+              "cache": {
+                "read": 0.114,
+                "write": 0
+              }
+            }
+          ]
         },
         "__QWEN_3_6_27B__": {
-          "name": "__QWEN_3_6_27B_PRETTY__ (via local CLIProxyAPI)"
+          "name": "__QWEN_3_6_27B_PRETTY__ (via local CLIProxyAPI)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 256000,
+            "output": 32768
+          },
+          "cost": [
+            {
+              "input": 0.32,
+              "output": 3.2,
+              "cache": {
+                "read": 0.048,
+                "write": 0
+              }
+            }
+          ]
         },
         "__QWEN_27B__": {
-          "name": "__QWEN_27B_PRETTY__ (via local CLIProxyAPI)"
+          "name": "__QWEN_27B_PRETTY__ (via local CLIProxyAPI)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 262144,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.2,
+              "output": 1.96,
+              "cache": {
+                "read": 0.0495,
+                "write": 0.45
+              }
+            }
+          ]
         },
         "__PALMYRA_VISION_7B__": {
-          "name": "__PALMYRA_VISION_7B_PRETTY__ (via local CLIProxyAPI)"
+          "name": "__PALMYRA_VISION_7B_PRETTY__ (via local CLIProxyAPI)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 4000,
+            "output": 2000
+          },
+          "cost": [
+            {
+              "input": 0.15,
+              "output": 0.6,
+              "cache": {
+                "read": 0.0225,
+                "write": 0
+              }
+            }
+          ]
         },
         "__FREE_MINIMAX_FLASH__": {
           "name": "MiniMax M3.1 Flash Free (via local CLIProxyAPI)",
