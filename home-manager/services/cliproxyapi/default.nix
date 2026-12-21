@@ -12,6 +12,7 @@ let
   # host invalidates the copies on every other host. beskar is the sole
   # CLIProxyAPI custody host and mirrors its OAuth auth files under its prefix.
   objectstoreEnabled = pkgs.stdenv.hostPlatform.isLinux && host.isBeskar;
+  untrustedProxyEnabled = pkgs.stdenv.hostPlatform.isLinux && host.isBeskar;
   objectstorePrefix = if host.isBeskar then "beskar/" else "";
   ingressEnabled = pkgs.stdenv.hostPlatform.isLinux && config.services.cliproxyapi-ingress.enable;
   cliproxyUrl = import ../../../config/shared/cliproxy-base-url.nix;
@@ -90,6 +91,21 @@ let
       pkgs.replaceVars ./scripts/docker-start.sh {
         inherit (pkgs) bash;
         start_script = startScript;
+        inherit (pkgs) docker;
+      }
+    )
+  );
+
+  untrustedStartScript = pkgs.replaceVars ./scripts/untrusted-start.sh {
+    awk = "${pkgs.gawk}/bin/awk";
+    jq = "${pkgs.jq}/bin/jq";
+  };
+
+  untrustedDockerStartScript = pkgs.writeShellScript "cliproxyapi-untrusted-docker-start" (
+    builtins.readFile (
+      pkgs.replaceVars ./scripts/docker-start.sh {
+        inherit (pkgs) bash;
+        start_script = untrustedStartScript;
         inherit (pkgs) docker;
       }
     )
@@ -316,6 +332,74 @@ in
         LimitCORE = 0;
       };
       Install.WantedBy = [ "default.target" ];
+    };
+
+    # Dedicated untrusted Surplus listener on :8318 (beskar only), isolated from :8317.
+    systemd.user.services.cliproxyapi-untrusted = lib.mkIf untrustedProxyEnabled {
+      Unit = {
+        Description = "CLI Proxy API server (isolated untrusted Surplus listener on :8318)";
+        After = [
+          "network.target"
+          "docker.service"
+        ];
+        Wants = [ "docker.service" ];
+        X-SwitchMethod = "reload";
+        X-Reload-Triggers = [
+          "${config.home.file.".cli-proxy-api-untrusted/config.template.yaml".source}"
+        ];
+      };
+      Service = {
+        Type = "simple";
+        Environment = [
+          "PATH=${
+            lib.makeBinPath [
+              pkgs.bash
+              pkgs.coreutils
+              pkgs.docker
+              pkgs.shadow
+            ]
+          }:/usr/bin:/usr/sbin"
+        ];
+        ExecStart = "${untrustedDockerStartScript}";
+        ExecReload = "${pkgs.bash}/bin/bash ${untrustedStartScript} render";
+        TimeoutStopSec = 30;
+        Restart = "always";
+        RestartSec = 3;
+        UMask = "0077";
+        LimitCORE = 0;
+      };
+      Install.WantedBy = [ "default.target" ];
+    };
+
+    systemd.user.paths.cliproxyapi-untrusted-env-reload = lib.mkIf untrustedProxyEnabled {
+      Unit.Description = "Watch CLIProxyAPI untrusted render inputs (config.template.yaml, .env)";
+      Path = {
+        PathChanged = [
+          "%h/.cli-proxy-api-untrusted/config.template.yaml"
+          "%h/dotfiles/.env"
+        ];
+        Unit = "cliproxyapi-untrusted-env-reload.service";
+      };
+      Install.WantedBy = [ "paths.target" ];
+    };
+
+    systemd.user.services.cliproxyapi-untrusted-env-reload = lib.mkIf untrustedProxyEnabled {
+      Unit = {
+        Description = "Re-render and hot-reload CLIProxyAPI untrusted after a render input changes";
+        X-SwitchMethod = "keep-old";
+      };
+      Service = {
+        Type = "oneshot";
+        ExecStart = "${pkgs.systemd}/bin/systemctl --user try-reload-or-restart cliproxyapi-untrusted.service";
+        UMask = "0077";
+        NoNewPrivileges = true;
+        LimitCORE = 0;
+        LockPersonality = true;
+        RestrictRealtime = true;
+        RestrictSUIDSGID = true;
+        MemoryDenyWriteExecute = true;
+        RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6 AF_NETLINK";
+      };
     };
 
     # Local loopback failover proxy for non-beskar tailnet hosts: prefers beskar

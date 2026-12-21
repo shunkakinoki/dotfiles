@@ -13,6 +13,12 @@
       manager = "activation";
     }
     {
+      name = "cliproxyapi-untrusted";
+      httpsPort = 8318;
+      localPort = 8318;
+      manager = "activation";
+    }
+    {
       name = "hermes";
       httpsPort = 9443;
       localPort = 9120;

@@ -24,4 +24,16 @@ in
   home.file.".cli-proxy-api/config.example.yaml" = {
     source = ./config.template.yaml;
   };
+
+  # Dedicated untrusted Surplus proxy template (beskar :8318 only)
+  home.file.".cli-proxy-api-untrusted/config.template.yaml" =
+    lib.mkIf (inputs.host.isBeskar or false)
+      {
+        source = ./config.untrusted.template.yaml;
+      };
+  home.file.".cli-proxy-api-untrusted/config.example.yaml" =
+    lib.mkIf (inputs.host.isBeskar or false)
+      {
+        source = ./config.untrusted.template.yaml;
+      };
 }
