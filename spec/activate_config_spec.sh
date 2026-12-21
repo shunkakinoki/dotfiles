@@ -685,7 +685,7 @@ EOF
   chmod +x "$tmp/flock-noop"
   FX_HOME="$tmp/fx-home" bash "$SCRIPT" "$HOOKS_JSON" "$tmp/fx" jq "$tmp/flock-noop" "http://127.0.0.1:8318" || return 1
   { stat -c '%a' "$tmp/fx-home/settings.json" 2>/dev/null || stat -f '%Lp' "$tmp/fx-home/settings.json"; } || return 1
-  jq -e '.provider == "google" and .cache_warming == true and .providers.cliproxyapi == {protocol:"openai-chat-completions",base_url:"http://127.0.0.1:8318/v1",auth:{type:"bearer",env:"CLIPROXY_API_KEY"}} and .context_limits == {skill_catalog_bytes:4096,skill_description_bytes:120,mcp_server_instructions_bytes:1024,mcp_description_bytes:120}' "$tmp/fx-home/settings.json" >/dev/null
+  jq -e '.provider == "google" and .cache_warming == true and .providers.cliproxyapi == {protocol:"openai-chat-completions",base_url:"http://127.0.0.1:8318/v1",auth:{type:"bearer",env:"CLIPROXY_API_KEY"}} and .context_limits == {skill_catalog_bytes:4096,skill_description_bytes:120,mcp_server_instructions_bytes:1024,mcp_description_bytes:120} and .permission.read["/proc/*/environ"] == "deny" and .permission.read["~/.ssh/*"] == "deny" and .permission.edit["~/.ssh/*"] == "deny" and .permission.bash["env"] == "deny" and .permission.bash["printenv*"] == "deny"' "$tmp/fx-home/settings.json" >/dev/null
   echo ok
 }
 When run fx_install_cliproxyapi

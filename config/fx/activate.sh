@@ -78,6 +78,71 @@ if [ -n "$CLIPROXY_BASE_URL" ]; then
             mcp_description_bytes: 120
           } + (.context_limits // {})
         )
+      | .permission = (
+          (.permission // {})
+          | .read = (
+              ({ "*": "allow" } + (.read // {}))
+              + {
+                "*.env": "deny",
+                "*.env.*": "deny",
+                "/proc/*/environ": "deny",
+                "~/.ssh/*": "deny",
+                "~/.aws/*": "deny",
+                "~/.gnupg/*": "deny",
+                "~/.doppler/*": "deny",
+                "~/.kube/*": "deny",
+                "~/.docker/config.json": "deny",
+                "~/.netrc": "deny",
+                "~/.git-credentials": "deny",
+                "~/.cli-proxy-api/*": "deny",
+                "~/.config/agenix/*": "deny",
+                "~/.config/opencode/service.json": "deny",
+                "~/.config/gh/hosts.yml": "deny",
+                "~/.codex/auth.json": "deny",
+                "~/.codex-t3/*": "deny",
+                "~/.hermes/.env": "deny",
+                "~/.hermes/config.yaml": "deny",
+                "~/.openclaw/openclaw.json": "deny",
+                "~/.factory/settings.json": "deny",
+                "~/.t3/userdata/secrets/*": "deny"
+              }
+            )
+          | .edit = (
+              ({ "*": "allow" } + (.edit // {}))
+              + {
+                "*.env": "deny",
+                "*.env.*": "deny",
+                "~/.ssh/*": "deny",
+                "~/.aws/*": "deny",
+                "~/.gnupg/*": "deny",
+                "~/.doppler/*": "deny",
+                "~/.kube/*": "deny",
+                "~/.cli-proxy-api/*": "deny",
+                "~/.config/agenix/*": "deny",
+                "~/.config/opencode/service.json": "deny",
+                "~/.codex/auth.json": "deny",
+                "~/.codex-t3/*": "deny",
+                "~/.t3/userdata/secrets/*": "deny"
+              }
+            )
+          | .bash = (
+              ({ "*": "allow" } + (.bash // {}))
+              + {
+                "env": "deny",
+                "printenv*": "deny",
+                "export -p*": "deny",
+                "*proc/*/environ*": "deny",
+                "doppler secrets*": "deny",
+                "sudo *": "deny",
+                "rm -rf /*": "deny",
+                "rm -rf ~/*": "deny",
+                "chmod -R 777*": "deny",
+                "git push --force origin main*": "deny",
+                "git push -f origin main*": "deny",
+                "git push --force-with-lease origin main*": "deny"
+              }
+            )
+        )
     ' "$input_file" >"$settings_tmp"
     chmod 600 "$settings_tmp"
     mv -f "$settings_tmp" "$FX_DIR/settings.json"
