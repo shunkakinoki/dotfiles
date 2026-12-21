@@ -200,7 +200,7 @@ routing:
   # OAuth/Ollama (300), Aliyun (200),
   # Verboo/CommandCode/Surplus (150), OpenRouter (100), OpenCode Go (90), and lower tiers.
   # Failover still rebinds when the bound plan 429s.
-  session-affinity-ttl: "30m"
+  session-affinity-ttl: "1h"
   # When true (default), subagents (child sessions with parent references) inherit and bind
   # to the parent's upstream credential across all providers, maximizing Prompt/KV Cache
   # reuse and minimizing TTFT. Ignored when routing.session-affinity is false.
@@ -2713,6 +2713,19 @@ payload:
           protocol: "openai"
       params:
         "provider.only": '["google-ai-studio"]'
+    # Surplus Intelligence provider_order rules for Surplus-only multi-provider
+    # upstream model IDs: prefer the highest-cache-hit provider first while
+    # keeping automatic failover to remaining eligible sellers on dry/429.
+    - models:
+        - name: "gemma-4-26b-a4b-it"
+          protocol: "openai"
+      params:
+        "provider_order": '["google", "cloudflare-workers-ai"]'
+    - models:
+        - name: "deepseek-v4.1-flash-1214"
+          protocol: "openai"
+      params:
+        "provider_order": '["venice", "neuralwatt", "openrouter", "reka", "inferhub"]'
     # Exclude Google AI Studio and Nvidia from openrouter/free auto-routing:
     # Google AI Studio rejects free-router requests with 403 PERMISSION_DENIED
     # (ACCESS_DENIED), and Nvidia BYOK routes to degraded NIM functions (400
