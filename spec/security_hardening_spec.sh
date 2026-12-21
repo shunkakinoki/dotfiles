@@ -783,7 +783,7 @@ When run bash -c '
       ! grep -Eq "chmod[[:space:]]+\+x.*blacksmith|\"\\\$latest_dir/blacksmith\"[[:space:]]+--version" "'"$PWD"'/scripts/upgrade-overlays.sh" || exit 1
       grep -Fq "go version -m \"\$latest_dir/blacksmith\"" "'"$PWD"'/scripts/upgrade-overlays.sh" || exit 2
       ! grep -Fq "PAT_TOKEN" < <(sed -n "/- name: Run Upgrade/,/- name: Cancel stale/p" "'"$PWD"'/.github/workflows/upgrade.yml") || exit 3
-      grep -Eq "^  pull_request:$" "'"$PWD"'/.github/workflows/nix.yml" || exit 4
+      grep -Eq "^  push:$" "'"$PWD"'/.github/workflows/nix.yml" && grep -Eq "^      - main$" "'"$PWD"'/.github/workflows/nix.yml" || exit 4
       echo ok
     '
 The status should be success
@@ -931,7 +931,7 @@ When run bash -c '
       grep -Fq "CAP_IPC_LOCK_BIT" "'"$PWD"'/named-hosts/matic/unlock-gnome-keyring.py" || exit 6
       grep -Fq "\"gnome-keyring-daemon\"," "'"$PWD"'/named-hosts/matic/unlock-gnome-keyring.py" || exit 7
       grep -Fq "\".gnome-keyring-daemon-wrapped\"," "'"$PWD"'/named-hosts/matic/unlock-gnome-keyring.py" || exit 7
-      grep -Eq "^  pull_request:$" "'"$PWD"'/.github/workflows/lua.yml" || exit 8
+      grep -Eq "^  push:$" "'"$PWD"'/.github/workflows/lua.yml" && grep -Eq "^      - main$" "'"$PWD"'/.github/workflows/lua.yml" || exit 8
       grep -Fq "INSTALLED_GIT_REV" "'"$PWD"'/home-manager/modules/cargo-globals/install-cargo-globals.sh" || exit 9
       echo ok
     '

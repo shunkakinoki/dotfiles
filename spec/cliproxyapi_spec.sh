@@ -1279,7 +1279,7 @@ End
 
 Describe 'provider fallback routing'
 It 'reserves Morph for the highest-priority uncensored DeepSeek route'
-When run bash -c "sed -n '/name: \"morph-deepseek\"/,/name: \"opencode-campaign\"/p' '$PWD/config/cliproxyapi/config.template.yaml'"
+When run bash -c "sed -n '/name: \"morph-deepseek\"/,/name: \"boundless\"/p' '$PWD/config/cliproxyapi/config.template.yaml'"
 The output should include 'priority: 304'
 The output should include 'base-url: "https://api.morphllm.com/v1"'
 The output should include 'api-key: "__MORPH_API_KEY__"'
@@ -2844,6 +2844,7 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     glm_alias = ARGV[1].end_with?(".tpl.yaml") ? "__GLM_5_3__" : "glm-5.3"
     expected_models = {
       "deepseek-v4.1-flash" => "deepseek/deepseek-v4.1-flash-1214",
+      "deepseek-v4-flash" => "deepseek/deepseek-v4.1-flash-1214",
       "qwen4-35b-a3b" => "qwen/qwen4-35b-a3b",
       "glm-5.3-flash" => "z-ai/glm-5.3-flash",
       glm_alias => "z-ai/glm-5.3",

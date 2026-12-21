@@ -559,6 +559,9 @@ openai-compatibility:
       - name: "deepseek/deepseek-v4.1-flash-1214"
         alias: "deepseek-v4.1-flash"
         force-mapping: true
+      - name: "deepseek/deepseek-v4.1-flash-1214"
+        alias: "deepseek-v4-flash"
+        force-mapping: true
       - name: "qwen/qwen4-35b-a3b"
         alias: "qwen4-35b-a3b"
         force-mapping: true
