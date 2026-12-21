@@ -841,16 +841,7 @@ abort "exact step-down priorities wrong: #{exact_priorities}" unless exact_prior
   "surplus-bulk-min97" => 303,
 }
 abort "cross-model fallback priority #{max_fallback_priority} must be strictly below surplus-bulk-min97 (303)" unless max_fallback_priority <= 295
-expected_openrouter_free_fallback_aliases = %w[
-  free
-  openai-gpt-oss-120b
-  gemma-4-26b-a4b-it
-  gemma-4-31b-it
-  gemma-4-31b
-  glm-4.7-flash
-  qwen3-coder-30b-a3b-instruct
-  nvidia-nemotron-3-nano-30b-a3b
-]
+expected_openrouter_free_fallback_aliases = %w[free]
 expected_openrouter_free_fallback_models = expected_openrouter_free_fallback_aliases.map do |a|
   { "name" => "openrouter/free", "alias" => a }
 end
@@ -1671,16 +1662,7 @@ fallback_block = re.search(r'^  - name: "openrouter-free-fallback"\n(.*?)(?=^  -
 assert 'priority: 92' in fallback_block
 assert 'alias: "priority:free"' not in fallback_block
 assert set(re.findall(r'^      - name: "([^"]+)"', fallback_block, re.M)) == {"openrouter/free"}
-assert re.findall(r'^        alias: "([^"]+)"', fallback_block, re.M) == [
-    "free",
-    "openai-gpt-oss-120b",
-    "gemma-4-26b-a4b-it",
-    "gemma-4-31b-it",
-    "gemma-4-31b",
-    "glm-4.7-flash",
-    "qwen3-coder-30b-a3b-instruct",
-    "nvidia-nemotron-3-nano-30b-a3b",
-]
+assert re.findall(r'^        alias: "([^"]+)"', fallback_block, re.M) == ["free"]
 assert not any(a.startswith(("gpt-6-", "claude-")) for a in re.findall(r'^        alias: "([^"]+)"', fallback_block, re.M))
 assert 'status: 404' in fallback_block
 assert 'stealth/union-alpha' not in text
@@ -1914,8 +1896,9 @@ supply_cooldown_503_matches = {
     rules = provider.fetch("request-scoped-errors")
     r400 = rules.select { |r| r["status"] == 400 }
     expected_400_action = name == "openrouter-free-fallback" ? "continue" : "continue-and-cooldown"
+    expected_400_matches = name == "openrouter-free-fallback" ? (degraded_400 + ["requires a non-empty 'tools' array"]) : degraded_400
     has_degraded_400 = r400.any? do |r|
-      degraded_400.all? { |m| Array(r["match"]).include?(m) } &&
+      expected_400_matches.all? { |m| Array(r["match"]).include?(m) } &&
         r["action"] == expected_400_action
     end
     abort "#{file} #{name}: expected 400 DEGRADED function #{expected_400_action} rule" unless has_degraded_400
@@ -2060,26 +2043,6 @@ RUBY
 
 check_no_matcherless_request_scoped_errors_and_free_spillover() {
   ruby -ryaml - <<'RUBY'
-expected_bulk_spillover = {
-  "config.tpl.yaml" => %w[
-    __GPT_OSS_120B__
-    __GEMMA_26B__
-    __GEMMA_4_31B_IT__
-    __GEMMA_4_31B__
-    __GLM_4_7_FLASH__
-    __QWEN3_CODER_30B_A3B_INSTRUCT__
-    __NEMOTRON_30B__
-  ],
-  "config.template.yaml" => %w[
-    openai-gpt-oss-120b
-    gemma-4-26b-a4b-it
-    gemma-4-31b-it
-    gemma-4-31b
-    glm-4.7-flash
-    qwen3-coder-30b-a3b-instruct
-    nvidia-nemotron-3-nano-30b-a3b
-  ],
-}
 %w[config.tpl.yaml config.template.yaml].each do |file|
   config = YAML.safe_load(File.read("config/cliproxyapi/#{file}"), aliases: true)
   providers = config.fetch("openai-compatibility")
@@ -2121,7 +2084,7 @@ expected_bulk_spillover = {
     abort "#{file} #{name}: expected matcher-backed 429 continue/continue-and-cooldown rule" unless ok_429
   end
 
-  # Verify openrouter-free-fallback carries $0 openrouter/free spillover aliases strictly below Surplus primary/step-down, FreeLLMAPI, and the 4 primary NIM pools, and strictly above tail nvidia-free.
+  # Verify openrouter-free-fallback stays scoped strictly to `free` (no Surplus bulk spillover) below Surplus primary/step-down, FreeLLMAPI, and the 4 primary NIM pools, and strictly above tail nvidia-free.
   fb = by_name.fetch("openrouter-free-fallback")
   abort "#{file}: openrouter-free-fallback must stay enabled" if fb["disabled"] == true
   fb_prio = fb.fetch("priority")
@@ -2132,19 +2095,15 @@ expected_bulk_spillover = {
   tail_nim_prio = by_name.fetch("nvidia-free").fetch("priority")
   abort "#{file}: openrouter-free-fallback priority #{fb_prio} must be strictly above nvidia-free (#{tail_nim_prio})" unless fb_prio > tail_nim_prio
   models = fb.fetch("models")
-  expected_bulk_spillover.fetch(file).each do |alias_id|
-    unless models.any? { |m| m["name"] == "openrouter/free" && m["alias"] == alias_id }
-      abort "#{file}: missing openrouter/free spillover alias #{alias_id} on openrouter-free-fallback"
-    end
-  end
-  if models.any? { |m| m["alias"] == "priority:free" || m["alias"].start_with?("gpt-6-", "claude-") }
-    abort "#{file}: forbidden alias on openrouter-free-fallback: #{models.inspect}"
+  expected_models = [{ "name" => "openrouter/free", "alias" => "free" }]
+  unless models == expected_models
+    abort "#{file}: openrouter-free-fallback must stay scoped strictly to free (no Surplus bulk spillover), got #{models.inspect}"
   end
 end
 RUBY
 }
 
-It 'enforces matcher-backed request-scoped-errors across all providers and $0 openrouter/free bulk spillover'
+It 'enforces matcher-backed request-scoped-errors across all providers and isolates openrouter-free-fallback to free only'
 When call check_no_matcherless_request_scoped_errors_and_free_spillover
 The status should be success
 The output should be blank
@@ -2227,8 +2186,8 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
   grep -Fq "request-retry: 0" <<<"$presets" || { echo "missing request-retry: 0 in $file openrouter-presets"; exit 1; }
   printf "%s\n" "$presets" | grep -A2 "status: 401" | grep -Fq "action: \"continue-and-cooldown\"" || { echo "missing 401 cooldown in $file openrouter-presets"; exit 1; }
   or_free_fb=$(sed -n "/name: \"openrouter-free-fallback\"/,/^  - name:/p" "$PWD/$file")
-  printf "%s\n" "$or_free_fb" | grep -A5 "status: 400" | grep -Fq "action: \"continue\"" || { echo "missing 400 continue in $file openrouter-free-fallback"; exit 1; }
-  ! printf "%s\n" "$or_free_fb" | grep -A5 "status: 400" | grep -Fq "continue-and-cooldown" || { echo "unexpected 400 cooldown in $file openrouter-free-fallback"; exit 1; }
+  printf "%s\n" "$or_free_fb" | grep -A6 "status: 400" | grep -Fq "action: \"continue\"" || { echo "missing 400 continue in $file openrouter-free-fallback"; exit 1; }
+  ! printf "%s\n" "$or_free_fb" | grep -A6 "status: 400" | grep -Fq "continue-and-cooldown" || { echo "unexpected 400 cooldown in $file openrouter-free-fallback"; exit 1; }
   printf "%s\n" "$or_free_fb" | grep -A2 "status: 403" | grep -Fq "match-regexr: [\".*\"]" || { echo "missing 403 catch-all matcher in $file openrouter-free-fallback"; exit 1; }
   printf "%s\n" "$or_free_fb" | grep -A2 "status: 403" | grep -Fq "action: \"continue\"" || { echo "missing 403 continue in $file openrouter-free-fallback"; exit 1; }
   printf "%s\n" "$or_free_fb" | grep -A2 "status: 404" | grep -Fq "action: \"continue\"" || { echo "missing 404 continue in $file openrouter-free-fallback"; exit 1; }
@@ -2858,7 +2817,7 @@ When run bash -c '
     abort "wrong priority on openrouter-free-fallback: #{fb["priority"]}" unless fb["priority"] == 92
     abort "expected disable-cooling: true on openrouter-free-fallback" unless fb["disable-cooling"] == true
     fb_rules = Array(fb["request-scoped-errors"])
-    fb_400_matches = ["Model is unavailable", "DEGRADED function cannot be invoked", "DEGRADED function"]
+    fb_400_matches = ["Model is unavailable", "DEGRADED function cannot be invoked", "DEGRADED function", "requires a non-empty \x27tools\x27 array"]
     fb_400 = fb_rules.any? { |r| r["status"] == 400 && fb_400_matches.all? { |m| Array(r["match"]).include?(m) } && r["action"] == "continue" }
     fb_400_cool = fb_rules.any? { |r| r["status"] == 400 && %w[continue-and-cooldown stop-and-cooldown].include?(r["action"]) }
     fb_404 = fb_rules.any? { |r| r["status"] == 404 && Array(r["match-regexr"]).include?(".*") && r["action"] == "continue" }
@@ -2873,7 +2832,7 @@ When run bash -c '
 The status should be success
 End
 
-It 'renders openrouter/free provider.ignore google-ai-studio alongside zero-price override and paid gemini provider.only rules'
+It 'renders openrouter/free provider.ignore google-ai-studio and nvidia alongside zero-price override and paid gemini provider.only rules'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
   cp -f "$2/$file" "$1/.cli-proxy-api/config.template.yaml"
   HOME="$1" bash "$1/start.sh" render || exit 1
@@ -2904,7 +2863,7 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
       abort "#{ARGV[1]}: openrouter/free override-raw must be scoped strictly to openrouter/free openai, got #{free_ignore["models"].inspect}"
     end
     ignore_params = free_ignore.fetch("params")
-    unless ignore_params.keys == ["provider.ignore"] && JSON.parse(ignore_params.fetch("provider.ignore")) == ["google-ai-studio"]
+    unless ignore_params.keys == ["provider.ignore"] && JSON.parse(ignore_params.fetch("provider.ignore")) == ["google-ai-studio", "nvidia"]
       abort "#{ARGV[1]}: unexpected openrouter/free override-raw params: #{ignore_params.inspect}"
     end
 

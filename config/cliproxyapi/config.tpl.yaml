@@ -2281,23 +2281,26 @@ openai-compatibility:
     models:
       - name: "thinkingmachines/inkling-2-mini"
         alias: "free"
-  # Isolated last-resort openrouter/free router fallback when all 4 explicit
-  # NVIDIA :free tiers and the 4 primary direct NVIDIA NIM pools fail, and
-  # last-resort $0 spillover for active <= $1/1B Surplus bulk executor models
-  # during Surplus /min99 & /min98 503/429 droughts.
+  # Isolated last-resort openrouter/free router fallback for `free` only when
+  # the explicit NVIDIA :free tier and the 4 primary direct NVIDIA NIM pools
+  # fail. Surplus bulk models must never spill here: openrouter/free routes
+  # against a shared daily free cap and can return HTTP 400 on degraded or
+  # tool-only upstreams, which breaks client bulk fallback chains and starves
+  # `free` traffic.
   # Priority 92 stays strictly below Surplus primary/step-down (305/304/303),
   # FreeLLMAPI (98/97), and the 4 primary direct NIM pools (96-93) so healthy
   # NIM capacity is consumed before the daily-capped OpenRouter key; separate
   # auth prevents upstream 403/429/502 from poisoning paid openrouter or NVIDIA
-  # free tiers; never serves priority:free, gpt-6-*, or claude-*. Keep cooling
-  # disabled (disable-cooling: true) and all request-scoped-errors rules
-  # matcher-backed (CLIProxyAPI drops rules without match/match-regexr):
-  # permanent 401/402/410 stay explicit with cooldown, content-filter / max-size
-  # 403s stop immediately, and degraded-function or "Model is unavailable" 400s
-  # plus 403/404/429/500/502/503/504/529 errors continue without cooling (never
+  # free tiers; never serves priority:free, Surplus bulk aliases, gpt-6-*, or
+  # claude-*. Keep cooling disabled (disable-cooling: true) and all
+  # request-scoped-errors rules matcher-backed (CLIProxyAPI drops rules without
+  # match/match-regexr): permanent 401/402/410 stay explicit with cooldown,
+  # content-filter / max-size 403s stop immediately, and degraded-function,
+  # tool-only, or "Model is unavailable" 400s plus
+  # 403/404/429/500/502/503/504/529 errors continue without cooling (never
   # retrying client-side 400 validation errors) so a transient capacity/routing
-  # rejection or overload wave never blackholes model: "free" or $0 fallback
-  # routes into auth_unavailable.
+  # rejection or overload wave never blackholes model: "free" into
+  # auth_unavailable.
   - name: "openrouter-free-fallback"
     priority: 92
     base-url: "__OPENROUTER_BASE_URL__"
@@ -2310,6 +2313,7 @@ openai-compatibility:
           - "Model is unavailable"
           - "DEGRADED function cannot be invoked"
           - "DEGRADED function"
+          - "requires a non-empty 'tools' array"
         action: "continue"
       - status: 401
         match-regexr: [".*"]
@@ -2363,20 +2367,6 @@ openai-compatibility:
     models:
       - name: "openrouter/free"
         alias: "free"
-      - name: "openrouter/free"
-        alias: "__GPT_OSS_120B__"
-      - name: "openrouter/free"
-        alias: "__GEMMA_26B__"
-      - name: "openrouter/free"
-        alias: "__GEMMA_4_31B_IT__"
-      - name: "openrouter/free"
-        alias: "__GEMMA_4_31B__"
-      - name: "openrouter/free"
-        alias: "__GLM_4_7_FLASH__"
-      - name: "openrouter/free"
-        alias: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
-      - name: "openrouter/free"
-        alias: "__NEMOTRON_30B__"
   # Tail direct $0 NVIDIA NIM fallback below openrouter-free-fallback (92) so
   # heavily rate-limited qwen/qwen4-35b-a3b does not waste a cold 429 round-trip
   # ahead of healthy NIM peers and openrouter/free.
@@ -2667,13 +2657,16 @@ payload:
           protocol: "openai"
       params:
         "provider.only": '["google-ai-studio"]'
-    # Exclude Google AI Studio from openrouter/free auto-routing; it rejects
-    # free-router requests with 403 PERMISSION_DENIED (ACCESS_DENIED).
+    # Exclude Google AI Studio and Nvidia from openrouter/free auto-routing:
+    # Google AI Studio rejects free-router requests with 403 PERMISSION_DENIED
+    # (ACCESS_DENIED), and Nvidia BYOK routes to degraded NIM functions (400
+    # DEGRADED function cannot be invoked) while competing with the direct
+    # nvidia-free* pools.
     - models:
         - name: "openrouter/free"
           protocol: "openai"
       params:
-        "provider.ignore": '["google-ai-studio"]'
+        "provider.ignore": '["google-ai-studio","nvidia"]'
   filter:
     - models: *priority-free-models
       params:
