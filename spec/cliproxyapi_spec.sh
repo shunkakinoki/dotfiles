@@ -1537,6 +1537,13 @@ The output should include 'config.home.file.".cli-proxy-api/config.template.yaml
 The status should be success
 End
 
+It 'reloads the Linux service when models.json changes and refreshes its catalog on a timer'
+When run bash -c "sed -n '/X-Reload-Triggers = \[/,/\]/p; /systemd.user.timers.cliproxyapi-model-catalog =/,/^    };/p' '$PWD/home-manager/services/cliproxyapi/default.nix'"
+The output should include '${claudeModels}'
+The output should include 'Unit = "cliproxyapi-env-reload.service"'
+The status should be success
+End
+
 It 'reloads instead of restarting from make switch'
 When run bash -c "sed -n '/^systemctl-cliproxyapi:/,/^$/p' '$PWD/Makefile'"
 The output should include 'systemctl --user reload-or-restart cliproxyapi.service'
@@ -1560,6 +1567,88 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
   grep -Fxq "save-cooldown-status: false" "$file" || exit 1
   grep -Fxq "transient-error-cooldown-seconds: -1" "$file" || exit 1
 done'
+The status should be success
+End
+End
+
+Describe 'model catalog'
+setup_catalog() {
+  TEMP_HOME=$(mktemp -d)
+  mkdir -p "$TEMP_HOME/.cli-proxy-api" "$TEMP_HOME/.config/cliproxyapi" "$TEMP_HOME/dotfiles"
+  printf 'port: 8317\n' >"$TEMP_HOME/.cli-proxy-api/config.template.yaml"
+  : >"$TEMP_HOME/dotfiles/.env"
+  cat >"$TEMP_HOME/official.json" <<'JSON'
+{
+  "claude": [
+    { "id": "claude-sonnet-4-20250514", "display_name": "Claude Sonnet 4" },
+    { "id": "claude-sonnet-7-10", "display_name": "Claude Sonnet 7.10", "context_length": 1000000, "thinking": { "zero_allowed": true, "disable_type": "between_tools", "levels": ["low"] } },
+    { "id": "claude-sonnet-7-9", "display_name": "Claude Sonnet 7.9", "context_length": 5 }
+  ],
+  "gemini": [{ "id": "gemini-test" }]
+}
+JSON
+  printf '["claude-sonnet-7-11", "claude-unknown-1"]\n' >"$TEMP_HOME/.config/cliproxyapi/claude-models.json"
+  sed -e 's|@objectstore_enabled@|false|' -e 's|@objectstore_prefix@||' -e 's|@aws@|false|g' \
+    "$PWD/home-manager/services/cliproxyapi/scripts/common.sh" >"$TEMP_HOME/common.sh"
+  sed -e "s|@common@|$TEMP_HOME/common.sh|" -e 's|@sed@|sed|g' -e 's|@awk@|awk|g' -e 's|@jq@|jq|g' \
+    -e 's|@flock@|flock|g' -e 's|@aws@|false|g' "$SCRIPT" >"$TEMP_HOME/start.sh"
+}
+cleanup_catalog() { rm -rf "$TEMP_HOME"; }
+render_catalog() {
+  HOME="$TEMP_HOME" CLIPROXY_MODEL_CATALOG_URLS="file://$TEMP_HOME/official.json" bash "$TEMP_HOME/start.sh" render
+}
+Before 'setup_catalog'
+After 'cleanup_catalog'
+
+It 'adds a wanted Claude id that the official catalog lacks'
+add_missing_id() {
+  render_catalog || return
+  sed -n 's|.*/\(model-catalog-[0-9]*\.json\)"$|\1|p' "$TEMP_HOME/.cli-proxy-api/config.yaml" >"$TEMP_HOME/name"
+  jq -c '.claude[-1], (.claude | length), .gemini' "$TEMP_HOME/.cli-proxy-api/$(cat "$TEMP_HOME/name")"
+}
+When call add_missing_id
+The line 1 of output should equal '{"id":"claude-sonnet-7-11","display_name":"Claude Sonnet 7.11","context_length":1000000,"thinking":{"zero_allowed":false,"levels":["low"]}}'
+The line 2 of output should equal '4'
+The line 3 of output should equal '[{"id":"gemini-test"}]'
+The status should be success
+End
+
+It 'returns to the official catalog once it lists every id'
+drop_override() {
+  render_catalog || return
+  printf '["claude-sonnet-7-10"]\n' >"$TEMP_HOME/.config/cliproxyapi/claude-models.json"
+  render_catalog || return
+  cat "$TEMP_HOME/.cli-proxy-api/config.yaml"
+  find "$TEMP_HOME/.cli-proxy-api" -name 'model-catalog-*'
+}
+When call drop_override
+The output should equal 'port: 8317'
+The status should be success
+End
+
+It 'extends the last catalog when the official one is unreachable'
+render_offline() {
+  render_catalog || return
+  rm "$TEMP_HOME/official.json"
+  printf '["claude-sonnet-7-12"]\n' >"$TEMP_HOME/.config/cliproxyapi/claude-models.json"
+  render_catalog || return
+  jq -r '.claude[].id' "$TEMP_HOME"/.cli-proxy-api/model-catalog-*.json
+}
+When call render_offline
+The output should include 'claude-sonnet-7-11'
+The output should include 'claude-sonnet-7-12'
+The status should be success
+End
+
+It 'keeps the default catalog when none was ever fetched'
+render_without_catalog() {
+  rm "$TEMP_HOME/official.json"
+  render_catalog || return
+  cat "$TEMP_HOME/.cli-proxy-api/config.yaml"
+}
+When call render_without_catalog
+The output should equal 'port: 8317'
+The error should include 'Could not fetch the CLIProxyAPI model catalog'
 The status should be success
 End
 End
@@ -3231,10 +3320,12 @@ render_proxy_fixture() (
   {
     printf '%s\n' 'set -eu' 'unset CLIPROXY_PROXY_URL CLIPROXY_API_KEY' \
       '. "$1"' 'cliproxy_load_env' \
-      'TEMPLATE="$HOME/.cli-proxy-api/config.template.yaml"' \
-      'CONFIG="$HOME/.cli-proxy-api/config.yaml"' \
+      'CONFIG_DIR="$HOME/.cli-proxy-api"' \
+      'TEMPLATE="$CONFIG_DIR/config.template.yaml"' \
+      'CONFIG="$CONFIG_DIR/config.yaml"' \
+      'CLAUDE_MODELS_FILE="$HOME/.config/cliproxyapi/claude-models.json"' \
       'KAMINO_MAPPING_FILE="$HOME/.config/cliproxyapi/kamino-tunnels.json"'
-    sed -n '/^resolve_bind_host() {/,/^}/p; /^resolve_allow_remote_management() {/,/^}/p; /^render_bind_settings() {/,/^}/p; /^render_proxy_url() {/,/^}/p; /^render_api_key_entries() {/,/^}/p; /^render_secret_placeholders() {/,/^}/p; /^if \[ -f "$TEMPLATE" \]; then/,/^fi/p' "$SCRIPT" | sed 's|@jq@|jq|g; s|@sed@|sed|g; s|@awk@|awk|g'
+    sed -n '/^resolve_bind_host() {/,/^}/p; /^resolve_allow_remote_management() {/,/^}/p; /^render_bind_settings() {/,/^}/p; /^render_proxy_url() {/,/^}/p; /^render_api_key_entries() {/,/^}/p; /^render_secret_placeholders() {/,/^}/p; /^render_model_catalog() {/,/^}/p; /^if \[ -f "$TEMPLATE" \]; then/,/^fi/p' "$SCRIPT" | sed 's|@jq@|jq|g; s|@sed@|sed|g; s|@awk@|awk|g'
   } >"$temp_home/render.sh"
   HOME="$temp_home" bash "$temp_home/render.sh" "$PWD/home-manager/services/cliproxyapi/scripts/common.sh"
   actual=$(sed -n 's/^proxy-url: //p' "$temp_home/.cli-proxy-api/config.yaml")

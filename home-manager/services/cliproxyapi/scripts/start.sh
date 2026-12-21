@@ -14,6 +14,8 @@ USAGE_EXPORT_FILE="${CONFIG_DIR}/usage-export.json"
 MANAGEMENT_URL="${CLIPROXY_MANAGEMENT_URL:-http://127.0.0.1:8317/v0/management}"
 KAMINO_MAPPING_FILE="${HOME}/.config/cliproxyapi/kamino-tunnels.json"
 REMOVED_MODELS_FILE="${HOME}/.config/cliproxyapi/removed-models"
+CLAUDE_MODELS_FILE="${HOME}/.config/cliproxyapi/claude-models.json"
+MODEL_CATALOG_URLS="${CLIPROXY_MODEL_CATALOG_URLS:-https://raw.githubusercontent.com/router-for-me/models/refs/heads/main/models.json https://models.router-for.me/models.json}"
 
 cliproxy_init_objectstore_env
 OBJECTSTORE_LOCAL_PATH="$CONFIG_DIR"
@@ -744,6 +746,86 @@ render_secret_placeholders() {
     '
 }
 
+# CLIProxyAPI only routes Claude ids listed in its model catalog, and the
+# official one can lag a release. When claude-models.json names an id it lacks,
+# write a copy that adds the id, cloned from the newest listed model of its family, and
+# print the copy's name. Print nothing when the official catalog is enough.
+# The name carries a content hash because the server re-reads a catalog at once
+# only when its path changes.
+render_model_catalog() {
+  local work url base="" fetched=0 existing hash name
+  [ -f "$CLAUDE_MODELS_FILE" ] || return 0
+  work="$(mktemp -d)" || return 0
+
+  for url in $MODEL_CATALOG_URLS; do
+    if curl -fsSL --connect-timeout 3 --max-time 8 "$url" -o "$work/official.json" 2>/dev/null &&
+      @jq@ -e '(.claude | type) == "array" and (.claude | length) > 0' "$work/official.json" >/dev/null 2>&1; then
+      base="$work/official.json"
+      fetched=1
+      break
+    fi
+  done
+  if [ -z "$base" ]; then
+    for existing in "$CONFIG_DIR"/model-catalog-*.json; do
+      [ -f "$existing" ] && base="$existing"
+    done
+  fi
+  if [ -z "$base" ]; then
+    echo "⚠️  Could not fetch the CLIProxyAPI model catalog; Claude ids it does not list stay unavailable" >&2
+    rm -rf "$work"
+    return 0
+  fi
+
+  # shellcheck disable=SC2016 # $models and $id are jq variables
+  if ! @jq@ --slurpfile models "$CLAUDE_MODELS_FILE" '
+    def version:
+      capture("^claude-(?<family>[a-z]+)-(?<major>[0-9]{1,2})(-(?<minor>[0-9]{1,2}))?$")
+      | { family, number: [(.major | tonumber), ((.minor // "0") | tonumber)] };
+    reduce $models[0][] as $id (.;
+      if any(.claude[]; .id == $id) then .
+      else
+        ([$id | version][0]) as $wanted
+        | ([.claude[] | . as $entry | (.id | version) | select(.family == $wanted.family) | { number, entry: $entry }]
+            | max_by(.number)) as $newest
+        | if $wanted == null or $newest == null then .
+          else .claude += [
+            $newest.entry
+            | .id = $id
+            | .display_name = "Claude \($wanted.family[0:1] | ascii_upcase)\($wanted.family[1:]) \($wanted.number | map(tostring) | join("."))"
+            # The new model may reject disabled thinking, so never send it.
+            | if .thinking then .thinking.zero_allowed = false | del(.thinking.disable_type) else . end
+          ]
+          end
+      end)
+  ' "$base" >"$work/merged.json"; then
+    echo "⚠️  Could not extend the CLIProxyAPI model catalog" >&2
+    rm -rf "$work"
+    return 0
+  fi
+
+  # shellcheck disable=SC2016 # $merged is a jq variable
+  if [ "$fetched" -eq 1 ] && @jq@ -e --slurpfile merged "$work/merged.json" '. == $merged[0]' "$base" >/dev/null; then
+    rm -rf "$work"
+    return 0
+  fi
+  hash="$(cksum <"$work/merged.json")"
+  name="model-catalog-${hash%% *}.json"
+  chmod 600 "$work/merged.json"
+  if mv -f "$work/merged.json" "$CONFIG_DIR/$name"; then
+    printf '%s' "$name"
+  fi
+  rm -rf "$work"
+}
+
+# The Linux server runs in a container that mounts CONFIG_DIR elsewhere.
+model_catalog_dir() {
+  if [ "$(uname)" = "Linux" ] && command -v docker >/dev/null 2>&1; then
+    printf '%s' "/root/.cli-proxy-api"
+  else
+    printf '%s' "$CONFIG_DIR"
+  fi
+}
+
 # Generate config from template
 if [ -f "$TEMPLATE" ]; then
   bind_host="$(resolve_bind_host)"
@@ -825,6 +907,10 @@ if [ -f "$TEMPLATE" ]; then
     chmod 600 "$RENDERED_CONFIG.filtered"
     mv -f "$RENDERED_CONFIG.filtered" "$RENDERED_CONFIG"
   fi
+  model_catalog="$(render_model_catalog)"
+  if [ -n "$model_catalog" ]; then
+    printf '\nmodels:\n  catalog: "%s/%s"\n' "$(model_catalog_dir)" "$model_catalog" >>"$RENDERED_CONFIG"
+  fi
   chmod 600 "$RENDERED_CONFIG"
 
   # The container bind-mounts this single file, so replacing its inode would
@@ -835,6 +921,9 @@ if [ -f "$TEMPLATE" ]; then
   fi
   chmod 600 "$CONFIG"
   rm -f "$RENDERED_CONFIG"
+  for stale_catalog in "$CONFIG_DIR"/model-catalog-*.json; do
+    [ "$stale_catalog" = "$CONFIG_DIR/$model_catalog" ] || rm -f "$stale_catalog"
+  done
   umask "$old_umask"
 fi
 
