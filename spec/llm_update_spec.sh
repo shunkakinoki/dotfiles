@@ -380,6 +380,33 @@ When call check_surplus_catalogs
 The status should be success
 End
 
+check_opencode_new_surplus_metadata() {
+  python3 - <<'PY'
+import json, re
+from pathlib import Path
+
+pi = {m["id"]: m for m in json.loads(Path("config/pi/models.json").read_text())["providers"]["cliproxyapi"]["models"]}
+prices = json.loads(Path("config/tokscale/custom-pricing.json").read_text())["models"]
+providers = json.loads(re.sub(r"(?m)^\s*//.*$", "", Path("config/opencode/opencode.jsonc").read_text()))["providers"]
+for provider in ("cliproxyapi", "shunkakinoki"):
+    for model in ("qwen-3-8-27b", "deepseek-v3.2", "qwen3.6-27b", "palmyra-vision-7b"):
+        entry, rate = pi[model], prices[model]
+        client = providers[provider]["models"][model]
+        assert client["capabilities"] == {"tools": True, "input": entry["input"], "output": ["text"]}, (provider, model, client)
+        assert client["limit"] == {"context": entry["contextWindow"], "output": entry["maxTokens"]}, (provider, model, client)
+        cost = client["cost"][0]
+        assert cost["input"] == entry["cost"]["input"] == rate["input_cost_per_million_tokens"], (provider, model, cost)
+        assert cost["output"] == entry["cost"]["output"] == rate["output_cost_per_million_tokens"], (provider, model, cost)
+        assert cost["cache"]["read"] == entry["cost"]["cacheRead"] == rate["cache_read_input_token_cost_per_million_tokens"], (provider, model, cost)
+        assert cost["cache"]["write"] == entry["cost"]["cacheWrite"] == rate.get("cache_creation_input_token_cost_per_million_tokens", 0), (provider, model, cost)
+PY
+}
+
+It 'preserves capabilities, limits and costs in OpenCode for qwen-3-8-27b and sibling Surplus models'
+When call check_opencode_new_surplus_metadata
+The status should be success
+End
+
 It 'generates the CLIProxyAPI DeepSeek Flash model'
 When run bash -c "awk '/\"cliproxyapi\"/,/\"lmstudio\"/ { if (index(\$0, \"deepseek-v4.1-flash\")) found=1 } END { exit !found }' config/opencode/opencode.jsonc"
 The status should be success

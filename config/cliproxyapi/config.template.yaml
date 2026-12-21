@@ -2840,7 +2840,7 @@ payload:
         - name: "gemma-4-26b-a4b-it"
           protocol: "openai"
       params:
-        "provider_order": '["google", "cloudflare-workers-ai"]'
+        "provider_order": '["google", "bedrock"]'
     - models:
         - name: "deepseek-v4.1-flash-1214"
           protocol: "openai"
@@ -2861,6 +2861,11 @@ payload:
           protocol: "openai"
       params:
         "provider_order": '["groq", "bedrock", "openrouter"]'
+    - models:
+        - name: "qwen-3-8-27b"
+          protocol: "openai"
+      params:
+        "provider_order": '["groq"]'
     - models:
         - name: "qwen3-coder-30b-a3b-instruct"
           protocol: "openai"
@@ -2955,6 +2960,8 @@ payload:
           protocol: "openai"
         - name: "qwen3-coder-30b-a3b-instruct"
           protocol: "openai"
+        - name: "qwen3-32b"
+          protocol: "openai"
         - name: "qwen3-next-80b-a3b-instruct"
           protocol: "openai"
         - name: "nvidia-nemotron-3-super-120b"
@@ -2983,6 +2990,8 @@ payload:
           protocol: "openai"
         - name: "gemma-4-e2b"
           protocol: "openai"
+        - name: "gemma-3-27b-it"
+          protocol: "openai"
         - name: "gemma-3-12b-it"
           protocol: "openai"
         - name: "gemma-3-4b-it"
@@ -2994,6 +3003,8 @@ payload:
         - name: "ministral-3-14b-instruct"
           protocol: "openai"
         - name: "ministral-3-8b-instruct"
+          protocol: "openai"
+        - name: "ministral-3-3b-instruct"
           protocol: "openai"
         - name: "voxtral-small-24b-2507"
           protocol: "openai"

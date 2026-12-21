@@ -962,13 +962,37 @@ When run bash -c '
   filter=$(sed -n '\''/^  filter:/,/^# Optional payload configuration/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
   grep -Fq "support-prompt-cache-key: false" <<<"$bulk99" &&
   grep -Fq "\"prompt_cache_key\"" <<<"$filter" &&
-  for model in openai-gpt-oss-120b gemini-3.1-flash-lite gemma-4-31b-it gemma-4-26b-a4b-it gemma-4-e2b gemini-3-flash-preview gemini-3.8-flash glm-5.3 qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b qwen3-coder-30b-a3b-instruct openai-gpt-oss-20b openai-gpt-oss-safeguard-20b qwen3.6-27b gpt-5.6-luna gemini-3-5-flash-lite qwen3-coder devstral-2-123b; do
+  for model in openai-gpt-oss-120b gemini-3.1-flash-lite gemma-4-31b-it gemma-4-26b-a4b-it gemma-4-e2b gemini-3-flash-preview gemini-3.8-flash glm-5.3 qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b qwen3-coder-30b-a3b-instruct qwen3-32b gemma-3-27b-it ministral-3-3b-instruct openai-gpt-oss-20b openai-gpt-oss-safeguard-20b qwen3.6-27b gpt-5.6-luna gemini-3-5-flash-lite qwen3-coder devstral-2-123b; do
     grep -Fq "name: \"$model\"" <<<"$filter" || exit 1
   done
   ! grep -Fq "name: \"glm-5.3-flash\"" <<<"$filter" &&
   grep -Fq "name: \"qwen-3-8-27b\"" <<<"$filter"
 '
 The status should be success
+End
+
+It 'includes every surplus-bulk and surplus-bulk-cooled model in payload.filter(prompt_cache_key)'
+check_surplus_bulk_prompt_cache_key_filter() {
+  ruby -ryaml - "$PWD/config/cliproxyapi/config.template.yaml" <<'RUBY'
+doc = YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true)
+filtered = doc.dig("payload", "filter").select do |rule|
+  Array(rule["params"]).include?("prompt_cache_key")
+end.flat_map do |rule|
+  Array(rule["models"]).select { |m| m["protocol"] == "openai" }.map { |m| m["name"] }
+end.uniq
+providers = doc.fetch("openai-compatibility").select do |p|
+  %w[surplus-bulk surplus-bulk-cooled].include?(p["name"])
+end
+abort "missing surplus-bulk/surplus-bulk-cooled providers" unless providers.size == 2
+missing = providers.flat_map do |p|
+  Array(p["models"]).map { |m| m.fetch("name") }.uniq.reject { |name| filtered.include?(name) }.map { |name| "#{p["name"]}:#{name}" }
+end
+abort "surplus-bulk models missing from payload.filter(prompt_cache_key): #{missing.join(", ")}" unless missing.empty?
+RUBY
+}
+When call check_surplus_bulk_prompt_cache_key_filter
+The status should be success
+The output should be blank
 End
 
 It 'keeps the shunkakinoki client namespace out of CLIProxy provider routing'
@@ -1394,7 +1418,9 @@ When run bash -c "for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
   grep -Fq 'name: \"google/gemini-*\"' \"\$file\" || exit 1
   grep -Fq 'provider_order' \"\$file\" || exit 1
   grep -Fq 'name: \"gemma-4-26b-a4b-it\"' \"\$file\" || exit 1
-  grep -Fq '[\"google\", \"cloudflare-workers-ai\"]' \"\$file\" || exit 1
+  grep -Fq '[\"google\", \"bedrock\"]' \"\$file\" || exit 1
+  ! grep -Fq 'cloudflare-workers-ai' \"\$file\" || exit 1
+  grep -Fq '[\"groq\"]' \"\$file\" || exit 1
   grep -Fq 'name: \"deepseek-v4.1-flash-1214\"' \"\$file\" || exit 1
   grep -Fq '[\"venice\", \"neuralwatt\", \"openrouter\", \"reka\", \"inferhub\"]' \"\$file\" || exit 1
   grep -Fq 'name: \"openai-gpt-oss-120b\"' \"\$file\" || exit 1
@@ -1402,6 +1428,17 @@ When run bash -c "for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
   grep -Fq 'name: \"nvidia-nemotron-3-super-120b\"' \"\$file\" || exit 1
   grep -Fq 'protocol: \"openai\"' \"\$file\" || exit 1
 done
+ruby -ryaml - config/cliproxyapi/config.template.yaml <<'RUBY'
+doc = YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true)
+orders = {}
+doc.dig('payload', 'override-raw').each do |rule|
+  po = rule.dig('params', 'provider_order')
+  next unless po
+  Array(rule['models']).each { |m| orders[m['name']] = po }
+end
+abort \"unexpected gemma-4-26b-a4b-it provider_order: #{orders['gemma-4-26b-a4b-it']}\" unless orders['gemma-4-26b-a4b-it'] == '[\"google\", \"bedrock\"]'
+abort \"unexpected qwen-3-8-27b provider_order: #{orders['qwen-3-8-27b']}\" unless orders['qwen-3-8-27b'] == '[\"groq\"]'
+RUBY
 echo ok"
 The output should include 'ok'
 The status should be success
