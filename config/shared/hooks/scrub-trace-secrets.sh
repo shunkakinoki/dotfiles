@@ -7,7 +7,7 @@ set -euo pipefail
 
 # Broad fast-path trigger regex (POSIX ERE / Rust regex) covering all redacted
 # families. Prefers ripgrep (linear-time DFA, ~10ms on 1MB) over grep.
-SECRET_TRIGGER_REGEX='(sk-or-v1-[A-Za-z0-9]{16,}|sk-ant-(api|admin)[A-Za-z0-9_-]{20,}|sk-(proj|svcacct|live|test)-[A-Za-z0-9_-]{20,}|gsk_[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{20,}|r8_[A-Za-z0-9]{20,}|pplx-[A-Za-z0-9]{20,}|xai-[A-Za-z0-9]{20,}|dp\.(st|pt|sa|ct|audit)\.[A-Za-z0-9._-]{20,}|(AKIA|ASIA)[0-9A-Z]{16}|AIzaSy[A-Za-z0-9_-]{30,}|tskey-(auth|api|client|oauth)-[A-Za-z0-9_-]{16,}|pscale_(tkn|pw|oauth)_[A-Za-z0-9._-]{20,}|vcp_[A-Za-z0-9]{20,}|sbp_[A-Fa-f0-9]{30,}|npm_[A-Za-z0-9]{30,}|pypi-[A-Za-z0-9_-]{30,}|(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|glpat-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|(sk|rk)_(live|test)_[A-Za-z0-9]{20,}|whsec_[A-Za-z0-9]{20,}|lin_api_[A-Za-z0-9]{20,}|ph[cx]_[A-Za-z0-9]{20,}|re_[A-Za-z0-9]{20,}|SG\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}|AGE-SECRET-KEY-1[A-Z0-9]{58}|(xprv|tprv|yprv|zprv)[1-9A-HJ-NP-Za-km-z]{100,112}|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|Bearer[[:space:]]+eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.|(postgres|postgresql|mysql|mongodb|mongodb\+srv|redis|rediss)://[^/:[:space:]@]+:[^/@[:space:]]{8,}@|\[([[:space:]]*[0-9]{1,3}[[:space:]]*,){7}[[:space:]]*[0-9]{1,3}|[Mm][Nn][Ee][Mm][Oo][Nn][Ii][Cc]|[Ss][Ee][Ee][Dd][[:space:]_-]?[Pp][Hh][Rr][Aa][Ss][Ee]|[Rr][Ee][Cc][Oo][Vv][Ee][Rr][Yy][[:space:]_-]?[Pp][Hh][Rr][Aa][Ss][Ee]|(PRIVATE_KEY|SECRET_KEY|API_SECRET|CLIENT_SECRET|SIGNING_KEY|ENCRYPTION_KEY|MASTER_KEY|WALLET_SECRET|private[_-]?key|priv[_-]?key|wallet[_-]?key|signer[_-]?key|secret[_-]?key))'
+SECRET_TRIGGER_REGEX='(sk-or-v1-[A-Za-z0-9]{16,}|sk-ant-(api|admin)[A-Za-z0-9_-]{20,}|sk-(proj|svcacct|live|test)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{32,}|gsk_[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{20,}|r8_[A-Za-z0-9]{20,}|pplx-[A-Za-z0-9]{20,}|xai-[A-Za-z0-9]{20,}|dp\.(st|pt|sa|ct|audit)\.[A-Za-z0-9._-]{20,}|(AKIA|ASIA)[0-9A-Z]{16}|AIzaSy[A-Za-z0-9_-]{30,}|tskey-(auth|api|client|oauth)-[A-Za-z0-9_-]{16,}|pscale_(tkn|pw|oauth)_[A-Za-z0-9._-]{20,}|vcp_[A-Za-z0-9]{20,}|sbp_[A-Fa-f0-9]{30,}|npm_[A-Za-z0-9]{30,}|pypi-[A-Za-z0-9_-]{30,}|(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|glpat-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|(sk|rk)_(live|test)_[A-Za-z0-9]{20,}|whsec_[A-Za-z0-9]{20,}|lin_api_[A-Za-z0-9]{20,}|ph[cx]_[A-Za-z0-9]{20,}|re_[A-Za-z0-9]{20,}|SG\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}|AGE-SECRET-KEY-1[A-Z0-9]{58}|(xprv|tprv|yprv|zprv)[1-9A-HJ-NP-Za-km-z]{100,112}|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|Bearer[[:space:]]+eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.|x-access-token:[^/[:space:]@]{10,}@|([Ss][Ee][Tt]-)?[Cc][Oo][Oo][Kk][Ii][Ee]:[[:space:]]*[^\r\n]{24,}|(postgres|postgresql|mysql|mongodb|mongodb\+srv|redis|rediss)://[^/:[:space:]@]+:[^/@[:space:]]{8,}@|\[([[:space:]]*[0-9]{1,3}[[:space:]]*,){7}[[:space:]]*[0-9]{1,3}|[Mm][Nn][Ee][Mm][Oo][Nn][Ii][Cc]|[Ss][Ee][Ee][Dd][[:space:]_-]?[Pp][Hh][Rr][Aa][Ss][Ee]|[Rr][Ee][Cc][Oo][Vv][Ee][Rr][Yy][[:space:]_-]?[Pp][Hh][Rr][Aa][Ss][Ee]|(PRIVATE_KEY|SECRET_KEY|API_KEY|API_SECRET|CLIENT_SECRET|ACCESS_TOKEN|AUTH_TOKEN|BEARER_TOKEN|BOT_TOKEN|TELEGRAM_TOKEN|SIGNING_KEY|ENCRYPTION_KEY|MASTER_KEY|WALLET_SECRET|WEBHOOK_SECRET|SESSION_SECRET|PASSWORD|private[_-]?key|priv[_-]?key|wallet[_-]?key|signer[_-]?key|secret[_-]?key))'
 
 HAS_RG=0
 if command -v rg >/dev/null 2>&1; then
@@ -126,6 +126,7 @@ scrub_file() {
     $changed += (s/\br8_[A-Za-z0-9]{20,}\b/[REDACTED:replicate-token]/g || 0);
     $changed += (s/\bpplx-[A-Za-z0-9]{20,}\b/[REDACTED:perplexity-key]/g || 0);
     $changed += (s/\bxai-[A-Za-z0-9]{20,}\b/[REDACTED:xai-key]/g || 0);
+    $changed += (s/\bsk-[A-Za-z0-9_-]{32,}\b/[REDACTED:api-key]/g || 0);
 
     # Cloud / infra / secrets / package registries
     $changed += (s/\bdp\.(?:st|pt|sa|ct|audit)\.[A-Za-z0-9._-]{20,}\b/[REDACTED:doppler-token]/g || 0);
@@ -149,12 +150,14 @@ scrub_file() {
     $changed += (s/\bre_[A-Za-z0-9]{20,}\b/[REDACTED:resend-key]/g || 0);
     $changed += (s/\bSG\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b/[REDACTED:sendgrid-key]/g || 0);
 
-    # Bearer JWTs and DB connection URL passwords
+    # Bearer JWTs, Git HTTPS x-access-token URLs, Cookie headers, and DB passwords
     $changed += (s/\bBearer([ \t]+)eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/Bearer${1}[REDACTED:jwt]/g || 0);
+    $changed += (s/\bx-access-token:[^\/\s@"\x27`]{10,}(\@)/x-access-token:[REDACTED:git-token]${1}/g || 0);
+    $changed += (s/((?:set-cookie|cookie):[ \t]*)[^\r\n"\x27`\\]{24,}/${1}[REDACTED:cookie]/gi || 0);
     $changed += (s/((?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|rediss):\/\/[^\/\s:@"\x27`]+:)[^\/\s@"\x27`]{8,}(\@)/${1}[REDACTED:db-password]${2}/g || 0);
 
     # Generic high-sensitivity env/JSON secret assignments (excluding already-redacted & template vars)
-    $changed += (s/(\b[A-Z0-9_]*(?:PRIVATE_KEY|SECRET_KEY|API_SECRET|CLIENT_SECRET|SIGNING_KEY|ENCRYPTION_KEY|MASTER_KEY|WALLET_SECRET)\b["\x27]?\s*[:=]\s*["\x27]?)(?!\[REDACTED:|<|\$\{?)[A-Za-z0-9_\/+.-]{16,}/${1}[REDACTED:generic-secret]/g || 0);
+    $changed += (s/(\b[A-Z0-9_]*(?:PRIVATE_KEY|SECRET_KEY|API_KEY|API_SECRET|CLIENT_SECRET|ACCESS_TOKEN|AUTH_TOKEN|BEARER_TOKEN|BOT_TOKEN|TELEGRAM_TOKEN|SIGNING_KEY|ENCRYPTION_KEY|MASTER_KEY|WALLET_SECRET|WEBHOOK_SECRET|SESSION_SECRET|PASSWORD)\b["\x27]?\s*[:=]\s*["\x27]?)(?!\[REDACTED:|<|\$\{?|\{env:|__|process\.env|DUMMY|EXAMPLE|PLACEHOLDER|your_|true\b|false\b|null\b|undefined\b|none\b)[A-Za-z0-9_\/+.-]{16,}/${1}[REDACTED:generic-secret]/g || 0);
 
     if ($changed > 0) {
       print or exit 1;
@@ -186,13 +189,48 @@ scrub_file() {
   CURRENT_TMP=""
 }
 
+scrub_batch_with_rg() {
+  local -a batch=("$@")
+  [ "${#batch[@]}" -gt 0 ] || return 0
+  local rg_pid=0 rg_rc=0 sub_rc=0 f=""
+  # Batch candidate files into one rg invocation to avoid spawning thousands of
+  # processes under CPUQuota on hosts with large session directories.
+  exec 3< <(
+    rg -j 1 --files-with-matches -0 --no-config --no-messages -e "$SECRET_TRIGGER_REGEX" -- "${batch[@]}" 2>/dev/null
+  )
+  rg_pid=$!
+  while IFS= read -r -d '' f <&3; do
+    scrub_file "$f" || sub_rc=1
+  done
+  exec 3<&-
+  wait "$rg_pid" || rg_rc=$?
+  if [ "$rg_rc" -ne 0 ] && [ "$rg_rc" -ne 1 ]; then
+    sub_rc=1
+  fi
+  return "$sub_rc"
+}
+
 scrub_null_delimited() {
   local sub_rc=0 f=""
+  local -a batch=()
   STAMP_TMP=""
   trap cleanup_tmp EXIT HUP INT TERM
   while IFS= read -r -d '' f; do
-    scrub_file "$f" || sub_rc=1
+    if [ "$HAS_RG" -eq 1 ]; then
+      # Skip symlinks / non-regular / empty files before batching.
+      [ ! -L "$f" ] && [ -f "$f" ] && [ -s "$f" ] || continue
+      batch+=("$f")
+      if [ "${#batch[@]}" -ge 100 ]; then
+        scrub_batch_with_rg "${batch[@]}" || sub_rc=1
+        batch=()
+      fi
+    else
+      scrub_file "$f" || sub_rc=1
+    fi
   done
+  if [ "$HAS_RG" -eq 1 ] && [ "${#batch[@]}" -gt 0 ]; then
+    scrub_batch_with_rg "${batch[@]}" || sub_rc=1
+  fi
   return "$sub_rc"
 }
 

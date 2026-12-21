@@ -60,6 +60,10 @@ matches_pattern() {
 secret_path_patterns=(
   ".cli-proxy-api/"
   ".config/agenix/"
+  ".config/opencode/service.json"
+  ".config/opencode/hooks.json"
+  ".config/opencode/plugins/"
+  ".pi/agent/extensions/"
   ".t3/userdata/secrets/"
   ".doppler/"
   ".ssh/id_"
@@ -82,7 +86,6 @@ secret_path_patterns=(
   ".netrc"
   ".git-credentials"
   ".aws/"
-  "dotfiles/.env"
   "hm-dotenv.cache"
   "/proc/self/environ"
   "/etc/rancher/k3s/k3s.yaml"
@@ -228,7 +231,9 @@ for segment in "${segments[@]}"; do
     exit 2
   fi
 
-  if [[ $segment =~ (^|[[:space:]/\'\"])\.env(\.local|\.production|\.prod|\.staging|\.dev)?([[:space:]\'\"/]|$) ]]; then
+  env_file_re="(^|[[:space:]/~'\"])\\.env(\\.[^[:space:]'\"/]+)?([[:space:]'\"/]|$)"
+  env_template_re="(^|[[:space:]/~'\"])\\.env\\.(example|sample|template)([[:space:]'\"]|$)"
+  if [[ $segment =~ $env_file_re ]] && ! [[ $segment =~ $env_template_re ]]; then
     echo "BLOCKED by security.sh: Command '$segment' references protected .env file" >&2
     exit 2
   fi

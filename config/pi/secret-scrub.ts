@@ -74,6 +74,11 @@ const SECRET_RULES: readonly SecretRule[] = [
     regex: /\bxai-[A-Za-z0-9]{20,}\b/gu,
     replacement: "[REDACTED:xai-key]",
   },
+  // Generic long sk- provider keys (e.g. OpenCode/Surplus/custom gateways)
+  {
+    regex: /\bsk-[A-Za-z0-9_-]{32,}\b/gu,
+    replacement: "[REDACTED:api-key]",
+  },
   // Cloud / infra / secrets / package registries
   {
     regex: /\bdp\.(?:st|pt|sa|ct|audit)\.[A-Za-z0-9._-]{20,}\b/gu,
@@ -150,11 +155,19 @@ const SECRET_RULES: readonly SecretRule[] = [
     regex: /\bSG\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b/gu,
     replacement: "[REDACTED:sendgrid-key]",
   },
-  // Bearer JWTs and DB connection URL passwords
+  // Bearer JWTs, Git HTTPS x-access-token URLs, Cookie headers, and DB passwords
   {
     regex:
       /\bBearer([ \t]+)eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/gu,
     replacement: "Bearer$1[REDACTED:jwt]",
+  },
+  {
+    regex: /\bx-access-token:[^/\s@"'`]{10,}(@)/gu,
+    replacement: "x-access-token:[REDACTED:git-token]$1",
+  },
+  {
+    regex: /((?:set-cookie|cookie):[ \t]*)[^\r\n"'`]{24,}/giu,
+    replacement: "$1[REDACTED:cookie]",
   },
   {
     regex:
@@ -164,7 +177,7 @@ const SECRET_RULES: readonly SecretRule[] = [
   // Generic high-sensitivity env/JSON secret assignments
   {
     regex:
-      /(\b[A-Z0-9_]*(?:PRIVATE_KEY|SECRET_KEY|API_SECRET|CLIENT_SECRET|SIGNING_KEY|ENCRYPTION_KEY|MASTER_KEY|WALLET_SECRET)\b["']?\s*[:=]\s*["']?)(?!\[REDACTED:|<|\$\{?)[A-Za-z0-9_/+.-]{16,}/gu,
+      /(\b[A-Z0-9_]*(?:PRIVATE_KEY|SECRET_KEY|API_KEY|API_SECRET|CLIENT_SECRET|ACCESS_TOKEN|AUTH_TOKEN|BEARER_TOKEN|BOT_TOKEN|TELEGRAM_TOKEN|SIGNING_KEY|ENCRYPTION_KEY|MASTER_KEY|WALLET_SECRET|WEBHOOK_SECRET|SESSION_SECRET|PASSWORD)\b["']?\s*[:=]\s*["']?)(?!\[REDACTED:|<|\$\{?|\{env:|process\.env|DUMMY|EXAMPLE|PLACEHOLDER|your_|(?:true|false|null|undefined|none)(?:$|[\s,"'}]))[A-Za-z0-9_/+.-]{16,}/gu,
     replacement: "$1[REDACTED:generic-secret]",
   },
 ];

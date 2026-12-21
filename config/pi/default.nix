@@ -31,6 +31,9 @@ in
   home.file.".pi/agent/extensions/secret-scrub.ts" = {
     source = ./secret-scrub.ts;
   };
+  home.file.".pi/agent/extensions/security-guard.ts" = {
+    source = ./security-guard.ts;
+  };
   home.file.".pi/agent/fallback.json" = {
     source = ./fallback.json;
   };

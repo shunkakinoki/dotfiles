@@ -1046,6 +1046,7 @@ if [ "$(uname)" = "Linux" ] && command -v docker >/dev/null 2>&1; then
     exit 1
   fi
   install -d -m 700 "$CONFIG_DIR/logs"
+  chmod 600 "$CONFIG_DIR/logs/"*.log 2>/dev/null || true
 
   # Probe management endpoint and import usage in a background helper so the
   # main shell can wait on docker run without the poll loop blocking signals.
