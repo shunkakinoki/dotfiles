@@ -1919,10 +1919,15 @@ supply_cooldown_503_matches = {
                 [404, "model_not_found", cool], [404, "does not exist", cool],
                 [404, "unknown model", cool], [404, "Invalid model", cool],
                 [410, nil, cool], [429, nil, rate_limit_429_action],
-                [404, "minimum_discount_not_met", cool], [404, "no_healthy_sellers", cool],
-                [404, "no_healthy_trusted_sellers", cool],
+                [404, "minimum_discount_not_met", "continue"], [404, "no_healthy_sellers", "continue"],
+                [404, "no_healthy_trusted_sellers", "continue"],
+                [404, nil, "continue"],
                 [502, nil, "continue"],
                 [503, nil, "continue"], [504, nil, "continue"]]
+    transient_404_matches = %w[minimum_discount_not_met no_healthy_sellers no_healthy_trusted_sellers]
+    if rules.any? { |r| r["status"] == 404 && %w[continue-and-cooldown stop-and-cooldown].include?(r["action"]) && (transient_404_matches.any? { |m| Array(r["match"]).include?(m) } || (r["match"].nil? && Array(r["match-regexr"]).include?(".*"))) }
+      abort "#{file} #{name}: transient 404 supply errors must use action continue (never cooldown, which triggers 12h lockout)"
+    end
     if supply_cooldown_503_matches.key?(name)
       allowed_503_matches = supply_cooldown_503_matches.fetch(name)
       allowed_503_matches.each { |m| expected << [503, m, cool] }
@@ -1935,12 +1940,9 @@ supply_cooldown_503_matches = {
     elsif rules.any? { |r| r["status"] == 503 && r["action"] == cool }
       abort "#{file} #{name}: 503 must never cool down provider auth"
     end
-    if trusted_bulk_tiers.include?(name)
-      expected << [404, nil, "continue"]
-      perm_404_idx = rules.index { |r| r["status"] == 404 && r.fetch("match", []).include?("model_not_found") && r["action"] == cool }
-      gen_404_idx = rules.index { |r| r["status"] == 404 && r["match"].nil? && Array(r["match-regexr"]).include?(".*") && r["action"] == "continue" }
-      abort "#{file} #{name}: expected permanent 404 cooldown ahead of generic 404 continue" unless perm_404_idx && gen_404_idx && perm_404_idx < gen_404_idx
-    end
+    perm_404_idx = rules.index { |r| r["status"] == 404 && r.fetch("match", []).include?("model_not_found") && r["action"] == cool }
+    gen_404_idx = rules.index { |r| r["status"] == 404 && r["match"].nil? && Array(r["match-regexr"]).include?(".*") && r["action"] == "continue" }
+    abort "#{file} #{name}: expected permanent 404 cooldown ahead of generic 404 continue" unless perm_404_idx && gen_404_idx && perm_404_idx < gen_404_idx
     if name.include?("bulk") && name.include?("fallback")
       ["context_length_exceeded", "maximum context length", "max_tokens is too large"].each do |message|
         expected << [400, message, "continue"]
@@ -2199,7 +2201,7 @@ When call check_surplus_errors
 The status should be success
 End
 
-It 'avoids generic 502/503/504 blackouts while cooling dry 404/503 supply-cooldown Surplus tiers and OpenRouter spend limits'
+It 'avoids generic 502/503/504 blackouts and 12h 404 lockouts while cooling 503 supply-cooldown Surplus tiers and OpenRouter spend limits'
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
   for provider in surplus; do
     section=$(sed -n "/name: \"$provider\"/,/^  - name:/p" "$PWD/$file")
@@ -2406,7 +2408,7 @@ end
   end
 end
 {
-  "surplus-bulk-fallback" => [295, "qwen3-235b-a22b-2507", true],
+  "surplus-bulk-fallback" => [295, "qwen3-235b-a22b-2507", false],
 }.each do |tier, (expected_prio, target, cool_404)|
   provider = by_name.fetch(tier)
   abort "#{tier} must be disabled while /min99 #{target} sellers are dry" unless provider["disabled"] == true
@@ -2482,10 +2484,15 @@ doc.fetch("openai-compatibility").each do |provider|
   rules = provider.fetch("request-scoped-errors", [])
   dry_404_matches = %w[minimum_discount_not_met no_healthy_sellers no_healthy_trusted_sellers]
   supply_503_matches = %w[minimum_discount_supply_cooldown no_healthy_sellers no_healthy_trusted_sellers minimum_discount_not_met]
+  continues_dry_404 = rules.any? do |r|
+    r["status"] == 404 &&
+      r["action"] == "continue" &&
+      dry_404_matches.all? { |m| Array(r["match"]).include?(m) }
+  end
   cools_dry_404 = rules.any? do |r|
     r["status"] == 404 &&
-      r["action"] == "continue-and-cooldown" &&
-      dry_404_matches.all? { |m| Array(r["match"]).include?(m) }
+      %w[continue-and-cooldown stop-and-cooldown].include?(r["action"]) &&
+      dry_404_matches.any? { |m| Array(r["match"]).include?(m) }
   end
   supply_503_idx = rules.index do |r|
     r["status"] == 503 &&
@@ -2497,18 +2504,18 @@ doc.fetch("openai-compatibility").each do |provider|
 
   if name == "surplus-bulk-min98" || name == "surplus-bulk-min97"
     abort "anti-amplification violated on #{name}: step-down tier must enable cooling (disable-cooling: false)" unless provider["disable-cooling"] == false
-    abort "anti-amplification violated on #{name}: step-down tier must cool down on dry 404 errors" unless cools_dry_404
+    abort "anti-amplification violated on #{name}: step-down tier must continue without cooldown on dry 404 errors (avoiding 12h lockout)" unless continues_dry_404 && !cools_dry_404
     abort "anti-amplification violated on #{name}: step-down tier must cool down on 503 supply/seller shortages ahead of generic 503 continue" unless cools_503_supply
   elsif name.include?("fallback") && !name.start_with?("surplus-bulk")
-    abort "anti-amplification violated on #{name}: cross-model fallback must cool down on dry 404 errors" unless cools_dry_404
+    abort "anti-amplification violated on #{name}: cross-model fallback must continue without cooldown on dry 404 errors (avoiding 12h lockout)" unless continues_dry_404 && !cools_dry_404
     abort "anti-amplification violated on #{name}: cross-model fallback must cool down on 503 supply/seller shortages ahead of generic 503 continue" unless cools_503_supply
   else
     abort "anti-amplification violated on #{name}: bulk tier must enable cooling (disable-cooling: false)" unless provider["disable-cooling"] == false
-    abort "anti-amplification violated on #{name}: bulk tier must cool down on dry 404 errors" unless cools_dry_404
+    abort "anti-amplification violated on #{name}: bulk tier must continue without cooldown on dry 404 errors (avoiding 12h lockout)" unless continues_dry_404 && !cools_dry_404
     abort "anti-amplification violated on #{name}: bulk tier must cool down on 503 supply/seller shortages ahead of generic 503 continue" unless cools_503_supply
   end
 
-  is_uncooled = provider["disable-cooling"] == true || !(cools_dry_404 && cools_503_supply)
+  is_uncooled = provider["disable-cooling"] == true || !cools_503_supply
 
   per_route_attempts = key_fanout * (1 + retry_count)
   provider.fetch("models", []).each do |model|
@@ -2545,7 +2552,7 @@ The status should be success
 The output should be blank
 End
 
-It 'rejects Surplus configs that reintroduce sharded keys, non-zero retries, uncooled fallbacks, dry-404 step-down blackouts, uncooled step-downs, uncooled primary bulk tiers, or stacked fan-out'
+It 'rejects Surplus configs that reintroduce sharded keys, non-zero retries, 12h dry-404 cooldown lockouts, uncooled 503 fallbacks/step-downs/bulk tiers, or stacked fan-out'
 check_surplus_anti_amplification_rejection() {
   local tmp_cfg rc1=0 rc2=0 rc3=0 rc4=0 rc5=0 rc6=0 rc7=0 rc8=0 rc9=0 rc10=0
   tmp_cfg=$(mktemp)
@@ -2577,7 +2584,7 @@ openai-compatibility:
     request-scoped-errors:
       - status: 404
         match: ["minimum_discount_not_met", "no_healthy_sellers", "no_healthy_trusted_sellers"]
-        action: "continue"
+        action: "continue-and-cooldown"
       - status: 503
         match: ["minimum_discount_supply_cooldown", "no_healthy_sellers", "no_healthy_trusted_sellers", "minimum_discount_not_met"]
         action: "continue-and-cooldown"
@@ -2598,7 +2605,7 @@ openai-compatibility:
     request-scoped-errors:
       - status: 404
         match: ["minimum_discount_not_met", "no_healthy_sellers", "no_healthy_trusted_sellers"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 503
         match: ["minimum_discount_supply_cooldown", "no_healthy_sellers", "no_healthy_trusted_sellers", "minimum_discount_not_met"]
         action: "continue-and-cooldown"
@@ -2615,7 +2622,7 @@ openai-compatibility:
     request-scoped-errors:
       - status: 404
         match: ["minimum_discount_not_met", "no_healthy_sellers", "no_healthy_trusted_sellers"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 503
         match: ["minimum_discount_supply_cooldown", "no_healthy_sellers", "no_healthy_trusted_sellers", "minimum_discount_not_met"]
         action: "continue-and-cooldown"
@@ -2635,7 +2642,7 @@ openai-compatibility:
     request-scoped-errors:
       - status: 404
         match: ["minimum_discount_not_met", "no_healthy_sellers", "no_healthy_trusted_sellers"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 503
         match-regexr: [".*"]
         action: "continue"
@@ -2653,7 +2660,7 @@ openai-compatibility:
     request-scoped-errors:
       - status: 404
         match: ["minimum_discount_not_met", "no_healthy_sellers", "no_healthy_trusted_sellers"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 503
         match: ["minimum_discount_supply_cooldown", "no_healthy_sellers", "no_healthy_trusted_sellers", "minimum_discount_not_met"]
         action: "continue-and-cooldown"
@@ -2670,7 +2677,7 @@ openai-compatibility:
     request-scoped-errors:
       - status: 404
         match: ["minimum_discount_not_met", "no_healthy_sellers", "no_healthy_trusted_sellers"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 503
         match: ["minimum_discount_supply_cooldown", "no_healthy_sellers", "no_healthy_trusted_sellers", "minimum_discount_not_met"]
         action: "continue-and-cooldown"
@@ -2687,7 +2694,7 @@ openai-compatibility:
     request-scoped-errors:
       - status: 404
         match: ["minimum_discount_not_met", "no_healthy_sellers", "no_healthy_trusted_sellers"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 503
         match: ["minimum_discount_supply_cooldown", "no_healthy_sellers", "no_healthy_trusted_sellers", "minimum_discount_not_met"]
         action: "continue-and-cooldown"
@@ -2704,7 +2711,7 @@ openai-compatibility:
     request-scoped-errors:
       - status: 404
         match: ["minimum_discount_not_met", "no_healthy_sellers", "no_healthy_trusted_sellers"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 503
         match: ["minimum_discount_supply_cooldown", "no_healthy_sellers", "no_healthy_trusted_sellers", "minimum_discount_not_met"]
         action: "continue-and-cooldown"
@@ -2725,7 +2732,7 @@ openai-compatibility:
     request-scoped-errors:
       - status: 404
         match: ["minimum_discount_not_met", "no_healthy_sellers", "no_healthy_trusted_sellers"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 503
         match: ["minimum_discount_supply_cooldown", "no_healthy_sellers", "no_healthy_trusted_sellers"]
         action: "continue"
@@ -2746,7 +2753,7 @@ openai-compatibility:
     request-scoped-errors:
       - status: 404
         match: ["minimum_discount_not_met", "no_healthy_sellers", "no_healthy_trusted_sellers"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 503
         match: ["minimum_discount_supply_cooldown", "no_healthy_sellers", "no_healthy_trusted_sellers", "minimum_discount_not_met"]
         action: "continue-and-cooldown"
@@ -2767,7 +2774,7 @@ openai-compatibility:
     request-scoped-errors:
       - status: 404
         match: ["minimum_discount_not_met", "no_healthy_sellers", "no_healthy_trusted_sellers"]
-        action: "continue"
+        action: "continue-and-cooldown"
       - status: 503
         match: ["minimum_discount_supply_cooldown", "no_healthy_sellers", "no_healthy_trusted_sellers", "minimum_discount_not_met"]
         action: "continue-and-cooldown"
@@ -2807,13 +2814,13 @@ When call check_surplus_anti_amplification_rejection
 The status should be success
 The stderr should include 'must bind bounded primary key pool'
 The stderr should include 'request-retry must be 0'
-The stderr should include 'cross-model fallback must cool down on dry 404 errors'
+The stderr should include 'cross-model fallback must continue without cooldown on dry 404 errors (avoiding 12h lockout)'
 The stderr should include '2 cross-model fallback routes > 1'
 The stderr should include 'cross-model fallback must cool down on 503 supply/seller shortages ahead of generic 503 continue'
 The stderr should include '4 active Surplus routes > 3'
 The stderr should include 'step-down tier must cool down on 503 supply/seller shortages ahead of generic 503 continue'
 The stderr should include 'step-down tier must enable cooling (disable-cooling: false)'
-The stderr should include 'step-down tier must cool down on dry 404 errors'
+The stderr should include 'step-down tier must continue without cooldown on dry 404 errors (avoiding 12h lockout)'
 The stderr should include 'bulk tier must enable cooling (disable-cooling: false)'
 End
 
@@ -2938,7 +2945,7 @@ When run bash -c '
       abort "#{name}: unexpected api-key-entries" unless p["api-key-entries"] == expected_keys
       abort "#{name}: expected disable-cooling: false" unless p["disable-cooling"] == false
       rules = p.fetch("request-scoped-errors")
-      { 404 => "continue-and-cooldown", 429 => "continue" }.each do |st, expected_action|
+      { 404 => "continue", 429 => "continue" }.each do |st, expected_action|
         ok = rules.any? { |r| r["status"] == st && Array(r["match-regexr"]).include?(".*") && r["action"] == expected_action }
         abort "#{name}: expected #{expected_action} on #{st}" unless ok
       end

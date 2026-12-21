@@ -620,9 +620,12 @@ openai-compatibility:
   # Exact same-model step-down (/min99 -> /min98) runs strictly ahead of any
   # cross-model fallback.
   # Liquid /min99 bulk pool: enable per-model cooling (disable-cooling: false)
-  # so dry-model 404/503 responses cool only that dry model instead of firing
-  # cascading retries against Surplus's 1,200 RPM limit. Keep 429 as "continue"
-  # so a single rate-limit response never locks out the credential globally.
+  # so 503 supply/seller shortages cool only that dry model for 60s instead of
+  # firing cascading retries against Surplus's 1,200 RPM limit. Keep transient
+  # 404 supply errors (minimum_discount_not_met / no_healthy_sellers /
+  # no_healthy_trusted_sellers) as "continue" so CLIProxyAPI v8's hardcoded 12h
+  # 404 cooldown never locks out models during brief /min99 dips, and keep 429
+  # as "continue" so a single rate-limit never locks out the credential globally.
   - name: "surplus-bulk"
     priority: 305
     prefix: "surplus-bulk"
@@ -658,7 +661,7 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
           - "no_healthy_trusted_sellers"
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 404
         match:
           - "model_not_found"
@@ -802,11 +805,10 @@ openai-compatibility:
         alias: "__MISTRAL_5_NANO__"
       - name: "__MISTRAL_5_FLASH__"
         alias: "__MISTRAL_5_FLASH__"
-  # Dry/thin /min99 bulk pool: chronically dry or restricted /min99 models cool
-  # down on 404 minimum_discount_not_met/no_healthy_sellers and 503
-  # minimum_discount_supply_cooldown/no_healthy_sellers so they do not storm,
-  # while generic 503 stays continue so transient upstream errors never black
-  # out the provider auth for hours.
+  # Dry/thin /min99 bulk pool: cool down per-(auth, model) for 60s on 503
+  # minimum_discount_supply_cooldown/no_healthy_sellers so thin models do not
+  # storm, while keeping transient 404 supply errors and generic 503 as
+  # continue so CLIProxyAPI v8's 12h 404 cooldown never locks out models.
   - name: "surplus-bulk-cooled"
     priority: 305
     prefix: "surplus-bulk"
@@ -842,7 +844,7 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
           - "no_healthy_trusted_sellers"
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 404
         match:
           - "model_not_found"
@@ -910,9 +912,9 @@ openai-compatibility:
         alias: "__GEMMA_4_31B_IT__"
   # Per-model cooled /min98 step-down strictly for approved models whose
   # agent-blended cost (98% input at 50% cache read + 2% output) is <= $1.00 / 1B
-  # and 0%-cache (98/2) cost is <= $1.50 / 1B. Dry-model 404/503 responses cool
-  # only that dry model to protect Surplus's 1,200 RPM cap while 429 stays
-  # continue so a single rate-limit never locks out the credential globally.
+  # and 0%-cache (98/2) cost is <= $1.50 / 1B. 503 supply/seller shortages cool
+  # only that dry model for 60s to protect Surplus's 1,200 RPM cap, while
+  # transient 404 supply errors and 429 stay continue (avoiding 12h 404 lockouts).
   - name: "surplus-bulk-min98"
     priority: 304
     base-url: "https://api.surplusintelligence.ai/min98/v1"
@@ -947,7 +949,7 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
           - "no_healthy_trusted_sellers"
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 404
         match:
           - "model_not_found"
@@ -993,8 +995,9 @@ openai-compatibility:
   # agent-blended cost is <= $1.00 / 1B and 0%-cache cost is <= $1.50 / 1B at 3%
   # of list price (openai-gpt-oss-20b: $0.788 / 1B blended, $0.972 / 1B 0%-cache;
   # gemma-4-e2b: $0.724 / 1B blended, $1.224 / 1B 0%-cache;
-  # mistral-5-nano: $0.763 / 1B blended, $1.307 / 1B 0%-cache). Dry-model 404/503
-  # responses cool only that dry model while 429 stays continue.
+  # mistral-5-nano: $0.763 / 1B blended, $1.307 / 1B 0%-cache). 503 supply/seller
+  # shortages cool only that dry model for 60s while transient 404 supply errors
+  # and 429 stay continue (avoiding 12h 404 lockouts).
   - name: "surplus-bulk-min97"
     priority: 303
     base-url: "https://api.surplusintelligence.ai/min97/v1"
@@ -1029,7 +1032,7 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
           - "no_healthy_trusted_sellers"
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 404
         match:
           - "model_not_found"
@@ -1108,7 +1111,7 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
           - "no_healthy_trusted_sellers"
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 404
         match:
           - "model_not_found"
@@ -1118,7 +1121,7 @@ openai-compatibility:
         action: "continue-and-cooldown"
       - status: 404
         match-regexr: [".*"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 410
         match-regexr: [".*"]
         action: "continue-and-cooldown"
@@ -1184,7 +1187,7 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
           - "no_healthy_trusted_sellers"
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 404
         match:
           - "model_not_found"
@@ -1194,7 +1197,7 @@ openai-compatibility:
         action: "continue-and-cooldown"
       - status: 404
         match-regexr: [".*"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 410
         match-regexr: [".*"]
         action: "continue-and-cooldown"
@@ -1260,7 +1263,7 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
           - "no_healthy_trusted_sellers"
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 404
         match:
           - "model_not_found"
@@ -1270,7 +1273,7 @@ openai-compatibility:
         action: "continue-and-cooldown"
       - status: 404
         match-regexr: [".*"]
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 410
         match-regexr: [".*"]
         action: "continue-and-cooldown"
@@ -1345,7 +1348,7 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
           - "no_healthy_trusted_sellers"
-        action: "continue-and-cooldown"
+        action: "continue"
       - status: 404
         match:
           - "model_not_found"
@@ -1459,9 +1462,8 @@ openai-compatibility:
     prefix: "surplus"
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     support-prompt-cache-key: true
-    # Per-model cooldown on 404 minimum_discount_not_met / no_healthy_sellers stops
-    # dry /min99 floors from hammering every key on every request while keeping
-    # models that do have >=99% sellers warm.
+    # Transient 404 supply errors stay "continue" to avoid CLIProxyAPI v8's
+    # hardcoded 12h 404 lockout; permanent model-missing 404s still cool down.
     disable-cooling: false
     request-retry: 0
     # A provider can report temporary model capacity as HTTP 400. Treat only
@@ -1495,11 +1497,17 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
           - "no_healthy_trusted_sellers"
+        action: "continue"
+      - status: 404
+        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
           - "Invalid model"
         action: "continue-and-cooldown"
+      - status: 404
+        match-regexr: [".*"]
+        action: "continue"
       - status: 410
         match-regexr: [".*"]
         action: "continue-and-cooldown"
@@ -1757,11 +1765,17 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
           - "no_healthy_trusted_sellers"
+        action: "continue"
+      - status: 404
+        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
           - "Invalid model"
         action: "continue-and-cooldown"
+      - status: 404
+        match-regexr: [".*"]
+        action: "continue"
       - status: 410
         match-regexr: [".*"]
         action: "continue-and-cooldown"
@@ -1849,11 +1863,17 @@ openai-compatibility:
           - "minimum_discount_not_met"
           - "no_healthy_sellers"
           - "no_healthy_trusted_sellers"
+        action: "continue"
+      - status: 404
+        match:
           - "model_not_found"
           - "does not exist"
           - "unknown model"
           - "Invalid model"
         action: "continue-and-cooldown"
+      - status: 404
+        match-regexr: [".*"]
+        action: "continue"
       - status: 410
         match-regexr: [".*"]
         action: "continue-and-cooldown"

@@ -161,17 +161,20 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
    sharding) with `request-retry: 0`, keep at most **1** cross-model `/min99/v1`
    fallback route per concrete model, keep per-model cooling enabled
    (`disable-cooling: false`) across every `surplus-bulk*` and
-   `surplus-deepseek-bulk*` tier with marketplace-wide dry `404`
-   (`minimum_discount_not_met`, `no_healthy_sellers`,
-   `no_healthy_trusted_sellers`) and `503` supply/seller shortages
-   (`minimum_discount_supply_cooldown`, `no_healthy_sellers`,
+   `surplus-deepseek-bulk*` tier with marketplace-wide `503` supply/seller
+   shortages (`minimum_discount_supply_cooldown`, `no_healthy_sellers`,
    `no_healthy_trusted_sellers`, `minimum_discount_not_met`) mapped to
-   `action: "continue-and-cooldown"` ahead of generic `503` `continue` (so dry
-   models cool per-`(auth, model)` instead of fanning out uncooled retries
-   across shared keys, while `429` stays `action: "continue"` on `surplus-bulk*`
-   so rate-limit dips never lock out healthy models), and bound total active
-   Surplus routes per concrete model to **`<= 3`** (with **`0`** uncooled active
-   Surplus bulk routes). `spec/cliproxyapi_spec.sh` enforces these bounds.
+   `action: "continue-and-cooldown"` (60s per-`(auth, model)` cooldown) ahead
+   of generic `503` `continue`, while keeping transient `404` supply errors
+   (`minimum_discount_not_met`, `no_healthy_sellers`,
+   `no_healthy_trusted_sellers`) and catch-all `404` as `action: "continue"`
+   (avoiding CLIProxyAPI's hardcoded 12h `case 404` lockout during brief
+   discount dips; permanent `model_not_found`/`does not exist`/`unknown model`/
+   `Invalid model` `404`s still cool down) and `429` as `action: "continue"` on
+   `surplus-bulk*` so rate-limit dips never lock out healthy models, and bound
+   total active Surplus routes per concrete model to **`<= 3`** (with **`0`**
+   uncooled active Surplus bulk routes). `spec/cliproxyapi_spec.sh` enforces
+   these bounds.
 
 `cliproxy-sync-surplus-models` applies the same rule to live `/api/markets`
 list prices on both floors and verifies live healthy available trusted offer
@@ -186,14 +189,16 @@ other already-advertised models.
 
 `surplus-bulk`, `surplus-bulk-cooled`, `surplus-bulk-min98`, and
 `surplus-bulk-min97` are active with `disable-cooling: false` and
-`request-retry: 0`, cooling only the dry `(auth, model)` on marketplace-wide
-`404`/`503` supply/seller shortages (`minimum_discount_supply_cooldown`,
-`no_healthy_sellers`, `no_healthy_trusted_sellers`, `minimum_discount_not_met`)
-so `/min99 -> /min98 -> /min97` step-down stops hammering dry floors while
-leaving healthy models unaffected and keeping `429` plus generic
-`500`/`502`/`503`/`504` as `action: "continue"`; `surplus-bulk-fallback`
-(`qwen3-235b-a22b-2507`) remains disabled while its `/min99/v1` sellers are
-dry. Active `free` providers
+`request-retry: 0`, cooling only the dry `(auth, model)` for 60s on
+marketplace-wide `503` supply/seller shortages
+(`minimum_discount_supply_cooldown`, `no_healthy_sellers`,
+`no_healthy_trusted_sellers`, `minimum_discount_not_met`) so `/min99 -> /min98
+-> /min97` step-down stops hammering dry floors while leaving healthy models
+unaffected, keeping transient `404` supply errors (`minimum_discount_not_met`,
+`no_healthy_sellers`, `no_healthy_trusted_sellers`), `429`, and generic
+`500`/`502`/`503`/`504` as `action: "continue"` (avoiding 12h `404` lockouts);
+`surplus-bulk-fallback` (`qwen3-235b-a22b-2507`) remains disabled while its
+`/min99/v1` sellers are dry. Active `free` providers
 (`openrouter-free-3`, `openrouter-free-fallback`, `nvidia-free` through
 `nvidia-free-5`) likewise set `disable-cooling: true` with `429`/`502`/`503`/`504`
 (plus `500`/`529` on `nvidia-free` through `nvidia-free-5` and
