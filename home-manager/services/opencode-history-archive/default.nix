@@ -25,7 +25,7 @@ in
 {
   systemd.user.services.opencode-history-archive = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
     Unit = {
-      Description = "Archive agent harness histories (OpenCode, Pi, Codex, Claude) to R2 traces bucket";
+      Description = "Archive agent harness histories (OpenCode, Pi, Codex, Claude, fx) to R2 traces bucket";
       Wants = [ "network-online.target" ];
       After = [ "network-online.target" ];
       X-SwitchMethod = "keep-old";

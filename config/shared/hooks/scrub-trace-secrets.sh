@@ -318,6 +318,7 @@ scrub_all_traces() {
   local rc=0 spec max_depth dir
   for spec in \
     "2:${PI_SESSIONS_DIR:-${HOME}/.pi/agent/sessions}" \
+    "3:${FX_HOME:-${HOME}/.fx}/sessions" \
     ":${CLAUDE_PROJECTS_DIR:-${HOME}/.claude/projects}" \
     "4:${CODEX_SESSIONS_DIR:-${HOME}/.codex/sessions}" \
     ":${OPENCLAW_STATE_DIR:-${HOME}/.openclaw}/agents"; do

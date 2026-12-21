@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Archive all coding-agent harness histories (OpenCode, Pi, Codex, Claude) to
+# Archive all coding-agent harness histories (OpenCode, Pi, Codex, Claude, fx) to
 # Cloudflare R2 (default bucket: `traces`) using Doppler `agents/prd`
 # credentials (`~/.config/agenix/agents-prd.env`), and safely prune verified
 # expired artifacts locally.
@@ -12,7 +12,7 @@
 #   `.db-shm` mtime, skip live-held DBs, and prune locally ONLY after `s3 cp`,
 #   `s3api head-object` byte-length parity, and a post-upload holder re-check.
 # - JSONL session histories (`pi`, `codex`, `codex-t3`, `claude`, `claude-t3`,
-#   `claude-cliproxy`) are archived once idle >= 24h (with a local manifest so
+#   `claude-cliproxy`, `fx`) are archived once idle >= 24h (with a local manifest so
 #   unchanged files are not re-uploaded) and pruned locally ONLY once older
 #   than `HARNESS_PRUNE_MIN_AGE_DAYS` (default 14d), verified in R2 via
 #   `head-object`, and confirmed unheld.
@@ -408,8 +408,18 @@ remove_empty_parents() {
 harness_find_maxdepth() {
   case "$1" in
   pi) printf '2' ;;
+  fx) printf '3' ;;
   codex | codex-* | claude | claude-*) printf '4' ;;
   esac
+}
+
+is_prunable_harness_file() {
+  local harness="$1"
+  local file="$2"
+  if [ "$harness" = "fx" ] && [ "$(basename "$file")" = "index.jsonl" ]; then
+    return 1
+  fi
+  return 0
 }
 
 archive_jsonl_harnesses() {
@@ -503,7 +513,7 @@ archive_jsonl_harnesses() {
         verified_remote=1
       fi
 
-      if [ "$HARNESS_PRUNE_LOCAL" = "1" ] && [ "$verified_remote" -eq 1 ] && [ "$mtime" -le "$prune_cutoff" ]; then
+      if [ "$HARNESS_PRUNE_LOCAL" = "1" ] && [ "$verified_remote" -eq 1 ] && [ "$mtime" -le "$prune_cutoff" ] && is_prunable_harness_file "$harness" "$file"; then
         prune_queue+=("$file")
       fi
     done < <(find "${find_args[@]}" 2>/dev/null)
@@ -621,7 +631,7 @@ main() {
   HARNESS_PRUNE_MIN_AGE_DAYS="${HARNESS_PRUNE_MIN_AGE_DAYS:-14}"
   HARNESS_MAX_FILES="${HARNESS_ARCHIVE_MAX_FILES:-250}"
   HARNESS_PRUNE_LOCAL="${HARNESS_ARCHIVE_PRUNE_LOCAL:-1}"
-  HARNESS_HISTORY_SPECS="${HARNESS_HISTORY_SPECS:-pi:${HOME}/.pi/agent/sessions;codex:${HOME}/.codex/sessions;codex-t3:${HOME}/.codex-t3/sessions;claude:${HOME}/.claude/projects;claude-t3:${HOME}/.claude-t3/projects;claude-cliproxy:${HOME}/.claude-cliproxy/projects}"
+  HARNESS_HISTORY_SPECS="${HARNESS_HISTORY_SPECS:-pi:${HOME}/.pi/agent/sessions;codex:${HOME}/.codex/sessions;codex-t3:${HOME}/.codex-t3/sessions;claude:${HOME}/.claude/projects;claude-t3:${HOME}/.claude-t3/projects;claude-cliproxy:${HOME}/.claude-cliproxy/projects;fx:${FX_HOME:-${HOME}/.fx}/sessions}"
   CODEX_THREAD_HISTORY_RETENTION_DAYS="${CODEX_THREAD_HISTORY_RETENTION_DAYS:-14}"
   CODEX_THREAD_HISTORY_PRUNE_LOCAL="${CODEX_THREAD_HISTORY_PRUNE_LOCAL:-1}"
   CODEX_THREAD_HISTORY_VACUUM_MIN_FREELIST_MB="${CODEX_THREAD_HISTORY_VACUUM_MIN_FREELIST_MB:-256}"
