@@ -54,7 +54,7 @@ t3_pstack_sheet_ok() {
 import re, sys
 
 allowed = {
-    "claude": re.compile(r"^claude-cliproxy/claude-opus-5-5 effort=(high|xhigh)$"),
+    "claude": re.compile(r"^claude-cliproxy/claude-opus-5-6 effort=(high|xhigh)$"),
     "gpt": re.compile(r"^codex-cliproxy/gpt-6\.2-sol reasoningEffort=xhigh$"),
 }
 expected = {
@@ -265,7 +265,7 @@ The status should be success
 End
 
 It 'defaults prompt cache keys off for CLIProxy providers and enables them per non-bulk model'
-When run bash -c "sed -E '/^[[:space:]]*\\/\\//d' config/opencode/opencode.jsonc | jq -e '.providers.shunkakinoki.compatibility.supportsPromptCacheKey == false and .providers.cliproxyapi.compatibility.supportsPromptCacheKey == false and .providers.shunkakinoki.models[\"gpt-6-luna\"].compatibility.supportsPromptCacheKey == true and .providers.shunkakinoki.models[\"claude-opus-5-5\"].compatibility == {supportsPromptCacheKey: true, cacheFormat: \"anthropic\"} and .providers.shunkakinoki.models[\"openai-gpt-oss-120b\"].compatibility == null' >/dev/null"
+When run bash -c "sed -E '/^[[:space:]]*\\/\\//d' config/opencode/opencode.jsonc | jq -e '.providers.shunkakinoki.compatibility.supportsPromptCacheKey == false and .providers.cliproxyapi.compatibility.supportsPromptCacheKey == false and .providers.shunkakinoki.models[\"gpt-6-luna\"].compatibility.supportsPromptCacheKey == true and .providers.shunkakinoki.models[\"claude-opus-5-6\"].compatibility == {supportsPromptCacheKey: true, cacheFormat: \"anthropic\"} and .providers.shunkakinoki.models[\"openai-gpt-oss-120b\"].compatibility == null' >/dev/null"
 The status should be success
 End
 
@@ -605,7 +605,7 @@ End
 
 It 'hydrates the subagent and alias pins from models.json'
 When run jq -c '.env | [.CLAUDE_CODE_SUBAGENT_MODEL, .ANTHROPIC_DEFAULT_OPUS_MODEL, .ANTHROPIC_DEFAULT_SONNET_MODEL, .ANTHROPIC_DEFAULT_HAIKU_MODEL]' config/claude/settings.json
-The output should eq '["claude-opus-5-5","claude-opus-5-5","claude-sonnet-5-5","claude-sonnet-5-5"]'
+The output should eq '["claude-opus-5-6","claude-opus-5-6","claude-sonnet-5-6","claude-sonnet-5-6"]'
 End
 
 It 'preserves the MemPalace chunk cap in the template and generated settings'
