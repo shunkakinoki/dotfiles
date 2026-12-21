@@ -1276,6 +1276,11 @@ The output should include 'fork: true'
 The status should be success
 End
 
+It 'excludes gpt-5.6-luna from Codex OAuth while keeping gpt-6-luna routable'
+When run ruby -ryaml -e 'excluded = YAML.safe_load(File.read(ARGV[0]), aliases: true).fetch("oauth-excluded-models").fetch("codex"); %w[gpt-5.6-luna gpt-5.6-luna-* gpt-6-luna-*].each { |entry| abort "missing codex oauth exclusion: #{entry}" unless excluded.include?(entry) }; abort "gpt-6-luna must remain routable on Codex OAuth" if excluded.include?("gpt-6-luna")' "$PWD/config/cliproxyapi/config.template.yaml"
+The status should be success
+End
+
 It 'restricts paid OpenRouter strictly to explicit openrouter/-prefixed routes without unprefixed Claude aliases'
 When run bash -c "sed -n '/^  - name: \"openrouter\"$/,/^  - name: /p' '$PWD/config/cliproxyapi/config.template.yaml'"
 The output should include 'priority: 100'
