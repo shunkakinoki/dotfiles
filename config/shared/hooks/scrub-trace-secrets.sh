@@ -7,7 +7,7 @@ set -euo pipefail
 
 # Broad fast-path trigger regex (POSIX ERE / Rust regex) covering all redacted
 # families. Prefers ripgrep (linear-time DFA, ~10ms on 1MB) over grep.
-SECRET_TRIGGER_REGEX='(sk-or-v1-[A-Za-z0-9]{16,}|sk-ant-(api|admin)[A-Za-z0-9_-]{20,}|sk-(proj|svcacct|live|test)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{32,}|gsk_[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{20,}|r8_[A-Za-z0-9]{20,}|pplx-[A-Za-z0-9]{20,}|xai-[A-Za-z0-9]{20,}|dp\.(st|pt|sa|ct|audit)\.[A-Za-z0-9._-]{20,}|(AKIA|ASIA)[0-9A-Z]{16}|AIzaSy[A-Za-z0-9_-]{30,}|tskey-(auth|api|client|oauth)-[A-Za-z0-9_-]{16,}|pscale_(tkn|pw|oauth)_[A-Za-z0-9._-]{20,}|vcp_[A-Za-z0-9]{20,}|sbp_[A-Fa-f0-9]{30,}|npm_[A-Za-z0-9]{30,}|pypi-[A-Za-z0-9_-]{30,}|(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|glpat-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|(sk|rk)_(live|test)_[A-Za-z0-9]{20,}|whsec_[A-Za-z0-9]{20,}|lin_api_[A-Za-z0-9]{20,}|ph[cx]_[A-Za-z0-9]{20,}|re_[A-Za-z0-9]{20,}|SG\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}|AGE-SECRET-KEY-1[A-Z0-9]{58}|(xprv|tprv|yprv|zprv)[1-9A-HJ-NP-Za-km-z]{100,112}|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|Bearer[[:space:]]+eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.|x-access-token:[^/[:space:]@]{10,}@|([Ss][Ee][Tt]-)?[Cc][Oo][Oo][Kk][Ii][Ee]:[[:space:]]*[^\r\n]{24,}|(postgres|postgresql|mysql|mongodb|mongodb\+srv|redis|rediss)://[^/:[:space:]@]+:[^/@[:space:]]{8,}@|\[([[:space:]]*[0-9]{1,3}[[:space:]]*,){7}[[:space:]]*[0-9]{1,3}|[Mm][Nn][Ee][Mm][Oo][Nn][Ii][Cc]|[Ss][Ee][Ee][Dd][[:space:]_-]?[Pp][Hh][Rr][Aa][Ss][Ee]|[Rr][Ee][Cc][Oo][Vv][Ee][Rr][Yy][[:space:]_-]?[Pp][Hh][Rr][Aa][Ss][Ee]|(PRIVATE_KEY|SECRET_KEY|API_KEY|API_SECRET|CLIENT_SECRET|ACCESS_TOKEN|AUTH_TOKEN|BEARER_TOKEN|BOT_TOKEN|TELEGRAM_TOKEN|SIGNING_KEY|ENCRYPTION_KEY|MASTER_KEY|WALLET_SECRET|WEBHOOK_SECRET|SESSION_SECRET|PASSWORD|private[_-]?key|priv[_-]?key|wallet[_-]?key|signer[_-]?key|secret[_-]?key))'
+SECRET_TRIGGER_REGEX='(sk-or-v1-[A-Za-z0-9]{16,}|sk-ant-(api|admin)[A-Za-z0-9_-]{20,}|sk-(proj|svcacct|live|test)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{32,}|gsk_[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{20,}|r8_[A-Za-z0-9]{20,}|pplx-[A-Za-z0-9]{20,}|xai-[A-Za-z0-9]{20,}|cf(ut|at)_[A-Za-z0-9_-]{20,}|[0-9]{8,10}:AA[A-Za-z0-9_-]{33}|dp\.(st|pt|sa|ct|audit|scim|cli)\.[A-Za-z0-9._-]{20,}|(AKIA|ASIA)[0-9A-Z]{16}|AIzaSy[A-Za-z0-9_-]{30,}|tskey-(auth|api|client|oauth)-[A-Za-z0-9_-]{16,}|pscale_(tkn|pw|oauth)_[A-Za-z0-9._-]{20,}|vcp_[A-Za-z0-9]{20,}|sbp_[A-Fa-f0-9]{30,}|npm_[A-Za-z0-9]{30,}|pypi-[A-Za-z0-9_-]{30,}|gh[pousrh]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|(sk|rk)_(live|test)_[A-Za-z0-9]{20,}|whsec_[A-Za-z0-9]{20,}|lin_api_[A-Za-z0-9]{20,}|ph[cx]_[A-Za-z0-9]{20,}|re_[A-Za-z0-9]{20,}|SG\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}|AGE-SECRET-KEY-1[A-Z0-9]{58}|(xprv|tprv|yprv|zprv)[1-9A-HJ-NP-Za-km-z]{100,112}|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.|[Bb][Ee][Aa][Rr][Ee][Rr][[:space:]]+[A-Za-z0-9._~+/-]{16,}|[Bb][Aa][Ss][Ii][Cc][[:space:]]+[A-Za-z0-9._~+/-]{16,}|x-access-token:[^/[:space:]@]{10,}@|:_auth(Token)?=[^[:space:]]{12,}|[?&]([Xx]-[Aa][Mm][Zz]-[Ss]ignature|key|token|api_key|apikey|access_token|sig|secret|auth|password)=[^&[:space:]]{16,}|([Ss][Ee][Tt]-)?[Cc][Oo][Oo][Kk][Ii][Ee]\\?"?[[:space:]]*:[[:space:]]*\\?"?[^\r\n]{12,}|(postgres|postgresql|mysql|mongodb|mongodb\+srv|redis|rediss|amqps?|clickhouse|nats|libsql)://[^/:[:space:]@]+:[^/@[:space:]]{8,}@|\[([[:space:]]*[0-9]{1,3}[[:space:]]*,){7}[[:space:]]*[0-9]{1,3}|[Mm][Nn][Ee][Mm][Oo][Nn][Ii][Cc]|[Ss][Ee][Ee][Dd][[:space:]_-]?[Pp][Hh][Rr][Aa][Ss][Ee]|[Rr][Ee][Cc][Oo][Vv][Ee][Rr][Yy][[:space:]_-]?[Pp][Hh][Rr][Aa][Ss][Ee]|(PRIVATE_KEY|SECRET_KEY|API_KEY|API_SECRET|CLIENT_SECRET|ACCESS_TOKEN|AUTH_TOKEN|BEARER_TOKEN|BOT_TOKEN|TELEGRAM_TOKEN|SIGNING_KEY|ENCRYPTION_KEY|MASTER_KEY|WALLET_SECRET|WEBHOOK_SECRET|SESSION_SECRET|PASSWORD|TOKEN|SECRET|api[_-]?key|apikey|access[_-]?token|authorization|private[_-]?key|priv[_-]?key|wallet[_-]?key|signer[_-]?key|secret[_-]?key))'
 
 HAS_RG=0
 if command -v rg >/dev/null 2>&1; then
@@ -141,7 +141,9 @@ scrub_file() {
     $changed += (s/\bAGE-SECRET-KEY-1[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{58}\b/[REDACTED:age-secret-key]/g || 0);
 
     # VCS / messaging / payments / analytics / email
-    $changed += (s/\b(?:(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b/[REDACTED:github-pat]/g || 0);
+    $changed += (s/\b(?:gh[pousrh]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/[REDACTED:github-pat]/g || 0);
+    $changed += (s/\bcf(?:ut|at)_[A-Za-z0-9_-]{20,}\b/[REDACTED:cloudflare-token]/g || 0);
+    $changed += (s/\b\d{8,10}:AA[A-Za-z0-9_-]{33}\b/[REDACTED:telegram-bot-token]/g || 0);
     $changed += (s/\bglpat-[A-Za-z0-9_-]{20,}\b/[REDACTED:gitlab-token]/g || 0);
     $changed += (s/\bxox[baprs]-[A-Za-z0-9-]{20,}\b/[REDACTED:slack-token]/g || 0);
     $changed += (s/\b(?:(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{20,}|whsec_[A-Za-z0-9]{20,})\b/[REDACTED:stripe-key]/g || 0);
@@ -150,14 +152,20 @@ scrub_file() {
     $changed += (s/\bre_[A-Za-z0-9]{20,}\b/[REDACTED:resend-key]/g || 0);
     $changed += (s/\bSG\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b/[REDACTED:sendgrid-key]/g || 0);
 
-    # Bearer JWTs, Git HTTPS x-access-token URLs, Cookie headers, and DB passwords
-    $changed += (s/\bBearer([ \t]+)eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/Bearer${1}[REDACTED:jwt]/g || 0);
-    $changed += (s/\bx-access-token:[^\/\s@"\x27`]{10,}(\@)/x-access-token:[REDACTED:git-token]${1}/g || 0);
-    $changed += (s/((?:set-cookie|cookie):[ \t]*)[^\r\n"\x27`\\]{24,}/${1}[REDACTED:cookie]/gi || 0);
-    $changed += (s/((?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|rediss):\/\/[^\/\s:@"\x27`]+:)[^\/\s@"\x27`]{8,}(\@)/${1}[REDACTED:db-password]${2}/g || 0);
+    # Bare JWTs, auth headers, git/npmrc/query/cookie/DB credentials
+    $changed += (s/\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/[REDACTED:jwt]/g || 0);
+    $changed += (s/\b((?:Bearer|Basic)[ \t]+)(?!\[REDACTED:)[A-Za-z0-9._~+\/-]{16,}=*/${1}[REDACTED:auth-token]/gi || 0);
+    $changed += (s/\bx-access-token:[^\/\s@"\x27`\\]{10,}(\@)/x-access-token:[REDACTED:git-token]${1}/g || 0);
+    $changed += (s/(\/\/[^\s]+\/:_authToken=|:_auth=)[^\s\x27"\\]{12,}/${1}[REDACTED:npmrc-token]/g || 0);
+    $changed += (s/([?&](?:key|token|api_key|apikey|access_token|refresh_token|sig|signature|secret|client_secret|auth|password|x-amz-signature|x-amz-security-token|x-goog-signature)=)[^&\s"\x27`<>\\]{16,}/${1}[REDACTED:query-secret]/gi || 0);
+    $changed += (s/(\b(?:set-cookie|cookie)\\?"?[ \t]*:[ \t]*\\?"?)[^\r\n"\x27`\\]{12,}/${1}[REDACTED:cookie]/gi || 0);
+    $changed += (s/((?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|rediss|amqps?|clickhouse|nats|libsql):\/\/[^\/\s:@"\x27`]+:)[^\/\s@"\x27`\\]{8,}(\@)/${1}[REDACTED:db-password]${2}/g || 0);
+
+    # Lowercase / quoted / JSON-escaped secret fields
+    $changed += (s/(\\?"(?:[A-Za-z0-9_.-]*(?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|service[_-]?token|client[_-]?secret|webhook[_-]?secret|signing[_-]?secret|session[_-]?secret|private[_-]?key|secret[_-]?key|encryption[_-]?key|master[_-]?key|password|passwd|x-api-key|x-auth-token|x-goog-api-key|authorization))\\?"\s*:\s*\\?")(?!\[REDACTED:|<|\$\{?|\{env:|DUMMY|EXAMPLE|PLACEHOLDER)(?:(?:Bearer|Basic|Token|ApiKey|Bot)\s+)?[A-Za-z0-9._~+\/=-]{16,}/${1}[REDACTED:json-secret]/gi || 0);
 
     # Generic high-sensitivity env/JSON secret assignments (excluding already-redacted & template vars)
-    $changed += (s/(\b[A-Z0-9_]*(?:PRIVATE_KEY|SECRET_KEY|API_KEY|API_SECRET|CLIENT_SECRET|ACCESS_TOKEN|AUTH_TOKEN|BEARER_TOKEN|BOT_TOKEN|TELEGRAM_TOKEN|SIGNING_KEY|ENCRYPTION_KEY|MASTER_KEY|WALLET_SECRET|WEBHOOK_SECRET|SESSION_SECRET|PASSWORD)\b["\x27]?\s*[:=]\s*["\x27]?)(?!\[REDACTED:|<|\$\{?|\{env:|__|process\.env|DUMMY|EXAMPLE|PLACEHOLDER|your_|true\b|false\b|null\b|undefined\b|none\b)[A-Za-z0-9_\/+.-]{16,}/${1}[REDACTED:generic-secret]/g || 0);
+    $changed += (s/(\b[A-Z0-9_]*(?:PRIVATE_KEY|SECRET_ACCESS_KEY|SECRET_KEY|API_KEY|API_SECRET|ACCESS_KEY|CLIENT_SECRET|ACCESS_TOKEN|AUTH_TOKEN|BEARER_TOKEN|BOT_TOKEN|TELEGRAM_TOKEN|SIGNING_KEY|ENCRYPTION_KEY|USER_KEY|MASTER_KEY|WALLET_SECRET|WEBHOOK_SECRET|SESSION_SECRET|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|PAT)\b["\x27]?\s*[:=]\s*\\?["\x27]?)(?!\[REDACTED:|<|\$\{?|\{env:|process\.env|DUMMY|EXAMPLE|PLACEHOLDER|your_|(?:true|false|null|undefined|none)(?:$|[\s,"\x27}]))[A-Za-z0-9_\/+.-]{16,}/${1}[REDACTED:generic-secret]/g || 0);
 
     if ($changed > 0) {
       print or exit 1;

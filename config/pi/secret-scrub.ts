@@ -122,9 +122,16 @@ const SECRET_RULES: readonly SecretRule[] = [
   },
   // VCS / messaging / payments / analytics / email
   {
-    regex:
-      /\b(?:(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b/gu,
+    regex: /\b(?:gh[pousrh]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/gu,
     replacement: "[REDACTED:github-pat]",
+  },
+  {
+    regex: /\bcf(?:ut|at)_[A-Za-z0-9_-]{20,}\b/gu,
+    replacement: "[REDACTED:cloudflare-token]",
+  },
+  {
+    regex: /\b\d{8,10}:AA[A-Za-z0-9_-]{33}\b/gu,
+    replacement: "[REDACTED:telegram-bot-token]",
   },
   {
     regex: /\bglpat-[A-Za-z0-9_-]{20,}\b/gu,
@@ -155,29 +162,60 @@ const SECRET_RULES: readonly SecretRule[] = [
     regex: /\bSG\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b/gu,
     replacement: "[REDACTED:sendgrid-key]",
   },
-  // Bearer JWTs, Git HTTPS x-access-token URLs, Cookie headers, and DB passwords
+  // Bare JWTs, auth headers, git/npmrc/curl/query/cookie/DB credentials
   {
     regex:
-      /\bBearer([ \t]+)eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/gu,
-    replacement: "Bearer$1[REDACTED:jwt]",
+      /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/gu,
+    replacement: "[REDACTED:jwt]",
   },
   {
-    regex: /\bx-access-token:[^/\s@"'`]{10,}(@)/gu,
+    regex:
+      /\b((?:Bearer|Basic)[ \t]+)(?!\[REDACTED:)[A-Za-z0-9._~+/-]{16,}=*/giu,
+    replacement: "$1[REDACTED:auth-token]",
+  },
+  {
+    regex: /\bx-access-token:[^/\s@"'`\\]{10,}(@)/gu,
     replacement: "x-access-token:[REDACTED:git-token]$1",
   },
   {
-    regex: /((?:set-cookie|cookie):[ \t]*)[^\r\n"'`]{24,}/giu,
+    regex: /(\/\/[^\s]+\/:_authToken=|:_auth=)[^\s'"\\]{12,}/gu,
+    replacement: "$1[REDACTED:npmrc-token]",
+  },
+  {
+    regex:
+      /(\bcurl\b[^\n]{0,200}(?:-u|--user)[ \t]+['"]?[^:\s'"]+:)(?!\[REDACTED:)[^\s'"]{8,}/gu,
+    replacement: "$1[REDACTED:basic-auth]",
+  },
+  {
+    regex:
+      /([?&](?:key|token|api_key|apikey|access_token|refresh_token|sig|signature|secret|client_secret|auth|password|x-amz-signature|x-amz-security-token|x-goog-signature)=)[^&\s"'`<>\\]{16,}/giu,
+    replacement: "$1[REDACTED:query-secret]",
+  },
+  {
+    regex:
+      /(\b(?:set-cookie|cookie)\\?"?[ \t]*:[ \t]*\\?"?)[^\r\n"'`\\]{12,}/giu,
     replacement: "$1[REDACTED:cookie]",
   },
   {
     regex:
-      /((?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|rediss):\/\/[^/\s:@"'`]+:)[^/\s@"'`]{8,}(@)/gu,
+      /(\b(?:x-api-key|x-auth-token|x-goog-api-key|x-cf-token|x-access-token|x-secret-key|x-webhook-secret)[ \t]*:[ \t]*)[A-Za-z0-9._~+/=-]{16,}/giu,
+    replacement: "$1[REDACTED:header-secret]",
+  },
+  {
+    regex:
+      /((?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|rediss|amqps?|clickhouse|nats|libsql):\/\/[^/\s:@"'`]+:)[^/\s@"'`\\]{8,}(@)/gu,
     replacement: "$1[REDACTED:db-password]$2",
+  },
+  // Lowercase / quoted / JSON-escaped secret fields
+  {
+    regex:
+      /(\\?"(?:[A-Za-z0-9_.-]*(?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|service[_-]?token|client[_-]?secret|webhook[_-]?secret|signing[_-]?secret|session[_-]?secret|private[_-]?key|secret[_-]?key|encryption[_-]?key|master[_-]?key|password|passwd|x-api-key|x-auth-token|x-goog-api-key|authorization))\\?"\s*:\s*\\?")(?!\[REDACTED:|<|\$\{?|\{env:|DUMMY|EXAMPLE|PLACEHOLDER)(?:(?:Bearer|Basic|Token|ApiKey|Bot)\s+)?[A-Za-z0-9._~+/=-]{16,}/giu,
+    replacement: "$1[REDACTED:json-secret]",
   },
   // Generic high-sensitivity env/JSON secret assignments
   {
     regex:
-      /(\b[A-Z0-9_]*(?:PRIVATE_KEY|SECRET_KEY|API_KEY|API_SECRET|CLIENT_SECRET|ACCESS_TOKEN|AUTH_TOKEN|BEARER_TOKEN|BOT_TOKEN|TELEGRAM_TOKEN|SIGNING_KEY|ENCRYPTION_KEY|MASTER_KEY|WALLET_SECRET|WEBHOOK_SECRET|SESSION_SECRET|PASSWORD)\b["']?\s*[:=]\s*["']?)(?!\[REDACTED:|<|\$\{?|\{env:|process\.env|DUMMY|EXAMPLE|PLACEHOLDER|your_|(?:true|false|null|undefined|none)(?:$|[\s,"'}]))[A-Za-z0-9_/+.-]{16,}/gu,
+      /(\b[A-Z0-9_]*(?:PRIVATE_KEY|SECRET_ACCESS_KEY|SECRET_KEY|API_KEY|API_SECRET|ACCESS_KEY|CLIENT_SECRET|ACCESS_TOKEN|AUTH_TOKEN|BEARER_TOKEN|BOT_TOKEN|TELEGRAM_TOKEN|SIGNING_KEY|ENCRYPTION_KEY|USER_KEY|MASTER_KEY|WALLET_SECRET|WEBHOOK_SECRET|SESSION_SECRET|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|PAT)\b["']?\s*[:=]\s*\\?["']?)(?!\[REDACTED:|<|\$\{?|\{env:|process\.env|DUMMY|EXAMPLE|PLACEHOLDER|your_|(?:true|false|null|undefined|none)(?:$|[\s,"'}]))[A-Za-z0-9_/+.-]{16,}/gu,
     replacement: "$1[REDACTED:generic-secret]",
   },
 ];
