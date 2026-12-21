@@ -234,6 +234,13 @@
       "cache_read_input_token_cost_per_million_tokens": 0.048,
       "source": "https://api.surplusintelligence.ai/v1/models"
     },
+    "qwen-3-8-27b": {
+      "input_cost_per_million_tokens": 0.2,
+      "output_cost_per_million_tokens": 1.96,
+      "cache_read_input_token_cost_per_million_tokens": 0.0495,
+      "cache_creation_input_token_cost_per_million_tokens": 0.45,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
     "palmyra-vision-7b": {
       "input_cost_per_million_tokens": 0.15,
       "output_cost_per_million_tokens": 0.6,

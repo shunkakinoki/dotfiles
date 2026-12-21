@@ -389,7 +389,7 @@ End
 # Over-cap /min99 pools kept routable by operator decision. The cap check warns
 # on these; any other over-cap route fails.
 surplus_known_over_cap_min99() {
-  echo "gemma-4-31b-it gemma-4-26b-a4b-it nvidia-nemotron-3-super-120b voxtral-small-24b-2507 openai-gpt-oss-safeguard-20b qwen3-coder-30b-a3b-instruct qwen3-32b ministral-3-8b-instruct qwen3-235b-a22b-2507 qwen3-coder-next qwen3-next-80b-a3b-instruct"
+  echo "gemma-4-31b-it gemma-4-26b-a4b-it nvidia-nemotron-3-super-120b voxtral-small-24b-2507 openai-gpt-oss-safeguard-20b qwen3-coder-30b-a3b-instruct qwen3-32b ministral-3-8b-instruct qwen3-235b-a22b-2507 qwen3-coder-next qwen3-next-80b-a3b-instruct deepseek-v3.2 qwen-3-8-27b nvidia-nemotron-nano-12b-v2 openai-gpt-oss-safeguard-120b palmyra-vision-7b qwen3.6-27b minimax-m2 minimax-m2.5"
 }
 
 # Approved /min98 step-downs whose agent-blended cost (98% input at 50% cache
@@ -415,12 +415,11 @@ known_over_cap_min97 = ENV.fetch("KNOWN_OVER_CAP_MIN97").split
 pricing = JSON.parse(File.read("config/tokscale/custom-pricing.json")).fetch("models")
 doc = YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true)
 banned = %w[
-  gemini-3-flash-preview devstral-2-123b qwen3.6-27b gemini-3-5-flash-lite
+  gemini-3-flash-preview devstral-2-123b gemini-3-5-flash-lite
   qwen3-coder gemini-3.1-flash-lite gpt-5.6-luna gemini-3.8-flash gemini-3-6-flash
   glm-5.4 glm-5.3 glm-5 glm-4.5-air kimi-k2.5 kimi-k2-thinking
-  minimax-m2.5 minimax-m2 deepseek-v3.1 deepseek-v3.2
-  magistral-small-2509 ministral-3-14b-instruct nvidia-nemotron-nano-12b-v2
-  qwen-3-8-27b openai-gpt-oss-safeguard-120b palmyra-vision-7b
+  deepseek-v3.1
+  magistral-small-2509 ministral-3-14b-instruct
 ]
 checked = 0
 warned = {}
@@ -736,7 +735,6 @@ check_bulk_routes() {
 bulk = JSON.parse(File.read("models.bulks.json")).values
 abort "invalid bulk catalog" if bulk.empty? || bulk.any? { |id| !id.is_a?(String) || id.strip.empty? }
 abort "EOL glm-5.3-flash must be removed from models.bulks.json" if bulk.include?("glm-5.3-flash")
-abort "unrouted qwen-3-8-27b must be removed from models.bulks.json" if bulk.include?("qwen-3-8-27b")
 core = JSON.parse(File.read("models.json"))
 deepseek = [core.fetch("deepseek-flash"), "deepseek-v4.1-flash", "deepseek-v4-flash"]
 min99_eligible = %w[
@@ -746,6 +744,8 @@ min99_eligible = %w[
   openai-gpt-oss-20b openai-gpt-oss-safeguard-20b
   gemma-4-31b-it gemma-4-31b gemma-3-27b-it gemma-3-12b-it gemma-3-4b-it ministral-3-8b-instruct ministral-3-3b-instruct
   voxtral-small-24b-2507 nvidia-nemotron-nano-9b-v2 glm-4.7-flash
+  deepseek-v3.2 qwen-3-8-27b nvidia-nemotron-nano-12b-v2 openai-gpt-oss-safeguard-120b palmyra-vision-7b
+  qwen3.6-27b minimax-m2 minimax-m2.5
 ]
 min98_eligible = %w[
   openai-gpt-oss-120b gemma-4-e2b openai-gpt-oss-20b gemma-3-4b-it nvidia-nemotron-nano-9b-v2 nvidia-nemotron-3-nano-30b-a3b glm-4.7-flash
@@ -966,7 +966,7 @@ When run bash -c '
     grep -Fq "name: \"$model\"" <<<"$filter" || exit 1
   done
   ! grep -Fq "name: \"glm-5.3-flash\"" <<<"$filter" &&
-  ! grep -Fq "name: \"qwen-3-8-27b\"" <<<"$filter"
+  grep -Fq "name: \"qwen-3-8-27b\"" <<<"$filter"
 '
 The status should be success
 End
@@ -2265,8 +2265,8 @@ done'
 The status should be success
 End
 
-It 'removes EOL NVIDIA google/gemma-4-31b-it, glm-5.3-flash, and qwen-3-8-27b routes across all providers'
-When run bash -c '! grep -Fq "google/gemma-4-31b-it" "$PWD/config/cliproxyapi/config.tpl.yaml" && ! grep -Fq "google/gemma-4-31b-it" "$PWD/config/cliproxyapi/config.template.yaml" && ! grep -Fq "glm-5.3-flash" "$PWD/config/cliproxyapi/config.tpl.yaml" && ! grep -Fq "glm-5.3-flash" "$PWD/config/cliproxyapi/config.template.yaml" && ! grep -Fq "qwen-3-8-27b" "$PWD/config/cliproxyapi/config.tpl.yaml" && ! grep -Fq "qwen-3-8-27b" "$PWD/config/cliproxyapi/config.template.yaml" && ! grep -Fq "__QWEN_27B__" "$PWD/config/cliproxyapi/config.tpl.yaml"'
+It 'removes EOL NVIDIA google/gemma-4-31b-it and glm-5.3-flash routes across all providers'
+When run bash -c '! grep -Fq "google/gemma-4-31b-it" "$PWD/config/cliproxyapi/config.tpl.yaml" && ! grep -Fq "google/gemma-4-31b-it" "$PWD/config/cliproxyapi/config.template.yaml" && ! grep -Fq "glm-5.3-flash" "$PWD/config/cliproxyapi/config.tpl.yaml" && ! grep -Fq "glm-5.3-flash" "$PWD/config/cliproxyapi/config.template.yaml"'
 The status should be success
 End
 
@@ -2281,10 +2281,9 @@ min99_core = %w[
 min98_core = %w[openai-gpt-oss-120b gemma-4-e2b openai-gpt-oss-20b gemma-3-4b-it nvidia-nemotron-nano-9b-v2 nvidia-nemotron-3-nano-30b-a3b glm-4.7-flash]
 min97_core = %w[gemma-4-e2b openai-gpt-oss-20b]
 removed_over_cap = %w[
-  gemini-3-flash-preview devstral-2-123b qwen3.6-27b
+  gemini-3-flash-preview devstral-2-123b
   gemini-3-5-flash-lite qwen3-coder gemini-3.1-flash-lite gpt-5.6-luna
-  qwen-3-8-27b openai-gpt-oss-safeguard-120b palmyra-vision-7b glm-5.3-flash
-  gpt-6-luna
+  glm-5.3-flash gpt-6-luna
 ]
 doc = YAML.safe_load(File.read("config/cliproxyapi/config.template.yaml"), aliases: true)
 by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }

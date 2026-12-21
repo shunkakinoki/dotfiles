@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Discover live Surplus coding models whose worst-case blended price (90% input
-# + 10% output at the tier's discount floor) is <= $1.00/1B on the min99 and
-# min98 floors, and advertise any missing liquid ones in CLIProxyAPI via the
-# management API. Models already managed in a cooled sibling provider (such as
-# surplus-bulk-cooled) are never duplicated into the uncooled pool and any
-# existing cooled duplicates are pruned. Non-duplicate already-advertised
-# over-cap models are never removed.
+# Discover live Trusted Surplus coding/bulk LLMs whose agent-blended price
+# (98% input at 90% cache read + 2% output <= $1.00/1B on /min99; strict 90/10
+# worst-case <= $1.00/1B on /min98) qualifies, and advertise any missing liquid
+# ones in CLIProxyAPI via the management API. Models already managed in a cooled
+# sibling provider (such as surplus-bulk-cooled) are never duplicated into the
+# uncooled pool and any existing cooled duplicates are pruned. Non-duplicate
+# already-advertised models are never removed.
 # jq programs stay single-quoted.
 # shellcheck disable=SC2016
 set -euo pipefail
@@ -215,10 +215,19 @@ eligible_models_for_tier() {
             ((.providers | type) != "array")
             or ([.providers[] | select((.trusted == true or (has("trusted") | not)) and (.best_discount_pct // 0) >= $min_disc and (.healthy_seller_count // 0) > 0)] | length) > 0
           )
-        | select(((.best_input_per_1m // 999999) * 0.9 + (.best_output_per_1m // 999999) * 0.1) <= 1000)
-        | select((((.direct_input_per_1m // 999999999) * 0.9 + (.direct_output_per_1m // 999999999) * 0.1) * $multiplier) <= 1000)
-        | select((.model // "") | test("^(qwen|gemma-[34]|openai-gpt-oss|nvidia-nemotron|ministral|deepseek|devstral|kimi|glm)"; "i"))
-        | select((.model // "") | test("(image|video|t2v|i2v|vision|\\bvl\\b|uncensored|embed|tts|asr|audio|speech|whisper|realtime|e2ee|thinking-only)"; "i") | not)
+        | (.best_input_per_1m // 999999) as $best_in
+        | (.best_output_per_1m // 999999) as $best_out
+        | (.best_cache_read_per_1m // $best_in) as $best_cr
+        | select(
+            if $min_disc >= 99 then
+              (0.98 * (0.90 * $best_cr + 0.10 * $best_in) + 0.02 * $best_out) <= 1000
+            else
+              (($best_in * 0.9 + $best_out * 0.1) <= 1000)
+              and ((((.direct_input_per_1m // 999999999) * 0.9 + (.direct_output_per_1m // 999999999) * 0.1) * $multiplier) <= 1000)
+            end
+          )
+        | select((.model // "") | test("^(qwen|gemma-[34]|openai-gpt-oss|nvidia-nemotron|ministral|deepseek|devstral|kimi|glm|palmyra|minimax)"; "i"))
+        | select((.model // "") == "palmyra-vision-7b" or ((.model // "") | test("(image|video|t2v|i2v|vision|\\bvl\\b|uncensored|embed|tts|asr|audio|speech|whisper|realtime|e2ee|thinking-only)"; "i") | not))
         | .model
       ]
     | unique

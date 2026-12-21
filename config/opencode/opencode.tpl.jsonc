@@ -721,6 +721,9 @@
         "__QWEN_3_6_27B__": {
           "name": "__QWEN_3_6_27B_PRETTY__ (via shunkakinoki's CLIProxy)"
         },
+        "__QWEN_27B__": {
+          "name": "__QWEN_27B_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
         "__PALMYRA_VISION_7B__": {
           "name": "__PALMYRA_VISION_7B_PRETTY__ (via shunkakinoki's CLIProxy)"
         },
@@ -1297,6 +1300,9 @@
         },
         "__QWEN_3_6_27B__": {
           "name": "__QWEN_3_6_27B_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__QWEN_27B__": {
+          "name": "__QWEN_27B_PRETTY__ (via local CLIProxyAPI)"
         },
         "__PALMYRA_VISION_7B__": {
           "name": "__PALMYRA_VISION_7B_PRETTY__ (via local CLIProxyAPI)"
