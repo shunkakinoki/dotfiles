@@ -14,6 +14,37 @@ let
   objectstoreEnabled = pkgs.stdenv.hostPlatform.isLinux && host.isBeskar;
   objectstorePrefix = if host.isBeskar then "beskar/" else "";
   ingressEnabled = pkgs.stdenv.hostPlatform.isLinux && config.services.cliproxyapi-ingress.enable;
+  cliproxyUrl = import ../../../config/shared/cliproxy-base-url.nix;
+  failoverProxyEnabled = cliproxyUrl.usesLocalFailoverProxy host;
+  failoverCaddyfile = pkgs.writeText "cliproxyapi-failover.Caddyfile" ''
+    {
+    	admin off
+    	auto_https off
+    }
+
+    ${cliproxyUrl.localFailoverUrl} {
+    	bind 127.0.0.1
+    	reverse_proxy ${cliproxyUrl.beskarTailnetUrl} ${cliproxyUrl.publicBaseUrl} {
+    		lb_policy first
+    		lb_retries 1
+    		lb_try_duration 3s
+    		lb_try_interval 250ms
+    		fail_duration 15s
+    		max_fails 1
+    		health_uri /healthz
+    		health_interval 5s
+    		health_timeout 2s
+    		header_up Host {upstream_hostport}
+    		flush_interval -1
+    		transport http {
+    			dial_timeout 3s
+    			response_header_timeout 600s
+    			read_timeout 0
+    			write_timeout 0
+    		}
+    	}
+    }
+  '';
 
   commonScript = pkgs.replaceVars ./scripts/common.sh {
     aws = "${pkgs.awscli2}/bin/aws";
@@ -219,6 +250,26 @@ in
       };
     };
 
+    launchd.agents.cliproxyapi-failover-proxy =
+      lib.mkIf (pkgs.stdenv.hostPlatform.isDarwin && failoverProxyEnabled)
+        {
+          enable = true;
+          config = {
+            ProgramArguments = [
+              "${pkgs.caddy}/bin/caddy"
+              "run"
+              "--config"
+              "${failoverCaddyfile}"
+              "--adapter"
+              "caddyfile"
+            ];
+            KeepAlive = true;
+            RunAtLoad = true;
+            StandardOutPath = "${config.home.homeDirectory}/Library/Logs/cliproxyapi-failover-proxy.log";
+            StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/cliproxyapi-failover-proxy.error.log";
+          };
+        };
+
     # Linux systemd
     systemd.user.services.cliproxyapi = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
       Unit = {
@@ -266,6 +317,38 @@ in
       };
       Install.WantedBy = [ "default.target" ];
     };
+
+    # Local loopback failover proxy for non-beskar tailnet hosts: prefers beskar
+    # over Tailscale (no Cloudflare 100s 524 cap) and fails over to the public
+    # endpoint in under 5s if beskar is unreachable.
+    systemd.user.services.cliproxyapi-failover-proxy =
+      lib.mkIf (pkgs.stdenv.hostPlatform.isLinux && failoverProxyEnabled)
+        {
+          Unit = {
+            Description = "Local CLIProxyAPI failover proxy (tailnet primary, public fallback)";
+            After = [ "network-online.target" ];
+            Wants = [ "network-online.target" ];
+            X-SwitchMethod = "restart";
+            X-Restart-Triggers = [ "${failoverCaddyfile}" ];
+          };
+          Service = {
+            Type = "simple";
+            ExecStart = "${pkgs.caddy}/bin/caddy run --config ${failoverCaddyfile} --adapter caddyfile";
+            Restart = "always";
+            RestartSec = "1s";
+            UMask = "0077";
+            NoNewPrivileges = true;
+            LimitCORE = 0;
+            LockPersonality = true;
+            RestrictRealtime = true;
+            RestrictSUIDSGID = true;
+            MemoryDenyWriteExecute = true;
+            RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6 AF_NETLINK";
+            MemoryMax = "256M";
+            TasksMax = 128;
+          };
+          Install.WantedBy = [ "default.target" ];
+        };
 
     # Public HTTPS ingress for cliproxy.shunkakinoki.com (opt-in legacy Caddy).
     systemd.user.services.cliproxyapi-ingress = lib.mkIf ingressEnabled {
@@ -538,7 +621,7 @@ in
 
     systemd.user.services.cliproxyapi-sync-surplus-models = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
       Unit = {
-        Description = "Sync eligible Surplus coding models into CLIProxyAPI";
+        Description = "Sync eligible Surplus coding models into CLIProxyAPI, pi, and opencode";
         After = [
           "network-online.target"
           "cliproxyapi.service"
@@ -553,6 +636,7 @@ in
           lib.makeBinPath [
             pkgs.bash
             pkgs.coreutils
+            pkgs.gnused
           ]
         }";
         UMask = "0077";
@@ -567,10 +651,11 @@ in
     };
 
     systemd.user.timers.cliproxyapi-sync-surplus-models = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
-      Unit.Description = "Periodically sync eligible Surplus coding models into CLIProxyAPI";
+      Unit.Description = "Periodically sync eligible Surplus coding models into CLIProxyAPI, pi, and opencode";
       Timer = {
         OnBootSec = "3min";
         OnUnitActiveSec = "15min";
+        Persistent = true;
         Unit = "cliproxyapi-sync-surplus-models.service";
       };
       Install.WantedBy = [ "timers.target" ];

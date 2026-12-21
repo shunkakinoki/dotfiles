@@ -1,12 +1,5 @@
 name: Dependency Audit
 on:
-  pull_request:
-    paths:
-      - 'package.json'
-      - 'bun.lock'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
-      - '.github/workflows/dependency-audit.yml'
   push:
     branches:
       - main

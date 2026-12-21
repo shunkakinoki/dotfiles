@@ -112,6 +112,12 @@ When run grep -F '"PATH=${homeDir}/.local/bin:${homeDir}/.bun/bin:' "$PWD/home-m
 The output should include '${homeDir}/.bun/bin'
 End
 
+It 'includes procps, util-linux, and NixOS system binaries in the systemd PATH'
+When run grep -F '${pkgs.procps}/bin:${pkgs.util-linux}/bin:/run/current-system/sw/bin' "$PWD/home-manager/services/roborev/default.nix"
+The status should be success
+The output should include '${pkgs.procps}/bin:${pkgs.util-linux}/bin:/run/current-system/sw/bin'
+End
+
 It 'binds the daemon to the local host'
 When run grep -F '127.0.0.1:7373' "$PWD/home-manager/services/roborev/default.nix"
 The output should include '127.0.0.1:7373'
@@ -142,6 +148,25 @@ End
 It 'reclaims the Kyber daemon port from escaped RoboRev processes'
 When run grep -F -- "-\${pkgs.procps}/bin/pkill -KILL -f '[r]oborev daemon run'" "$PWD/home-manager/services/roborev/default.nix"
 The output should include "-\${pkgs.procps}/bin/pkill -KILL -f '[r]oborev daemon run'"
+End
+
+It 'assigns the Linux roborev service to background.slice'
+When run bash -c "sed -n '/systemd\.user\.services\.roborev =/,/Install = {/p' '$PWD/home-manager/services/roborev/default.nix' | sed -n '/^    Service = {/,/^    }/p'"
+The status should be success
+The output should include 'Slice = "background.slice";'
+End
+
+It 'bounds Matic worker IO scheduling, IO accounting, and memory'
+When run bash -c "sed -n '/optionalAttrs isMatic {/,/^    };/p' '$PWD/home-manager/services/roborev/default.nix'"
+The status should be success
+The output should include 'IOSchedulingClass = "idle";'
+The output should include 'IOAccounting = true;'
+The output should include 'IOReadBandwidthMax = "/ 20M";'
+The output should include 'IOWriteBandwidthMax = "/ 10M";'
+The output should include 'IOReadIOPSMax = "/ 200";'
+The output should include 'IOWriteIOPSMax = "/ 100";'
+The output should include 'MemoryHigh = "12G";'
+The output should include 'MemoryMax = "16G";'
 End
 End
 

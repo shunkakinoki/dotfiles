@@ -8,8 +8,10 @@ let
   cliproxyBaseUrl = cliproxy.baseUrl inputs.host;
 in
 {
-  # Tailscale-enrolled managed hosts talk directly to beskar's CLIProxyAPI over
-  # loopback or Tailscale HTTPS so long turns avoid Cloudflare's 100s 524 cap.
+  # Tailscale-enrolled managed hosts talk to CLIProxyAPI over loopback on beskar
+  # or through the local failover proxy (127.0.0.1:8318 -> tailnet primary with
+  # public fallback) so long turns avoid Cloudflare's 100s 524 cap while
+  # staying resilient to tailnet/primary outages.
   home.sessionVariables = lib.mkIf (cliproxyBaseUrl != cliproxy.publicBaseUrl) {
     CLIPROXY_BASE_URL = cliproxyBaseUrl;
   };

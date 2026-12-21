@@ -5,7 +5,7 @@ Describe 'cliproxyapi/sync-surplus-models.sh'
 SCRIPT="$PWD/home-manager/services/cliproxyapi/scripts/sync-surplus-models.sh"
 
 setup_sync() {
-  unset CLIPROXY_MANAGEMENT_URL CLIPROXY_MANAGEMENT_PASSWORD CLIPROXY_MANAGEMENT_KEY CLIPROXY_SURPLUS_MARKETS_URL CLIPROXY_SYNC_CURL CLIPROXY_SYNC_JQ
+  unset CLIPROXY_MANAGEMENT_URL CLIPROXY_MANAGEMENT_PASSWORD CLIPROXY_MANAGEMENT_KEY CLIPROXY_SURPLUS_MARKETS_URL CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS CLIPROXY_SYNC_CURL CLIPROXY_SYNC_JQ
   TEMP_SYNC=$(mktemp -d)
   mkdir -p "$TEMP_SYNC/bin" "$TEMP_SYNC/dotfiles"
   printf '%s\n' 'CLIPROXY_MANAGEMENT_PASSWORD=test-management-key' >"$TEMP_SYNC/dotfiles/.env"
@@ -40,34 +40,154 @@ printf '%s %s\n' "$method" "$url" >>"$CURL_LOG"
 [ -z "$body" ] || printf 'BODY %s\n' "$body" >>"$CURL_LOG"
 case "$url" in
 */api/markets)
-  cat <<'JSON'
+  if [ "${FAKE_COOLED_SCENARIO:-0}" = "1" ]; then
+    cat <<'JSON'
 {"markets":[
-  {"model":"openai-gpt-oss-120b","best_trusted_offer_discount_pct":99.9,"healthy_seller_count":200,"best_input_per_1m":60,"best_output_per_1m":240},
-  {"model":"qwen-3-8-27b","best_trusted_offer_discount_pct":99.98,"healthy_seller_count":239,"best_input_per_1m":35,"best_output_per_1m":396},
-  {"model":"qwen3.6-27b","best_trusted_offer_discount_pct":99.5,"healthy_seller_count":50,"best_input_per_1m":500,"best_output_per_1m":1500},
-  {"model":"qwen3-vl-32b","best_trusted_offer_discount_pct":99.9,"healthy_seller_count":80,"best_input_per_1m":50,"best_output_per_1m":100},
-  {"model":"qwen3-uncensored-27b","best_trusted_offer_discount_pct":99.9,"healthy_seller_count":80,"best_input_per_1m":50,"best_output_per_1m":100},
-  {"model":"qwen3-embedding-8b","best_trusted_offer_discount_pct":99.9,"healthy_seller_count":80,"best_input_per_1m":50,"best_output_per_1m":100},
-  {"model":"deepseek-v3.2","best_trusted_offer_discount_pct":98.9,"healthy_seller_count":80,"best_input_per_1m":50,"best_output_per_1m":100},
-  {"model":"kimi-k2.5","best_trusted_offer_discount_pct":99.5,"healthy_seller_count":5,"best_input_per_1m":50,"best_output_per_1m":100},
-  {"model":"devstral-2-123b","best_trusted_offer_discount_pct":99.5,"healthy_seller_count":80,"best_input_per_1m":1100,"best_output_per_1m":1100},
-  {"model":"venice-image-gen","best_trusted_offer_discount_pct":99.9,"healthy_seller_count":80,"best_input_per_1m":0,"best_output_per_1m":0}
+  {"model":"openai-gpt-oss-120b","best_trusted_offer_discount_pct":99.92,"healthy_seller_count":281,"best_input_per_1m":56,"best_output_per_1m":240,"direct_input_per_1m":70000,"direct_output_per_1m":300000},
+  {"model":"nvidia-nemotron-3-nano-30b-a3b","best_trusted_offer_discount_pct":99.1,"healthy_seller_count":117,"best_input_per_1m":540,"best_output_per_1m":2160,"direct_input_per_1m":60000,"direct_output_per_1m":240000},
+  {"model":"glm-4.7-flash","best_trusted_offer_discount_pct":99.1,"healthy_seller_count":135,"best_input_per_1m":540,"best_output_per_1m":3600,"direct_input_per_1m":60500,"direct_output_per_1m":400000},
+  {"model":"qwen3-zero-offer","best_trusted_offer_discount_pct":99.1,"healthy_seller_count":80,"best_input_per_1m":100,"best_output_per_1m":200,"direct_input_per_1m":20000,"direct_output_per_1m":40000},
+  {"model":"qwen3-thin-offer","best_trusted_offer_discount_pct":99.1,"healthy_seller_count":80,"best_input_per_1m":100,"best_output_per_1m":200,"direct_input_per_1m":20000,"direct_output_per_1m":40000},
+  {"model":"qwen3-no-provider-ge99","best_trusted_offer_discount_pct":99.1,"healthy_seller_count":80,"best_input_per_1m":100,"best_output_per_1m":200,"direct_input_per_1m":20000,"direct_output_per_1m":40000,"providers":[{"provider":"bedrock","trusted":true,"best_discount_pct":86,"healthy_seller_count":80}]},
+  {"model":"qwen3-untrusted-provider-ge99","best_trusted_offer_discount_pct":99.1,"healthy_seller_count":80,"best_input_per_1m":100,"best_output_per_1m":200,"direct_input_per_1m":20000,"direct_output_per_1m":40000,"providers":[{"provider":"synap","trusted":false,"best_discount_pct":99.5,"healthy_seller_count":80}]},
+  {"model":"qwen3-liquid-new","best_trusted_offer_discount_pct":99.5,"healthy_seller_count":90,"best_input_per_1m":100,"best_output_per_1m":200,"direct_input_per_1m":20000,"direct_output_per_1m":40000,"providers":[{"provider":"groq","trusted":true,"best_discount_pct":99.5,"healthy_seller_count":40}]}
+]}
+JSON
+  else
+    cat <<'JSON'
+{"markets":[
+  {"model":"openai-gpt-oss-120b","best_trusted_offer_discount_pct":99.9,"healthy_seller_count":200,"best_input_per_1m":60,"best_output_per_1m":240,"direct_input_per_1m":35000,"direct_output_per_1m":100000},
+  {"model":"glm-4.7-flash","best_trusted_offer_discount_pct":99.38,"healthy_seller_count":153,"best_input_per_1m":1200,"best_output_per_1m":1200,"direct_input_per_1m":70000,"direct_output_per_1m":400000},
+  {"model":"qwen-3-8-27b","best_trusted_offer_discount_pct":99.98,"healthy_seller_count":239,"best_cache_read_per_1m":8,"best_input_per_1m":35,"best_output_per_1m":396,"direct_input_per_1m":200000,"direct_output_per_1m":1960000},
+  {"model":"qwen3.6-27b","best_trusted_offer_discount_pct":99.5,"healthy_seller_count":50,"best_cache_read_per_1m":452,"best_input_per_1m":1500,"best_output_per_1m":15000,"direct_input_per_1m":60000,"direct_output_per_1m":200000},
+  {"model":"palmyra-vision-7b","best_trusted_offer_discount_pct":99.1,"healthy_seller_count":76,"best_cache_read_per_1m":203,"best_input_per_1m":1350,"best_output_per_1m":5400,"direct_input_per_1m":150000,"direct_output_per_1m":600000},
+  {"model":"gpt-6-luna","best_trusted_offer_discount_pct":99.5,"healthy_seller_count":80,"best_cache_read_per_1m":10,"best_input_per_1m":100,"best_output_per_1m":500,"direct_input_per_1m":10000,"direct_output_per_1m":50000},
+  {"model":"qwen3-vl-32b","best_trusted_offer_discount_pct":99.9,"healthy_seller_count":80,"best_input_per_1m":50,"best_output_per_1m":100,"direct_input_per_1m":10000,"direct_output_per_1m":20000},
+  {"model":"qwen3-uncensored-27b","best_trusted_offer_discount_pct":99.9,"healthy_seller_count":80,"best_input_per_1m":50,"best_output_per_1m":100,"direct_input_per_1m":10000,"direct_output_per_1m":20000},
+  {"model":"qwen3-embedding-8b","best_trusted_offer_discount_pct":99.9,"healthy_seller_count":80,"best_input_per_1m":50,"best_output_per_1m":100,"direct_input_per_1m":10000,"direct_output_per_1m":20000},
+  {"model":"deepseek-v3.2","best_trusted_offer_discount_pct":98.9,"healthy_seller_count":80,"best_input_per_1m":50,"best_output_per_1m":100,"direct_input_per_1m":30000,"direct_output_per_1m":80000},
+  {"model":"kimi-k2.5","best_trusted_offer_discount_pct":99.5,"healthy_seller_count":5,"best_input_per_1m":50,"best_output_per_1m":100,"direct_input_per_1m":10000,"direct_output_per_1m":20000},
+  {"model":"devstral-2-123b","best_trusted_offer_discount_pct":99.5,"healthy_seller_count":80,"best_input_per_1m":1100,"best_output_per_1m":1100,"direct_input_per_1m":10000,"direct_output_per_1m":20000},
+  {"model":"venice-image-gen","best_trusted_offer_discount_pct":99.9,"healthy_seller_count":80,"best_input_per_1m":0,"best_output_per_1m":0,"direct_input_per_1m":1000,"direct_output_per_1m":1000}
+]}
+JSON
+  fi
+  ;;
+*/api/markets/qwen3-zero-offer)
+  cat <<'JSON'
+{"offers":[
+  {"discount_pct":99.5,"healthy":false,"available":false,"trusted":true},
+  {"discount_pct":99.1,"healthy":false,"available":true,"trusted":true},
+  {"discount_pct":86.0,"healthy":true,"available":true,"trusted":true}
+]}
+JSON
+  ;;
+*/api/markets/qwen3-thin-offer)
+  cat <<'JSON'
+{"offers":[
+  {"discount_pct":99.1,"healthy":true,"available":true,"trusted":true},
+  {"discount_pct":99.2,"healthy":true,"available":true,"trusted":true},
+  {"discount_pct":99.3,"healthy":true,"available":true,"trusted":false},
+  {"discount_pct":99.4,"healthy":true,"available":false,"trusted":true}
+]}
+JSON
+  ;;
+*/api/markets/deepseek-v3.2)
+  cat <<'JSON'
+{"offers":[
+  {"discount_pct":98.9,"healthy":true,"available":true,"trusted":true},
+  {"discount_pct":98.5,"healthy":true,"available":true,"trusted":true},
+  {"discount_pct":98.1,"healthy":true,"available":true,"trusted":true}
+]}
+JSON
+  ;;
+*/api/markets/*)
+  cat <<'JSON'
+{"offers":[
+  {"discount_pct":99.9,"healthy":true,"available":true,"trusted":true},
+  {"discount_pct":99.5,"healthy":true,"available":true,"trusted":true},
+  {"discount_pct":99.1,"healthy":true,"available":true,"trusted":true}
 ]}
 JSON
   ;;
 */openai-compatibility)
   if [ "$method" = "PATCH" ]; then
     echo '{"status":"ok"}'
+  elif [ "${FAKE_COOLED_DUPLICATES:-0}" = "1" ]; then
+    cat <<'JSON'
+{"openai-compatibility":[
+  {"name":"surplus-bulk","base-url":"https://api.surplusintelligence.ai/min99/v1","models":[
+    {"name":"openai-gpt-oss-120b","alias":"surplus-bulk"},
+    {"name":"openai-gpt-oss-120b","alias":"openai-gpt-oss-120b"},
+    {"name":"qwen3-235b-a22b-2507","alias":"surplus-bulk"},
+    {"name":"qwen3-235b-a22b-2507","alias":"qwen3-235b-a22b-2507"},
+    {"name":"glm-4.7-flash","alias":"surplus-bulk"},
+    {"name":"glm-4.7-flash","alias":"glm-4.7-flash"},
+    {"name":"nvidia-nemotron-3-nano-30b-a3b","alias":"surplus-bulk"},
+    {"name":"nvidia-nemotron-3-nano-30b-a3b","alias":"nvidia-nemotron-3-nano-30b-a3b"}
+  ]},
+  {"name":"surplus-bulk-cooled","base-url":"https://api.surplusintelligence.ai/min99/v1","models":[
+    {"name":"glm-4.7-flash","alias":"surplus-bulk"},
+    {"name":"glm-4.7-flash","alias":"glm-4.7-flash"},
+    {"name":"nvidia-nemotron-3-nano-30b-a3b","alias":"surplus-bulk"},
+    {"name":"nvidia-nemotron-3-nano-30b-a3b","alias":"nvidia-nemotron-3-nano-30b-a3b"}
+  ]},
+  {"name":"surplus-bulk-min98","base-url":"https://api.surplusintelligence.ai/min98/v1","models":[
+    {"name":"openai-gpt-oss-120b","alias":"surplus-bulk"},
+    {"name":"openai-gpt-oss-120b","alias":"openai-gpt-oss-120b"},
+    {"name":"glm-4.7-flash","alias":"surplus-bulk"},
+    {"name":"glm-4.7-flash","alias":"glm-4.7-flash"},
+    {"name":"nvidia-nemotron-3-nano-30b-a3b","alias":"surplus-bulk"},
+    {"name":"nvidia-nemotron-3-nano-30b-a3b","alias":"nvidia-nemotron-3-nano-30b-a3b"}
+  ]}
+]}
+JSON
+  elif [ "${FAKE_COOLED_CLEAN:-0}" = "1" ]; then
+    cat <<'JSON'
+{"openai-compatibility":[
+  {"name":"surplus-bulk","base-url":"https://api.surplusintelligence.ai/min99/v1","models":[
+    {"name":"openai-gpt-oss-120b","alias":"surplus-bulk"},
+    {"name":"openai-gpt-oss-120b","alias":"openai-gpt-oss-120b"},
+    {"name":"qwen3-liquid-new","alias":"surplus-bulk"},
+    {"name":"qwen3-liquid-new","alias":"qwen3-liquid-new"}
+  ]},
+  {"name":"surplus-bulk-cooled","base-url":"https://api.surplusintelligence.ai/min99/v1","models":[
+    {"name":"glm-4.7-flash","alias":"surplus-bulk"},
+    {"name":"glm-4.7-flash","alias":"glm-4.7-flash"},
+    {"name":"nvidia-nemotron-3-nano-30b-a3b","alias":"surplus-bulk"},
+    {"name":"nvidia-nemotron-3-nano-30b-a3b","alias":"nvidia-nemotron-3-nano-30b-a3b"}
+  ]}
+]}
+JSON
+  elif [ "${FAKE_MULTI_FLOOR:-0}" = "1" ]; then
+    cat <<'JSON'
+{"openai-compatibility":[
+  {"name":"surplus-bulk","base-url":"https://api.surplusintelligence.ai/min99/v1","models":[
+    {"name":"openai-gpt-oss-120b","alias":"surplus-bulk"},
+    {"name":"openai-gpt-oss-120b","alias":"openai-gpt-oss-120b"}
+  ]},
+  {"name":"surplus-bulk-min98","base-url":"https://api.surplusintelligence.ai/min98/v1","models":[
+    {"name":"openai-gpt-oss-120b","alias":"surplus-bulk"},
+    {"name":"openai-gpt-oss-120b","alias":"openai-gpt-oss-120b"}
+  ]},
+  {"name":"surplus-bulk-min97","base-url":"https://api.surplusintelligence.ai/min97/v1","models":[]},
+  {"name":"surplus-bulk-min96","base-url":"https://api.surplusintelligence.ai/min96/v1","models":[]}
+]}
+JSON
   elif [ "${FAKE_ALL_PRESENT:-0}" = "1" ]; then
     cat <<'JSON'
 {"openai-compatibility":[
   {"name":"surplus-bulk","base-url":"https://api.surplusintelligence.ai/min99/v1","models":[
     {"name":"openai-gpt-oss-120b","alias":"surplus-bulk"},
     {"name":"openai-gpt-oss-120b","alias":"openai-gpt-oss-120b"},
+    {"name":"glm-4.7-flash","alias":"surplus-bulk"},
+    {"name":"glm-4.7-flash","alias":"glm-4.7-flash"},
     {"name":"qwen-3-8-27b","alias":"surplus-bulk"},
     {"name":"qwen-3-8-27b","alias":"qwen-3-8-27b"},
     {"name":"qwen3.6-27b","alias":"surplus-bulk"},
-    {"name":"qwen3.6-27b","alias":"qwen3.6-27b"}
+    {"name":"qwen3.6-27b","alias":"qwen3.6-27b"},
+    {"name":"palmyra-vision-7b","alias":"surplus-bulk"},
+    {"name":"palmyra-vision-7b","alias":"palmyra-vision-7b"}
   ]}
 ]}
 JSON
@@ -96,12 +216,16 @@ cleanup_sync() {
 BeforeEach 'setup_sync'
 AfterEach 'cleanup_sync'
 
-It 'patches surplus-bulk with only missing eligible coding models'
+It 'patches surplus-bulk with only missing eligible coding models under the /min99 worst-case cap'
 When run bash -c 'HOME="$1" bash "$1/sync-surplus-models.sh"' _ "$TEMP_SYNC"
 The status should be success
-The output should include 'Added 2 Surplus model(s) to surplus-bulk: qwen-3-8-27b, qwen3.6-27b'
+The output should include 'Added 3 Surplus model(s) to surplus-bulk: palmyra-vision-7b, qwen-3-8-27b, qwen3.6-27b'
 The contents of file "$CURL_LOG" should include 'PATCH http://127.0.0.1:8317/v0/management/openai-compatibility'
 The contents of file "$CURL_LOG" should include '"base-url":"https://api.surplusintelligence.ai/min99/v1"'
+The contents of file "$CURL_LOG" should not include 'glm-4.7-flash'
+The contents of file "$CURL_LOG" should not include 'gpt-6-luna'
+The contents of file "$CURL_LOG" should include '"name":"palmyra-vision-7b","alias":"surplus-bulk"'
+The contents of file "$CURL_LOG" should include '"name":"palmyra-vision-7b","alias":"palmyra-vision-7b"'
 The contents of file "$CURL_LOG" should include '"name":"qwen-3-8-27b","alias":"surplus-bulk"'
 The contents of file "$CURL_LOG" should include '"name":"qwen-3-8-27b","alias":"qwen-3-8-27b"'
 The contents of file "$CURL_LOG" should include '"name":"qwen3.6-27b","alias":"surplus-bulk"'
@@ -114,20 +238,171 @@ The contents of file "$CURL_LOG" should not include 'kimi-k2.5'
 The contents of file "$CURL_LOG" should not include 'devstral-2-123b'
 End
 
-It 'is an idempotent no-op when all eligible models are already advertised'
+It 'is an idempotent no-op that keeps already-advertised over-cap models'
 When run bash -c 'FAKE_ALL_PRESENT=1 HOME="$1" bash "$1/sync-surplus-models.sh"' _ "$TEMP_SYNC"
 The status should be success
-The output should include 'All 3 eligible Surplus models are already advertised in surplus-bulk.'
+The output should include 'All 4 eligible Surplus models are already advertised in surplus-bulk.'
 The contents of file "$CURL_LOG" should not include 'PATCH '
 End
 
 It 'reports eligible and pending models in --dry-run without calling PATCH'
 When run bash -c 'HOME="$1" bash "$1/sync-surplus-models.sh" --dry-run' _ "$TEMP_SYNC"
 The status should be success
-The output should include 'Eligible Surplus models (3):'
-The output should include 'Dry run: would add 2 model(s) to surplus-bulk:'
+The output should include 'Eligible Surplus models for surplus-bulk (min99, 4):'
+The output should include 'Dry run: would add 3 model(s) to surplus-bulk:'
+The output should not include 'glm-4.7-flash'
+The output should include '+ palmyra-vision-7b'
 The output should include '+ qwen-3-8-27b'
 The output should include '+ qwen3.6-27b'
+The output should include 'Eligible Surplus models for surplus-bulk-min98 (min98, 2):'
+The contents of file "$CURL_LOG" should not include 'PATCH '
+End
+
+It 'syncs price-capped models into /min98 only with incremental offers and keeps high-direct models min99-only'
+When run bash -c 'FAKE_MULTI_FLOOR=1 HOME="$1" bash "$1/sync-surplus-models.sh"' _ "$TEMP_SYNC"
+The status should be success
+The output should include 'Added 3 Surplus model(s) to surplus-bulk: palmyra-vision-7b, qwen-3-8-27b, qwen3.6-27b'
+The output should include 'Added 1 Surplus model(s) to surplus-bulk-min98: deepseek-v3.2'
+The output should not include 'min97'
+The output should not include 'min96'
+The contents of file "$CURL_LOG" should not include '"name":"surplus-bulk-min97"'
+The contents of file "$CURL_LOG" should not include '"name":"surplus-bulk-min96"'
+The contents of file "$CURL_LOG" should include '"name":"surplus-bulk-min98"'
+The contents of file "$CURL_LOG" should include '"base-url":"https://api.surplusintelligence.ai/min98/v1"'
+The contents of file "$CURL_LOG" should include '"name":"deepseek-v3.2","alias":"surplus-bulk"'
+The contents of file "$CURL_LOG" should include '"name":"deepseek-v3.2","alias":"deepseek-v3.2"'
+End
+
+It 'keeps high-direct-price and identical-pool /min99 models out of surplus-bulk-min98 PATCH payloads and fetches markets once'
+When run bash -c '
+  FAKE_MULTI_FLOOR=1 HOME="$1" bash "$1/sync-surplus-models.sh" >/dev/null
+  markets_fetches=$(grep -c "^GET .*/api/markets$" "$CURL_LOG")
+  min98_patch=$(grep "^BODY .*\"name\":\"surplus-bulk-min98\"" "$CURL_LOG" | sed "s/^BODY //")
+  echo "markets_fetches=${markets_fetches}"
+  echo "min98_has_deepseek=$(printf "%s" "$min98_patch" | jq -r "[.value.models[].name] | index(\"deepseek-v3.2\") != null")"
+  echo "min98_has_qwen36=$(printf "%s" "$min98_patch" | jq -r "[.value.models[].name] | index(\"qwen3.6-27b\") != null")"
+  echo "min98_has_qwen27b=$(printf "%s" "$min98_patch" | jq -r "[.value.models[].name] | index(\"qwen-3-8-27b\") != null")"
+' _ "$TEMP_SYNC"
+The status should be success
+The output should include 'markets_fetches=1'
+The output should include 'min98_has_deepseek=true'
+The output should include 'min98_has_qwen36=false'
+The output should include 'min98_has_qwen27b=false'
+End
+
+It 'skips cooled models and 0/thin-offer models, prunes cooled duplicates, and avoids redundant min98 duplication'
+When run bash -c '
+  FAKE_COOLED_SCENARIO=1 FAKE_COOLED_DUPLICATES=1 HOME="$1" bash "$1/sync-surplus-models.sh" || exit 1
+  bulk_patch=$(grep "^BODY .*\"name\":\"surplus-bulk\"" "$CURL_LOG" | sed "s/^BODY //")
+  min98_patch=$(grep "^BODY .*\"name\":\"surplus-bulk-min98\"" "$CURL_LOG" | sed "s/^BODY //" || true)
+  echo "bulk_has_gpt_oss_120b=$(printf "%s" "$bulk_patch" | jq -r "[.value.models[].name] | index(\"openai-gpt-oss-120b\") != null")"
+  echo "bulk_has_qwen235b=$(printf "%s" "$bulk_patch" | jq -r "[.value.models[].name] | index(\"qwen3-235b-a22b-2507\") != null")"
+  echo "bulk_has_liquid_new=$(printf "%s" "$bulk_patch" | jq -r "[.value.models[].name] | index(\"qwen3-liquid-new\") != null")"
+  echo "bulk_has_glm47=$(printf "%s" "$bulk_patch" | jq -r "[.value.models[].name] | index(\"glm-4.7-flash\") != null")"
+  echo "bulk_has_nemotron30b=$(printf "%s" "$bulk_patch" | jq -r "[.value.models[].name] | index(\"nvidia-nemotron-3-nano-30b-a3b\") != null")"
+  echo "bulk_has_zero_offer=$(printf "%s" "$bulk_patch" | jq -r "[.value.models[].name] | index(\"qwen3-zero-offer\") != null")"
+  echo "bulk_has_thin_offer=$(printf "%s" "$bulk_patch" | jq -r "[.value.models[].name] | index(\"qwen3-thin-offer\") != null")"
+  echo "bulk_has_no_provider=$(printf "%s" "$bulk_patch" | jq -r "[.value.models[].name] | index(\"qwen3-no-provider-ge99\") != null")"
+  echo "bulk_has_untrusted_provider=$(printf "%s" "$bulk_patch" | jq -r "[.value.models[].name] | index(\"qwen3-untrusted-provider-ge99\") != null")"
+  echo "min98_patched=$([ -n "$min98_patch" ] && echo true || echo false)"
+' _ "$TEMP_SYNC"
+The status should be success
+The output should include 'Removed 2 cooled duplicate model(s) from surplus-bulk: glm-4.7-flash, nvidia-nemotron-3-nano-30b-a3b'
+The output should include 'Added 1 Surplus model(s) to surplus-bulk: qwen3-liquid-new'
+The output should include 'Skipped 2 Surplus model(s) for surplus-bulk (<3 healthy >=99% offers): qwen3-thin-offer, qwen3-zero-offer'
+The output should include 'Skipped 3 Surplus model(s) for surplus-bulk-min98 (<3 healthy >=98% offers): qwen3-liquid-new, qwen3-thin-offer, qwen3-zero-offer'
+The output should include 'bulk_has_gpt_oss_120b=true'
+The output should include 'bulk_has_qwen235b=true'
+The output should include 'bulk_has_liquid_new=true'
+The output should include 'bulk_has_glm47=false'
+The output should include 'bulk_has_nemotron30b=false'
+The output should include 'bulk_has_zero_offer=false'
+The output should include 'bulk_has_thin_offer=false'
+The output should include 'bulk_has_no_provider=false'
+The output should include 'bulk_has_untrusted_provider=false'
+The output should include 'min98_patched=false'
+End
+
+It 'does not re-add cooled models or patch when surplus-bulk is already clean'
+When run bash -c 'FAKE_COOLED_SCENARIO=1 FAKE_COOLED_CLEAN=1 HOME="$1" bash "$1/sync-surplus-models.sh"' _ "$TEMP_SYNC"
+The status should be success
+The output should include 'Skipped 2 Surplus model(s) for surplus-bulk (<3 healthy >=99% offers): qwen3-thin-offer, qwen3-zero-offer'
+The contents of file "$CURL_LOG" should not include 'PATCH '
+The contents of file "$CURL_LOG" should not include '/api/markets/glm-4.7-flash'
+The contents of file "$CURL_LOG" should not include '/api/markets/nvidia-nemotron-3-nano-30b-a3b'
+End
+
+It 'reports cooled duplicate removals in --dry-run without calling PATCH'
+When run bash -c 'FAKE_COOLED_SCENARIO=1 FAKE_COOLED_DUPLICATES=1 HOME="$1" bash "$1/sync-surplus-models.sh" --dry-run' _ "$TEMP_SYNC"
+The status should be success
+The output should include 'Dry run: would remove 2 cooled duplicate model(s) from surplus-bulk:'
+The output should include '- glm-4.7-flash'
+The output should include '- nvidia-nemotron-3-nano-30b-a3b'
+The output should include 'Dry run: would add 1 model(s) to surplus-bulk:'
+The output should include '+ qwen3-liquid-new'
+The contents of file "$CURL_LOG" should not include 'PATCH '
+End
+
+It 'skips per-model offer depth checks when CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS is 0'
+When run bash -c 'CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS=0 FAKE_COOLED_SCENARIO=1 FAKE_COOLED_CLEAN=1 HOME="$1" bash "$1/sync-surplus-models.sh"' _ "$TEMP_SYNC"
+The status should be success
+The output should include 'Added 2 Surplus model(s) to surplus-bulk: qwen3-thin-offer, qwen3-zero-offer'
+The contents of file "$CURL_LOG" should not include '/api/markets/qwen3-zero-offer'
+The contents of file "$CURL_LOG" should not include '/api/markets/qwen3-thin-offer'
+End
+
+It 'rejects non-integer CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS values'
+When run bash -c 'CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS=abc HOME="$1" bash "$1/sync-surplus-models.sh"' _ "$TEMP_SYNC"
+The status should be failure
+The stderr should include 'CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS must be a non-negative integer: abc'
+End
+
+It 'syncs newly discovered Surplus models into writable pi models.json and opencode.jsonc with direct market rates and stays idempotent'
+When run bash -c '
+  mkdir -p "$1/.pi/agent" "$1/.config/opencode"
+  cat >"$1/.pi/agent/models.json" <<JSON
+{"providers":{"cliproxyapi":{"models":[{"id":"openai-gpt-oss-120b","name":"GPT OSS 120B"}]}}}
+JSON
+  cat >"$1/.config/opencode/opencode.jsonc" <<JSON
+{
+  // comment line
+  "providers": {
+    "shunkakinoki": { "models": { "openai-gpt-oss-120b": { "name": "GPT OSS 120B" } } },
+    "cliproxyapi": { "models": { "openai-gpt-oss-120b": { "name": "GPT OSS 120B" } } }
+  }
+}
+JSON
+  HOME="$1" bash "$1/sync-surplus-models.sh"
+  jq -r "[.providers.cliproxyapi.models[].id] | sort | join(\",\")" "$1/.pi/agent/models.json"
+  jq -r ".providers.cliproxyapi.models[] | select(.id == \"qwen3.6-27b\") | \"\(.cost.input),\(.cost.output)\"" "$1/.pi/agent/models.json"
+  jq -r "[.providers.shunkakinoki.models | keys[]] | sort | join(\",\")" "$1/.config/opencode/opencode.jsonc"
+  echo "---second-run---"
+  out2=$(FAKE_ALREADY_SYNCED=1 HOME="$1" bash "$1/sync-surplus-models.sh")
+  printf "second_sync_count=%s\n" "$(grep -c "Synced " <<<"$out2" || true)"
+' _ "$TEMP_SYNC"
+The status should be success
+The output should include 'Synced 3 Surplus model(s) into'
+The output should include 'openai-gpt-oss-120b,palmyra-vision-7b,qwen-3-8-27b,qwen3.6-27b'
+The output should include '0.06,0.2'
+The output should include 'second_sync_count=0'
+End
+
+It 'syncs local pi and opencode configs on non-management hosts when CLIPROXY_MANAGEMENT_PASSWORD is unset'
+When run bash -c '
+  rm -f "$1/dotfiles/.env"
+  mkdir -p "$1/.pi/agent" "$1/.config/opencode"
+  cat >"$1/.pi/agent/models.json" <<JSON
+{"providers":{"cliproxyapi":{"models":[{"id":"openai-gpt-oss-120b","name":"GPT OSS 120B"}]}}}
+JSON
+  cat >"$1/.config/opencode/opencode.jsonc" <<JSON
+{"providers":{"shunkakinoki":{"models":{"openai-gpt-oss-120b":{"name":"GPT OSS 120B"}}},"cliproxyapi":{"models":{"openai-gpt-oss-120b":{"name":"GPT OSS 120B"}}}}}
+JSON
+  HOME="$1" bash "$1/sync-surplus-models.sh"
+  jq -r "[.providers.cliproxyapi.models[].id] | sort | join(\",\")" "$1/.pi/agent/models.json"
+  jq -r "[.providers.shunkakinoki.models | keys[]] | sort | join(\",\")" "$1/.config/opencode/opencode.jsonc"
+' _ "$TEMP_SYNC"
+The status should be success
+The output should include 'openai-gpt-oss-120b,palmyra-vision-7b,qwen-3-8-27b,qwen3.6-27b'
 The contents of file "$CURL_LOG" should not include 'PATCH '
 End
 End

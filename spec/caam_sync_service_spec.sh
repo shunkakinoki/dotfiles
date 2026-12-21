@@ -93,6 +93,9 @@ setup_peer_filtering() {
 #!/usr/bin/env bash
 set -euo pipefail
 printf '%s\n' "$*" >>"$MOCK_LOG"
+if [[ "${1:-}" == "sync" && "${2:-}" == "status" && "${3:-}" == "--json" && -n "${MOCK_CAAM_STATUS_FILE:-}" && -f "${MOCK_CAAM_STATUS_FILE}" ]]; then
+  cat "$MOCK_CAAM_STATUS_FILE"
+fi
 EOF
   chmod +x "$MOCK_BIN/caam"
 
@@ -131,6 +134,19 @@ It 'keeps setup successful when the local hostname is unavailable'
 When run bash -c 'HOME="$1" CAAM="$2" MOCK_HOSTNAME_FAIL=1 bash "$3" >/dev/null; cat "$4"' _ "$TEMP_HOME" "$MOCK_BIN/caam" "$SETUP" "$MOCK_LOG"
 The output should include 'sync remove localhost --force'
 The output should not include 'sync remove matic --force'
+The status should be success
+End
+
+It 'prunes offline numbered worker peers and never-synced error peers while keeping online peers'
+cat >"$TEMP_HOME/status.json" <<'EOF'
+{"machines":[{"name":"worker1","status":"error","last_sync":"2026-12-01T00:00:00Z"},{"name":"worker2","status":"online"},{"name":"deadhost","status":"error"},{"name":"primary","status":"online","last_sync":"2026-12-20T00:00:00Z"},{"name":"sleeping","status":"error","last_sync":"2026-12-19T00:00:00Z"}]}
+EOF
+When run bash -c 'HOME="$1" CAAM="$2" MOCK_HOSTNAME_VALUE=local.example MOCK_CAAM_STATUS_FILE="$1/status.json" bash "$3" >/dev/null; cat "$4"' _ "$TEMP_HOME" "$MOCK_BIN/caam" "$SETUP" "$MOCK_LOG"
+The output should include 'sync remove worker1 --force'
+The output should include 'sync remove deadhost --force'
+The output should not include 'sync remove worker2 --force'
+The output should not include 'sync remove primary --force'
+The output should not include 'sync remove sleeping --force'
 The status should be success
 End
 End

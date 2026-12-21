@@ -30,6 +30,14 @@ let
       inputs
       ;
   };
+  isHeadlessFleetHost =
+    (inputs.host.isBeskar or false)
+    || (inputs.host.isKyber or false)
+    || (inputs.host.isKamino or false)
+    || (inputs.host.isMatic or false)
+    || (inputs.host.isAndor or false)
+    || (inputs.host.isGalactica or false)
+    || (inputs.host.isViper or false);
 in
 {
   imports =
@@ -69,11 +77,22 @@ in
         ''
       );
 
+  home.activation.maskPoweroffTargets =
+    lib.mkIf (pkgs.stdenv.hostPlatform.isLinux && isHeadlessFleetHost)
+      (
+        config.lib.dag.entryAfter [ "writeBoundary" ] ''
+          $DRY_RUN_CMD ${pkgs.bash}/bin/bash ${./activation/mask-poweroff-targets.sh}
+        ''
+      );
+
   # Agents launched by the user manager (T3 Code, Herdr, OpenClaw) never source
   # a login shell, so give them the same session environment. environment.d
   # cannot run command substitutions, so those shell-only values stay behind.
+  # Empty values render as bare `NAME=` lines, which environment.d rejects.
   systemd.user.sessionVariables = lib.mkIf pkgs.stdenv.hostPlatform.isLinux (
-    lib.filterAttrs (_: value: !(lib.hasInfix "$(" (toString value))) config.home.sessionVariables
+    lib.filterAttrs (
+      _: value: toString value != "" && !(lib.hasInfix "$(" (toString value))
+    ) config.home.sessionVariables
   );
 
   # Suppress home-manager manual options.json generation warning.

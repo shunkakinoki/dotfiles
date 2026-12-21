@@ -37,4 +37,7 @@ in
   home.file.".pi/agent/extensions/fallback.ts" = {
     source = ./fallback.ts;
   };
+  home.file.".pi/agent/extensions/prompt-cache.ts" = {
+    source = ./prompt-cache.ts;
+  };
 }

@@ -7,6 +7,7 @@
 }:
 let
   audioPriority = ./audio-priority;
+  branchArchive = ./branch-archive;
   brewUpgrader = ./brew-upgrader;
   caam = import ./caam;
   cass = ./cass;
@@ -44,10 +45,12 @@ let
   t3Connect = import ./t3-connect { inherit config inputs pkgs; };
   tmuxSessionLogger = ./tmux-session-logger;
   tokscale = ./tokscale;
+  traceSecretScrub = ./trace-secret-scrub;
   tracesAgentUploads = ./traces-agent-uploads;
 in
 [
   audioPriority
+  branchArchive
   brewUpgrader
   caam
   cass
@@ -85,5 +88,6 @@ in
   t3Connect
   tmuxSessionLogger
   tokscale
+  traceSecretScrub
   tracesAgentUploads
 ]

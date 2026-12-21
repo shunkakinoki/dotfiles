@@ -1,75 +1,197 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "model": "shunkakinoki/deepseek-v4.1-flash-1017",
-  "small_model": "shunkakinoki/deepseek-v4.1-flash-1017",
-  "autoupdate": false,
+  "model": {
+    "providerID": "shunkakinoki",
+    "model": "openai-gpt-oss-120b"
+  },
+  "update": "disable",
   // Snapshots re-hash the whole worktree with git after every step, which on a
   // large monorepo checkout costs a core per session; sessions run in git
   // worktrees, so git already records their changes.
-  "snapshot": false,
-  "permission": {
-    "read": {
-      "*": "allow",
-      "**/.env": "deny",
-      "**/.env.*": "deny",
-      "**/.env.example": "allow",
-      "**/.cli-proxy-api/**": "deny",
-      "**/.config/agenix/**": "deny",
-      "**/.config/opencode/service.json": "deny",
-      "**/.ssh/**": "deny",
-      "**/.aws/**": "deny",
-      "**/.hermes/.env": "deny",
-      "**/.hermes/config.yaml": "deny",
-      "**/.openclaw/openclaw.json": "deny",
-      "**/.roborev/config.toml": "deny",
-      "**/.codex/auth.json": "deny",
-      "**/.t3/userdata/secrets/**": "deny",
-      "**/.paperclip/generated.env": "deny",
-      "**/.local/state/docker-postgres/password": "deny",
-      "**/.docker/config.json": "deny",
-      "**/.netrc": "deny",
-      "**/.git-credentials": "deny",
-      "**/.kube/config": "deny"
+  "snapshots": false,
+  "permissions": [
+    {
+      "action": "read",
+      "resource": "*",
+      "effect": "allow"
     },
-    "bash": {
-      "*": "allow",
-      "doppler secrets*": "deny",
-      "git clean*": "deny"
+    {
+      "action": "read",
+      "resource": "**/.env",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/.env.*",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/.env.example",
+      "effect": "allow"
+    },
+    {
+      "action": "read",
+      "resource": "**/.cli-proxy-api/**",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/.config/agenix/**",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/.config/opencode/service.json",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/.ssh/**",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/.aws/**",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/.hermes/.env",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/.hermes/config.yaml",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/.openclaw/openclaw.json",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/.roborev/config.toml",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/.codex/auth.json",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/.t3/userdata/secrets/**",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/.paperclip/generated.env",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/.local/state/docker-postgres/password",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/.docker/config.json",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/.netrc",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/.git-credentials",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "**/.kube/config",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "doppler secrets*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "git clean*",
+      "effect": "deny"
     }
-  },
-  "agent": {
+  ],
+  "agents": {
     "code-reviewer": {
+      "model": {
+        "providerID": "shunkakinoki",
+        "model": "openai-gpt-oss-120b"
+      },
+      "system": "You are a code reviewer. Focus on security, performance, and maintainability.",
       "description": "Reviews code for best practices and potential issues",
-      "model": "shunkakinoki/deepseek-v4.1-flash-1017",
-      "prompt": "You are a code reviewer. Focus on security, performance, and maintainability.",
-      "tools": {
-        // Disable file modification tools for review-only agent
-        "write": false,
-        "edit": false
+      "permissions": [
+        {
+          "action": "edit",
+          "resource": "*",
+          "effect": "deny"
+        }
+      ]
+    },
+    "title": {
+      "model": {
+        "providerID": "shunkakinoki",
+        "model": "openai-gpt-oss-20b"
       }
     }
   },
-  "provider": {
+  "providers": {
     "shunkakinoki": {
-      "npm": "@ai-sdk/openai-compatible",
       "name": "CLIProxyAPI (remote)",
-      "options": {
+      "package": "aisdk:@ai-sdk/openai-compatible",
+      "compatibility": {
+        "supportsPromptCacheKey": false
+      },
+      "settings": {
         "baseURL": "https://cliproxy.shunkakinoki.com/v1",
-        "apiKey": "{env:CLIPROXY_API_KEY}",
-        "setCacheKey": false
+        "apiKey": "{env:CLIPROXY_API_KEY}"
       },
       "models": {
         "claude-opus-5-5": {
-          "name": "Claude Opus 5.5 (via shunkakinoki's CLIProxy)"
+          "name": "Claude Opus 5.5 (via shunkakinoki's CLIProxy)",
+          "compatibility": {
+            "supportsPromptCacheKey": true,
+            "cacheFormat": "anthropic"
+          }
         },
         "claude-sonnet-5-5": {
-          "name": "Claude Sonnet 5.5 (via shunkakinoki's CLIProxy)"
+          "name": "Claude Sonnet 5.5 (via shunkakinoki's CLIProxy)",
+          "compatibility": {
+            "supportsPromptCacheKey": true,
+            "cacheFormat": "anthropic"
+          }
         },
         "claude-haiku-5-5": {
-          "name": "Claude Haiku 5.5 (via shunkakinoki's CLIProxy)"
+          "name": "Claude Haiku 5.5 (via shunkakinoki's CLIProxy)",
+          "compatibility": {
+            "supportsPromptCacheKey": true,
+            "cacheFormat": "anthropic"
+          }
         },
         "gpt-6.2-sol": {
-          "name": "GPT 6.2 Sol (via shunkakinoki's CLIProxy)"
+          "name": "GPT 6.2 Sol (via shunkakinoki's CLIProxy)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          }
         },
         "gemini-3.8-flash": {
           "name": "Gemini 3.8 Flash (via shunkakinoki's CLIProxy)"
@@ -78,38 +200,97 @@
           "name": "Deepseek V4.1 Flash 1017 (via shunkakinoki's CLIProxy)"
         },
         "deepseek-v4.1-flash": {
-          "name": "Deepseek V4.1 Flash 1017 (via shunkakinoki's CLIProxy)"
+          "name": "Deepseek V4.1 Flash 1017 (via shunkakinoki's CLIProxy)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          }
         },
         "deepseek-v4.1-flash-uncensored": {
-          "name": "Deepseek V4.1 Flash Uncensored (via shunkakinoki's CLIProxy)"
+          "name": "Deepseek V4.1 Flash Uncensored (via shunkakinoki's CLIProxy)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          }
         },
         "gpt-6-luna": {
           "name": "GPT 6 Luna (via shunkakinoki's CLIProxy)",
-          "reasoning": true,
-          "tool_call": true,
-          "modalities": { "input": ["text", "image"], "output": ["text"] },
-          "limit": { "context": 1050000, "output": 128000 },
-          "cost": { "input": 0.1, "output": 0.5, "cache_read": 0.01, "cache_write": 0.125 }
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1050000,
+            "output": 128000
+          },
+          "cost": [
+            {
+              "input": 0.1,
+              "output": 0.5,
+              "cache": {
+                "read": 0.01,
+                "write": 0.125
+              }
+            }
+          ]
         },
         "gpt-5.6-luna": {
           "name": "GPT 5.6 Luna (via shunkakinoki's CLIProxy)",
-          "reasoning": true,
-          "tool_call": true,
-          "modalities": { "input": ["text", "image"], "output": ["text"] },
-          "limit": { "context": 1050000, "output": 128000 },
-          "cost": { "input": 0.2, "output": 1.2, "cache_read": 0.02, "cache_write": 0.25 }
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1050000,
+            "output": 128000
+          },
+          "cost": [
+            {
+              "input": 0.2,
+              "output": 1.2,
+              "cache": {
+                "read": 0.02,
+                "write": 0.25
+              }
+            }
+          ]
         },
         "minimax-m3": {
-          "name": "Minimax M3 (via shunkakinoki's CLIProxy)"
+          "name": "Minimax M3 (via shunkakinoki's CLIProxy)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          }
         },
         "kimi-k3": {
-          "name": "Kimi K3 (via shunkakinoki's CLIProxy)"
+          "name": "Kimi K3 (via shunkakinoki's CLIProxy)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          }
         },
         "free": {
-          "name": "Free router fallback (via shunkakinoki's CLIProxy)"
+          "name": "Free router fallback (via shunkakinoki's CLIProxy)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          }
         },
         "priority:free": {
-          "name": "Curated free-only pool (via CLIProxy)"
+          "name": "Curated free-only pool (via CLIProxy)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          }
         },
         "gemini-3-flash-preview": {
           "name": "Gemini 3 Flash (via shunkakinoki's CLIProxy)"
@@ -119,9 +300,6 @@
         },
         "openai-gpt-oss-120b": {
           "name": "Openai GPT Oss 120b (via shunkakinoki's CLIProxy)"
-        },
-        "qwen-3-8-27b": {
-          "name": "Qwen 3.8 27b (via shunkakinoki's CLIProxy)"
         },
         "gemma-4-26b-a4b-it": {
           "name": "Gemma 4 26b A4b It (via shunkakinoki's CLIProxy)"
@@ -137,86 +315,295 @@
         },
         "glm-5.4": {
           "name": "Glm 5.4 (via shunkakinoki's CLIProxy)",
-          "reasoning": true,
-          "tool_call": true,
-          "modalities": { "input": ["text", "image", "video"], "output": ["text"] },
-          "limit": { "context": 1000000, "output": 131072 },
-          "cost": { "input": 1.4, "output": 4.4, "cache_read": 0.26, "cache_write": 1.8375 }
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image",
+              "video"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1000000,
+            "output": 131072
+          },
+          "cost": [
+            {
+              "input": 1.4,
+              "output": 4.4,
+              "cache": {
+                "read": 0.26,
+                "write": 1.8375
+              }
+            }
+          ]
         },
         "qwen3-coder-next": {
           "name": "Qwen3 Coder Next (via shunkakinoki's CLIProxy)",
-          "reasoning": false,
-          "tool_call": false,
-          "modalities": { "input": ["text"], "output": ["text"] },
-          "limit": { "context": 256000, "output": 16000 },
-          "cost": { "input": 0.12, "output": 0.8, "cache_read": 0.07, "cache_write": 0.12 }
+          "capabilities": {
+            "tools": false,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 256000,
+            "output": 16000
+          },
+          "cost": [
+            {
+              "input": 0.12,
+              "output": 0.8,
+              "cache": {
+                "read": 0.07,
+                "write": 0.12
+              }
+            }
+          ]
         },
         "glm-4.5-air": {
           "name": "Glm 4.5 Air (via shunkakinoki's CLIProxy)",
-          "reasoning": true,
-          "tool_call": true,
-          "modalities": { "input": ["text"], "output": ["text"] },
-          "limit": { "context": 128000, "output": 32768 },
-          "cost": { "input": 0.17, "output": 0.98, "cache_read": 0.03, "cache_write": 0.17 }
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 128000,
+            "output": 32768
+          },
+          "cost": [
+            {
+              "input": 0.17,
+              "output": 0.98,
+              "cache": {
+                "read": 0.03,
+                "write": 0.17
+              }
+            }
+          ]
         },
         "deepseek-v3.1": {
           "name": "Deepseek V3.1 (via shunkakinoki's CLIProxy)",
-          "reasoning": false,
-          "tool_call": false,
-          "modalities": { "input": ["text"], "output": ["text"] },
-          "limit": { "context": 128000, "output": 8000 },
-          "cost": { "input": 0.26, "output": 0.975, "cache_read": 0.13, "cache_write": 0.26 }
+          "capabilities": {
+            "tools": false,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 128000,
+            "output": 8000
+          },
+          "cost": [
+            {
+              "input": 0.26,
+              "output": 0.975,
+              "cache": {
+                "read": 0.13,
+                "write": 0.26
+              }
+            }
+          ]
         },
         "qwen3-coder": {
           "name": "Qwen3 Coder (via shunkakinoki's CLIProxy)",
-          "reasoning": false,
-          "tool_call": true,
-          "modalities": { "input": ["text"], "output": ["text"] },
-          "limit": { "context": 256000, "output": 65536 },
-          "cost": { "input": 0.3, "output": 1.0, "cache_read": 0.1, "cache_write": 0.3 }
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 256000,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.3,
+              "output": 1.0,
+              "cache": {
+                "read": 0.1,
+                "write": 0.3
+              }
+            }
+          ]
         },
         "qwen3-coder-30b-a3b-instruct": {
           "name": "Qwen3 Coder 30b A3b Instruct (via shunkakinoki's CLIProxy)",
-          "reasoning": false,
-          "tool_call": false,
-          "modalities": { "input": ["text"], "output": ["text"] },
-          "limit": { "context": 256000, "output": 16000 },
-          "cost": { "input": 0.11, "output": 0.44, "cache_read": 0.0165, "cache_write": 0.11 }
+          "capabilities": {
+            "tools": false,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 256000,
+            "output": 16000
+          },
+          "cost": [
+            {
+              "input": 0.11,
+              "output": 0.44,
+              "cache": {
+                "read": 0.0165,
+                "write": 0.11
+              }
+            }
+          ]
+        },
+        "qwen3-32b": {
+          "name": "Qwen3 32b (via shunkakinoki's CLIProxy)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 32000,
+            "output": 8000
+          },
+          "cost": [
+            {
+              "input": 0.12,
+              "output": 0.4,
+              "cache": {
+                "read": 0.09,
+                "write": 0.12
+              }
+            }
+          ]
         },
         "qwen3-next-80b-a3b-instruct": {
           "name": "Qwen3 Next 80b A3b Instruct (via shunkakinoki's CLIProxy)",
-          "reasoning": false,
-          "tool_call": true,
-          "modalities": { "input": ["text"], "output": ["text"] },
-          "limit": { "context": 256000, "output": 16384 },
-          "cost": { "input": 0.095, "output": 1.1, "cache_read": 0.0525, "cache_write": 0.095 }
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 256000,
+            "output": 16384
+          },
+          "cost": [
+            {
+              "input": 0.095,
+              "output": 1.1,
+              "cache": {
+                "read": 0.0525,
+                "write": 0.095
+              }
+            }
+          ]
         },
         "nvidia-nemotron-3-super-120b": {
           "name": "Nvidia Nemotron 3 Super 120b (via shunkakinoki's CLIProxy)",
-          "reasoning": false,
-          "tool_call": true,
-          "modalities": { "input": ["text"], "output": ["text"] },
-          "limit": { "context": 256000, "output": 32000 },
-          "cost": { "input": 0.075, "output": 0.4, "cache_read": 0.0112, "cache_write": 0.075 }
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 256000,
+            "output": 32000
+          },
+          "cost": [
+            {
+              "input": 0.075,
+              "output": 0.4,
+              "cache": {
+                "read": 0.0112,
+                "write": 0.075
+              }
+            }
+          ]
         },
         "nvidia-nemotron-3-nano-30b-a3b": {
           "name": "Nvidia Nemotron 3 Nano 30b A3b (via shunkakinoki's CLIProxy)",
-          "reasoning": true,
-          "tool_call": true,
-          "modalities": { "input": ["text"], "output": ["text"] },
-          "limit": { "context": 131072, "output": 32768 },
-          "cost": { "input": 0.06, "output": 0.24, "cache_read": 0.012, "cache_write": 0.06 }
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 131072,
+            "output": 32768
+          },
+          "cost": [
+            {
+              "input": 0.06,
+              "output": 0.24,
+              "cache": {
+                "read": 0.012,
+                "write": 0.06
+              }
+            }
+          ]
         },
         "gemini-3-6-flash": {
           "name": "Gemini 3.6 Flash (via shunkakinoki's CLIProxy)"
         },
         "gemini-3-5-flash-lite": {
           "name": "Gemini 3.5 Flash Lite (via shunkakinoki's CLIProxy)",
-          "reasoning": true,
-          "tool_call": true,
-          "modalities": { "input": ["text", "image"], "output": ["text"] },
-          "limit": { "context": 1000000, "output": 65536 },
-          "cost": { "input": 0.3, "output": 2.5, "cache_read": 0.03, "cache_write": 0.0833 }
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1000000,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.3,
+              "output": 2.5,
+              "cache": {
+                "read": 0.03,
+                "write": 0.0833
+              }
+            }
+          ]
         },
         "kimi-k2.5": {
           "name": "Kimi K2.5 (via shunkakinoki's CLIProxy)"
@@ -236,6 +623,39 @@
         "gemma-4-31b": {
           "name": "Gemma 4 31b (via shunkakinoki's CLIProxy)"
         },
+        "gemma-4-31b-it": {
+          "name": "Gemma 4 31b It (via shunkakinoki's CLIProxy)"
+        },
+        "gemma-4-e2b": {
+          "name": "Gemma 4 E2b (via shunkakinoki's CLIProxy)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 128000,
+            "output": 64000
+          },
+          "cost": [
+            {
+              "input": 0.04,
+              "output": 0.08,
+              "cache": {
+                "read": 0.006,
+                "write": 0.04
+              }
+            }
+          ]
+        },
+        "gemma-3-27b-it": {
+          "name": "Gemma 3 27b It (via shunkakinoki's CLIProxy)"
+        },
         "gemma-3-12b-it": {
           "name": "Gemma 3 12b It (via shunkakinoki's CLIProxy)"
         },
@@ -244,11 +664,29 @@
         },
         "devstral-2-123b": {
           "name": "Devstral 2 123b (via shunkakinoki's CLIProxy)",
-          "reasoning": false,
-          "tool_call": true,
-          "modalities": { "input": ["text"], "output": ["text"] },
-          "limit": { "context": 256000, "output": 32000 },
-          "cost": { "input": 0.4, "output": 2.0, "cache_read": 0.06, "cache_write": 0.4 }
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 256000,
+            "output": 32000
+          },
+          "cost": [
+            {
+              "input": 0.4,
+              "output": 2.0,
+              "cache": {
+                "read": 0.06,
+                "write": 0.4
+              }
+            }
+          ]
         },
         "magistral-small-2509": {
           "name": "Magistral Small 2509 (via shunkakinoki's CLIProxy)"
@@ -258,6 +696,9 @@
         },
         "ministral-3-8b-instruct": {
           "name": "Ministral 3 8b Instruct (via shunkakinoki's CLIProxy)"
+        },
+        "ministral-3-3b-instruct": {
+          "name": "Ministral 3 3b Instruct (via shunkakinoki's CLIProxy)"
         },
         "voxtral-small-24b-2507": {
           "name": "Voxtral Small 24b.2507 (via shunkakinoki's CLIProxy)"
@@ -283,34 +724,260 @@
         "qwen3.6-27b": {
           "name": "Qwen3.6 27b (via shunkakinoki's CLIProxy)"
         },
+        "qwen-3-8-27b": {
+          "name": "Qwen 3.8 27b (via shunkakinoki's CLIProxy)"
+        },
         "palmyra-vision-7b": {
           "name": "Palmyra Vision 7b (via shunkakinoki's CLIProxy)"
         },
         "minimax-m3.1-flash-free": {
-          "name": "MiniMax M3.1 Flash Free (via CLIProxy)"
+          "name": "MiniMax M3.1 Flash Free (via CLIProxy)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          }
+        },
+        "qwen4-35b-a3b": {
+          "name": "Qwen4 35B A3B (via shunkakinoki's CLIProxy)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.048,
+              "output": 0.288,
+              "cache": {
+                "read": 0.0024,
+                "write": 0
+              }
+            }
+          ]
+        },
+        "glm-5.3-flash": {
+          "name": "GLM 5.3 Flash (via shunkakinoki's CLIProxy)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.065,
+              "output": 0.217,
+              "cache": {
+                "read": 0.013,
+                "write": 0
+              }
+            }
+          ]
+        },
+        "mimo-v2.6-flash": {
+          "name": "MiMo V2.6 Flash (via shunkakinoki's CLIProxy)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.112,
+              "output": 0.224,
+              "cache": {
+                "read": 0.00224,
+                "write": 0
+              }
+            }
+          ]
+        },
+        "inkling-2-mini": {
+          "name": "Inkling 2 Mini (via shunkakinoki's CLIProxy)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.034,
+              "output": 0.135,
+              "cache": {
+                "read": 0.0068,
+                "write": 0
+              }
+            }
+          ]
+        },
+        "inkling-2-mini-pi": {
+          "name": "Inkling 2 Mini Pi Adapted (via shunkakinoki's CLIProxy)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.034,
+              "output": 0.135,
+              "cache": {
+                "read": 0.0068,
+                "write": 0
+              }
+            }
+          ]
+        },
+        "kimi-k3.1-pro": {
+          "name": "Kimi K3.1 Pro (via shunkakinoki's CLIProxy)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.788,
+              "output": 3.94,
+              "cache": {
+                "read": 0.093,
+                "write": 0
+              }
+            }
+          ]
+        },
+        "ergo": {
+          "name": "Ergo (via shunkakinoki's CLIProxy)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.765,
+              "output": 2.295,
+              "cache": {
+                "read": 0.0255,
+                "write": 0
+              }
+            }
+          ]
         }
       }
     },
     "cliproxyapi": {
-      "npm": "@ai-sdk/openai-compatible",
       "name": "CLIProxyAPI (local)",
-      "options": {
+      "package": "aisdk:@ai-sdk/openai-compatible",
+      "compatibility": {
+        "supportsPromptCacheKey": false
+      },
+      "settings": {
         "baseURL": "http://localhost:8317/v1",
-        "apiKey": "{env:CLIPROXY_API_KEY}",
-        "setCacheKey": false
+        "apiKey": "{env:CLIPROXY_API_KEY}"
       },
       "models": {
         "claude-opus-5-5": {
-          "name": "Claude Opus 5.5 (via local CLIProxyAPI)"
+          "name": "Claude Opus 5.5 (via local CLIProxyAPI)",
+          "compatibility": {
+            "supportsPromptCacheKey": true,
+            "cacheFormat": "anthropic"
+          }
         },
         "claude-sonnet-5-5": {
-          "name": "Claude Sonnet 5.5 (via local CLIProxyAPI)"
+          "name": "Claude Sonnet 5.5 (via local CLIProxyAPI)",
+          "compatibility": {
+            "supportsPromptCacheKey": true,
+            "cacheFormat": "anthropic"
+          }
         },
         "claude-haiku-5-5": {
-          "name": "Claude Haiku 5.5 (via local CLIProxyAPI)"
+          "name": "Claude Haiku 5.5 (via local CLIProxyAPI)",
+          "compatibility": {
+            "supportsPromptCacheKey": true,
+            "cacheFormat": "anthropic"
+          }
         },
         "gpt-6.2-sol": {
-          "name": "GPT 6.2 Sol (via local CLIProxyAPI)"
+          "name": "GPT 6.2 Sol (via local CLIProxyAPI)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          }
         },
         "gemini-3.8-flash": {
           "name": "Gemini 3.8 Flash (via local CLIProxyAPI)"
@@ -319,38 +986,97 @@
           "name": "Deepseek V4.1 Flash 1017 (via local CLIProxyAPI)"
         },
         "deepseek-v4.1-flash": {
-          "name": "Deepseek V4.1 Flash 1017 (via local CLIProxyAPI)"
+          "name": "Deepseek V4.1 Flash 1017 (via local CLIProxyAPI)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          }
         },
         "deepseek-v4.1-flash-uncensored": {
-          "name": "Deepseek V4.1 Flash Uncensored (via local CLIProxyAPI)"
+          "name": "Deepseek V4.1 Flash Uncensored (via local CLIProxyAPI)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          }
         },
         "gpt-6-luna": {
           "name": "GPT 6 Luna (via local CLIProxyAPI)",
-          "reasoning": true,
-          "tool_call": true,
-          "modalities": { "input": ["text", "image"], "output": ["text"] },
-          "limit": { "context": 1050000, "output": 128000 },
-          "cost": { "input": 0.1, "output": 0.5, "cache_read": 0.01, "cache_write": 0.125 }
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1050000,
+            "output": 128000
+          },
+          "cost": [
+            {
+              "input": 0.1,
+              "output": 0.5,
+              "cache": {
+                "read": 0.01,
+                "write": 0.125
+              }
+            }
+          ]
         },
         "gpt-5.6-luna": {
           "name": "GPT 5.6 Luna (via local CLIProxyAPI)",
-          "reasoning": true,
-          "tool_call": true,
-          "modalities": { "input": ["text", "image"], "output": ["text"] },
-          "limit": { "context": 1050000, "output": 128000 },
-          "cost": { "input": 0.2, "output": 1.2, "cache_read": 0.02, "cache_write": 0.25 }
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1050000,
+            "output": 128000
+          },
+          "cost": [
+            {
+              "input": 0.2,
+              "output": 1.2,
+              "cache": {
+                "read": 0.02,
+                "write": 0.25
+              }
+            }
+          ]
         },
         "minimax-m3": {
-          "name": "Minimax M3 (via local CLIProxyAPI)"
+          "name": "Minimax M3 (via local CLIProxyAPI)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          }
         },
         "kimi-k3": {
-          "name": "Kimi K3 (via local CLIProxyAPI)"
+          "name": "Kimi K3 (via local CLIProxyAPI)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          }
         },
         "free": {
-          "name": "Free router fallback (via local CLIProxyAPI)"
+          "name": "Free router fallback (via local CLIProxyAPI)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          }
         },
         "priority:free": {
-          "name": "Curated free-only pool (via local CLIProxyAPI)"
+          "name": "Curated free-only pool (via local CLIProxyAPI)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          }
         },
         "gemini-3-flash-preview": {
           "name": "Gemini 3 Flash (via local CLIProxyAPI)"
@@ -360,9 +1086,6 @@
         },
         "openai-gpt-oss-120b": {
           "name": "Openai GPT Oss 120b (via local CLIProxyAPI)"
-        },
-        "qwen-3-8-27b": {
-          "name": "Qwen 3.8 27b (via local CLIProxyAPI)"
         },
         "gemma-4-26b-a4b-it": {
           "name": "Gemma 4 26b A4b It (via local CLIProxyAPI)"
@@ -378,86 +1101,295 @@
         },
         "glm-5.4": {
           "name": "Glm 5.4 (via local CLIProxyAPI)",
-          "reasoning": true,
-          "tool_call": true,
-          "modalities": { "input": ["text", "image", "video"], "output": ["text"] },
-          "limit": { "context": 1000000, "output": 131072 },
-          "cost": { "input": 1.4, "output": 4.4, "cache_read": 0.26, "cache_write": 1.8375 }
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image",
+              "video"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1000000,
+            "output": 131072
+          },
+          "cost": [
+            {
+              "input": 1.4,
+              "output": 4.4,
+              "cache": {
+                "read": 0.26,
+                "write": 1.8375
+              }
+            }
+          ]
         },
         "qwen3-coder-next": {
           "name": "Qwen3 Coder Next (via local CLIProxyAPI)",
-          "reasoning": false,
-          "tool_call": false,
-          "modalities": { "input": ["text"], "output": ["text"] },
-          "limit": { "context": 256000, "output": 16000 },
-          "cost": { "input": 0.12, "output": 0.8, "cache_read": 0.07, "cache_write": 0.12 }
+          "capabilities": {
+            "tools": false,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 256000,
+            "output": 16000
+          },
+          "cost": [
+            {
+              "input": 0.12,
+              "output": 0.8,
+              "cache": {
+                "read": 0.07,
+                "write": 0.12
+              }
+            }
+          ]
         },
         "glm-4.5-air": {
           "name": "Glm 4.5 Air (via local CLIProxyAPI)",
-          "reasoning": true,
-          "tool_call": true,
-          "modalities": { "input": ["text"], "output": ["text"] },
-          "limit": { "context": 128000, "output": 32768 },
-          "cost": { "input": 0.17, "output": 0.98, "cache_read": 0.03, "cache_write": 0.17 }
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 128000,
+            "output": 32768
+          },
+          "cost": [
+            {
+              "input": 0.17,
+              "output": 0.98,
+              "cache": {
+                "read": 0.03,
+                "write": 0.17
+              }
+            }
+          ]
         },
         "deepseek-v3.1": {
           "name": "Deepseek V3.1 (via local CLIProxyAPI)",
-          "reasoning": false,
-          "tool_call": false,
-          "modalities": { "input": ["text"], "output": ["text"] },
-          "limit": { "context": 128000, "output": 8000 },
-          "cost": { "input": 0.26, "output": 0.975, "cache_read": 0.13, "cache_write": 0.26 }
+          "capabilities": {
+            "tools": false,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 128000,
+            "output": 8000
+          },
+          "cost": [
+            {
+              "input": 0.26,
+              "output": 0.975,
+              "cache": {
+                "read": 0.13,
+                "write": 0.26
+              }
+            }
+          ]
         },
         "qwen3-coder": {
           "name": "Qwen3 Coder (via local CLIProxyAPI)",
-          "reasoning": false,
-          "tool_call": true,
-          "modalities": { "input": ["text"], "output": ["text"] },
-          "limit": { "context": 256000, "output": 65536 },
-          "cost": { "input": 0.3, "output": 1.0, "cache_read": 0.1, "cache_write": 0.3 }
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 256000,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.3,
+              "output": 1.0,
+              "cache": {
+                "read": 0.1,
+                "write": 0.3
+              }
+            }
+          ]
         },
         "qwen3-coder-30b-a3b-instruct": {
           "name": "Qwen3 Coder 30b A3b Instruct (via local CLIProxyAPI)",
-          "reasoning": false,
-          "tool_call": false,
-          "modalities": { "input": ["text"], "output": ["text"] },
-          "limit": { "context": 256000, "output": 16000 },
-          "cost": { "input": 0.11, "output": 0.44, "cache_read": 0.0165, "cache_write": 0.11 }
+          "capabilities": {
+            "tools": false,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 256000,
+            "output": 16000
+          },
+          "cost": [
+            {
+              "input": 0.11,
+              "output": 0.44,
+              "cache": {
+                "read": 0.0165,
+                "write": 0.11
+              }
+            }
+          ]
+        },
+        "qwen3-32b": {
+          "name": "Qwen3 32b (via local CLIProxyAPI)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 32000,
+            "output": 8000
+          },
+          "cost": [
+            {
+              "input": 0.12,
+              "output": 0.4,
+              "cache": {
+                "read": 0.09,
+                "write": 0.12
+              }
+            }
+          ]
         },
         "qwen3-next-80b-a3b-instruct": {
           "name": "Qwen3 Next 80b A3b Instruct (via local CLIProxyAPI)",
-          "reasoning": false,
-          "tool_call": true,
-          "modalities": { "input": ["text"], "output": ["text"] },
-          "limit": { "context": 256000, "output": 16384 },
-          "cost": { "input": 0.095, "output": 1.1, "cache_read": 0.0525, "cache_write": 0.095 }
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 256000,
+            "output": 16384
+          },
+          "cost": [
+            {
+              "input": 0.095,
+              "output": 1.1,
+              "cache": {
+                "read": 0.0525,
+                "write": 0.095
+              }
+            }
+          ]
         },
         "nvidia-nemotron-3-super-120b": {
           "name": "Nvidia Nemotron 3 Super 120b (via local CLIProxyAPI)",
-          "reasoning": false,
-          "tool_call": true,
-          "modalities": { "input": ["text"], "output": ["text"] },
-          "limit": { "context": 256000, "output": 32000 },
-          "cost": { "input": 0.075, "output": 0.4, "cache_read": 0.0112, "cache_write": 0.075 }
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 256000,
+            "output": 32000
+          },
+          "cost": [
+            {
+              "input": 0.075,
+              "output": 0.4,
+              "cache": {
+                "read": 0.0112,
+                "write": 0.075
+              }
+            }
+          ]
         },
         "nvidia-nemotron-3-nano-30b-a3b": {
           "name": "Nvidia Nemotron 3 Nano 30b A3b (via local CLIProxyAPI)",
-          "reasoning": true,
-          "tool_call": true,
-          "modalities": { "input": ["text"], "output": ["text"] },
-          "limit": { "context": 131072, "output": 32768 },
-          "cost": { "input": 0.06, "output": 0.24, "cache_read": 0.012, "cache_write": 0.06 }
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 131072,
+            "output": 32768
+          },
+          "cost": [
+            {
+              "input": 0.06,
+              "output": 0.24,
+              "cache": {
+                "read": 0.012,
+                "write": 0.06
+              }
+            }
+          ]
         },
         "gemini-3-6-flash": {
           "name": "Gemini 3.6 Flash (via local CLIProxyAPI)"
         },
         "gemini-3-5-flash-lite": {
           "name": "Gemini 3.5 Flash Lite (via local CLIProxyAPI)",
-          "reasoning": true,
-          "tool_call": true,
-          "modalities": { "input": ["text", "image"], "output": ["text"] },
-          "limit": { "context": 1000000, "output": 65536 },
-          "cost": { "input": 0.3, "output": 2.5, "cache_read": 0.03, "cache_write": 0.0833 }
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1000000,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.3,
+              "output": 2.5,
+              "cache": {
+                "read": 0.03,
+                "write": 0.0833
+              }
+            }
+          ]
         },
         "kimi-k2.5": {
           "name": "Kimi K2.5 (via local CLIProxyAPI)"
@@ -477,6 +1409,39 @@
         "gemma-4-31b": {
           "name": "Gemma 4 31b (via local CLIProxyAPI)"
         },
+        "gemma-4-31b-it": {
+          "name": "Gemma 4 31b It (via local CLIProxyAPI)"
+        },
+        "gemma-4-e2b": {
+          "name": "Gemma 4 E2b (via local CLIProxyAPI)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 128000,
+            "output": 64000
+          },
+          "cost": [
+            {
+              "input": 0.04,
+              "output": 0.08,
+              "cache": {
+                "read": 0.006,
+                "write": 0.04
+              }
+            }
+          ]
+        },
+        "gemma-3-27b-it": {
+          "name": "Gemma 3 27b It (via local CLIProxyAPI)"
+        },
         "gemma-3-12b-it": {
           "name": "Gemma 3 12b It (via local CLIProxyAPI)"
         },
@@ -485,11 +1450,29 @@
         },
         "devstral-2-123b": {
           "name": "Devstral 2 123b (via local CLIProxyAPI)",
-          "reasoning": false,
-          "tool_call": true,
-          "modalities": { "input": ["text"], "output": ["text"] },
-          "limit": { "context": 256000, "output": 32000 },
-          "cost": { "input": 0.4, "output": 2.0, "cache_read": 0.06, "cache_write": 0.4 }
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 256000,
+            "output": 32000
+          },
+          "cost": [
+            {
+              "input": 0.4,
+              "output": 2.0,
+              "cache": {
+                "read": 0.06,
+                "write": 0.4
+              }
+            }
+          ]
         },
         "magistral-small-2509": {
           "name": "Magistral Small 2509 (via local CLIProxyAPI)"
@@ -499,6 +1482,9 @@
         },
         "ministral-3-8b-instruct": {
           "name": "Ministral 3 8b Instruct (via local CLIProxyAPI)"
+        },
+        "ministral-3-3b-instruct": {
+          "name": "Ministral 3 3b Instruct (via local CLIProxyAPI)"
         },
         "voxtral-small-24b-2507": {
           "name": "Voxtral Small 24b.2507 (via local CLIProxyAPI)"
@@ -524,18 +1510,227 @@
         "qwen3.6-27b": {
           "name": "Qwen3.6 27b (via local CLIProxyAPI)"
         },
+        "qwen-3-8-27b": {
+          "name": "Qwen 3.8 27b (via local CLIProxyAPI)"
+        },
         "palmyra-vision-7b": {
           "name": "Palmyra Vision 7b (via local CLIProxyAPI)"
         },
         "minimax-m3.1-flash-free": {
-          "name": "MiniMax M3.1 Flash Free (via local CLIProxyAPI)"
+          "name": "MiniMax M3.1 Flash Free (via local CLIProxyAPI)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          }
+        },
+        "qwen4-35b-a3b": {
+          "name": "Qwen4 35B A3B (via local CLIProxyAPI)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.048,
+              "output": 0.288,
+              "cache": {
+                "read": 0.0024,
+                "write": 0
+              }
+            }
+          ]
+        },
+        "glm-5.3-flash": {
+          "name": "GLM 5.3 Flash (via local CLIProxyAPI)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.065,
+              "output": 0.217,
+              "cache": {
+                "read": 0.013,
+                "write": 0
+              }
+            }
+          ]
+        },
+        "mimo-v2.6-flash": {
+          "name": "MiMo V2.6 Flash (via local CLIProxyAPI)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.112,
+              "output": 0.224,
+              "cache": {
+                "read": 0.00224,
+                "write": 0
+              }
+            }
+          ]
+        },
+        "inkling-2-mini": {
+          "name": "Inkling 2 Mini (via local CLIProxyAPI)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.034,
+              "output": 0.135,
+              "cache": {
+                "read": 0.0068,
+                "write": 0
+              }
+            }
+          ]
+        },
+        "inkling-2-mini-pi": {
+          "name": "Inkling 2 Mini Pi Adapted (via local CLIProxyAPI)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.034,
+              "output": 0.135,
+              "cache": {
+                "read": 0.0068,
+                "write": 0
+              }
+            }
+          ]
+        },
+        "kimi-k3.1-pro": {
+          "name": "Kimi K3.1 Pro (via local CLIProxyAPI)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.788,
+              "output": 3.94,
+              "cache": {
+                "read": 0.093,
+                "write": 0
+              }
+            }
+          ]
+        },
+        "ergo": {
+          "name": "Ergo (via local CLIProxyAPI)",
+          "compatibility": {
+            "supportsPromptCacheKey": true
+          },
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.765,
+              "output": 2.295,
+              "cache": {
+                "read": 0.0255,
+                "write": 0
+              }
+            }
+          ]
         }
       }
     },
     "lmstudio": {
-      "npm": "@ai-sdk/openai-compatible",
       "name": "LM Studio (local)",
-      "options": {
+      "package": "aisdk:@ai-sdk/openai-compatible",
+      "settings": {
         "baseURL": "http://127.0.0.1:1234/v1"
       },
       "models": {
@@ -545,17 +1740,17 @@
       }
     },
     "ollama": {
-      "npm": "@ai-sdk/openai-compatible",
       "name": "Ollama (local)",
-      "options": {
+      "package": "aisdk:@ai-sdk/openai-compatible",
+      "settings": {
         "baseURL": "http://localhost:11434/v1"
       },
       "models": {}
     },
     "ollama-cloud": {
-      "npm": "@ai-sdk/openai-compatible",
       "name": "Ollama Cloud",
-      "options": {
+      "package": "aisdk:@ai-sdk/openai-compatible",
+      "settings": {
         "baseURL": "https://ollama.com/v1",
         "apiKey": "{env:OLLAMA_API_KEY}"
       },
@@ -572,16 +1767,18 @@
       }
     },
     "openai": {
-      "options": {
+      "settings": {
         "reasoningEffort": "medium",
         "reasoningSummary": "auto",
         "textVerbosity": "medium",
-        "include": ["reasoning.encrypted_content"]
+        "include": [
+          "reasoning.encrypted_content"
+        ]
       },
       "models": {
         "gpt-5-codex-low-oauth": {
           "name": "GPT-5 Codex Low (OAuth)",
-          "options": {
+          "settings": {
             "reasoningEffort": "low",
             "reasoningSummary": "auto",
             "textVerbosity": "medium"
@@ -589,7 +1786,7 @@
         },
         "gpt-5-codex-medium-oauth": {
           "name": "GPT-5 Codex Medium (OAuth)",
-          "options": {
+          "settings": {
             "reasoningEffort": "medium",
             "reasoningSummary": "auto",
             "textVerbosity": "medium"
@@ -597,7 +1794,7 @@
         },
         "gpt-5-codex-high-oauth": {
           "name": "GPT-5 Codex High (OAuth)",
-          "options": {
+          "settings": {
             "reasoningEffort": "high",
             "reasoningSummary": "detailed",
             "textVerbosity": "medium"
@@ -605,7 +1802,7 @@
         },
         "gpt-5-minimal-oauth": {
           "name": "GPT-5 Minimal (OAuth)",
-          "options": {
+          "settings": {
             "reasoningEffort": "minimal",
             "reasoningSummary": "auto",
             "textVerbosity": "low"
@@ -613,7 +1810,7 @@
         },
         "gpt-5-low-oauth": {
           "name": "GPT-5 Low (OAuth)",
-          "options": {
+          "settings": {
             "reasoningEffort": "low",
             "reasoningSummary": "auto",
             "textVerbosity": "low"
@@ -621,7 +1818,7 @@
         },
         "gpt-5-medium-oauth": {
           "name": "GPT-5 Medium (OAuth)",
-          "options": {
+          "settings": {
             "reasoningEffort": "medium",
             "reasoningSummary": "auto",
             "textVerbosity": "medium"
@@ -629,7 +1826,7 @@
         },
         "gpt-5-high-oauth": {
           "name": "GPT-5 High (OAuth)",
-          "options": {
+          "settings": {
             "reasoningEffort": "high",
             "reasoningSummary": "detailed",
             "textVerbosity": "high"
@@ -639,7 +1836,7 @@
     },
     "xai": {
       "name": "xAI",
-      "options": {
+      "settings": {
         "apiKey": "{env:XAI_API_KEY}"
       },
       "models": {
@@ -649,7 +1846,7 @@
       }
     }
   },
-  "plugin": [
+  "plugins": [
     "cc-safety-net@2.6.12",
     "opencode-atuin-history",
     "opencode-runtime-fallback@0.2.3"

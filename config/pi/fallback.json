@@ -7,15 +7,24 @@
     500,
     502,
     503,
-    504
+    504,
+    524
   ],
   "retryable_error_patterns": [
     "unknown provider for model"
   ],
-  "max_fallback_attempts": 5,
+  "max_fallback_attempts": 9,
   "cooldown_seconds": 60,
   "notify_on_fallback": true,
   "fallback_models": [
-    "cliproxyapi/free"
+    "cliproxyapi/gemma-4-26b-a4b-it",
+    "cliproxyapi/gemma-4-31b",
+    "cliproxyapi/openai-gpt-oss-120b",
+    "cliproxyapi/openai-gpt-oss-safeguard-20b",
+    "cliproxyapi/openai-gpt-oss-20b",
+    "cliproxyapi/qwen3-coder-next",
+    "cliproxyapi/nvidia-nemotron-3-super-120b",
+    "cliproxyapi/qwen3-235b-a22b-2507",
+    "cliproxyapi/qwen3-next-80b-a3b-instruct"
   ]
 }

@@ -17,7 +17,10 @@ let
     && (import ../../../named-hosts/pubkeys.nix) ? ${host.nodeName};
   agentsPrdSecretFile = ../../../named-hosts/agents-prd/keys + "/${host.nodeName}.age";
   agentsPrdEnabled = pkgs.stdenv.hostPlatform.isLinux && builtins.pathExists agentsPrdSecretFile;
-  herdrNeedsKey = enabled && (host.isBeskar || host.isKamino || host.isMatic || host.isKyber);
+  herdrNeedsKey =
+    enabled
+    && !(host.isCiBox or false)
+    && (host.isBeskar || host.isKamino || host.isMatic || host.isKyber);
   homeDir = config.home.homeDirectory;
   envFile = "${homeDir}/.config/agenix/traces.env";
   identityPath =

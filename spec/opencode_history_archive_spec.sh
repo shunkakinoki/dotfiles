@@ -161,6 +161,22 @@ The stderr should include 'missing TRACES_R2_ACCESS_KEY_ID'
 The path "${OPENCODE_DATA_DIR}/opencode-pass-1111.db" should be file
 End
 
+It 'fails without deleting anything when agents/prd returns empty TRACES_R2 credentials'
+: >"$ENV_FILE"
+printf 'DOPPLER_TOKEN="dp.st.test-agents-prd"\n' >"$AGENTS_PRD_ENV_FILE"
+cat >"$MOCK_BIN/doppler" <<'EOF'
+#!/usr/bin/env bash
+printf '{"TRACES_R2_ACCESS_KEY_ID":"","TRACES_R2_SECRET_ACCESS_KEY":"","CLOUDFLARE_ACCOUNT_ID":"cfacct999"}\n'
+EOF
+chmod +x "$MOCK_BIN/doppler"
+make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-2222.db"
+touch -t 202401010000 "${OPENCODE_DATA_DIR}/opencode-pass-2222.db"
+When run bash "$SCRIPT"
+The status should be failure
+The stderr should include 'agents/prd has no TRACES_R2_ACCESS_KEY_ID'
+The path "${OPENCODE_DATA_DIR}/opencode-pass-2222.db" should be file
+End
+
 It 'archives and prunes aged pass DBs even with fresh .db-shm, keeps recent and held DBs, and backs up main DB without deleting it'
 cat >"$ENV_FILE" <<'EOF'
 TRACES_R2_ACCESS_KEY_ID="test-key"

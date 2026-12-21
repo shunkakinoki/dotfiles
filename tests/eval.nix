@@ -139,8 +139,10 @@ let
       assert lib.hasInfix "--accept-dns=true" activation;
       assert lib.hasInfix "--accept-routes=true" activation;
       assert lib.hasInfix "--ssh=false" activation;
-      assert hm.home.sessionVariables.CLIPROXY_BASE_URL == "https://beskar.tail950b36.ts.net:8317";
-      assert lib.hasInfix "https://beskar.tail950b36.ts.net:8317/v1" (
+      assert hm.home.sessionVariables.CLIPROXY_BASE_URL == "http://127.0.0.1:8318";
+      assert hm.launchd.agents.cliproxyapi-failover-proxy.enable;
+      assert !(hm.home.activation ? maskPoweroffTargets);
+      assert lib.hasInfix "http://127.0.0.1:8318/v1" (
         builtins.readFile hm.home.file.".pi/agent/models.json".source
       );
       assert
@@ -153,6 +155,11 @@ let
       assert sshAuthorizedKeys.galactica == allPeerKeysOf "galactica";
       assert lib.hasSuffix "/bin/bash" galactica.config.launchd.user.envVariables.SHELL;
       assert lib.hasSuffix "/bin/bash" hm.launchd.agents.herdr-server.config.EnvironmentVariables.SHELL;
+      assert lib.length hm.launchd.agents.cass-daily.config.StartCalendarInterval == 1;
+      assert (builtins.head hm.launchd.agents.cass-daily.config.StartCalendarInterval).Hour == 4;
+      assert (builtins.head hm.launchd.agents.cass-daily.config.StartCalendarInterval).Minute == 23;
+      assert hm.launchd.agents.cass-daily.config.LowPriorityIO;
+      assert hm.launchd.agents.cass-daily.config.Nice == 19;
       mkEvalCheck "darwin-galactica" galactica.system;
   };
 
@@ -230,7 +237,7 @@ let
       assert hm.systemd.user.services.roborev.Service.IOWeight == 20;
       assert hm.systemd.user.services.roborev.Service.Nice == 10;
       assert hm.home.file.".bun/bin/bun".force;
-      assert lib.hasSuffix "-bun-1.4.4/bin/bun" (toString hm.home.file.".bun/bin/bun".source);
+      assert lib.hasSuffix "-bun-1.5.0/bin/bun" (toString hm.home.file.".bun/bin/bun".source);
       # Executor seats need the server back after an unattended reboot.
       assert cfg.users.users.shunkakinoki.linger;
       assert herdr.Install.WantedBy == [ "default.target" ];
@@ -279,13 +286,12 @@ let
       assert hm.programs.atuin.settings.sync.mode == "upload";
       assert hm.systemd.user.timers ? atuin-push;
       assert hm.systemd.user.timers ? atuin-prune-foreign;
-      assert hm.home.sessionVariables.CLIPROXY_BASE_URL == "https://beskar.tail950b36.ts.net:8317";
-      assert
-        hm.systemd.user.sessionVariables.CLIPROXY_BASE_URL == "https://beskar.tail950b36.ts.net:8317";
-      assert lib.hasInfix "https://beskar.tail950b36.ts.net:8317/v1" (
+      assert hm.home.sessionVariables.CLIPROXY_BASE_URL == "http://127.0.0.1:8318";
+      assert hm.systemd.user.sessionVariables.CLIPROXY_BASE_URL == "http://127.0.0.1:8318";
+      assert lib.hasInfix "http://127.0.0.1:8318/v1" (
         builtins.readFile hm.home.file.".pi/agent/models.json".source
       );
-      assert lib.hasInfix "https://beskar.tail950b36.ts.net:8317/v1" (
+      assert lib.hasInfix "http://127.0.0.1:8318/v1" (
         builtins.readFile hm.home.file.".config/opencode/opencode.jsonc".source
       );
       mkEvalCheck "nixos-matic" cfg.system.build.toplevel;
@@ -454,17 +460,15 @@ let
             "/etc/ssh/ssh_host_ed25519_key"
           ];
         assert cfg.programs.ssh.settings.galactica.data.IdentitiesOnly == "yes";
-        assert cfg.home.sessionVariables.CLIPROXY_BASE_URL == "https://beskar.tail950b36.ts.net:8317";
-        assert
-          cfg.systemd.user.sessionVariables.CLIPROXY_BASE_URL == "https://beskar.tail950b36.ts.net:8317";
-        assert lib.hasInfix "https://beskar.tail950b36.ts.net:8317/v1" (
+        assert cfg.home.sessionVariables.CLIPROXY_BASE_URL == "http://127.0.0.1:8318";
+        assert cfg.systemd.user.sessionVariables.CLIPROXY_BASE_URL == "http://127.0.0.1:8318";
+        assert lib.hasInfix "http://127.0.0.1:8318/v1" (
           builtins.readFile cfg.home.file.".pi/agent/models.json".source
         );
-        assert lib.hasInfix "https://beskar.tail950b36.ts.net:8317/v1" (
+        assert lib.hasInfix "http://127.0.0.1:8318/v1" (
           builtins.readFile cfg.home.file.".config/opencode/opencode.jsonc".source
         );
-        assert lib.hasInfix ''"https://beskar.tail950b36.ts.net:8317"''
-          cfg.home.activation.t3codeSettings.data;
+        assert lib.hasInfix ''"http://127.0.0.1:8318"'' cfg.home.activation.t3codeSettings.data;
         assert
           cfg.programs.ssh.settings.kyber.data.IdentityFile == [
             "/etc/ssh/ssh_host_ed25519_key"
@@ -693,6 +697,19 @@ let
           candidate:
           lib.hasInfix "sshd-key-only /etc/ssh/sshd_config.d/10-kamino-key-only.conf" candidate.home.activation.setKaminoSshdKeyOnly.data
         ) ([ cfg ] ++ otherWarmConfigs);
+        # CI boxes run no agent services across switches.
+        assert builtins.all (
+          candidate:
+          !(candidate.systemd.user.services ? herdr-server)
+          && lib.hasInfix " disabled" candidate.home.activation.startKaminoHerdrServer.data
+          && lib.hasInfix " disabled " candidate.home.activation.provisionKaminoT3Connect.data
+          && !(candidate.systemd.user.timers ? t3-connect)
+          && !(candidate.systemd.user.services ? t3-connect)
+          && !(candidate.systemd.user.services ? t3-tmp-sweep)
+          && !(candidate.systemd.user.timers ? t3-tmp-sweep)
+          && !(candidate.systemd.user.services ? t3code)
+          && !(candidate.xdg.configFile ? "systemd/user/t3code.service.d/native-runtime.conf")
+        ) ([ cfg ] ++ otherWarmConfigs);
         mkEvalCheck "home-kamino8" kamino.activationPackage;
       eval-home-kamino100 =
         let
@@ -742,6 +759,8 @@ let
         # session environment there; command substitutions cannot be expressed.
         assert cfg.systemd.user.sessionVariables.BASH_ENV == "$HOME/.bash_env";
         assert !(cfg.systemd.user.sessionVariables ? TMUX_TMPDIR);
+        assert cfg.home.sessionVariables ? FZF_CTRL_R_COMMAND;
+        assert !(cfg.systemd.user.sessionVariables ? FZF_CTRL_R_COMMAND);
         assert lib.hasInfix ".bun/bin/t3" cfg.home.activation.provisionKaminoT3Connect.data;
         assert lib.hasInfix (builtins.unsafeDiscardStringContext "${pkgs.nodejs}/bin")
           cfg.home.activation.provisionKaminoT3Connect.data;
@@ -753,6 +772,7 @@ let
         # activation must start it after the user manager is up.
         assert activationPosition "startKaminoUserManager" < activationPosition "startKaminoHerdrServer";
         assert lib.hasInfix "start-herdr" cfg.home.activation.startKaminoHerdrServer.data;
+        assert lib.hasInfix " enabled" cfg.home.activation.startKaminoHerdrServer.data;
         assert lib.hasInfix "enable --now herdr-server.service" (
           builtins.readFile ../named-hosts/kamino/activate.sh
         );
@@ -763,11 +783,13 @@ let
         # fleet-wide bun must not fall back to the locked nixpkgs 1.3.13.
         assert lib.elem "bun" packageNames;
         assert
-          (builtins.head (builtins.filter (p: lib.getName p == "bun") cfg.home.packages)).version == "1.4.4";
+          (builtins.head (builtins.filter (p: lib.getName p == "bun") cfg.home.packages)).version == "1.5.0";
         # Fleet wakes exec `$HOME/.bun/bin/bun` by absolute path; the link must
         # be managed, pinned, and able to replace hand-made relinks.
         assert cfg.home.file.".bun/bin/bun".force;
-        assert lib.hasSuffix "-bun-1.4.4/bin/bun" (toString cfg.home.file.".bun/bin/bun".source);
+        assert lib.hasSuffix "-bun-1.5.0/bin/bun" (toString cfg.home.file.".bun/bin/bun".source);
+        assert cfg.home.file.".local/bin/bun".force;
+        assert cfg.home.file.".local/bin/bun".source == cfg.home.file.".bun/bin/bun".source;
         # T3 Connect provisioning must bootstrap a protocol-3 launcher; a
         # protocol-2 `service install` would downgrade it and break desktop updates.
         assert lib.hasInfix "t3@nightly service install" (
@@ -833,7 +855,9 @@ let
         assert cfg.systemd.user.services.herdr-server.Service.MemoryMax == "48G";
         assert cfg.systemd.user.services.herdr-server.Service.OOMPolicy == "continue";
         assert cfg.systemd.user.services.herdr-server.Service.LimitNOFILE == 65536;
-        assert lib.hasInfix "MemoryMax=32G"
+        assert lib.hasInfix "MemoryHigh=48G"
+          cfg.xdg.configFile."systemd/user/app-t3code-agents-.slice.d/10-memory.conf".text;
+        assert lib.hasInfix "MemoryMax=64G"
           cfg.xdg.configFile."systemd/user/app-t3code-agents-.slice.d/10-memory.conf".text;
         assert lib.hasInfix "MemoryMax=64G"
           cfg.xdg.configFile."systemd/user/openclaw.slice.d/10-memory.conf".text;
@@ -859,6 +883,8 @@ let
         assert !(cfg.systemd.user.services.cliproxyapi-backup.Service ? IOReadBandwidthMax);
         assert !(cfg.systemd.user.services.cliproxyapi-backup.Service ? IOReadIOPSMax);
         assert !(cfg.systemd.user.services ? cliproxyapi-ingress);
+        assert !(cfg.systemd.user.services ? cliproxyapi-failover-proxy);
+        assert cfg.home.activation ? maskPoweroffTargets;
         assert cfg.systemd.user.services ? cloudflared-beskar-ingress;
         assert cfg.systemd.user.services ? cloudflared-beskar-ingress-2;
         assert
@@ -990,15 +1016,14 @@ let
           cfg.home.activation.installNpmGlobals.data;
         assert lib.elem "T3_SYSTEMCTL=/usr/bin/systemctl"
           cfg.systemd.user.services.t3-connect.Service.Environment;
-        assert cfg.home.sessionVariables.CLIPROXY_BASE_URL == "https://beskar.tail950b36.ts.net:8317";
-        assert
-          cfg.systemd.user.sessionVariables.CLIPROXY_BASE_URL == "https://beskar.tail950b36.ts.net:8317";
+        assert cfg.home.sessionVariables.CLIPROXY_BASE_URL == "http://127.0.0.1:8318";
+        assert cfg.systemd.user.sessionVariables.CLIPROXY_BASE_URL == "http://127.0.0.1:8318";
         assert !(cfg.systemd.user.services ? cpa-manager-plus);
         assert !(cfg.systemd.user.services ? hermes-gateway);
-        assert lib.hasInfix "https://beskar.tail950b36.ts.net:8317/v1" (
+        assert lib.hasInfix "http://127.0.0.1:8318/v1" (
           builtins.readFile cfg.home.file.".pi/agent/models.json".source
         );
-        assert lib.hasInfix "https://beskar.tail950b36.ts.net:8317/v1" (
+        assert lib.hasInfix "http://127.0.0.1:8318/v1" (
           builtins.readFile cfg.home.file.".config/opencode/opencode.jsonc".source
         );
         assert
@@ -1028,15 +1053,27 @@ let
         ) cfg.systemd.user.services.herdr-server.Service.Environment;
         assert !(cfg.systemd.user.services ? openclaw-gateway);
         assert !(cfg.systemd.user.services ? openclaw-k3s-proxy);
+        assert cfg.systemd.user.services.cass-daily.Service.Nice == 19;
+        assert cfg.systemd.user.services.cass-daily.Service.IOSchedulingClass == "idle";
+        assert cfg.systemd.user.services.cass-daily.Service.MemoryHigh == "2G";
+        assert cfg.systemd.user.services.cass-daily.Service.MemoryMax == "4G";
         assert cfg.systemd.user.services.cass-daily.Service.IOAccounting;
         assert cfg.systemd.user.services.cass-daily.Service.IOReadBandwidthMax == "/ 10M";
         assert cfg.systemd.user.services.cass-daily.Service.IOWriteBandwidthMax == "/ 10M";
         assert cfg.systemd.user.services.cass-daily.Service.IOReadIOPSMax == "/ 50";
         assert cfg.systemd.user.services.cass-daily.Service.IOWriteIOPSMax == "/ 25";
+        assert cfg.systemd.user.timers.cass-daily.Timer.OnCalendar == "*-*-* 04:23:00";
+        assert cfg.systemd.user.timers.cass-daily.Timer.RandomizedDelaySec == "10m";
         assert !(cfg.systemd.user.services ? cliproxyapi-backup);
         assert !(cfg.systemd.user.services ? cliproxyapi-backup-auth);
         assert !(cfg.systemd.user.services ? kamino-tunnel-1);
         assert !(cfg.systemd.user.services ? cliproxyapi-ingress);
+        assert cfg.systemd.user.services ? cliproxyapi-failover-proxy;
+        assert cfg.systemd.user.services.cliproxyapi-failover-proxy.Service.Restart == "always";
+        assert cfg.systemd.user.services.cliproxyapi-failover-proxy.Service.RestartSec == "1s";
+        assert
+          cfg.systemd.user.services.cliproxyapi-failover-proxy.Install.WantedBy == [ "default.target" ];
+        assert cfg.home.activation ? maskPoweroffTargets;
         assert
           cfg.systemd.user.paths.cliproxyapi-env-reload.Path.PathChanged == [
             "%h/.cli-proxy-api/config.template.yaml"

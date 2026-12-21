@@ -9,17 +9,17 @@ requires-python = ">=3.13"
 [dependency-groups]
 tools = [
   "aider-chat>=0.86.2",
-  "claude-swap>=1.5.0",
+  "claude-swap>=1.6.0",
   "git-remote-s3>=0.4.2",
-  "graphifyy>=0.9.129",
-  "huggingface-hub[mcp]>=2.6.0",
+  "graphifyy>=0.9.130",
+  "huggingface-hub[mcp]>=2.7.0",
   "marker-pdf>=2.2.1",
   "mempalace>=3.12.0",
-  "mistral-vibe>=3.2.1",
+  "mistral-vibe>=3.2.3",
   "nvitop>=1.7.2",
-  "ruff>=0.17.6",
+  "ruff>=0.17.7",
   "serena-agent>=2.1.0",
-  "transformers>=5.27.0",
+  "transformers>=5.27.1",
   "vllm>=0.35.0",
   "vllm-mlx>=0.6.0",
 ]
@@ -27,7 +27,7 @@ tools = [
 hermes = [
   "python-telegram-bot[webhooks]>=22.8,<23",
   "croniter>=7.0.0,<8",
-  "fastapi[standard]>=0.166.0",
+  "fastapi[standard]>=0.168.0",
   "uvicorn>=0.56.0",
 ]
 
@@ -39,6 +39,8 @@ exclude-newer = "1 week"
 prerelease = ["serena-agent"]
 # Installed only where modules.uvGlobals.gpuTools is set; uninstalled elsewhere.
 gpu = ["huggingface-hub", "marker-pdf", "nvitop", "transformers", "vllm"]
+# Linux-only tools (no macOS wheels); uninstalled elsewhere.
+linux = ["vllm"]
 # Apple MLX: installed only on macOS; uninstalled elsewhere.
 darwin = ["vllm-mlx"]
 retired = ["agentsview"]

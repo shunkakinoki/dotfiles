@@ -1,0 +1,30 @@
+schema_version: 1
+id: custom.poweroff_guard
+name: Host Poweroff Guard
+version: 1.0.0
+description: Block direct host halt, poweroff, and shutdown commands on headless hosts.
+keywords:
+  - halt
+  - poweroff
+  - shutdown
+  - init
+safe_patterns:
+  - name: shutdown-cancel
+    pattern: '(?:^|[;&|]\s*|\bsudo\s+(?:-\S+\s+)*)(?:/(?:usr/)?s?bin/)?shutdown\s+-c(?:\s|$|[;&|])'
+    description: "Canceling a pending shutdown is safe."
+destructive_patterns:
+  - name: direct-poweroff-halt
+    pattern: '(?:^|[;&|]\s*|\bsudo\s+(?:-\S+\s+)*)(?:/(?:usr/)?s?bin/)?(?:poweroff|halt)(?:\s|$|[;&|])'
+    description: "poweroff/halt immediately powers down the host."
+    explanation: "Direct poweroff or halt commands power down headless servers immediately and require physical or out-of-band console intervention to recover."
+    severity: critical
+  - name: direct-shutdown
+    pattern: '(?:^|[;&|]\s*|\bsudo\s+(?:-\S+\s+)*)(?:/(?:usr/)?s?bin/)?shutdown(?:\s|$|[;&|])'
+    description: "shutdown powers off or reboots the host."
+    explanation: "shutdown terminates running services and can power off a headless server without automatic recovery; use explicit out-of-band maintenance instead."
+    severity: critical
+  - name: runlevel-zero
+    pattern: '(?:^|[;&|]\s*|\bsudo\s+(?:-\S+\s+)*)(?:/(?:usr/)?s?bin/)?(?:tel)?init\s+0(?:\s|$|[;&|])'
+    description: "init 0 / telinit 0 halts the host."
+    explanation: "Switching to runlevel 0 halts the machine immediately and requires physical or out-of-band recovery on headless servers."
+    severity: critical

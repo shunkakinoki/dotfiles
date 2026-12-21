@@ -22,6 +22,10 @@ in
 {
   # Keeps v2 off the 1.x opencode.db so 1.x history is never read or rewritten.
   home.sessionVariables.OPENCODE_DB = "opencode-v2.db";
+  # Skip redundant ~/.claude/CLAUDE.md (duplicate of ~/AGENTS.md) and ~700
+  # global ~/.claude/skills from Turn-1 prompts while keeping ~/AGENTS.md,
+  # project AGENTS.md, and project .agents/skills.
+  home.sessionVariables.OPENCODE_DISABLE_CLAUDE_CODE = "1";
 
   # The v2 service takes its env from service.json plus whichever process
   # spawns it first, so a non-login caller would start it without provider API

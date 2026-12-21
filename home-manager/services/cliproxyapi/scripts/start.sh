@@ -128,17 +128,23 @@ render_api_key_entries() {
   if [ -n "$env_prefixes" ]; then
     local -a prefix_list=()
     local -a parts=()
-    local prefix plural_var base var val
+    local prefix plural_var base var val check_ws
     IFS=':+' read -r -a prefix_list <<<"$env_prefixes"
     for prefix in "${prefix_list[@]}"; do
       [ -n "$prefix" ] || continue
       plural_var="${prefix}S"
-      base="${!plural_var:-${!prefix:-}}"
-      [ -n "$base" ] && parts+=("$base")
+      base="${!plural_var:-}"
+      check_ws="${base//[[:space:],]/}"
+      if [ -z "$check_ws" ]; then
+        base="${!prefix:-}"
+        check_ws="${base//[[:space:],]/}"
+      fi
+      [ -n "$check_ws" ] && parts+=("$base")
       while IFS= read -r var; do
         [ -n "$var" ] || continue
         val="${!var:-}"
-        [ -n "$val" ] && parts+=("$val")
+        check_ws="${val//[[:space:],]/}"
+        [ -n "$check_ws" ] && parts+=("$val")
       done < <(compgen -v "${prefix}_" | LC_ALL=C sort)
     done
     if [ "${#parts[@]}" -gt 0 ]; then
@@ -751,6 +757,37 @@ if [ -f "$TEMPLATE" ]; then
     ;;
   esac
 
+  surplus_bulk_primary_max_keys="${SURPLUS_BULK_PRIMARY_MAX_KEYS:-3}"
+  if [[ ! $surplus_bulk_primary_max_keys =~ ^[1-9][0-9]{0,2}$ ]]; then
+    echo "ERROR: SURPLUS_BULK_PRIMARY_MAX_KEYS must be a positive integer between 1 and 999, got: ${surplus_bulk_primary_max_keys}" >&2
+    exit 1
+  fi
+  surplus_bulk_primary_prefixes=""
+  surplus_bulk_primary_source=""
+  for _surplus_prefix in SURPLUS_BULK_PRIMARY_API_KEY SURPLUS_BULK_API_KEY SURPLUS_API_KEY; do
+    _surplus_plural="${_surplus_prefix}S"
+    _surplus_plural_val="${!_surplus_plural:-}"
+    _surplus_single_val="${!_surplus_prefix:-}"
+    if [ -n "${_surplus_plural_val//[[:space:],]/}" ]; then
+      surplus_bulk_primary_prefixes="$_surplus_prefix"
+      surplus_bulk_primary_source="$_surplus_plural_val"
+      break
+    elif [ -n "${_surplus_single_val//[[:space:],]/}" ]; then
+      surplus_bulk_primary_prefixes="$_surplus_prefix"
+      surplus_bulk_primary_source="$_surplus_single_val"
+      break
+    fi
+    while IFS= read -r _surplus_var; do
+      [ -n "$_surplus_var" ] || continue
+      _surplus_val="${!_surplus_var:-}"
+      if [ -n "${_surplus_val//[[:space:],]/}" ]; then
+        surplus_bulk_primary_prefixes="$_surplus_prefix"
+        break 2
+      fi
+    done < <(compgen -v "${_surplus_prefix}_" || true)
+  done
+  unset _surplus_prefix _surplus_plural _surplus_plural_val _surplus_single_val _surplus_var _surplus_val
+
   old_umask="$(umask)"
   umask 077
   RENDERED_CONFIG="$CONFIG.rendered"
@@ -761,9 +798,10 @@ if [ -f "$TEMPLATE" ]; then
     render_api_key_entries __OLLAMA_API_KEY_ENTRIES__ "${OLLAMA_API_KEYS:-},${OLLAMA_API_KEY:-}" ollama-cloud |
     render_api_key_entries __SURPLUS_API_KEY_ENTRIES__ "${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}" "" "SURPLUS_API_KEY:SURPLUS_BULK_API_KEY:SURPLUS_DEEPSEEK_API_KEY" |
     render_api_key_entries __SURPLUS_BULK_API_KEY_ENTRIES__ "${SURPLUS_BULK_API_KEYS:-${SURPLUS_BULK_API_KEY:-${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}}}" "" "SURPLUS_BULK_API_KEY" |
-    render_api_key_entries __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__ "${SURPLUS_BULK_API_KEYS:-${SURPLUS_BULK_API_KEY:-${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}}}" "" "SURPLUS_BULK_API_KEY" "" 1 |
+    render_api_key_entries __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__ "$surplus_bulk_primary_source" "" "$surplus_bulk_primary_prefixes" "" "$surplus_bulk_primary_max_keys" |
     render_api_key_entries __SURPLUS_DEEPSEEK_API_KEY_ENTRIES__ "${SURPLUS_DEEPSEEK_API_KEYS:-${SURPLUS_DEEPSEEK_API_KEY:-${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}}}" "" "SURPLUS_DEEPSEEK_API_KEY:SURPLUS_BULK_API_KEY" |
     render_api_key_entries __FREELLMAPI_API_KEY_ENTRIES__ "${FREELLMAPI_API_KEYS:-${FREELLMAPI_API_KEY:-}}" "" "FREELLMAPI_API_KEY" "omit-provider" |
+    render_api_key_entries __BOUNDLESS_API_KEY_ENTRIES__ "${BOUNDLESS_API_KEYS:-${BOUNDLESS_API_KEY:-}}" "" "BOUNDLESS_API_KEY" "omit-provider" |
     render_secret_placeholders |
     render_bind_settings |
     render_proxy_url >"$RENDERED_CONFIG"
@@ -988,7 +1026,7 @@ trap '
 ' TERM INT
 
 if [ "$(uname)" = "Linux" ] && command -v docker >/dev/null 2>&1; then
-  docker_image="${CLIPROXYAPI_IMAGE:-eceasy/cli-proxy-api:latest@sha256:e3f99bc030c78a8300dfa2ec0e408a3c7afd8e4d94ab8c0ee7f0012802089663}"
+  docker_image="${CLIPROXYAPI_IMAGE:-eceasy/cli-proxy-api:latest@sha256:f5b2697cf0e36c1194cd2c9ce0ae95525f14a7ba96018df59b9983f7be97af32}"
 
   # Pulling before docker run kept the port closed for the whole download, so
   # pull alongside the server and let the next restart pick up the new image.
@@ -1036,7 +1074,7 @@ if [ "$(uname)" = "Linux" ] && command -v docker >/dev/null 2>&1; then
     --blkio-weight 1000 \
     --ulimit core=0:0 \
     --ulimit nofile=65536:65536 \
-    -v "$CONFIG:/CLIProxyAPI/config.yaml:ro" \
+    -v "$CONFIG:/CLIProxyAPI/config.yaml" \
     -v "$GAI_CONF:/etc/gai.conf:ro" \
     -v "$CONFIG_DIR:/root/.cli-proxy-api" \
     -v "$CONFIG_DIR/logs:/CLIProxyAPI/logs" \
