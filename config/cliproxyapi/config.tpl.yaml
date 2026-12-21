@@ -2616,14 +2616,18 @@ oauth-model-alias:
     - name: "__CLAUDE_HAIKU__"
       alias: "claude-haiku"
       fork: true
-# Codex OAuth serves every current model, so only the names it cannot serve are
-# excluded. Exclusions match upstream IDs and have no negation, so a new
-# upstream model is served until it is added here.
+# Codex OAuth serves current flagship models (__GPT_LUNA__, __GPT_SOL__,
+# __GPT_ASTRA__, gpt-5.6-terra, gpt-5.5). Exclude names it cannot serve and
+# bulk/legacy models (__GPT_5_6_LUNA__) so bulk requests never fall through to
+# Codex OAuth quota. Exclusions match upstream IDs and have no negation, so a
+# new upstream model is served until it is added here.
 oauth-excluded-models:
   codex:
     - "codex-*"
     - "gpt-image*"
     - "__GPT_LUNA__-*"
+    - "__GPT_5_6_LUNA__"
+    - "__GPT_5_6_LUNA__-*"
 # OAuth provider excluded models
 # oauth-excluded-models:
 #   vertex:
