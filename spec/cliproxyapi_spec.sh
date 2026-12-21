@@ -1391,6 +1391,9 @@ When run bash -c "for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
   grep -Fq '[\"google\", \"cloudflare-workers-ai\"]' \"\$file\" || exit 1
   grep -Fq 'name: \"deepseek-v4.1-flash-1214\"' \"\$file\" || exit 1
   grep -Fq '[\"venice\", \"neuralwatt\", \"openrouter\", \"reka\", \"inferhub\"]' \"\$file\" || exit 1
+  grep -Fq 'name: \"openai-gpt-oss-120b\"' \"\$file\" || exit 1
+  grep -Fq 'name: \"qwen3-coder-30b-a3b-instruct\"' \"\$file\" || exit 1
+  grep -Fq 'name: \"nvidia-nemotron-3-super-120b\"' \"\$file\" || exit 1
   grep -Fq 'protocol: \"openai\"' \"\$file\" || exit 1
 done
 echo ok"
