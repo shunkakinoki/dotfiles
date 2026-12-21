@@ -45,8 +45,11 @@ parse_payload_meta() {
   transcript_path=""
   command -v jq >/dev/null 2>&1 || return 0
   local parsed=""
-  parsed="$(printf '%s' "$payload" | jq -r '[(.session_id // .sessionId // ""), (.transcript_path // .transcriptPath // .session_file // .sessionFile // "")] | @tsv' 2>/dev/null || true)"
-  IFS=$'\t' read -r trace_id transcript_path <<<"$parsed"
+  parsed="$(printf '%s' "$payload" | jq -r '(.session_id // .sessionId // ""), (.transcript_path // .transcriptPath // .session_file // .sessionFile // "")' 2>/dev/null || true)"
+  {
+    IFS= read -r trace_id || true
+    IFS= read -r transcript_path || true
+  } <<<"$parsed"
 }
 
 scrub_before_trace() {
@@ -68,20 +71,24 @@ scrub_before_trace() {
   done
 
   local -a args=()
+  local has_transcript=0
   if [ -n "${transcript_path:-}" ] && [ -f "$transcript_path" ]; then
     args+=("$transcript_path")
+    has_transcript=1
   fi
 
   case "$agent" in
   pi)
-    [ -n "${trace_id:-}" ] && args+=(--pi-session "$trace_id")
+    if [ "$has_transcript" -eq 0 ] && [ -n "${trace_id:-}" ]; then
+      args+=(--pi-session "$trace_id")
+    fi
     ;;
   codex)
     [ -n "${trace_id:-}" ] && args+=(--codex-session "$trace_id")
     [ "$ev" = "session-end" ] && args+=(--codex-snapshots)
     ;;
   claude-code)
-    if [ -z "${transcript_path:-}" ] && [ -n "${trace_id:-}" ]; then
+    if [ "$has_transcript" -eq 0 ] && [ -n "${trace_id:-}" ]; then
       args+=(--claude-session "$trace_id")
     fi
     ;;

@@ -10,7 +10,16 @@ const TRACES_HOOK_GUARD = path.join(
   "dotfiles/config/shared/hooks/traces-agent-hook.sh"
 );
 
-function sendTraces(event: string, sessionId: string) {
+export function buildTracesPayload(
+  sessionId: string,
+  sessionFilePath?: string
+): { session_id: string; session_file?: string } {
+  return sessionFilePath
+    ? { session_id: sessionId, session_file: sessionFilePath }
+    : { session_id: sessionId };
+}
+
+function sendTraces(event: string, sessionId: string, sessionFilePath: string) {
   try {
     const child = spawn(TRACES_HOOK_GUARD, [event, "--agent", "pi"], {
       stdio: ["pipe", "ignore", "ignore"],
@@ -18,7 +27,10 @@ function sendTraces(event: string, sessionId: string) {
     });
     // spawn ENOENT is async; the try/catch above cannot see it.
     child.on("error", () => {});
-    child.stdin.end(JSON.stringify({ session_id: sessionId }));
+    child.stdin.on("error", () => {});
+    child.stdin.end(
+      JSON.stringify(buildTracesPayload(sessionId, sessionFilePath))
+    );
     child.unref();
   } catch {
     // Hooks should never interrupt the user's Pi turn when Traces is absent.
@@ -32,14 +44,31 @@ function sessionID(ctx: unknown): string {
   return typeof sid === "string" ? sid : "";
 }
 
+function sessionFile(ctx: unknown): string {
+  const manager = (
+    ctx as { sessionManager?: { getSessionFile?: () => unknown } }
+  )?.sessionManager;
+  const file = manager?.getSessionFile?.();
+  return typeof file === "string" ? file : "";
+}
+
 export default function tracesPiHook(pi: ExtensionAPI): void {
   // Traces keys a session by Pi's own session id, so a turn is dropped rather
   // than filed under a guessed id.
   let session = "";
+  let file = "";
 
   function report(event: string, ctx: unknown) {
-    session = sessionID(ctx) || session;
-    if (session) sendTraces(event, session);
+    const nextSession = sessionID(ctx);
+    const nextFile = sessionFile(ctx);
+    if (nextSession && nextSession !== session) {
+      session = nextSession;
+      file = nextFile;
+    } else {
+      session = nextSession || session;
+      file = nextFile || file;
+    }
+    if (session) sendTraces(event, session, file);
   }
 
   // Pi emits agent_end once per attempt from inside its retry/compaction loop,
@@ -69,5 +98,6 @@ export default function tracesPiHook(pi: ExtensionAPI): void {
   pi.on("session_shutdown", (_event, ctx) => {
     report("session-end", ctx);
     session = "";
+    file = "";
   });
 }

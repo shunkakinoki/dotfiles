@@ -405,6 +405,13 @@ remove_empty_parents() {
   done
 }
 
+harness_find_maxdepth() {
+  case "$1" in
+  pi) printf '2' ;;
+  codex | codex-* | claude | claude-*) printf '4' ;;
+  esac
+}
+
 archive_jsonl_harnesses() {
   local now_epoch archive_cutoff prune_cutoff
   now_epoch="$(date -u '+%s')"
@@ -412,7 +419,7 @@ archive_jsonl_harnesses() {
   prune_cutoff=$((now_epoch - HARNESS_PRUNE_MIN_AGE_DAYS * 86400))
 
   local manifest="${STATE_DIR}/jsonl-uploaded.tsv"
-  local archived=0 head_checked=0 pruned=0 skipped_cached=0 skipped_recent=0 skipped_held=0 failed=0
+  local archived=0 pruned=0 skipped_cached=0 skipped_recent=0 skipped_held=0 failed=0
 
   local spec harness root_dir
   local -a specs=()
@@ -429,11 +436,20 @@ archive_jsonl_harnesses() {
     local open_after="${STAGE_DIR}/harness-${harness}-open-after.txt"
     build_open_paths_snapshot "$root_dir" "$open_before"
 
+    local max_depth=""
+    max_depth="$(harness_find_maxdepth "$harness")"
+    local -a find_args=("$root_dir")
+    if [ -n "$max_depth" ]; then
+      find_args+=(-maxdepth "$max_depth")
+    fi
+    find_args+=(-type f -name '*.jsonl' -print0)
+
     local -a prune_queue=()
+    local harness_work=0
     local file rel mtime size record s3_key dst_zst remote_size
     while IFS= read -r -d '' file; do
-      if [ $((archived + head_checked)) -ge "$HARNESS_MAX_FILES" ]; then
-        break 2
+      if [ "$harness_work" -ge "$HARNESS_MAX_FILES" ]; then
+        break
       fi
 
       if [ ! -f "$file" ] || [ -L "$file" ]; then
@@ -460,7 +476,7 @@ archive_jsonl_harnesses() {
       if manifest_has_entry "$manifest" "$record"; then
         skipped_cached=$((skipped_cached + 1))
         if [ "$HARNESS_PRUNE_LOCAL" = "1" ] && [ "$mtime" -le "$prune_cutoff" ]; then
-          head_checked=$((head_checked + 1))
+          harness_work=$((harness_work + 1))
           remote_size="$(s3_head_size "$s3_key")"
           if [ -n "$remote_size" ] && [ "$remote_size" != "0" ] && [ "$remote_size" != "None" ]; then
             verified_remote=1
@@ -483,13 +499,14 @@ archive_jsonl_harnesses() {
         rm -f "$dst_zst"
         record_manifest_entry "$manifest" "$record"
         archived=$((archived + 1))
+        harness_work=$((harness_work + 1))
         verified_remote=1
       fi
 
       if [ "$HARNESS_PRUNE_LOCAL" = "1" ] && [ "$verified_remote" -eq 1 ] && [ "$mtime" -le "$prune_cutoff" ]; then
         prune_queue+=("$file")
       fi
-    done < <(find "$root_dir" -type f -name '*.jsonl' -print0 2>/dev/null | sort -z)
+    done < <(find "${find_args[@]}" 2>/dev/null)
 
     if [ "${#prune_queue[@]}" -gt 0 ]; then
       build_open_paths_snapshot "$root_dir" "$open_after"

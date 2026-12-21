@@ -72,6 +72,80 @@ The contents of file "$TARGET" should include '[REDACTED:openrouter-key]'
 The contents of file "$TARGET" should not include 'sk-or-v1-mustbescrubbedbeforeupload1234'
 End
 
+It 'scrubs Pi session_file directly in O(1) without --pi-session or find when session_file exists'
+MOCK_BIN="$TEMP_HOME/bin"
+SCRUB_LOG="$TEMP_HOME/scrub-args.log"
+FIND_LOG="$TEMP_HOME/find-called.log"
+mkdir -p "$MOCK_BIN"
+TARGET="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-08_direct1.jsonl"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'directscrubsecret1234567890abcd' >"$TARGET"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$MOCK_BIN/traces"
+cat >"$MOCK_BIN/find" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$FIND_LOG"
+exit 1
+EOF
+cat >"$MOCK_BIN/scrub-wrapper" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$SCRUB_LOG"
+exec bash "$SCRUB_SCRIPT" "\$@"
+EOF
+chmod +x "$MOCK_BIN/traces" "$MOCK_BIN/find" "$MOCK_BIN/scrub-wrapper"
+When run bash -c "printf '%s' '{\"session_id\":\"direct1\",\"session_file\":\"$TARGET\"}' | PATH='$MOCK_BIN:$PATH' HOME='$TEMP_HOME' TRACES_BIN='$MOCK_BIN/traces' TRACES_SCRUB_SCRIPT='$MOCK_BIN/scrub-wrapper' TRACES_HOOK_STATE_DIR='$TEMP_HOME/state' TRACES_HOOK_MAX_INFLIGHT_UPLOADS=99 bash '$HOOK_SCRIPT' agent-done --agent pi"
+The status should be success
+The contents of file "$TARGET" should include '[REDACTED:openrouter-key]'
+The contents of file "$TARGET" should not include 'directscrubsecret1234567890abcd'
+The contents of file "$SCRUB_LOG" should equal "$TARGET"
+The contents of file "$SCRUB_LOG" should not include '--pi-session'
+The file "$FIND_LOG" should not be exist
+End
+
+It 'falls back to --pi-session when Pi session_file points to a nonexistent path'
+MOCK_BIN="$TEMP_HOME/bin"
+SCRUB_LOG="$TEMP_HOME/scrub-fallback.log"
+mkdir -p "$MOCK_BIN"
+TARGET="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-08_fallback1.jsonl"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'fallbacksecret1234567890abcdefg' >"$TARGET"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$MOCK_BIN/traces"
+cat >"$MOCK_BIN/scrub-wrapper" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$SCRUB_LOG"
+exec bash "$SCRUB_SCRIPT" "\$@"
+EOF
+chmod +x "$MOCK_BIN/traces" "$MOCK_BIN/scrub-wrapper"
+When run bash -c "printf '%s' '{\"session_id\":\"fallback1\",\"session_file\":\"$TEMP_HOME/missing.jsonl\"}' | HOME='$TEMP_HOME' TRACES_BIN='$MOCK_BIN/traces' TRACES_SCRUB_SCRIPT='$MOCK_BIN/scrub-wrapper' TRACES_HOOK_STATE_DIR='$TEMP_HOME/state' TRACES_HOOK_MAX_INFLIGHT_UPLOADS=99 bash '$HOOK_SCRIPT' agent-done --agent pi"
+The status should be success
+The contents of file "$TARGET" should include '[REDACTED:openrouter-key]'
+The contents of file "$SCRUB_LOG" should equal '--pi-session fallback1'
+End
+
+It 'bounds --pi-session and --since-stamp Pi find traversals to -maxdepth 2 and stops early on --pi-session'
+MOCK_BIN="$TEMP_HOME/bin"
+FIND_LOG="$TEMP_HOME/pi-find.log"
+REAL_FIND="$(command -v find)"
+mkdir -p "$MOCK_BIN" "$TEMP_HOME/.pi/agent/sessions/proj/deep"
+SHALLOW="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-08_depthcheck.jsonl"
+DEEP="$TEMP_HOME/.pi/agent/sessions/proj/deep/2026-12-08_depthcheck.jsonl"
+STAMP="$TEMP_HOME/state/depth.stamp"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'shallowsecret1234567890abcdefgh' >"$SHALLOW"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'deepunscanned1234567890abcdefgh' >"$DEEP"
+cat >"$MOCK_BIN/find" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$FIND_LOG"
+exec "$REAL_FIND" "\$@"
+EOF
+chmod +x "$MOCK_BIN/find"
+When run bash -e -c "
+  HOME='$TEMP_HOME' PATH='$MOCK_BIN:$PATH' bash '$SCRUB_SCRIPT' --pi-session depthcheck
+  HOME='$TEMP_HOME' PATH='$MOCK_BIN:$PATH' bash '$SCRUB_SCRIPT' --since-stamp '$STAMP'
+"
+The status should be success
+The contents of file "$SHALLOW" should include '[REDACTED:openrouter-key]'
+The contents of file "$DEEP" should include 'deepunscanned1234567890abcdefgh'
+The contents of file "$FIND_LOG" should include '-maxdepth 2 -type f -name *depthcheck*.jsonl -print0 -quit'
+The contents of file "$FIND_LOG" should include '-maxdepth 2 -type f -name *.jsonl -mmin -1440 -print0'
+End
+
 It 'redacts PEM private keys, DB URL passwords, Bearer JWTs, Tailscale, PlanetScale, Stripe, and Linear keys'
 TARGET="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-08_expanded.jsonl"
 FAKE_JWT="$(printf '%s.%s.%s' 'eyJhbGciOiJIUzI1NiJ9' 'eyJzdWIiOiIxMjM0NTY3ODkwIn0' 'abcdefghijklmno')"

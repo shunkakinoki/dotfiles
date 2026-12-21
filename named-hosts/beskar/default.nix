@@ -137,11 +137,13 @@ home-manager.lib.homeManagerConfiguration {
         '';
 
         # Planner survey scopes each carry their own cap, but dozens run at once
-        # under openclaw.slice; bound the class so it cannot take every lane's
-        # share of the user@0.service ceiling.
+        # under openclaw.slice; align MemoryHigh with child openclaw-agents.slice
+        # (70%) so kernel reclaim engages before the hard ceiling, and keep
+        # MemoryMax below user@0.service (80%) so sibling services retain headroom.
         xdg.configFile."systemd/user/openclaw.slice.d/10-memory.conf".text = ''
           [Slice]
-          MemoryMax=64G
+          MemoryHigh=70%
+          MemoryMax=76%
           MemorySwapMax=0
         '';
 
