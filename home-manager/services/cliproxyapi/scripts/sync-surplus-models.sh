@@ -16,6 +16,7 @@ CURL="${CLIPROXY_SYNC_CURL:-@curl@}"
 DEFAULT_MANAGEMENT_URL="@management_url@"
 SURPLUS_MARKETS_URL="${CLIPROXY_SURPLUS_MARKETS_URL:-https://api.surplusintelligence.ai/api/markets}"
 PRIMARY_PROVIDER_NAME="surplus-bulk"
+UNTRUSTED_PROVIDER_NAME="surplus-bulk-untrusted"
 COOLED_SUFFIX="-cooled"
 POOL_ALIAS="surplus-bulk"
 # provider_name:min_discount_pct:floor_price_multiplier
@@ -88,6 +89,7 @@ MANAGEMENT_KEY="${CLIPROXY_MANAGEMENT_PASSWORD:-${CLIPROXY_MANAGEMENT_KEY:-}}"
 MIN_HEALTHY_FLOOR_OFFERS="${CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS:-3}"
 PI_MODELS_FILE="${CLIPROXY_SYNC_PI_MODELS_FILE:-${HOME}/.pi/agent/models.json}"
 OPENCODE_CONFIG_FILE="${CLIPROXY_SYNC_OPENCODE_CONFIG_FILE:-${HOME}/.config/opencode/opencode.jsonc}"
+CLIPROXY_CONFIG_FILE="${CLIPROXY_SYNC_CONFIG_FILE:-${HOME}/.cli-proxy-api/config.yaml}"
 
 case "$MIN_HEALTHY_FLOOR_OFFERS" in
 '' | *[!0-9]*)
@@ -232,6 +234,114 @@ eligible_models_for_tier() {
       ]
     | unique
   ' <<<"$markets"
+}
+
+eligible_untrusted_models() {
+  local markets="$1"
+  "$JQ" -c '
+    (if type == "object" then .markets else . end) // []
+    | [
+        .[]
+        | select((.model // "") != "")
+        | select((.best_live_discount_pct // .best_discount_pct // .best_offer_discount_pct // .best_trusted_offer_discount_pct // 0) >= 96)
+        | select((.healthy_sellers // .healthy_seller_count // 0) >= 20)
+        | (.best_input_per_1m // 999999) as $best_in
+        | (.best_output_per_1m // 999999) as $best_out
+        | (.best_cache_read_per_1m // $best_in) as $best_cr
+        | select((0.98 * (0.90 * $best_cr + 0.10 * $best_in) + 0.02 * $best_out) <= 1000)
+        | select((.model // "") == "palmyra-vision-7b" or ((.model // "") | test("(image|video|t2v|i2v|vision|\\bvl\\b|uncensored|embed|tts|asr|audio|speech|whisper|realtime|e2ee|thinking-only|flux|dall-e|sora|veo|midjourney|moderation|rerank|transcribe)"; "i") | not))
+        | .model
+      ]
+    | unique
+  ' <<<"$markets"
+}
+
+ensure_untrusted_payload_filter() {
+  local tmp_file
+  [ -f "$CLIPROXY_CONFIG_FILE" ] || return 0
+  [ -w "$CLIPROXY_CONFIG_FILE" ] || return 0
+  if grep -Fq 'name: "untrusted/*"' "$CLIPROXY_CONFIG_FILE"; then
+    return 0
+  fi
+  grep -Eq '^  filter:[[:space:]]*$' "$CLIPROXY_CONFIG_FILE" || return 0
+
+  if [ "$DRY_RUN" = "1" ]; then
+    echo "Dry run: would add payload.filter prompt_cache_key rule for untrusted/* in ${CLIPROXY_CONFIG_FILE}"
+    return 0
+  fi
+
+  tmp_file="$(mktemp "$(dirname "$CLIPROXY_CONFIG_FILE")/.config.yaml.XXXXXX")"
+  if awk '
+    {
+      print
+      if (!inserted && $0 ~ /^  filter:[[:space:]]*$/) {
+        print "    - models:"
+        print "        - name: \"untrusted/*\""
+        print "          protocol: \"openai\""
+        print "      params:"
+        print "        - \"prompt_cache_key\""
+        inserted = 1
+      }
+    }
+  ' "$CLIPROXY_CONFIG_FILE" >"$tmp_file"; then
+    cat "$tmp_file" >"$CLIPROXY_CONFIG_FILE"
+    rm -f "$tmp_file"
+    echo "Added payload.filter prompt_cache_key rule for untrusted/* in ${CLIPROXY_CONFIG_FILE}"
+  else
+    rm -f "$tmp_file"
+    return 1
+  fi
+}
+
+sync_untrusted_provider() {
+  local markets="$1" compat="$2"
+  local provider eligible eligible_count missing missing_count patch_body
+
+  provider="$("$JQ" -c --arg name "$UNTRUSTED_PROVIDER_NAME" \
+    'first(.["openai-compatibility"][]? | select(.name == $name)) // empty' <<<"$compat")"
+  if [ -z "$provider" ]; then
+    return 0
+  fi
+
+  ensure_untrusted_payload_filter
+
+  eligible="$(eligible_untrusted_models "$markets")"
+  eligible_count="$("$JQ" -r 'length' <<<"$eligible")"
+  if [ "$DRY_RUN" = "1" ]; then
+    echo "Eligible untrusted Surplus models for ${UNTRUSTED_PROVIDER_NAME} (${eligible_count}):"
+    "$JQ" -r '.[] | "  - \(.)"' <<<"$eligible"
+  fi
+
+  missing="$("$JQ" -c --argjson eligible "$eligible" '
+    ([.models[]? | select((.alias // "") == ("untrusted/" + (.name // ""))) | .name] | unique) as $existing
+    | [$eligible[] | select(. as $id | ($existing | index($id)) == null)]
+  ' <<<"$provider")"
+  missing_count="$("$JQ" -r 'length' <<<"$missing")"
+
+  if [ "$missing_count" -eq 0 ]; then
+    if [ "$eligible_count" -gt 0 ]; then
+      echo "All ${eligible_count} eligible untrusted Surplus models are already advertised in ${UNTRUSTED_PROVIDER_NAME}."
+    fi
+    return 0
+  fi
+
+  if [ "$DRY_RUN" = "1" ]; then
+    echo "Dry run: would add ${missing_count} untrusted model(s) to ${UNTRUSTED_PROVIDER_NAME}:"
+    "$JQ" -r '.[] | "  + untrusted/\(.)"' <<<"$missing"
+    return 0
+  fi
+
+  patch_body="$("$JQ" -nc --arg name "$UNTRUSTED_PROVIDER_NAME" \
+    --argjson provider "$provider" --argjson missing "$missing" '
+    ($provider | .models = (
+      (.models // [])
+      + [$missing[] | {name: ., alias: ("untrusted/" + .), "force-mapping": true}]
+    )) as $updated
+    | {name: $name, value: $updated}
+  ')"
+
+  management PATCH /openai-compatibility "$patch_body" >/dev/null
+  echo "Added ${missing_count} untrusted Surplus model(s) to ${UNTRUSTED_PROVIDER_NAME}: $("$JQ" -r 'join(", ")' <<<"$missing")"
 }
 
 sync_pi_models_json() {
@@ -497,6 +607,8 @@ main() {
       echo "Added ${missing_count} Surplus model(s) to ${provider_name}: $("$JQ" -r 'join(", ")' <<<"$missing")"
     fi
   done
+
+  sync_untrusted_provider "$markets" "$compat"
 
   if [ "$min99_managed" != "[]" ]; then
     sync_harness_configs "$markets" "$min99_managed"

@@ -426,6 +426,7 @@ warned = {}
 doc.fetch("openai-compatibility").each do |provider|
   name = provider.fetch("name")
   next unless name.start_with?("surplus-bulk", "surplus-deepseek")
+  next if name.start_with?("surplus-bulk-untrusted")
   next if provider["disabled"] == true
   url = provider.fetch("base-url")
   match = url.match(%r{/min(\d+)/v1/?$})
@@ -613,6 +614,7 @@ doc.fetch("openai-compatibility").each do |provider|
       models.each do |m|
         upstream = m.fetch("name")
         alias_id = m["alias"] || upstream
+        next if name.start_with?("surplus-bulk-untrusted") && alias_id.start_with?("untrusted/")
         next unless executor_models.include?(upstream) || executor_models.include?(alias_id)
         rate = pricing[upstream]
         abort "missing pricing for Option-1 executor model #{upstream} in #{name}" unless rate
@@ -808,11 +810,12 @@ providers.fetch("openai-compatibility").each do |provider|
     upstream = model.fetch("name")
     id = model["alias"] || upstream
     abort "EOL NVIDIA google/gemma-4-31b-it route still present in #{name}" if upstream == "google/gemma-4-31b-it"
-    abort "EOL glm-5.3-flash route still present in #{name}" if name != "boundless" && (upstream.include?("glm-5.3-flash") || id == "glm-5.3-flash")
+    abort "EOL glm-5.3-flash route still present in #{name}" if name != "boundless" && !(name.start_with?("surplus-bulk-untrusted") && id == "untrusted/glm-5.3-flash") && (upstream.include?("glm-5.3-flash") || id == "glm-5.3-flash")
     abort "active provider #{name} must not target upstream deepseek-v4.1-flash" if !disabled_by_name[name] && upstream == "deepseek-v4.1-flash"
     abort "openrouter paid tier must not route openrouter/free: #{id}" if name == "openrouter" && upstream == "openrouter/free"
     free_by_tier[name] << id if free_tiers[name] == upstream
     next unless name.start_with?("surplus-bulk", "surplus-deepseek-bulk")
+    next if name.start_with?("surplus-bulk-untrusted")
     abort "gpt-6-luna must not route through #{name}" if upstream == "gpt-6-luna" || id == "gpt-6-luna"
     abort "nvidia-nemotron-3-super-120b must be /min99-only; found #{floor} in #{name}" if upstream == "nvidia-nemotron-3-super-120b" && floor != "min99"
     if name.include?("fallback")
@@ -1373,6 +1376,9 @@ surplus-bulk
 surplus-bulk-cooled
 surplus-bulk-min98
 surplus-bulk-min97
+surplus-bulk-untrusted
+surplus-bulk-untrusted-min98
+surplus-bulk-untrusted-min97
 surplus-bulk-fallback
 surplus-deepseek
 nvidia
@@ -2339,7 +2345,7 @@ The status should be success
 End
 
 It 'removes EOL NVIDIA google/gemma-4-31b-it and non-Boundless glm-5.3-flash routes'
-When run bash -c '! grep -Fq "google/gemma-4-31b-it" "$PWD/config/cliproxyapi/config.tpl.yaml" && ! grep -Fq "google/gemma-4-31b-it" "$PWD/config/cliproxyapi/config.template.yaml" && ruby -ryaml -e "ARGV.each { |f| YAML.safe_load(File.read(f), aliases: true).fetch(\"openai-compatibility\").each { |p| next if p[\"name\"] == \"boundless\"; p.fetch(\"models\", []).each { |m| abort \"EOL glm-5.3-flash in #{f}:#{p[\"name\"]}\" if m[\"name\"].to_s.include?(\"glm-5.3-flash\") || m[\"alias\"].to_s.include?(\"glm-5.3-flash\") } } }" "$PWD/config/cliproxyapi/config.tpl.yaml" "$PWD/config/cliproxyapi/config.template.yaml"'
+When run bash -c '! grep -Fq "google/gemma-4-31b-it" "$PWD/config/cliproxyapi/config.tpl.yaml" && ! grep -Fq "google/gemma-4-31b-it" "$PWD/config/cliproxyapi/config.template.yaml" && ruby -ryaml -e "ARGV.each { |f| YAML.safe_load(File.read(f), aliases: true).fetch(\"openai-compatibility\").each { |p| next if p[\"name\"] == \"boundless\"; p.fetch(\"models\", []).each { |m| next if p[\"name\"].start_with?(\"surplus-bulk-untrusted\") && m[\"alias\"] == \"untrusted/glm-5.3-flash\"; abort \"EOL glm-5.3-flash in #{f}:#{p[\"name\"]}\" if m[\"name\"].to_s.include?(\"glm-5.3-flash\") || m[\"alias\"].to_s.include?(\"glm-5.3-flash\") } } }" "$PWD/config/cliproxyapi/config.tpl.yaml" "$PWD/config/cliproxyapi/config.template.yaml"'
 The status should be success
 End
 
@@ -2886,6 +2892,57 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
   '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
   if grep -Fq "__BOUNDLESS_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml"; then exit 1; fi
 done' _ "$TEMP_HOME" "$PWD"
+The status should be success
+End
+
+It 'renders surplus-bulk-untrusted step-down tiers with canonical Surplus keys, untrusted/* force-mapping aliases, and prompt_cache_key filter'
+printf '%s\n' 'SURPLUS_BULK_API_KEY=surplus-canonical-test-key' >"$TEMP_HOME/dotfiles/.env"
+When run bash -c '
+  cp -f "$2/config/cliproxyapi/config.template.yaml" "$1/.cli-proxy-api/config.template.yaml"
+  env -u SURPLUS_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_PRIMARY_API_KEY -u SURPLUS_BULK_PRIMARY_API_KEYS HOME="$1" bash "$1/start.sh" render || exit 1
+  ruby -ryaml -rjson -e '\''
+    doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
+    bulks = JSON.parse(File.read(ARGV[1])).values.uniq
+    by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
+    expected_keys = [{"api-key" => "surplus-canonical-test-key", "proxy-url" => "direct"}]
+    {
+      "surplus-bulk-untrusted" => ["https://api.surplusintelligence.ai/min99/v1", 305],
+      "surplus-bulk-untrusted-min98" => ["https://api.surplusintelligence.ai/min98/v1", 304],
+      "surplus-bulk-untrusted-min97" => ["https://api.surplusintelligence.ai/min97/v1", 303]
+    }.each do |name, (url, prio)|
+      p = by_name.fetch(name)
+      abort "#{name}: unexpected base-url #{p["base-url"]}" unless p["base-url"] == url
+      abort "#{name}: unexpected priority #{p["priority"]}" unless p["priority"] == prio
+      abort "#{name}: expected request-retry: 0" unless p["request-retry"] == 0
+      abort "#{name}: expected support-prompt-cache-key: false" unless p["support-prompt-cache-key"] == false
+      abort "#{name}: unexpected api-key-entries" unless p["api-key-entries"] == expected_keys
+      rules = p.fetch("request-scoped-errors")
+      [404, 429].each do |st|
+        ok = rules.any? { |r| r["status"] == st && Array(r["match-regexr"]).include?(".*") && r["action"] == "continue-and-cooldown" }
+        abort "#{name}: expected continue-and-cooldown on #{st}" unless ok
+      end
+      models = p.fetch("models")
+      abort "#{name}: expected non-empty models" if models.empty?
+      unless models.all? { |m| m["alias"] == "untrusted/#{m["name"]}" && m["force-mapping"] == true }
+        abort "#{name}: expected all models to map untrusted/<name> -> <name> with force-mapping: true"
+      end
+    end
+    min99_models = by_name.fetch("surplus-bulk-untrusted").fetch("models").each_with_object({}) { |m, h| h[m["alias"]] = m["name"] }
+    (%w[gpt-6-luna gpt-5.6-luna glm-5.3-flash] + bulks).uniq.each do |id|
+      abort "missing untrusted/#{id} in surplus-bulk-untrusted" unless min99_models["untrusted/#{id}"] == id
+    end
+    # Trusted surplus-bulk stays isolated from gpt-6-luna and untrusted/* aliases
+    trusted_models = by_name.fetch("surplus-bulk").fetch("models")
+    abort "trusted surplus-bulk must remain untouched" if trusted_models.any? { |m| m["name"] == "gpt-6-luna" || m["alias"].to_s.start_with?("untrusted/") }
+    # payload.filter strips prompt_cache_key for untrusted/*
+    filters = doc.fetch("payload").fetch("filter")
+    has_untrusted_filter = filters.any? do |f|
+      Array(f["models"]).any? { |m| m["name"] == "untrusted/*" && m["protocol"] == "openai" } &&
+        Array(f["params"]).include?("prompt_cache_key")
+    end
+    abort "missing payload.filter prompt_cache_key rule for untrusted/*" unless has_untrusted_filter
+  '\'' "$1/.cli-proxy-api/config.yaml" "$2/models.bulks.json" || exit 1
+' _ "$TEMP_HOME" "$PWD"
 The status should be success
 End
 

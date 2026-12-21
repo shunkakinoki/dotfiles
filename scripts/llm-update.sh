@@ -114,7 +114,10 @@ esac
 neon_aliases_file="$(mktemp)"
 surplus_min98_file="$(mktemp)"
 surplus_min97_file="$(mktemp)"
-trap 'rm -f "$neon_aliases_file" "$surplus_min98_file" "$surplus_min97_file"' EXIT
+surplus_untrusted_file="$(mktemp)"
+surplus_untrusted_min98_file="$(mktemp)"
+surplus_untrusted_min97_file="$(mktemp)"
+trap 'rm -f "$neon_aliases_file" "$surplus_min98_file" "$surplus_min97_file" "$surplus_untrusted_file" "$surplus_untrusted_min98_file" "$surplus_untrusted_min97_file"' EXIT
 neon_display="$(printf '%s\n' "${neon_model#gemini-}" | awk -F- '{ for (i = 1; i <= NF; i++) $i = toupper(substr($i, 1, 1)) substr($i, 2); OFS = " "; print }')"
 neon_display="Gemini ${neon_display}"
 for tier in low medium high xhigh; do
@@ -225,7 +228,7 @@ for src in "${!TEMPLATES[@]}"; do
     echo "ERROR: sed failed for $src" >&2
     exit 1
   fi
-  if [[ $src == "config/cliproxyapi/config.tpl.yaml" ]] && grep -Eq "__SURPLUS_BULK_MIN9[78]_MODELS__" "$tmp"; then
+  if [[ $src == "config/cliproxyapi/config.tpl.yaml" ]] && grep -Eq "__SURPLUS_BULK_(MIN9[78]|UNTRUSTED(_MIN9[78])?)_MODELS__" "$tmp"; then
     [[ -f $CUSTOM_PRICING ]] || {
       rm -f "$tmp"
       echo "ERROR: custom-pricing.json not found at $CUSTOM_PRICING" >&2
@@ -254,6 +257,13 @@ for src in "${!TEMPLATES[@]}"; do
           if (line == last_name && !seen[line]++) print line
         }
       ' "$tmp"
+    )"
+    untrusted_min99_models="$(
+      jq -r --slurpfile core "$MODELS" '
+        [($core[0]["gpt-luna"] // empty), "gpt-5.6-luna", "glm-5.3-flash", .[]]
+        | reduce .[] as $id ([]; if ($id | length) > 0 and (index($id) == null) then . + [$id] else . end)
+        | .[]
+      ' "$BULK_MODELS"
     )"
     # shellcheck disable=SC2016
     render_surplus_floor_models() {
@@ -297,11 +307,61 @@ for src in "${!TEMPLATES[@]}"; do
 ' "$mid" "$mid" >>"$out_file"
       done <<<"$eligible"
     }
+    # shellcheck disable=SC2016
+    render_surplus_untrusted_models() {
+      local min_pct="$1"
+      local out_file="$2"
+      local eligible
+      if [[ $min_pct -ge 99 ]]; then
+        eligible="$untrusted_min99_models"
+      else
+        eligible="$(
+          printf '%s
+' "$untrusted_min99_models" | jq -R -r --slurpfile pricing "$CUSTOM_PRICING" --argjson min_pct "$min_pct" '
+            select(length > 0) as $id |
+            ($pricing[0].models[$id] // empty) as $r |
+            select($r != null) |
+            ((100 - $min_pct) * 10) as $scale |
+            ($r.input_cost_per_million_tokens | tonumber) as $in |
+            ($r.output_cost_per_million_tokens | tonumber) as $out |
+            (($r.cache_read_input_token_cost_per_million_tokens // $r.input_cost_per_million_tokens) | tonumber) as $cr |
+            ((((0.98 * (0.5 * $in + 0.5 * $cr)) + (0.02 * $out)) * $scale) <= 1.0000001) as $ok_blended |
+            ((((0.98 * $in) + (0.02 * $out)) * $scale) <= 1.5000001) as $ok_zero_cache |
+            select($ok_blended and $ok_zero_cache) |
+            $id
+          '
+        )"
+      fi
+      : >"$out_file"
+      if [[ -z $eligible ]]; then
+        printf '    models: []
+' >"$out_file"
+        return 0
+      fi
+      printf '    models:
+' >"$out_file"
+      while IFS= read -r mid; do
+        [[ -n $mid ]] || continue
+        printf '      - name: "%s"
+        alias: "untrusted/%s"
+        force-mapping: true
+' "$mid" "$mid" >>"$out_file"
+      done <<<"$eligible"
+    }
     render_surplus_floor_models 98 "$surplus_min98_file"
     render_surplus_floor_models 97 "$surplus_min97_file"
+    render_surplus_untrusted_models 99 "$surplus_untrusted_file"
+    render_surplus_untrusted_models 98 "$surplus_untrusted_min98_file"
+    render_surplus_untrusted_models 97 "$surplus_untrusted_min97_file"
   fi
   expanded_tmp="$(mktemp "$ROOT/.llm-update.XXXXXX")"
-  if ! awk -v marker='__GEMINI_NEON_ANTIGRAVITY_ALIASES__' -v block="$neon_aliases_file" -v m98='__SURPLUS_BULK_MIN98_MODELS__' -v b98="$surplus_min98_file" -v m97='__SURPLUS_BULK_MIN97_MODELS__' -v b97="$surplus_min97_file" '
+  if ! awk \
+    -v marker='__GEMINI_NEON_ANTIGRAVITY_ALIASES__' -v block="$neon_aliases_file" \
+    -v m98='__SURPLUS_BULK_MIN98_MODELS__' -v b98="$surplus_min98_file" \
+    -v m97='__SURPLUS_BULK_MIN97_MODELS__' -v b97="$surplus_min97_file" \
+    -v mu99='__SURPLUS_BULK_UNTRUSTED_MODELS__' -v bu99="$surplus_untrusted_file" \
+    -v mu98='__SURPLUS_BULK_UNTRUSTED_MIN98_MODELS__' -v bu98="$surplus_untrusted_min98_file" \
+    -v mu97='__SURPLUS_BULK_UNTRUSTED_MIN97_MODELS__' -v bu97="$surplus_untrusted_min97_file" '
     index($0, m98) {
       while ((getline line < b98) > 0) print line
       close(b98)
@@ -310,6 +370,21 @@ for src in "${!TEMPLATES[@]}"; do
     index($0, m97) {
       while ((getline line < b97) > 0) print line
       close(b97)
+      next
+    }
+    index($0, mu99) {
+      while ((getline line < bu99) > 0) print line
+      close(bu99)
+      next
+    }
+    index($0, mu98) {
+      while ((getline line < bu98) > 0) print line
+      close(bu98)
+      next
+    }
+    index($0, mu97) {
+      while ((getline line < bu97) > 0) print line
+      close(bu97)
       next
     }
     index($0, marker) {
@@ -327,7 +402,7 @@ for src in "${!TEMPLATES[@]}"; do
     exit 1
   fi
   mv -f "$expanded_tmp" "$tmp"
-  if awk 'index($0, "__GEMINI_NEON_ANTIGRAVITY_ALIASES__") || index($0, "__SURPLUS_BULK_MIN98_MODELS__") || index($0, "__SURPLUS_BULK_MIN97_MODELS__") { found = 1; exit } END { exit !found }' "$tmp"; then
+  if awk 'index($0, "__GEMINI_NEON_ANTIGRAVITY_ALIASES__") || index($0, "__SURPLUS_BULK_MIN98_MODELS__") || index($0, "__SURPLUS_BULK_MIN97_MODELS__") || index($0, "__SURPLUS_BULK_UNTRUSTED_MODELS__") || index($0, "__SURPLUS_BULK_UNTRUSTED_MIN98_MODELS__") || index($0, "__SURPLUS_BULK_UNTRUSTED_MIN97_MODELS__") { found = 1; exit } END { exit !found }' "$tmp"; then
     rm -f "$tmp"
     echo "ERROR: unexpanded dynamic placeholder remained in $dst" >&2
     exit 1
