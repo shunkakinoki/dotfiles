@@ -84,7 +84,7 @@ scrub_file() {
     [ -e "$target" ] || return 0
     return 1
   fi
-  command -v perl >/dev/null 2>&1 || return 0
+  command -v perl >/dev/null 2>&1 || return 1
 
   local dir base tmp
   dir="$(dirname "$target")"
@@ -98,9 +98,9 @@ scrub_file() {
   perl -0777 -ne '
     my $changed = 0;
 
-    # PEM private keys (any algorithm, multiline and JSON-escaped single-line)
-    $changed += (s/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/[REDACTED:pem-private-key]/g || 0);
-    $changed += (s/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----\\n[^"]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/[REDACTED:pem-private-key]/g || 0);
+    # PEM private keys (complete or truncated, multiline and JSON-escaped single-line)
+    $changed += (s/-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|$)/[REDACTED:pem-private-key]/g || 0);
+    $changed += (s/-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----\\n[^"]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|(?="))/[REDACTED:pem-private-key]/g || 0);
 
     # Crypto seed phrases (12 or 24 lowercase words in mnemonic/seed-phrase context)
     $changed += (s/((?:mnemonic|seed[\s_-]?phrase|recovery[\s_-]?phrase|backup[\s_-]?phrase|wallet[\s_-]?seed)["\x27]?\s*[:=]\s*["\x27]?)([a-z]{3,8}(?:[ \t]+[a-z]{3,8}){11}(?:(?:[ \t]+[a-z]{3,8}){12})?)/${1}[REDACTED:seed-phrase]/gi || 0);
@@ -129,13 +129,16 @@ scrub_file() {
     $changed += (s/\bsk-[A-Za-z0-9_-]{32,}\b/[REDACTED:api-key]/g || 0);
 
     # Cloud / infra / secrets / package registries
-    $changed += (s/\bdp\.(?:st|pt|sa|ct|audit)\.[A-Za-z0-9._-]{20,}\b/[REDACTED:doppler-token]/g || 0);
+    $changed += (s/\bdp\.(?:st|pt|sa|ct|audit|scim|cli)\.[A-Za-z0-9._-]{20,}\b/[REDACTED:doppler-token]/g || 0);
     $changed += (s/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/[REDACTED:aws-access-key]/g || 0);
     $changed += (s/\bAIzaSy[A-Za-z0-9_-]{30,}\b/[REDACTED:google-api-key]/g || 0);
-    $changed += (s/\btskey-(?:auth|api|client|oauth)-[A-Za-z0-9_-]{16,}\b/[REDACTED:tailscale-key]/g || 0);
+    $changed += (s/\b(?:ya29\.[A-Za-z0-9._-]{30,}|GOCSPX-[A-Za-z0-9_-]{20,})\b/[REDACTED:google-oauth-secret]/g || 0);
+    $changed += (s/\btskey-(?:auth|api|client|oauth|ephemeral)-[A-Za-z0-9_-]{16,}\b/[REDACTED:tailscale-key]/g || 0);
     $changed += (s/\bpscale_(?:tkn|pw|oauth)_[A-Za-z0-9._-]{20,}\b/[REDACTED:planetscale-token]/g || 0);
-    $changed += (s/\bvcp_[A-Za-z0-9]{20,}\b/[REDACTED:vercel-token]/g || 0);
-    $changed += (s/\bsbp_[A-Fa-f0-9]{30,}\b/[REDACTED:supabase-token]/g || 0);
+    $changed += (s/\b(?:vcp|vck|vercel)_[A-Za-z0-9_-]{20,}\b/[REDACTED:vercel-token]/g || 0);
+    $changed += (s/\b(?:sbp_[A-Fa-f0-9]{30,}|sb_secret_[A-Za-z0-9_-]{20,})\b/[REDACTED:supabase-token]/g || 0);
+    $changed += (s/\bsntry[su]_[A-Za-z0-9_-]{20,}\b/[REDACTED:sentry-token]/g || 0);
+    $changed += (s/\bhttps:\/\/(?:hooks\.slack\.com\/services\/T[A-Za-z0-9]+\/B[A-Za-z0-9]+\/[A-Za-z0-9]+|discord(?:app)?\.com\/api\/webhooks\/\d+\/[A-Za-z0-9_-]{30,})\b/[REDACTED:webhook-url]/g || 0);
     $changed += (s/\bnpm_[A-Za-z0-9]{30,}\b/[REDACTED:npm-token]/g || 0);
     $changed += (s/\bpypi-[A-Za-z0-9_-]{30,}\b/[REDACTED:pypi-token]/g || 0);
     $changed += (s/\bAGE-SECRET-KEY-1[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{58}\b/[REDACTED:age-secret-key]/g || 0);

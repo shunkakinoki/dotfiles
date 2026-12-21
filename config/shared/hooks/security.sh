@@ -14,7 +14,10 @@ export PATH="$HOME/.cargo/bin:/etc/profiles/per-user/shunkakinoki/bin:/run/curre
 
 set -euo pipefail
 
-command -v jq >/dev/null 2>&1 || exit 0
+if ! command -v jq >/dev/null 2>&1; then
+  echo "BLOCKED by security.sh: jq is required to inspect shell commands" >&2
+  exit 2
+fi
 
 input=$(cat)
 
@@ -280,15 +283,16 @@ for segment in "${segments[@]}"; do
     exit 2
   fi
 
-  secret_dir_re="(^|[[:space:]/~'\"])(\\.aws|\\.cli-proxy-api|\\.config/agenix|\\.t3/userdata/secrets|\\.doppler|\\.codex-t3|\\.ssh)([[:space:]/'\"]|$)"
+  secret_dir_re="(^|[[:space:]/~'\"])(\\.aws|\\.cli-proxy-api|\\.config/agenix|\\.config/gh|\\.t3/userdata/secrets|\\.doppler|\\.codex-t3|\\.ssh)([[:space:]/'\"]|$)"
   if [[ $segment =~ $secret_dir_re ]]; then
     echo "BLOCKED by security.sh: Command '$segment' references protected credential directory" >&2
     exit 2
   fi
 
   env_file_re="(^|[[:space:]/~'\"])\\.env(\\.[^[:space:]'\"/]+)?([[:space:]'\"/]|$)"
-  env_template_re="(^|[[:space:]/~'\"])\\.env\\.(example|sample|template)([[:space:]'\"]|$)"
-  if [[ $segment =~ $env_file_re ]] && ! [[ $segment =~ $env_template_re ]]; then
+  # Strip safe template filenames before checking so `cat .env.example .env` is still blocked.
+  segment_without_env_templates=$(printf '%s' "$segment" | sed -E 's/\.env\.(example|sample|template)([^[:alnum:]_.-]|$)/\2/g')
+  if [[ $segment_without_env_templates =~ $env_file_re ]]; then
     echo "BLOCKED by security.sh: Command '$segment' references protected .env file" >&2
     exit 2
   fi
@@ -308,10 +312,11 @@ for segment in "${segments[@]}"; do
 
   normalized="$(strip_command_wrappers "$segment")"
 
-  # Block bare environment dumps (`env`, `printenv`, `export -p`) that leak
-  # host API keys into model context; `env VAR=val cmd` stays allowed.
-  if [[ $segment =~ ^(command[[:space:]]+)?(env|printenv)([[:space:]]*)$ ]] ||
-    [[ $segment =~ (^|[[:space:]])export[[:space:]]+-p([[:space:]]|$) ]] ||
+  # Block environment dumps (`env`, `env -0`, `/usr/bin/env`, `printenv`, `export -p`,
+  # `declare -p`, bare `set`) that leak host API keys; `env VAR=val cmd` stays allowed.
+  if [[ $segment =~ ^(command[[:space:]]+)?(/usr/bin/|/bin/)?(env|printenv)([[:space:]]+(-0|--null))?[[:space:]]*$ ]] ||
+    [[ $segment =~ ^(builtin[[:space:]]+)?set[[:space:]]*$ ]] ||
+    [[ $segment =~ (^|[[:space:]])(export|declare|typeset)[[:space:]]+-[a-zA-Z]*[px]([[:space:]]|$) ]] ||
     [[ $normalized =~ ^printenv([[:space:]]|$) ]]; then
     echo "BLOCKED by security.sh: Command '$segment' dumps process environment variables" >&2
     exit 2

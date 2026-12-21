@@ -6,10 +6,10 @@ type SecretRule = {
 };
 
 const SECRET_RULES: readonly SecretRule[] = [
-  // PEM private keys (any algorithm, multiline and JSON-escaped single-line)
+  // PEM private keys (complete or truncated, multiline and JSON-escaped single-line)
   {
     regex:
-      /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/gu,
+      /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|$)/gu,
     replacement: "[REDACTED:pem-private-key]",
   },
   // Crypto seed phrases (12 or 24 lowercase words in mnemonic/seed-phrase context)
@@ -81,7 +81,7 @@ const SECRET_RULES: readonly SecretRule[] = [
   },
   // Cloud / infra / secrets / package registries
   {
-    regex: /\bdp\.(?:st|pt|sa|ct|audit)\.[A-Za-z0-9._-]{20,}\b/gu,
+    regex: /\bdp\.(?:st|pt|sa|ct|audit|scim|cli)\.[A-Za-z0-9._-]{20,}\b/gu,
     replacement: "[REDACTED:doppler-token]",
   },
   {
@@ -93,7 +93,11 @@ const SECRET_RULES: readonly SecretRule[] = [
     replacement: "[REDACTED:google-api-key]",
   },
   {
-    regex: /\btskey-(?:auth|api|client|oauth)-[A-Za-z0-9_-]{16,}\b/gu,
+    regex: /\b(?:ya29\.[A-Za-z0-9._-]{30,}|GOCSPX-[A-Za-z0-9_-]{20,})\b/gu,
+    replacement: "[REDACTED:google-oauth-secret]",
+  },
+  {
+    regex: /\btskey-(?:auth|api|client|oauth|ephemeral)-[A-Za-z0-9_-]{16,}\b/gu,
     replacement: "[REDACTED:tailscale-key]",
   },
   {
@@ -101,12 +105,21 @@ const SECRET_RULES: readonly SecretRule[] = [
     replacement: "[REDACTED:planetscale-token]",
   },
   {
-    regex: /\bvcp_[A-Za-z0-9]{20,}\b/gu,
+    regex: /\b(?:vcp|vck|vercel)_[A-Za-z0-9_-]{20,}\b/gu,
     replacement: "[REDACTED:vercel-token]",
   },
   {
-    regex: /\bsbp_[A-Fa-f0-9]{30,}\b/gu,
+    regex: /\b(?:sbp_[A-Fa-f0-9]{30,}|sb_secret_[A-Za-z0-9_-]{20,})\b/gu,
     replacement: "[REDACTED:supabase-token]",
+  },
+  {
+    regex: /\bsntry[su]_[A-Za-z0-9_-]{20,}\b/gu,
+    replacement: "[REDACTED:sentry-token]",
+  },
+  {
+    regex:
+      /\bhttps:\/\/(?:hooks\.slack\.com\/services\/T[A-Za-z0-9]+\/B[A-Za-z0-9]+\/[A-Za-z0-9]+|discord(?:app)?\.com\/api\/webhooks\/\d+\/[A-Za-z0-9_-]{30,})\b/gu,
+    replacement: "[REDACTED:webhook-url]",
   },
   {
     regex: /\bnpm_[A-Za-z0-9]{30,}\b/gu,
