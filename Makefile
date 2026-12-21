@@ -1493,6 +1493,8 @@ systemctl-docker-postgres: ## Restart docker-postgres systemd user service.
 systemctl-dotfiles-updater: ## Restart dotfiles-updater systemd user service.
 	@echo "🔄 Restarting dotfiles-updater..."
 	@systemctl --user restart dotfiles-updater.service || true
+	@systemctl --user daemon-reload || true
+	@bash "$(CURDIR)/home-manager/services/disk-cleanup/start-enabled-user-timers.sh" systemctl
 	@echo "✅ dotfiles-updater restarted"
 
 .PHONY: systemctl-hermes
