@@ -151,9 +151,11 @@ lib.mkIf enabled {
 
   systemd.user.timers.atuin-push = lib.mkIf uploadOnly {
     Unit.Description = "Periodic one-way atuin push";
+    # A wall-clock schedule re-arms after the user manager restarts;
+    # OnUnitActiveSec has no last run to count from and stays `elapsed`.
     Timer = {
       OnBootSec = "2min";
-      OnUnitActiveSec = "3min";
+      OnCalendar = "*:0/3";
       Persistent = true;
       Unit = "atuin-push.service";
     };
