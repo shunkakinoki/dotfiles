@@ -33,7 +33,9 @@ The endpoint automatically resolves from `TRACES_R2_ENDPOINT`, then
 `CLOUDFLARE_ACCOUNT_ID` (already in `agents/prd`), then `R2_ACCOUNT_ID`, then
 `OBJECTSTORE_ENDPOINT`. Every fleet host reads `agents/prd` via its provisioned
 `~/.config/agenix/agents-prd.env` `DOPPLER_TOKEN` (one API call per hourly run).
-When credentials are absent, the service exits `0` without modifying any local files.
+When credentials are absent, the service exits `0` without modifying any local
+files, unless the host has an `agents-prd.env` identity: there empty credentials
+fail the unit so a missing Doppler value shows as a failed service.
 
 ## Safety Guarantees
 
