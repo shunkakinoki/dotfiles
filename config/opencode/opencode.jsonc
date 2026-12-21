@@ -849,6 +849,60 @@
             }
           ]
         },
+        "mistral-5-nano": {
+          "name": "Mistral 5 Nano (via shunkakinoki's CLIProxy)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 262144
+          },
+          "cost": [
+            {
+              "input": 0.042,
+              "output": 0.12,
+              "cache": {
+                "read": 0.005,
+                "write": 0.042
+              }
+            }
+          ]
+        },
+        "mistral-5-flash": {
+          "name": "Mistral 5 Flash (via shunkakinoki's CLIProxy)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 262144
+          },
+          "cost": [
+            {
+              "input": 0.084,
+              "output": 0.24,
+              "cache": {
+                "read": 0.01,
+                "write": 0.084
+              }
+            }
+          ]
+        },
         "minimax-m3.1-flash-free": {
           "name": "MiniMax M3.1 Flash Free (via CLIProxy)",
           "compatibility": {
@@ -1750,6 +1804,60 @@
               "cache": {
                 "read": 0.0225,
                 "write": 0
+              }
+            }
+          ]
+        },
+        "mistral-5-nano": {
+          "name": "Mistral 5 Nano (via local CLIProxyAPI)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 262144
+          },
+          "cost": [
+            {
+              "input": 0.042,
+              "output": 0.12,
+              "cache": {
+                "read": 0.005,
+                "write": 0.042
+              }
+            }
+          ]
+        },
+        "mistral-5-flash": {
+          "name": "Mistral 5 Flash (via local CLIProxyAPI)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 262144
+          },
+          "cost": [
+            {
+              "input": 0.084,
+              "output": 0.24,
+              "cache": {
+                "read": 0.01,
+                "write": 0.084
               }
             }
           ]

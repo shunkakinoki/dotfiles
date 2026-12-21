@@ -44,5 +44,7 @@
   "glm-4-7-flash": "glm-4.7-flash",
   "deepseek-v3-2": "deepseek-v3.2",
   "qwen-3-6-27b": "qwen3.6-27b",
-  "palmyra-vision-7b": "palmyra-vision-7b"
+  "palmyra-vision-7b": "palmyra-vision-7b",
+  "mistral-5-nano": "mistral-5-nano",
+  "mistral-5-flash": "mistral-5-flash"
 }
