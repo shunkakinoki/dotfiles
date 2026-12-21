@@ -130,7 +130,7 @@
     },
     "gemma-4-31b": {
       "input_cost_per_million_tokens": 0.12,
-      "output_cost_per_million_tokens": 0.34,
+      "output_cost_per_million_tokens": 0.36,
       "cache_read_input_token_cost_per_million_tokens": 0.05,
       "cache_creation_input_token_cost_per_million_tokens": 0.12,
       "source": "https://api.surplusintelligence.ai/v1/models"

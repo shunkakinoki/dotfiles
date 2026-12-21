@@ -702,6 +702,8 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "gemma-4-26b-a4b-it"
         alias: "surplus-bulk"
+      - name: "gemma-4-31b"
+        alias: "surplus-bulk"
       - name: "gemma-4-e2b"
         alias: "surplus-bulk"
       - name: "openai-gpt-oss-20b"
@@ -746,6 +748,8 @@ openai-compatibility:
         alias: "qwen3-32b"
       - name: "gemma-4-26b-a4b-it"
         alias: "gemma-4-26b-a4b-it"
+      - name: "gemma-4-31b"
+        alias: "gemma-4-31b"
       - name: "gemma-4-e2b"
         alias: "gemma-4-e2b"
       - name: "openai-gpt-oss-20b"
@@ -888,8 +892,6 @@ openai-compatibility:
         alias: "glm-4.7-flash"
       - name: "gemma-4-31b-it"
         alias: "gemma-4-31b-it"
-      - name: "gemma-4-31b-it"
-        alias: "gemma-4-31b"
   # Uncooled /min98 step-down strictly for approved models whose agent-blended cost
   # (98% input at 50% cache read + 2% output) is <= $1.00 / 1B and 0%-cache
   # (98/2) cost is <= $1.50 / 1B. Transient dry 404s and 503 supply/seller

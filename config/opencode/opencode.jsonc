@@ -621,7 +621,31 @@
           "name": "Openai GPT Oss Safeguard 120b (via shunkakinoki's CLIProxy)"
         },
         "gemma-4-31b": {
-          "name": "Gemma 4 31b (via shunkakinoki's CLIProxy)"
+          "name": "Gemma 4 31b (via shunkakinoki's CLIProxy)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 256000,
+            "output": 128000
+          },
+          "cost": [
+            {
+              "input": 0.12,
+              "output": 0.36,
+              "cache": {
+                "read": 0.05,
+                "write": 0.12
+              }
+            }
+          ]
         },
         "gemma-4-31b-it": {
           "name": "Gemma 4 31b It (via shunkakinoki's CLIProxy)"
@@ -1502,7 +1526,31 @@
           "name": "Openai GPT Oss Safeguard 120b (via local CLIProxyAPI)"
         },
         "gemma-4-31b": {
-          "name": "Gemma 4 31b (via local CLIProxyAPI)"
+          "name": "Gemma 4 31b (via local CLIProxyAPI)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 256000,
+            "output": 128000
+          },
+          "cost": [
+            {
+              "input": 0.12,
+              "output": 0.36,
+              "cache": {
+                "read": 0.05,
+                "write": 0.12
+              }
+            }
+          ]
         },
         "gemma-4-31b-it": {
           "name": "Gemma 4 31b It (via local CLIProxyAPI)"
