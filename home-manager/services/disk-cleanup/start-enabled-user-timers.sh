@@ -6,8 +6,8 @@ if ! command -v "$systemctl_bin" >/dev/null 2>&1 && [ ! -x "$systemctl_bin" ]; t
   exit 0
 fi
 
-if ! units=$("$systemctl_bin" --user list-unit-files --type=timer --state=enabled --no-legend 2>&1); then
-  echo "Warning: could not list enabled user timers: $units" >&2
+if ! units=$("$systemctl_bin" --user list-unit-files --type=timer --state=enabled --no-legend 2>/dev/null); then
+  echo "Warning: could not list enabled user timers." >&2
   exit 0
 fi
 
