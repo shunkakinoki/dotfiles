@@ -79,6 +79,7 @@ with pkgs;
   grc
   gron
   pkgs.llm-agents.herdr
+  pkgs.llm-agents.herdr-core
   pkgs.llm-agents.muse-code
   hexyl
   htop
