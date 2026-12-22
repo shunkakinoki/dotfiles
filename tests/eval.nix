@@ -224,6 +224,8 @@ let
       assert !cfg.systemd.services.power-recorder-report.restartIfChanged;
       # Hibernate and hybrid sleep need disk swap.
       assert cfg.swapDevices == [ ];
+      # Unflushed refs come back empty after a power cut and block every fetch.
+      assert lib.elem "reference" (lib.splitString "," hm.programs.git.settings.core.fsync);
       assert cfg.services.logind.settings.Login.HandleLidSwitch == "suspend";
       assert cfg.services.upower.criticalPowerAction == "PowerOff";
       assert cfg.services.auto-cpufreq.settings.charger.scaling_max_freq == 3500000;

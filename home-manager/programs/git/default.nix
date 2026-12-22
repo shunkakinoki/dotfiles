@@ -1,4 +1,9 @@
-{ lib, pkgs, ... }:
+{
+  inputs,
+  lib,
+  pkgs,
+  ...
+}:
 let
   name = "Shun Kakinoki";
   email = "39187513+shunkakinoki@users.noreply.github.com";
@@ -45,6 +50,13 @@ in
           # multi-worktree hosts and failing systemd .path units with ENOSPC.
           # Keep enabled on macOS where FSEvents uses a single stream.
           fsmonitor = pkgs.stdenv.hostPlatform.isDarwin;
+        }
+        // lib.optionalAttrs (inputs.host.isMatic or false) {
+          # Git does not flush loose objects or refs by default, and matic loses
+          # power without warning. A ref the disk never received comes back as an
+          # empty file, and one empty ref makes every later fetch fail with
+          # "bad object".
+          fsync = "committed,reference";
         };
         feature = {
           manyFiles = true;
