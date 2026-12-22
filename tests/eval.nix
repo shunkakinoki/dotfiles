@@ -1040,7 +1040,7 @@ let
         assert cfg.home.file.".config/k3s/atuin-storage-guard.sh".executable;
         assert !cfg.programs.atuin.settings.auto_sync;
         assert cfg.programs.atuin.settings.sync.mode == "upload";
-        assert cfg.systemd.user.timers ? atuin-push;
+        assert cfg.systemd.user.timers.atuin-push.Timer.OnCalendar == "*:0/3";
         assert cfg.systemd.user.timers ? atuin-prune-foreign;
         assert activationPosition "linkGeneration" < activationPosition "authorizeFleetSsh";
         assert lib.hasInfix "/bin/ssh-keygen" cfg.home.activation.authorizeFleetSsh.data;
