@@ -699,6 +699,7 @@ let
         assert warmService.Service.WorkingDirectory == "/root";
         assert builtins.match ".*/bin/bash .*" (builtins.head warmService.Service.ExecStart) != null;
         assert warmService.Service.Nice == 10;
+        assert warmTimer.Unit.X-SwitchMethod == "keep-old";
         assert warmTimer.Timer.OnBootSec == "5min";
         assert warmTimer.Timer.OnUnitInactiveSec == "5min";
         assert warmTimer.Timer.RandomizedDelaySec == "2min";
@@ -759,6 +760,8 @@ let
         assert !(cfg.systemd.user.services ? ci-box-warm);
         assert !(cfg.systemd.user.services ? roborev);
         assert cfg.systemd.user.services.dotfiles-updater.Service.CPUWeight == 20;
+        assert cfg.systemd.user.timers.dotfiles-updater.Unit.X-SwitchMethod == "keep-old";
+        assert cfg.systemd.user.timers.kamino-nix-gc.Unit.X-SwitchMethod == "keep-old";
         assert activationPosition "checkKaminoIdentity" < activationPosition "writeBoundary";
         assert activationPosition "startKaminoUserManager" < activationPosition "reloadSystemd";
         assert
