@@ -717,7 +717,10 @@ let
         assert builtins.all (
           candidate:
           !(candidate.systemd.user.services ? herdr-server)
+          && !(candidate.home.activation ? installHerdrIntegrations)
+          && candidate.systemd.user.systemctlPath == "/usr/bin/systemctl"
           && lib.hasInfix " disabled" candidate.home.activation.startKaminoHerdrServer.data
+          && lib.hasInfix "start-enabled-user-timers.sh" candidate.home.activation.startKaminoHerdrServer.data
           && lib.hasInfix " disabled " candidate.home.activation.provisionKaminoT3Connect.data
           && !(candidate.systemd.user.timers ? t3-connect)
           && !(candidate.systemd.user.services ? t3-connect)
@@ -787,8 +790,11 @@ let
         # A fresh worker can come up with herdr-server enabled yet dead, so
         # activation must start it after the user manager is up.
         assert activationPosition "startKaminoUserManager" < activationPosition "startKaminoHerdrServer";
+        assert cfg.systemd.user.systemctlPath == "/usr/bin/systemctl";
+        assert cfg.home.activation ? installHerdrIntegrations;
         assert lib.hasInfix "start-herdr" cfg.home.activation.startKaminoHerdrServer.data;
         assert lib.hasInfix " enabled" cfg.home.activation.startKaminoHerdrServer.data;
+        assert lib.hasInfix "start-enabled-user-timers.sh" cfg.home.activation.startKaminoHerdrServer.data;
         assert lib.hasInfix "enable --now herdr-server.service" (
           builtins.readFile ../named-hosts/kamino/activate.sh
         );
@@ -854,6 +860,7 @@ let
           ];
         assert cfg.home.username == "root";
         assert cfg.home.homeDirectory == "/root";
+        assert cfg.systemd.user.systemctlPath == "/usr/bin/systemctl";
         assert cfg.age.identityPaths == [ "/root/.ssh/id_ed25519" ];
         assert !(cfg.systemd.user.services ? screenshot-clipboard);
         assert !(cfg.systemd.user.services ? code-syncer);

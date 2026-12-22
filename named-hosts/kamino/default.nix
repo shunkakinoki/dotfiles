@@ -149,6 +149,9 @@ inputs.home-manager.lib.homeManagerConfiguration {
         nix.enable = lib.mkForce false;
         nix.gc.automatic = lib.mkForce false;
         xdg.enable = true;
+        # The user manager is the distro systemd. Nix systemctl (260+) fails to
+        # reach Ubuntu's older user bus, so keep Home Manager on the host client.
+        systemd.user.systemctlPath = "/usr/bin/systemctl";
         systemd.user.startServices = true;
         xdg.configFile."kamino/name".text = "${name}\n";
         # Crabbox's rsync transport uses only its configured key (default
@@ -249,7 +252,7 @@ inputs.home-manager.lib.homeManagerConfiguration {
         # CI boxes still need the phase for its enabled-timer starts.
         home.activation.startKaminoHerdrServer = config.lib.dag.entryAfter [ "startKaminoUserManager" ] ''
           export XDG_RUNTIME_DIR=/run/user/0
-          $DRY_RUN_CMD ${pkgs.bash}/bin/bash ${./activate.sh} start-herdr ${pkgs.systemd}/bin/systemctl ${herdrMode}
+          $DRY_RUN_CMD ${pkgs.bash}/bin/bash ${./activate.sh} start-herdr ${config.systemd.user.systemctlPath} ${herdrMode} ${../../home-manager/services/disk-cleanup/start-enabled-user-timers.sh}
         '';
 
         # The profile path survives bash upgrades and garbage collection, unlike

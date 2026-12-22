@@ -123,6 +123,11 @@ home-manager.lib.homeManagerConfiguration {
         programs.home-manager.enable = true;
         xdg.enable = true;
 
+        # The user manager is the distro systemd. Nix systemctl (260+) fails to
+        # reach Ubuntu's older user bus, which breaks activation helpers like
+        # ensureT3Service and reloadSystemd.
+        systemd.user.systemctlPath = "/usr/bin/systemctl";
+
         # Each t3code agent runs in its own transient app-t3code-agents-<id>.slice;
         # this prefix drop-in caps every one so a runaway test suite is OOM-killed
         # inside its lane instead of dragging all of user.slice into reclaim.

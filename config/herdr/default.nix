@@ -1,11 +1,13 @@
 {
   config,
+  inputs ? { },
   pkgs,
   ...
 }:
 
 let
   installHerdrIntegrations = ./install-integrations.sh;
+  isCiBox = (inputs.host or { }).isCiBox or false;
 in
 {
   # Hooks and services must interrogate the same managed client. An explicit
@@ -21,7 +23,8 @@ in
   # Install Herdr's native integrations only after both harness configuration
   # owners have materialized their live files. The installer only updates hook
   # and plugin registration; it does not restart a running harness.
-  home.activation.installHerdrIntegrations =
+  # CI boxes disable Herdr and run no interactive harnesses.
+  home.activation.installHerdrIntegrations = pkgs.lib.mkIf (!isCiBox) (
     config.lib.dag.entryAfter
       [
         "codexConfig"
@@ -29,5 +32,6 @@ in
       ]
       ''
         $DRY_RUN_CMD ${pkgs.bash}/bin/bash "${installHerdrIntegrations}" "${pkgs.llm-agents.herdr}/bin/herdr"
-      '';
+      ''
+  );
 }

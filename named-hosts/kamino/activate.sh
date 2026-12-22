@@ -235,7 +235,10 @@ start-herdr)
       fi
     done
   fi
-  timer_helper="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../home-manager/services/disk-cleanup" && pwd)/start-enabled-user-timers.sh"
+  timer_helper="${4:-}"
+  if [ -z "$timer_helper" ]; then
+    timer_helper="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../home-manager/services/disk-cleanup" && pwd)/start-enabled-user-timers.sh"
+  fi
   bash "$timer_helper" "$systemctl_bin"
   if [ -n "${still_active:-}" ]; then
     echo "CI box agent units still active after stop:$still_active" >&2
