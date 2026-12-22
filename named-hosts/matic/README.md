@@ -16,7 +16,7 @@ sudo systemd-cryptenroll --tpm2-device=auto /dev/nvme0n1p2
 
 If the boot chain changes (firmware/kernel update), TPM2 will refuse and fall back to the passphrase. Re-enroll after booting with the passphrase.
 
-TRIM passes through the encryption, so the weekly `fstrim` can tell the SSD which
+TRIM passes through the encryption, so the daily `fstrim` can tell the SSD which
 blocks are free. The setting applies from the next boot; `DISC-MAX` for the
 `luks-…` device must not be `0B`:
 
@@ -59,7 +59,8 @@ journalctl -b -1 -e                                 # the previous boot's journa
 - **ABRUPT, high CPU temperature in the last samples:** heat or a power limit.
 - **ABRUPT, battery discharging while `ACAD.online=1`:** the charger cannot carry the load.
 - **ABRUPT, `event=stall` or missing samples before the end:** the disk stopped
-  answering. The machine looks off but is still running, and may recover.
+  answering. The machine looks off but is still running, and may recover. The
+  hardware watchdog resets it only when a freeze blocks systemd for 20 minutes.
 - **ABRUPT while asleep:** the host died in suspend.
 - **Reset reason reported, or crash dumps above 0:** a kernel panic, watchdog, or
   hardware error; dumps are in `/var/lib/systemd/pstore`.
@@ -75,6 +76,13 @@ within seconds:
 
 ```bash
 sudo sh -c 'ls /var/log/power-recorder/stall-*.log'
+```
+
+Each saved capture also adds a line to `samples-*.log`, which needs no root. It
+gives the freeze's length and the most requests seen at once in each place:
+
+```bash
+grep -h event=stall-capture /var/log/power-recorder/samples-*.log
 ```
 
 **A freeze that ends in a reset loses its capture, because it exists only in RAM.**

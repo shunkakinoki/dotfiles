@@ -192,8 +192,12 @@ import ../../hosts/nixos {
 
         # powertop auto-tune turns the NMI watchdog off, so hard lockups are
         # never detected in-kernel. The SP5100 TCO hardware timer resets the
-        # board when the kernel stops petting it.
-        systemd.settings.Manager.RuntimeWatchdogSec = "30s";
+        # board when systemd stops petting it. systemd also stops when it touches
+        # the disk during a freeze, and those have lasted almost ten minutes and
+        # then cleared, so a short timeout resets a host that would recover.
+        systemd.settings.Manager.RuntimeWatchdogSec = "20min";
+        # Agent checkouts rewrite the free space several times a week.
+        services.fstrim.interval = "daily";
 
         # Agent fleets push this host into kernel OOM kills; with no swap at
         # all, reclaim has nothing to fall back on but page cache thrash.

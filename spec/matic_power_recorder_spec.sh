@@ -204,13 +204,14 @@ frozen_disk() {
   thaw
   rm -f "$TEST_ROOT/frozen"
   for _ in $(seq 60); do
-    [ -z "$(find "$TEST_ROOT/log" -name 'stall-*.log')" ] || break
+    ! samples | grep -q event=stall-capture || break
     sleep 0.1
   done
   stop_sampler
   kill -TERM "$recorder"
   wait "$recorder"
   cat "$TEST_ROOT"/log/stall-*.log
+  samples | grep event=stall-capture
   echo "left in RAM: $(capture_count)"
 }
 It 'samples through a frozen disk and saves the capture after recovery'
@@ -225,6 +226,7 @@ The output should include 'requeue_list: seen=0.0s 00000000bbbbbbbb {.op=WRITE'
 The output should include 'hctx0/state: SCHED_RESTART'
 The output should include 'debugfs: read=5 empty=2 failed=0'
 The output should include 'event=recovered'
+The output should match pattern '*event=stall-capture seconds=* in_flight=1 busy_other=0 requeue_list=1 dispatch=0 rq_list=0*no_progress=*file=stall-*'
 The output should include 'left in RAM: 0'
 End
 

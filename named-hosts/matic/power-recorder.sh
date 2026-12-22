@@ -85,6 +85,40 @@ slept() {
   tail -q -n 3 "$DIR"/samples-*.log | tail -n 3 | grep -aq 'event=sleep'
 }
 
+# Captures hold kernel addresses and stay readable by root only, so their
+# conclusion goes in the samples: the most requests seen at once with the SSD
+# (in_flight), and in each kernel list.
+summarize_stall() {
+  awk '
+    function finish(place) {
+      for (place in now) if (now[place] > most[place]) most[place] = now[place]
+      delete now
+    }
+    /^== / { finish(); samples++; sub(/^t=[+]/, "", $4); seconds = $4 + 0 }
+    / no_progress=/ {
+      sub(/^no_progress=/, "", $2)
+      if ($2 + 0 > idle[$1]) idle[$1] = $2 + 0
+    }
+    /^[^ ]+: seen=/ {
+      n = split($1, part, "/")
+      place = part[n]
+      sub(/:$/, "", place)
+      if (place == "busy") place = /[.]state=in_flight/ ? "in_flight" : "busy_other"
+      else if (place ~ /_rq_list$/) place = "rq_list"
+      now[place]++
+    }
+    /^[^ ]+: shown=/ { truncated = " truncated" }
+    /timed out on the queue lock/ { locked = " queue_locked" }
+    END {
+      finish()
+      printf "event=stall-capture seconds=%.0f samples=%d", seconds, samples
+      n = split("in_flight busy_other requeue_list dispatch rq_list", order, " ")
+      for (i = 1; i <= n; i++) printf " %s=%d", order[i], most[order[i]]
+      for (d in idle) { name = d; sub(/:$/, "", name); printf " %s.no_progress=%.0fs", name, idle[d] }
+      print truncated locked
+    }' "$1"
+}
+
 # stall-sampler finishes a capture only after the disk has recovered. A failed
 # copy stays in RAM for the next pass, and must not end the recorder.
 save_stalls() {
@@ -94,6 +128,7 @@ save_stalls() {
     if cp -f "$capture" "$DIR/.stall.tmp" && sync "$DIR/.stall.tmp" &&
       mv -f "$DIR/.stall.tmp" "$DIR/$(basename "$capture")" && sync "$DIR"; then
       rm -f "$capture"
+      append "$(summarize_stall "$DIR/$(basename "$capture")") file=$(basename "$capture")"
     fi
   done
 }
