@@ -114,6 +114,16 @@ It 'does not wrap tailscale-up in an inline writeShellScript'
 When run bash -c "grep -E 'writeShellScript[[:space:]]+\"tailscale-up\"' '$MODULE' || true"
 The output should equal ''
 End
+
+It 'sets Restart=always on the system tailscaled unit so clean SIGTERM exits recover'
+When run bash -c "awk '/tailscaledServiceFile =/,/tailscaleUpServiceFile =/' '$MODULE' | grep -F 'Restart=always'"
+The output should include 'Restart=always'
+End
+
+It 'sets Restart = always on the user tailscaled unit'
+When run bash -c "awk '/systemd\.user\.services\.tailscaled =/,/systemd\.user\.services\.tailscale-up =/' '$MODULE' | grep -F 'Restart = \"always\";'"
+The output should include 'Restart = "always";'
+End
 End
 
 Describe 'home-manager/modules/tailscale/activate-up.sh'
