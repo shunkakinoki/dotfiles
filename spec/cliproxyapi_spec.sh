@@ -814,7 +814,7 @@ providers.fetch("openai-compatibility").each do |provider|
     id = model["alias"] || upstream
     abort "EOL NVIDIA google/gemma-4-31b-it route still present in #{name}" if upstream == "google/gemma-4-31b-it"
     abort "EOL glm-5.3-flash route still present in #{name}" if name != "boundless" && !(name.start_with?("surplus-bulk-untrusted") && id == "untrusted/glm-5.3-flash") && (upstream.include?("glm-5.3-flash") || id == "glm-5.3-flash")
-    abort "active provider #{name} must not target upstream deepseek-v4.1-flash" if !disabled_by_name[name] && upstream == "deepseek-v4.1-flash"
+    abort "active provider #{name} must not target upstream deepseek-v4.1-flash" if !disabled_by_name[name] && !(name.start_with?("surplus-bulk-untrusted") && id == "untrusted/deepseek-v4.1-flash") && upstream == "deepseek-v4.1-flash"
     abort "openrouter paid tier must not route openrouter/free: #{id}" if name == "openrouter" && upstream == "openrouter/free"
     free_by_tier[name] << id if free_tiers[name] == upstream
     next unless name.start_with?("surplus-bulk", "surplus-deepseek-bulk")
@@ -3061,11 +3061,11 @@ When run bash -c '
       end
     end
     min99_models = by_name.fetch("surplus-bulk-untrusted").fetch("models").each_with_object({}) { |m, h| h[m["alias"]] = m["name"] }
-    (%w[gpt-6-luna gpt-5.6-luna glm-5.3-flash] + bulks).uniq.each do |id|
+    (%w[gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1017 deepseek-v4.1-flash glm-5.3-flash] + bulks).uniq.each do |id|
       abort "missing untrusted/#{id} in surplus-bulk-untrusted" unless min99_models["untrusted/#{id}"] == id
     end
     min98_models = by_name.fetch("surplus-bulk-untrusted-min98").fetch("models").each_with_object({}) { |m, h| h[m["alias"]] = m["name"] }
-    %w[gpt-6-luna gpt-5.6-luna].each do |id|
+    %w[gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1017 deepseek-v4.1-flash].each do |id|
       abort "missing untrusted/#{id} in surplus-bulk-untrusted-min98" unless min98_models["untrusted/#{id}"] == id
     end
     # Trusted surplus-bulk stays isolated from gpt-6-luna, untrusted/* aliases, and untrusted keys
