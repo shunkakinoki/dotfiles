@@ -329,7 +329,10 @@ inputs.home-manager.lib.homeManagerConfiguration {
         };
 
         systemd.user.timers.kamino-nix-gc = {
-          Unit.Description = "Daily Kamino Nix garbage collection";
+          Unit = {
+            Description = "Daily Kamino Nix garbage collection";
+            X-SwitchMethod = "keep-old";
+          };
           Timer = {
             OnCalendar = "daily";
             RandomizedDelaySec = "1h";

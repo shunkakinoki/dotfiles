@@ -104,6 +104,9 @@ in
   systemd.user.timers.dotfiles-updater = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
     Unit = {
       Description = "Timer for dotfiles auto-updater";
+      # Keep the updater timer active across switches so a mid-switch failure
+      # can never leave automatic updates stopped.
+      X-SwitchMethod = "keep-old";
     };
     Timer = {
       OnCalendar = "*-*-* 00/3:00:00";

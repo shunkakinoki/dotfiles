@@ -33,6 +33,7 @@ lib.mkIf enabled {
   systemd.user.timers.ci-box-warm = {
     Unit = {
       Description = "Warm the CI box Turbo cache after origin/main moves";
+      X-SwitchMethod = "keep-old";
     };
     Timer = {
       OnBootSec = "5min";
