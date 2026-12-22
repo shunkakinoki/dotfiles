@@ -206,6 +206,21 @@
       "platformAutomerge": true
     },
     {
+      "description": "Tokscale fixes are tracked upstream and needed fleet-wide as soon as they ship, so skip the release-age quarantine and keep it out of the shared npm group where an unrelated failing update would hold it back",
+      "matchManagers": [
+        "bun",
+        "npm"
+      ],
+      "matchPackageNames": [
+        "tokscale"
+      ],
+      "groupName": "Tokscale",
+      "groupSlug": "tokscale",
+      "minimumReleaseAge": "0 days",
+      "automerge": true,
+      "platformAutomerge": true
+    },
+    {
       "description": "Patched packages require a manual patch port and clean-install verification",
       "matchManagers": [
         "bun",
