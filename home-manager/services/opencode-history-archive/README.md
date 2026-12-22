@@ -51,7 +51,9 @@ fail the unit so a missing Doppler value shows as a failed service.
 - **Pi / Codex / Claude `.jsonl` sessions**: archived once idle
   `>= HARNESS_SESSION_MIN_AGE_HOURS` (default `24h`, deduplicated via local
   manifest) and pruned locally only once older than `HARNESS_PRUNE_MIN_AGE_DAYS`
-  (default `14d`), verified in R2 via `head-object`, and confirmed unheld.
+  (default `14d`), verified by size against a bucket listing, and confirmed
+  unheld. Each harness uploads up to `HARNESS_ARCHIVE_MAX_FILES` (default `250`)
+  sessions per run as one batch.
 - **Codex thread databases**: expired threads are exported and verified in R2
   before pruning. Active threads and projection offsets are retained. Retention
   defaults to 14 days, and vacuuming requires free-space and holder checks.

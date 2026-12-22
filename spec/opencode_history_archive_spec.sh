@@ -75,12 +75,12 @@ if [ "${args[0]:-}" = "s3api" ] && [ "${args[1]:-}" = "list-objects-v2" ]; then
     esac
   done
   cd "${store}/objects/${bucket}"
-  for obj in "${prefix}"*; do
+  while IFS= read -r obj; do
     [ -f "$obj" ] || continue
     size="$(stat -c '%s' "$obj" 2>/dev/null || stat -f '%z' "$obj")"
     [ "$(basename "$obj")" != "${MOCK_TRUNCATED_OBJECT:-}" ] || size=1
     printf '%s\t%s\n' "$size" "$obj"
-  done
+  done < <(find "$(dirname "${prefix}x")" -type f 2>/dev/null)
   exit 0
 fi
 
@@ -527,6 +527,46 @@ The stderr should include 'harness-history-archive: host=testhost bucket=traces 
 The path "${codex_root}/2024/01/02/old-codex.jsonl" should not be exist
 The path "${pi_root}/proj-a/nested/deep.jsonl" should be file
 Assert sh -c "count=\$(find '${pi_root}/proj-a' -maxdepth 1 -type f -name 'old-*.jsonl' | wc -l); [ \"\$count\" -eq 1 ]"
+End
+
+It 'uploads a harness batch with one aws call and keeps sessions whose uploaded size differs'
+export TRACES_R2_ACCESS_KEY_ID='test-key'
+export TRACES_R2_SECRET_ACCESS_KEY='test-secret'
+export TRACES_R2_ENDPOINT='https://mock.r2.invalid'
+export MOCK_TRUNCATED_OBJECT='bad.jsonl.zst'
+pi_root="${TEST_ROOT}/pi/sessions"
+mkdir -p "${pi_root}/proj-a" "${pi_root}/proj-b"
+for name in proj-a/one proj-a/bad proj-b/two; do
+  printf '{"type":"turn","text":"%s"}\n' "$name" >"${pi_root}/${name}.jsonl"
+  touch -t 202401050000 "${pi_root}/${name}.jsonl"
+done
+export HARNESS_HISTORY_SPECS="pi:${pi_root}"
+
+When run bash "$SCRIPT"
+The status should be success
+The stderr should include 'archived=2 pruned=2 cached=0 skipped_recent=0 skipped_held=0 failed=1'
+The stderr should include 'upload/verify failed for pi/proj-a/bad.jsonl'
+The path "${pi_root}/proj-a/bad.jsonl" should be file
+The path "${pi_root}/proj-b" should not be exist
+The contents of file "${STATE_DIR}/jsonl-uploaded.tsv" should not include 'bad.jsonl'
+Assert [ "$(grep -c ' s3 cp ' "${MOCK_R2}/aws.log")" -eq 1 ]
+End
+
+It 'keeps every session when the harness upload fails'
+export TRACES_R2_ACCESS_KEY_ID='test-key'
+export TRACES_R2_SECRET_ACCESS_KEY='test-secret'
+export TRACES_R2_ENDPOINT='https://mock.r2.invalid'
+export MOCK_FAIL_UPLOAD=1
+pi_root="${TEST_ROOT}/pi/sessions"
+mkdir -p "${pi_root}/proj-a"
+printf '{"type":"turn"}\n' >"${pi_root}/proj-a/one.jsonl"
+touch -t 202401050000 "${pi_root}/proj-a/one.jsonl"
+export HARNESS_HISTORY_SPECS="pi:${pi_root}"
+
+When run bash "$SCRIPT"
+The status should be success
+The stderr should include 'archived=0 pruned=0 cached=0 skipped_recent=0 skipped_held=0 failed=1'
+The path "${pi_root}/proj-a/one.jsonl" should be file
 End
 
 It 'archives fx v1/v2 session transcripts to R2, prunes expired session logs, and retains v2/index.jsonl'

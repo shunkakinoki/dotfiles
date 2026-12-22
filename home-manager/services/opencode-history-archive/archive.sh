@@ -473,6 +473,70 @@ is_prunable_harness_file() {
   return 0
 }
 
+# Uploads one harness's staged sessions with one aws process, checks them and the
+# sessions already uploaded against one listing, and prunes the expired ones.
+# Works on the variables of archive_jsonl_harnesses.
+flush_harness_batch() {
+  [ "${#batch_file[@]}" -gt 0 ] || return 0
+  local prefix="${HARNESS_PREFIX}/${HOST_NAME}/${harness}"
+  local listing="${STAGE_DIR}/harness-listing.tsv"
+  local remote_sizes="${STAGE_DIR}/harness-remote-sizes.txt"
+  local -a prune_queue=()
+  local i file rel remote_size staged
+
+  if [ -d "$harness_stage" ]; then
+    # A partial failure still leaves the files that did arrive to be verified.
+    aws --endpoint-url "$ENDPOINT" s3 cp --recursive --no-progress \
+      "$harness_stage" "s3://${BUCKET}/${prefix}" >/dev/null || true
+  fi
+  aws --endpoint-url "$ENDPOINT" s3api list-objects-v2 \
+    --bucket "$BUCKET" \
+    --prefix "${prefix}/" \
+    --query 'Contents[].[Size, Key]' \
+    --output text >"$listing" 2>/dev/null || true
+
+  # One size per batch entry, blank when the bucket does not hold it.
+  printf '%s\n' "${batch_rel[@]}" |
+    awk -F'\t' -v prefix="${prefix}/" '
+      FILENAME != "-" { size[$2] = $1; next }
+      { print size[prefix $0 ".zst"] }' "$listing" - >"$remote_sizes"
+
+  i=0
+  while IFS= read -r remote_size; do
+    file="${batch_file[$i]}"
+    rel="${batch_rel[$i]}"
+    if [ -n "${batch_record[$i]}" ]; then
+      staged="${harness_stage}/${rel}.zst"
+      if [ "$remote_size" = "$(file_size_bytes "$staged")" ]; then
+        record_manifest_entry "$manifest" "${batch_record[$i]}"
+        archived=$((archived + 1))
+      else
+        echo "warn: upload/verify failed for ${harness}/${rel}; keeping local copy" >&2
+        failed=$((failed + 1))
+        remote_size=""
+      fi
+    fi
+    if [ "$HARNESS_PRUNE_LOCAL" = "1" ] && [ "${remote_size:-0}" -gt 0 ] &&
+      [ "${batch_mtime[$i]}" -le "$prune_cutoff" ] && is_prunable_harness_file "$harness" "$file"; then
+      prune_queue+=("$file")
+    fi
+    i=$((i + 1))
+  done <"$remote_sizes"
+  rm -rf "$harness_stage"
+
+  [ "${#prune_queue[@]}" -gt 0 ] || return 0
+  build_open_paths_snapshot "$root_dir" "$open_after"
+  for file in "${prune_queue[@]}"; do
+    if is_path_held "$file" "$open_after"; then
+      skipped_held=$((skipped_held + 1))
+    else
+      rm -f "$file"
+      remove_empty_parents "$(dirname "$file")" "$root_dir"
+      pruned=$((pruned + 1))
+    fi
+  done
+}
+
 archive_jsonl_harnesses() {
   local now_epoch archive_cutoff prune_cutoff
   now_epoch="$(date -u '+%s')"
@@ -505,9 +569,11 @@ archive_jsonl_harnesses() {
     fi
     find_args+=(-type f -name '*.jsonl' -print0)
 
-    local -a prune_queue=()
+    local harness_stage="${STAGE_DIR}/harness"
+    # Parallel arrays; an empty record marks a file uploaded by an earlier run.
+    local -a batch_file=() batch_rel=() batch_record=() batch_mtime=()
     local harness_work=0
-    local file rel mtime size record s3_key dst_zst remote_size
+    local file rel mtime size record dst_zst
     while IFS= read -r -d '' file; do
       if [ "$harness_work" -ge "$HARNESS_MAX_FILES" ]; then
         break
@@ -530,57 +596,37 @@ archive_jsonl_harnesses() {
 
       size="$(file_size_bytes "$file" 2>/dev/null || echo 0)"
       rel="${file#"${root_dir}/"}"
-      s3_key="${HARNESS_PREFIX}/${HOST_NAME}/${harness}/${rel}.zst"
+      # The batch is matched to the bucket line by line.
+      case "$rel" in *$'\n'*) continue ;; esac
       record="${harness}/${rel}"$'\t'"${mtime}"$'\t'"${size}"
 
-      local verified_remote=0
       if manifest_has_entry "$manifest" "$record"; then
         skipped_cached=$((skipped_cached + 1))
         if [ "$HARNESS_PRUNE_LOCAL" = "1" ] && [ "$mtime" -le "$prune_cutoff" ]; then
           harness_work=$((harness_work + 1))
-          remote_size="$(s3_head_size "$s3_key")"
-          if [ -n "$remote_size" ] && [ "$remote_size" != "0" ] && [ "$remote_size" != "None" ]; then
-            verified_remote=1
-          fi
+          batch_file+=("$file")
+          batch_rel+=("$rel")
+          batch_record+=("")
+          batch_mtime+=("$mtime")
         fi
-      else
-        dst_zst="${STAGE_DIR}/session.jsonl.zst"
-        rm -f "$dst_zst"
-        if ! zstd -q -3 -o "$dst_zst" "$file" 2>/dev/null; then
-          failed=$((failed + 1))
-          rm -f "$dst_zst"
-          continue
-        fi
-        if ! s3_upload_and_verify "$dst_zst" "$s3_key"; then
-          echo "warn: upload/verify failed for ${harness}/${rel}; keeping local copy" >&2
-          failed=$((failed + 1))
-          rm -f "$dst_zst"
-          continue
-        fi
-        rm -f "$dst_zst"
-        record_manifest_entry "$manifest" "$record"
-        archived=$((archived + 1))
-        harness_work=$((harness_work + 1))
-        verified_remote=1
+        continue
       fi
 
-      if [ "$HARNESS_PRUNE_LOCAL" = "1" ] && [ "$verified_remote" -eq 1 ] && [ "$mtime" -le "$prune_cutoff" ] && is_prunable_harness_file "$harness" "$file"; then
-        prune_queue+=("$file")
+      dst_zst="${harness_stage}/${rel}.zst"
+      mkdir -p "$(dirname "$dst_zst")"
+      if ! zstd -q -3 -o "$dst_zst" "$file" 2>/dev/null; then
+        failed=$((failed + 1))
+        rm -f "$dst_zst"
+        continue
       fi
+      harness_work=$((harness_work + 1))
+      batch_file+=("$file")
+      batch_rel+=("$rel")
+      batch_record+=("$record")
+      batch_mtime+=("$mtime")
     done < <(find "${find_args[@]}" 2>/dev/null)
 
-    if [ "${#prune_queue[@]}" -gt 0 ]; then
-      build_open_paths_snapshot "$root_dir" "$open_after"
-      for file in "${prune_queue[@]}"; do
-        if is_path_held "$file" "$open_after"; then
-          skipped_held=$((skipped_held + 1))
-        else
-          rm -f "$file"
-          remove_empty_parents "$(dirname "$file")" "$root_dir"
-          pruned=$((pruned + 1))
-        fi
-      done
-    fi
+    flush_harness_batch
   done
 
   echo "harness-history-archive: host=${HOST_NAME} bucket=${BUCKET} archived=${archived} pruned=${pruned} cached=${skipped_cached} skipped_recent=${skipped_recent} skipped_held=${skipped_held} failed=${failed}" >&2
