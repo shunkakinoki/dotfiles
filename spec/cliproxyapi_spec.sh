@@ -169,6 +169,39 @@ The output should include 'if (line == "# api-keys:")'
 The output should include 'line = "api-keys:"'
 End
 
+render_client_keys() {
+  bash -c '
+    source <(sed -n "/^render_secret_placeholders() {/,/^}/p" "$1" | sed "s|@awk@|awk|g")
+    CLIPROXY_API_KEY="$2" CLIPROXY_API_KEY_PREVIOUS="$3" render_secret_placeholders <"$4"
+  ' _ "$SCRIPT" "$1" "$2" "$TEMP_HOME/.cli-proxy-api/config.template.yaml"
+}
+
+It 'accepts the previous client key next to the current one during a rotation'
+When call render_client_keys new-key old-key
+The output should include 'api-keys:
+  - "new-key"
+  - "old-key"
+debug: true'
+End
+
+It 'lists one client key when the previous key is unset or unchanged'
+unset_and_unchanged() {
+  render_client_keys new-key ""
+  render_client_keys new-key new-key
+}
+When call unset_and_unchanged
+The output should equal 'port: 8317
+# API keys for client authentication (optional - leave commented for open access)
+api-keys:
+  - "new-key"
+debug: true
+port: 8317
+# API keys for client authentication (optional - leave commented for open access)
+api-keys:
+  - "new-key"
+debug: true'
+End
+
 It 'keeps api-keys commented when CLIPROXY_API_KEY is empty'
 # Create test script that simulates the render with an empty key
 cat >"$TEMP_HOME/test_linux_empty_apikey.sh" <<'EOF'

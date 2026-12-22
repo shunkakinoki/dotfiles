@@ -435,6 +435,20 @@ make services                         # macOS: restart the launchd agent
 grep -c 'api-key: ""' ~/.cli-proxy-api/config.yaml   # empty keys left in the render
 ```
 
+### Rotating the client key
+
+`CLIPROXY_API_KEY` is the key every client sends. The proxy and its clients load
+it at different times, so a rotation needs a window in which both keys work:
+
+1. In Doppler `dotfiles/prd`, set `CLIPROXY_API_KEY_PREVIOUS` to the current key
+   and `CLIPROXY_API_KEY` to the new one.
+2. Run `make doppler-sync` on each proxy host. The proxy then accepts both keys.
+   An edit to `config.yaml` alone is lost at the next render.
+3. Update every client, including deployments that keep their own copy of the
+   key. Restart processes that loaded the old key.
+4. When no client uses the old key, delete `CLIPROXY_API_KEY_PREVIOUS` and run
+   `make doppler-sync` on each proxy host again.
+
 ### Host-local model removals
 
 Some upstreams cannot answer on a particular host, for example because the host

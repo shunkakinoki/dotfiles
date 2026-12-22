@@ -577,6 +577,7 @@ render_secret_placeholders() {
     COMMANDCODE_API_KEY="${COMMANDCODE_API_KEY:-}" \
     AMP_UPSTREAM_API_KEY="${AMP_UPSTREAM_API_KEY:-}" \
     CLIPROXY_API_KEY="${CLIPROXY_API_KEY:-}" \
+    CLIPROXY_API_KEY_PREVIOUS="${CLIPROXY_API_KEY_PREVIOUS:-}" \
     @awk@ '
       function clean(s) {
         gsub(/[\r\n]/, "", s)
@@ -670,6 +671,7 @@ render_secret_placeholders() {
         keys[++n] = "__COMMANDCODE_API_KEY__";          vals[n] = clean(ENVIRON["COMMANDCODE_API_KEY"])
         keys[++n] = "__AMP_UPSTREAM_API_KEY__";         vals[n] = clean(ENVIRON["AMP_UPSTREAM_API_KEY"])
         client_key = clean(ENVIRON["CLIPROXY_API_KEY"])
+        previous_client_key = clean(ENVIRON["CLIPROXY_API_KEY_PREVIOUS"])
       }
       {
         line = $0
@@ -678,6 +680,9 @@ render_secret_placeholders() {
             line = "api-keys:"
           } else if (line == "#   - \"__CLIPROXY_API_KEY__\"") {
             line = "  - \"" client_key "\""
+            if (previous_client_key != "" && previous_client_key != client_key) {
+              line = line "\n  - \"" previous_client_key "\""
+            }
           }
         }
         for (i = 1; i <= n; i++) {
