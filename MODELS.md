@@ -175,8 +175,12 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
    `no_healthy_trusted_sellers`) and catch-all `404` as `action: "continue"`
    (avoiding CLIProxyAPI's hardcoded 12h `case 404` lockout during brief
    discount dips; permanent `model_not_found`/`does not exist`/`unknown model`/
-   `Invalid model` `404`s still cool down) and `429` as `action: "continue"` on
-   `surplus-bulk*` so rate-limit dips never lock out healthy models, and bound
+   `Invalid model` `404`s still cool down), `429` as `action: "continue"` on
+   trusted `surplus-bulk*` tiers so rate-limit dips never lock out healthy
+   models, and `429` as `action: "continue-and-cooldown"` on opt-in
+   `surplus-bulk-untrusted*` tiers so a rate-limited key cools down instead of
+   being re-selected under sticky session affinity and amplifying `429` bursts,
+   and bound
    total active Surplus routes per concrete model to **`<= 3`** (with **`0`**
    uncooled active Surplus bulk routes). `spec/cliproxyapi_spec.sh` enforces
    these bounds.
@@ -203,7 +207,12 @@ unaffected, keeping transient `404` supply errors (`minimum_discount_not_met`,
 `no_healthy_sellers`, `no_healthy_trusted_sellers`), `429`, and generic
 `500`/`502`/`503`/`504` as `action: "continue"` (avoiding 12h `404` lockouts);
 `surplus-bulk-fallback` (`qwen3-235b-a22b-2507`) remains disabled while its
-`/min99/v1` sellers are dry. Active `free` providers
+`/min99/v1` sellers are dry. Opt-in `surplus-bulk-untrusted`,
+`surplus-bulk-untrusted-min98`, and `surplus-bulk-untrusted-min97` keep the same
+`503` supply cooldown rules while mapping `429` to
+`action: "continue-and-cooldown"` so a saturated key cools down (honouring
+`Retry-After` with a 10s floor, or 1s exponential backoff) and sheds load to
+healthy sibling keys instead of amplifying `429` bursts. Active `free` providers
 (`openrouter-free-3`, `openrouter-free-fallback`, `nvidia-free` through
 `nvidia-free-5`) likewise set `disable-cooling: true` with `429`/`502`/`503`/`504`
 (plus `500`/`529` on `nvidia-free` through `nvidia-free-5` and

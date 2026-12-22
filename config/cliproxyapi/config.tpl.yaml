@@ -1124,7 +1124,7 @@ openai-compatibility:
         action: "continue-and-cooldown"
       - status: 429
         match-regexr: [".*"]
-        action: "continue"
+        action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
@@ -1200,7 +1200,7 @@ openai-compatibility:
         action: "continue-and-cooldown"
       - status: 429
         match-regexr: [".*"]
-        action: "continue"
+        action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"
@@ -1276,7 +1276,7 @@ openai-compatibility:
         action: "continue-and-cooldown"
       - status: 429
         match-regexr: [".*"]
-        action: "continue"
+        action: "continue-and-cooldown"
       - status: 500
         match:
           - "secret_masking_failed"

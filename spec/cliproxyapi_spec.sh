@@ -2005,7 +2005,7 @@ supply_cooldown_503_matches = {
     next unless name.start_with?("surplus")
     rules = provider.fetch("request-scoped-errors")
     cool = "continue-and-cooldown"
-    rate_limit_429_action = name.start_with?("surplus-bulk") ? "continue" : cool
+    rate_limit_429_action = trusted_bulk_tiers.include?(name) ? "continue" : cool
     expected = [[400, "request_rejected", "continue"], [400, "Organization has been restricted", "continue"],
                 [402, nil, cool], [403, "model_not_in_key_scope", cool],
                 [404, "model_not_found", cool], [404, "does not exist", cool],
@@ -3050,7 +3050,7 @@ When run bash -c '
       abort "#{name}: unexpected api-key-entries: #{p["api-key-entries"].inspect}" unless p["api-key-entries"] == expected_keys
       abort "#{name}: expected disable-cooling: false" unless p["disable-cooling"] == false
       rules = p.fetch("request-scoped-errors")
-      { 404 => "continue", 429 => "continue" }.each do |st, expected_action|
+      { 404 => "continue", 429 => "continue-and-cooldown" }.each do |st, expected_action|
         ok = rules.any? { |r| r["status"] == st && Array(r["match-regexr"]).include?(".*") && r["action"] == expected_action }
         abort "#{name}: expected #{expected_action} on #{st}" unless ok
       end
