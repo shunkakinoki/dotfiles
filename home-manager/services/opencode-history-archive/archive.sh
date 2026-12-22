@@ -10,7 +10,7 @@
 #   and NEVER pruned locally.
 # - Per-pass OpenCode DBs (`opencode-pass-*.db`) ignore SQLite's ephemeral
 #   `.db-shm` mtime, skip live-held DBs, and prune locally ONLY after `s3 cp`,
-#   `s3api head-object` byte-length parity, and a post-upload holder re-check.
+#   byte-length parity in a bucket listing, and a post-upload holder re-check.
 # - JSONL session histories (`pi`, `codex`, `codex-t3`, `claude`, `claude-t3`,
 #   `claude-cliproxy`, `fx`) are archived once idle >= 24h (with a local manifest so
 #   unchanged files are not re-uploaded) and pruned locally ONLY once older
@@ -283,21 +283,59 @@ archive_main_databases() {
   fi
 }
 
-# Prunes prune_queue and adds to the pruned and skipped_held counters of
-# archive_pass_databases.
-prune_pass_queue() {
-  [ "${#prune_queue[@]}" -gt 0 ] || return 0
-  local queued
-  build_open_paths_snapshot "$OPENCODE_DATA_DIR" "$open_after"
-  for queued in "${prune_queue[@]}"; do
-    if is_db_held "$queued" "$open_after"; then
-      skipped_held=$((skipped_held + 1))
+# Uploads the staged batch with one aws process, verifies it with one listing per
+# day directory, and prunes what the bucket holds at the right size. Starting aws
+# costs seconds of CPU, so doing it for every file cannot keep up with a busy
+# host. Works on pass_batch and the counters of archive_pass_databases.
+flush_pass_batch() {
+  [ "${#pass_batch[@]}" -gt 0 ] || return 0
+  local listing="${STAGE_DIR}/pass-listing.tsv"
+  local pass_prefix="${OPENCODE_PREFIX}/${HOST_NAME}/pass"
+  local db rel day size
+  local -a verified=()
+
+  # A partial failure still leaves the files that did arrive to be verified.
+  aws --endpoint-url "$ENDPOINT" s3 cp --recursive --no-progress \
+    "$pass_stage" "s3://${BUCKET}/${pass_prefix}" >/dev/null || true
+
+  : >"$listing"
+  while IFS= read -r day; do
+    aws --endpoint-url "$ENDPOINT" s3api list-objects-v2 \
+      --bucket "$BUCKET" \
+      --prefix "${pass_prefix}/${day}/" \
+      --query 'Contents[].[Size, Key]' \
+      --output text >>"$listing" 2>/dev/null || true
+  done < <(for rel in "${pass_batch_rel[@]}"; do dirname "$rel"; done | sort -u)
+
+  local i
+  for i in "${!pass_batch[@]}"; do
+    db="${pass_batch[$i]}"
+    rel="${pass_batch_rel[$i]}"
+    size="$(file_size_bytes "${pass_stage}/${rel}")"
+    if grep -Fxq "${size}"$'\t'"${pass_prefix}/${rel}" "$listing"; then
+      archived=$((archived + 1))
+      verified+=("$db")
     else
-      rm -f "${queued}-wal" "${queued}-shm" "$queued"
-      pruned=$((pruned + 1))
+      echo "warn: upload/verify failed for $(basename "$db"); keeping local copy" >&2
+      failed=$((failed + 1))
     fi
   done
-  prune_queue=()
+
+  if [ "$OPENCODE_PRUNE_LOCAL" = "1" ] && [ "${#verified[@]}" -gt 0 ]; then
+    build_open_paths_snapshot "$OPENCODE_DATA_DIR" "$open_after"
+    for db in "${verified[@]}"; do
+      if is_db_held "$db" "$open_after"; then
+        skipped_held=$((skipped_held + 1))
+      else
+        rm -f "${db}-wal" "${db}-shm" "$db"
+        pruned=$((pruned + 1))
+      fi
+    done
+  fi
+
+  rm -rf "$pass_stage"
+  pass_batch=()
+  pass_batch_rel=()
 }
 
 archive_pass_databases() {
@@ -311,12 +349,13 @@ archive_pass_databases() {
   build_open_paths_snapshot "$OPENCODE_DATA_DIR" "$open_before"
 
   local archived=0 pruned=0 skipped_recent=0 skipped_held=0 failed=0
-  local -a prune_queue=()
-  local db base mtime wal_mtime effective_mtime date_path dst_zst s3_key
+  local pass_stage="${STAGE_DIR}/pass"
+  local -a pass_batch=() pass_batch_rel=()
+  local db base mtime wal_mtime effective_mtime rel dst_zst
 
   shopt -s nullglob
   for db in "${OPENCODE_DATA_DIR}"/opencode-pass-*.db; do
-    if [ "$archived" -ge "$OPENCODE_MAX_FILES" ]; then
+    if [ "$((archived + ${#pass_batch[@]}))" -ge "$OPENCODE_MAX_FILES" ]; then
       break
     fi
 
@@ -346,9 +385,9 @@ archive_pass_databases() {
     fi
 
     base="$(basename "$db")"
-    date_path="$(epoch_to_date_path "$effective_mtime")"
-    dst_zst="${STAGE_DIR}/${base}.zst"
-    s3_key="${OPENCODE_PREFIX}/${HOST_NAME}/pass/${date_path}/${base}.zst"
+    rel="$(epoch_to_date_path "$effective_mtime")/${base}.zst"
+    dst_zst="${pass_stage}/${rel}"
+    mkdir -p "$(dirname "$dst_zst")"
 
     if ! snapshot_and_compress_sqlite "$db" "$dst_zst"; then
       failed=$((failed + 1))
@@ -356,27 +395,16 @@ archive_pass_databases() {
       continue
     fi
 
-    if ! s3_upload_and_verify "$dst_zst" "$s3_key"; then
-      echo "warn: upload/verify failed for ${base}; keeping local copy" >&2
-      failed=$((failed + 1))
-      rm -f "$dst_zst"
-      continue
-    fi
-
-    rm -f "$dst_zst"
-    archived=$((archived + 1))
-
-    if [ "$OPENCODE_PRUNE_LOCAL" = "1" ]; then
-      prune_queue+=("$db")
-      # A run that hits the service timeout keeps the progress it made instead
-      # of uploading the same files again next hour.
-      if [ "${#prune_queue[@]}" -ge "$OPENCODE_PRUNE_BATCH" ]; then
-        prune_pass_queue
-      fi
+    pass_batch+=("$db")
+    pass_batch_rel+=("$rel")
+    # Each finished batch is pruned at once, so a run that hits the service
+    # timeout keeps its progress.
+    if [ "${#pass_batch[@]}" -ge "$OPENCODE_PASS_BATCH" ]; then
+      flush_pass_batch
     fi
   done
   shopt -u nullglob
-  prune_pass_queue
+  flush_pass_batch
 
   echo "opencode-history-archive: host=${HOST_NAME} bucket=${BUCKET} archived=${archived} pruned=${pruned} skipped_recent=${skipped_recent} skipped_held=${skipped_held} failed=${failed}" >&2
 }
@@ -649,7 +677,7 @@ main() {
   PASS_MIN_AGE_HOURS="${OPENCODE_PASS_MIN_AGE_HOURS:-24}"
   OPENCODE_MAX_FILES="${OPENCODE_ARCHIVE_MAX_FILES:-500}"
   OPENCODE_PRUNE_LOCAL="${OPENCODE_ARCHIVE_PRUNE_LOCAL:-1}"
-  OPENCODE_PRUNE_BATCH="${OPENCODE_ARCHIVE_PRUNE_BATCH:-25}"
+  OPENCODE_PASS_BATCH="${OPENCODE_ARCHIVE_PASS_BATCH:-100}"
 
   HARNESS_SESSION_MIN_AGE_HOURS="${HARNESS_SESSION_MIN_AGE_HOURS:-24}"
   HARNESS_PRUNE_MIN_AGE_DAYS="${HARNESS_PRUNE_MIN_AGE_DAYS:-14}"
