@@ -40,11 +40,13 @@ fail the unit so a missing Doppler value shows as a failed service.
 ## Safety Guarantees
 
 - **OpenCode main DBs** (`opencode.db`, `opencode-v2.db`, `opencode-stable.db`):
-  daily online `sqlite3 .backup` snapshot, never pruned locally.
+  daily online `sqlite3 .backup` of one pinned read snapshot, never pruned
+  locally.
 - **OpenCode per-pass DBs** (`opencode-pass-*.db`): archived & pruned once idle
   `>= OPENCODE_PASS_MIN_AGE_HOURS` (default `24h`, ignoring `.db-shm` mtime),
   only after `s3 cp`, `s3api head-object` `ContentLength` check, and a post-upload
-  live-holder check.
+  live-holder check. Pruning runs every `OPENCODE_ARCHIVE_PRUNE_BATCH` uploads
+  (default `25`), so a timed-out run keeps its progress.
 - **Pi / Codex / Claude `.jsonl` sessions**: archived once idle
   `>= HARNESS_SESSION_MIN_AGE_HOURS` (default `24h`, deduplicated via local
   manifest) and pruned locally only once older than `HARNESS_PRUNE_MIN_AGE_DAYS`

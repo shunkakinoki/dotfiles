@@ -182,6 +182,18 @@ s3_upload_and_verify() {
   [ -n "$remote_bytes" ] && [ "$remote_bytes" = "$expected_bytes" ]
 }
 
+# `.backup` copies in small steps and starts over whenever another process
+# commits in between, so a busy database is rewritten to disk without end. An
+# open read transaction pins one snapshot, and the copy runs once.
+backup_sqlite() {
+  local src_db="$1"
+  local dst_db="$2"
+  local timeout_ms="$3"
+  sqlite3 "$src_db" ".timeout ${timeout_ms}" \
+    "BEGIN; SELECT count(*) FROM sqlite_master;" \
+    ".backup '${dst_db}'" >/dev/null 2>&1
+}
+
 snapshot_and_compress_sqlite() {
   local src_db="$1"
   local dst_zst="$2"
@@ -190,7 +202,7 @@ snapshot_and_compress_sqlite() {
 
   # Online SQLite backup merges any pending WAL frames cleanly into one file
   # without mutating the source database.
-  if ! sqlite3 "$src_db" ".timeout 5000" ".backup '${stage_db}'" 2>/dev/null; then
+  if ! backup_sqlite "$src_db" "$stage_db" 5000; then
     rm -f "$stage_db"
     return 1
   fi
@@ -271,6 +283,23 @@ archive_main_databases() {
   fi
 }
 
+# Prunes prune_queue and adds to the pruned and skipped_held counters of
+# archive_pass_databases.
+prune_pass_queue() {
+  [ "${#prune_queue[@]}" -gt 0 ] || return 0
+  local queued
+  build_open_paths_snapshot "$OPENCODE_DATA_DIR" "$open_after"
+  for queued in "${prune_queue[@]}"; do
+    if is_db_held "$queued" "$open_after"; then
+      skipped_held=$((skipped_held + 1))
+    else
+      rm -f "${queued}-wal" "${queued}-shm" "$queued"
+      pruned=$((pruned + 1))
+    fi
+  done
+  prune_queue=()
+}
+
 archive_pass_databases() {
   [ -d "$OPENCODE_DATA_DIR" ] || return 0
   local now_epoch cutoff_epoch
@@ -339,21 +368,15 @@ archive_pass_databases() {
 
     if [ "$OPENCODE_PRUNE_LOCAL" = "1" ]; then
       prune_queue+=("$db")
+      # A run that hits the service timeout keeps the progress it made instead
+      # of uploading the same files again next hour.
+      if [ "${#prune_queue[@]}" -ge "$OPENCODE_PRUNE_BATCH" ]; then
+        prune_pass_queue
+      fi
     fi
   done
   shopt -u nullglob
-
-  if [ "${#prune_queue[@]}" -gt 0 ]; then
-    build_open_paths_snapshot "$OPENCODE_DATA_DIR" "$open_after"
-    for db in "${prune_queue[@]}"; do
-      if is_db_held "$db" "$open_after"; then
-        skipped_held=$((skipped_held + 1))
-      else
-        rm -f "${db}-wal" "${db}-shm" "$db"
-        pruned=$((pruned + 1))
-      fi
-    done
-  fi
+  prune_pass_queue
 
   echo "opencode-history-archive: host=${HOST_NAME} bucket=${BUCKET} archived=${archived} pruned=${pruned} skipped_recent=${skipped_recent} skipped_held=${skipped_held} failed=${failed}" >&2
 }
@@ -553,7 +576,7 @@ archive_and_prune_codex_thread_history() {
       local export_db="${STAGE_DIR}/${label}-thread-history-export.sqlite"
       local export_zst="${export_db}.zst"
       local ids="${STAGE_DIR}/${label}-expired-ids.txt"
-      sqlite3 "$db" ".timeout 20000" ".backup '${export_db}'" >/dev/null
+      backup_sqlite "$db" "$export_db" 20000
       sqlite3 "$export_db" "SELECT thread_id FROM thread_items GROUP BY thread_id HAVING MAX(created_at_ms) < ${cutoff_ms};" >"$ids"
       local has_realtime=0
       if sqlite3 "$db" "SELECT 1 FROM sqlite_master WHERE type='table' AND name='thread_realtime_items';" 2>/dev/null | grep -qx 1; then has_realtime=1; fi
@@ -626,6 +649,7 @@ main() {
   PASS_MIN_AGE_HOURS="${OPENCODE_PASS_MIN_AGE_HOURS:-24}"
   OPENCODE_MAX_FILES="${OPENCODE_ARCHIVE_MAX_FILES:-500}"
   OPENCODE_PRUNE_LOCAL="${OPENCODE_ARCHIVE_PRUNE_LOCAL:-1}"
+  OPENCODE_PRUNE_BATCH="${OPENCODE_ARCHIVE_PRUNE_BATCH:-25}"
 
   HARNESS_SESSION_MIN_AGE_HOURS="${HARNESS_SESSION_MIN_AGE_HOURS:-24}"
   HARNESS_PRUNE_MIN_AGE_DAYS="${HARNESS_PRUNE_MIN_AGE_DAYS:-14}"
@@ -664,6 +688,8 @@ main() {
 
   STAGE_ROOT="${OPENCODE_ARCHIVE_STAGE_DIR:-${TMPDIR:-${XDG_CACHE_HOME:-${HOME}/.cache}/opencode-history-archive}}"
   [ -d "$STAGE_ROOT" ] || mkdir -p "$STAGE_ROOT"
+  # A power cut skips the exit trap and leaves the copied databases behind.
+  find "$STAGE_ROOT" -maxdepth 1 -type d -name 'opencode-archive.*' -mtime +0 -exec rm -rf {} +
   STAGE_DIR="$(mktemp -d "${STAGE_ROOT}/opencode-archive.XXXXXX")"
 
   archive_main_databases
