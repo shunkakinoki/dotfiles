@@ -35,6 +35,30 @@ sudo nixos-rebuild boot --flake .#matic --impure && sudo reboot
 
 ---
 
+## Diagnosing an abrupt stop
+
+`power-recorder` samples temperatures, load, I/O stalls, charger state, and
+battery draw every 10 seconds and syncs each sample to disk. On every boot it
+appends a verdict on the previous one to `stops.log`:
+
+```bash
+sudo tail -n 40 /var/log/power-recorder/stops.log   # clean or ABRUPT, last sample, SSD counters
+sudo tail /var/log/power-recorder/samples-*.log     # the run-up to the stop
+journalctl -b -1 -e                                 # the previous boot's journal
+```
+
+- **Clean:** something asked for the shutdown; the previous boot's journal names it.
+- **ABRUPT, high CPU temperature in the last samples:** heat or a power limit.
+- **ABRUPT, battery discharging while `ACAD.online=1`:** the charger cannot carry the load.
+- **ABRUPT while asleep:** the host died in suspend.
+- **Reset reason reported, or crash dumps above 0:** a kernel panic, watchdog, or
+  hardware error; dumps are in `/var/lib/systemd/pstore`.
+
+The host has no disk swap, so hibernate and hybrid sleep are unavailable: the
+lid suspends on battery, and a nearly empty battery shuts the host down.
+
+---
+
 ## GNOME Keyring Auto-Unlock via TPM2
 
 The system unlocks the GNOME Keyring automatically at login — including when using fingerprint auth — by storing the keyring password as a `systemd-creds` credential encrypted with the machine's TPM2 + host key. The credential can only be decrypted on this machine.

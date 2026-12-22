@@ -214,6 +214,19 @@ let
         ];
       assert lib.hasInfix "tailscale set" cfg.system.activationScripts.tailscalePreferences.text;
       assert cfg.systemd.slices.user.sliceConfig.MemoryMax == "80%";
+      # An abrupt stop is only explainable if earlier boots stay in the journal.
+      assert !cfg.systemd.sockets.systemd-journald-audit.enable;
+      assert cfg.services.journald.settings.Journal.Storage == "persistent";
+      assert lib.all (rule: !lib.hasInfix "execve" rule || lib.hasInfix "-F euid=0" rule) (
+        cfg.security.audit.rules
+      );
+      assert lib.elem "multi-user.target" cfg.systemd.services.power-recorder.wantedBy;
+      assert !cfg.systemd.services.power-recorder-report.restartIfChanged;
+      # Hibernate and hybrid sleep need disk swap.
+      assert cfg.swapDevices == [ ];
+      assert cfg.services.logind.settings.Login.HandleLidSwitch == "suspend";
+      assert cfg.services.upower.criticalPowerAction == "PowerOff";
+      assert cfg.services.auto-cpufreq.settings.charger.scaling_max_freq == 3500000;
       assert cfg.nix.gc.automatic;
       assert cfg.nix.gc.options == "--delete-older-than 7d";
       assert cfg.virtualisation.docker.daemon.settings.ip == "127.0.0.1";
