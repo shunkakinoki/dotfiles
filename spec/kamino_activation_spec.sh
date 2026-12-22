@@ -222,6 +222,24 @@ The status should be success
 The contents of file "$TEST_ROOT/commands" should equal $'systemctl --user daemon-reload\nsystemctl --user enable --now herdr-server.service\nsystemctl --user list-unit-files --type=timer --state=enabled --no-legend\nsystemctl --user start -- disk-cleanup.timer\nsystemctl --user start -- dotfiles-updater.timer'
 End
 
+It 'runs an explicit timer helper path even when activate.sh is copied standalone'
+mkdir -p "$TEST_ROOT/standalone"
+cp -f "$SCRIPT" "$TEST_ROOT/standalone/activate.sh"
+cat >"$TEST_ROOT/bin/systemctl" <<'EOF'
+#!/usr/bin/env bash
+printf 'systemctl %s\n' "$*" >>"$COMMAND_LOG"
+case "$*" in
+  *'list-unit-files --type=timer --state=enabled --no-legend')
+    printf 'dotfiles-updater.timer enabled enabled\n'
+    ;;
+esac
+EOF
+chmod +x "$TEST_ROOT/bin/systemctl"
+When run env PATH="$TEST_ROOT/bin:/usr/bin:/bin" COMMAND_LOG="$TEST_ROOT/commands" bash "$TEST_ROOT/standalone/activate.sh" start-herdr "$TEST_ROOT/bin/systemctl" enabled "$PWD/home-manager/services/disk-cleanup/start-enabled-user-timers.sh"
+The status should be success
+The contents of file "$TEST_ROOT/commands" should include 'systemctl --user start -- dotfiles-updater.timer'
+End
+
 It 'keeps starting remaining user timers when one start fails'
 cat >"$TEST_ROOT/bin/systemctl" <<'EOF'
 #!/usr/bin/env bash
