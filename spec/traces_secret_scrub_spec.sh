@@ -611,6 +611,85 @@ The status should be failure
 The file "$STAMP" should not be exist
 End
 
+stamp_epoch() {
+  stat -c '%Y' "$1" 2>/dev/null || stat -f '%m' "$1"
+}
+
+# Three traces, three, two and one hours old, each swept as its own batch.
+setup_ordered_traces() {
+  MOCK_BIN="$TEMP_HOME/mock-bin"
+  REAL_RG="$(command -v rg)"
+  SESSIONS="$TEMP_HOME/.pi/agent/sessions/proj"
+  STAMP="$TEMP_HOME/state/trace-secret-scrub/last-sweep.stamp"
+  mkdir -p "$MOCK_BIN" "$SESSIONS"
+  for name in first second third; do
+    printf '{"out":"%s%s"}\n' 'sk-or-v1-' "${name}ordered1234567890abcdefgh" >"$SESSIONS/$name.jsonl"
+  done
+  perl -e '
+    my ($dir) = @ARGV;
+    my $now = time();
+    my %age = (first => 10800, second => 7200, third => 3600);
+    utime($now - $age{$_}, $now - $age{$_}, "$dir/$_.jsonl") or exit 1 for keys %age;
+  ' "$SESSIONS"
+  FIRST_EPOCH="$(stamp_epoch "$SESSIONS/first.jsonl")"
+}
+
+It 'keeps the progress of finished batches when a later file fails, and still scrubs the rest'
+setup_ordered_traces
+cat >"$MOCK_BIN/rg" <<EOF
+#!/usr/bin/env bash
+case "\$*" in *second.jsonl*) exit 2 ;; esac
+exec "$REAL_RG" "\$@"
+EOF
+chmod +x "$MOCK_BIN/rg"
+When run env HOME="$TEMP_HOME" PATH="$MOCK_BIN:$PATH" TRACES_SCRUB_BATCH_BYTES=1 bash "$SCRUB_SCRIPT" --since-stamp "$STAMP"
+The status should be failure
+The value "$(stamp_epoch "$STAMP")" should equal "$((FIRST_EPOCH - 1))"
+The contents of file "$SESSIONS/first.jsonl" should include '[REDACTED:openrouter-key]'
+The contents of file "$SESSIONS/second.jsonl" should include 'secondordered1234567890abcdefgh'
+The contents of file "$SESSIONS/third.jsonl" should include '[REDACTED:openrouter-key]'
+End
+
+It 'stops on SIGTERM with its progress saved and no temporary files left'
+setup_ordered_traces
+cat >"$MOCK_BIN/rg" <<EOF
+#!/usr/bin/env bash
+case "\$*" in *second.jsonl*) : >"$TEMP_HOME/reached-second"; sleep 1 ;; esac
+exec "$REAL_RG" "\$@"
+EOF
+chmod +x "$MOCK_BIN/rg"
+terminate_mid_sweep() {
+  HOME="$TEMP_HOME" PATH="$MOCK_BIN:$PATH" TRACES_SCRUB_BATCH_BYTES=1 bash "$SCRUB_SCRIPT" --since-stamp "$STAMP" &
+  local pid=$! tries=0
+  while [ ! -e "$TEMP_HOME/reached-second" ] && [ "$tries" -lt 100 ]; do
+    sleep 0.1
+    tries=$((tries + 1))
+  done
+  kill -TERM "$pid"
+  wait "$pid"
+}
+When call terminate_mid_sweep
+The status should equal 143
+The value "$(stamp_epoch "$STAMP")" should equal "$((FIRST_EPOCH - 1))"
+The contents of file "$SESSIONS/third.jsonl" should include 'thirdordered1234567890abcdefgh'
+The value "$(ls -A "$(dirname "$STAMP")")" should equal 'last-sweep.stamp'
+End
+
+It 'commits the stamp when a listed file is deleted before it is scanned'
+setup_ordered_traces
+cat >"$MOCK_BIN/rg" <<EOF
+#!/usr/bin/env bash
+rm -f "$SESSIONS/second.jsonl"
+exec "$REAL_RG" "\$@"
+EOF
+chmod +x "$MOCK_BIN/rg"
+When run env HOME="$TEMP_HOME" PATH="$MOCK_BIN:$PATH" bash "$SCRUB_SCRIPT" --since-stamp "$STAMP"
+The status should be success
+The value "$(($(stamp_epoch "$STAMP") > FIRST_EPOCH + 3600))" should equal 1
+The contents of file "$SESSIONS/first.jsonl" should include '[REDACTED:openrouter-key]'
+The contents of file "$SESSIONS/third.jsonl" should include '[REDACTED:openrouter-key]'
+End
+
 It 'fails explicit --all when rg exits with an error'
 MOCK_BIN="$TEMP_HOME/mock-bin"
 mkdir -p "$MOCK_BIN" "$TEMP_HOME/.pi/agent/sessions/proj"
