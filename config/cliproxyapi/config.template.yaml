@@ -1420,6 +1420,12 @@ openai-compatibility:
         action: "continue"
     api-key-entries: __SURPLUS_UNTRUSTED_API_KEY_ENTRIES__
     models:
+      - name: "gpt-6-luna"
+        alias: "untrusted/gpt-6-luna"
+        force-mapping: true
+      - name: "gpt-5.6-luna"
+        alias: "untrusted/gpt-5.6-luna"
+        force-mapping: true
       - name: "glm-5.3-flash"
         alias: "untrusted/glm-5.3-flash"
         force-mapping: true

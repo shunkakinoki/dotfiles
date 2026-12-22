@@ -317,18 +317,24 @@ for src in "${!TEMPLATES[@]}"; do
       else
         eligible="$(
           printf '%s
-' "$untrusted_min99_models" | jq -R -r --slurpfile pricing "$CUSTOM_PRICING" --argjson min_pct "$min_pct" '
+' "$untrusted_min99_models" | jq -R -r --slurpfile pricing "$CUSTOM_PRICING" --slurpfile core "$MODELS" --argjson min_pct "$min_pct" '
             select(length > 0) as $id |
-            ($pricing[0].models[$id] // empty) as $r |
-            select($r != null) |
-            ((100 - $min_pct) * 10) as $scale |
-            ($r.input_cost_per_million_tokens | tonumber) as $in |
-            ($r.output_cost_per_million_tokens | tonumber) as $out |
-            (($r.cache_read_input_token_cost_per_million_tokens // $r.input_cost_per_million_tokens) | tonumber) as $cr |
-            ((((0.98 * (0.5 * $in + 0.5 * $cr)) + (0.02 * $out)) * $scale) <= 1.0000001) as $ok_blended |
-            ((((0.98 * $in) + (0.02 * $out)) * $scale) <= 1.5000001) as $ok_zero_cache |
-            select($ok_blended and $ok_zero_cache) |
-            $id
+            ($core[0]["gpt-luna"] // "") as $gpt_luna |
+            (($min_pct == 98) and ($id == $gpt_luna or $id == "gpt-5.6-luna")) as $luna_min98_fallback |
+            ($pricing[0].models[$id] // null) as $r |
+            if $luna_min98_fallback then
+              $id
+            else
+              select($r != null) |
+              ((100 - $min_pct) * 10) as $scale |
+              ($r.input_cost_per_million_tokens | tonumber) as $in |
+              ($r.output_cost_per_million_tokens | tonumber) as $out |
+              (($r.cache_read_input_token_cost_per_million_tokens // $r.input_cost_per_million_tokens) | tonumber) as $cr |
+              ((((0.98 * (0.5 * $in + 0.5 * $cr)) + (0.02 * $out)) * $scale) <= 1.0000001) as $ok_blended |
+              ((((0.98 * $in) + (0.02 * $out)) * $scale) <= 1.5000001) as $ok_zero_cache |
+              select($ok_blended and $ok_zero_cache) |
+              $id
+            end
           '
         )"
       fi

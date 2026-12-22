@@ -17,6 +17,7 @@ DEFAULT_MANAGEMENT_URL="@management_url@"
 SURPLUS_MARKETS_URL="${CLIPROXY_SURPLUS_MARKETS_URL:-https://api.surplusintelligence.ai/api/markets}"
 PRIMARY_PROVIDER_NAME="surplus-bulk"
 UNTRUSTED_PROVIDER_NAME="surplus-bulk-untrusted"
+UNTRUSTED_MIN98_PROVIDER_NAME="surplus-bulk-untrusted-min98"
 COOLED_SUFFIX="-cooled"
 POOL_ALIAS="surplus-bulk"
 # provider_name:min_discount_pct:floor_price_multiplier
@@ -256,6 +257,27 @@ eligible_untrusted_models() {
   ' <<<"$markets"
 }
 
+eligible_untrusted_min98_models() {
+  local markets="$1"
+  "$JQ" -c '
+    (if type == "object" then .markets else . end) // []
+    | [
+        .[]
+        | select((.model // "") != "")
+        | select((.best_live_discount_pct // .best_discount_pct // .best_offer_discount_pct // .best_trusted_offer_discount_pct // 0) >= 98)
+        | select((.healthy_sellers // .healthy_seller_count // 0) >= 20)
+        | (.best_input_per_1m // 999999) as $best_in
+        | (.best_output_per_1m // 999999) as $best_out
+        | (.best_cache_read_per_1m // $best_in) as $best_cr
+        | select((0.98 * (0.90 * $best_cr + 0.10 * $best_in) + 0.02 * $best_out) <= 1000)
+        | select((0.98 * $best_in + 0.02 * $best_out) <= 1500)
+        | select((.model // "") == "palmyra-vision-7b" or ((.model // "") | test("(image|video|t2v|i2v|vision|\\bvl\\b|uncensored|embed|tts|asr|audio|speech|whisper|realtime|e2ee|thinking-only|flux|dall-e|sora|veo|midjourney|moderation|rerank|transcribe)"; "i") | not))
+        | .model
+      ]
+    | unique
+  ' <<<"$markets"
+}
+
 ensure_untrusted_payload_filter() {
   local tmp_file
   [ -f "$CLIPROXY_CONFIG_FILE" ] || return 0
@@ -293,11 +315,11 @@ ensure_untrusted_payload_filter() {
   fi
 }
 
-sync_untrusted_provider() {
-  local markets="$1" compat="$2"
-  local provider eligible eligible_count missing missing_count patch_body
+sync_untrusted_tier() {
+  local provider_name="$1" eligible="$2" compat="$3"
+  local provider eligible_count missing missing_count patch_body
 
-  provider="$("$JQ" -c --arg name "$UNTRUSTED_PROVIDER_NAME" \
+  provider="$("$JQ" -c --arg name "$provider_name" \
     'first(.["openai-compatibility"][]? | select(.name == $name)) // empty' <<<"$compat")"
   if [ -z "$provider" ]; then
     return 0
@@ -305,10 +327,9 @@ sync_untrusted_provider() {
 
   ensure_untrusted_payload_filter
 
-  eligible="$(eligible_untrusted_models "$markets")"
   eligible_count="$("$JQ" -r 'length' <<<"$eligible")"
   if [ "$DRY_RUN" = "1" ]; then
-    echo "Eligible untrusted Surplus models for ${UNTRUSTED_PROVIDER_NAME} (${eligible_count}):"
+    echo "Eligible untrusted Surplus models for ${provider_name} (${eligible_count}):"
     "$JQ" -r '.[] | "  - \(.)"' <<<"$eligible"
   fi
 
@@ -320,18 +341,18 @@ sync_untrusted_provider() {
 
   if [ "$missing_count" -eq 0 ]; then
     if [ "$eligible_count" -gt 0 ]; then
-      echo "All ${eligible_count} eligible untrusted Surplus models are already advertised in ${UNTRUSTED_PROVIDER_NAME}."
+      echo "All ${eligible_count} eligible untrusted Surplus models are already advertised in ${provider_name}."
     fi
     return 0
   fi
 
   if [ "$DRY_RUN" = "1" ]; then
-    echo "Dry run: would add ${missing_count} untrusted model(s) to ${UNTRUSTED_PROVIDER_NAME}:"
+    echo "Dry run: would add ${missing_count} untrusted model(s) to ${provider_name}:"
     "$JQ" -r '.[] | "  + untrusted/\(.)"' <<<"$missing"
     return 0
   fi
 
-  patch_body="$("$JQ" -nc --arg name "$UNTRUSTED_PROVIDER_NAME" \
+  patch_body="$("$JQ" -nc --arg name "$provider_name" \
     --argjson provider "$provider" --argjson missing "$missing" '
     ($provider | .models = (
       (.models // [])
@@ -341,7 +362,18 @@ sync_untrusted_provider() {
   ')"
 
   management PATCH /openai-compatibility "$patch_body" >/dev/null
-  echo "Added ${missing_count} untrusted Surplus model(s) to ${UNTRUSTED_PROVIDER_NAME}: $("$JQ" -r 'join(", ")' <<<"$missing")"
+  echo "Added ${missing_count} untrusted Surplus model(s) to ${provider_name}: $("$JQ" -r 'join(", ")' <<<"$missing")"
+}
+
+sync_untrusted_provider() {
+  local markets="$1" compat="$2"
+  local eligible eligible_min98
+
+  eligible="$(eligible_untrusted_models "$markets")"
+  sync_untrusted_tier "$UNTRUSTED_PROVIDER_NAME" "$eligible" "$compat"
+
+  eligible_min98="$(eligible_untrusted_min98_models "$markets")"
+  sync_untrusted_tier "$UNTRUSTED_MIN98_PROVIDER_NAME" "$eligible_min98" "$compat"
 }
 
 sync_pi_models_json() {

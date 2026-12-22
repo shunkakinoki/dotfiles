@@ -53,6 +53,15 @@ case "$url" in
   {"model":"qwen3-liquid-new","best_trusted_offer_discount_pct":99.5,"healthy_seller_count":90,"best_input_per_1m":100,"best_output_per_1m":200,"direct_input_per_1m":20000,"direct_output_per_1m":40000,"providers":[{"provider":"groq","trusted":true,"best_discount_pct":99.5,"healthy_seller_count":40}]}
 ]}
 JSON
+  elif [ "${FAKE_UNTRUSTED_MIN98_SCENARIO:-0}" = "1" ]; then
+    cat <<'JSON'
+{"markets":[
+  {"model":"openai-gpt-oss-120b","best_live_discount_pct":99.9,"best_trusted_offer_discount_pct":99.9,"healthy_seller_count":200,"best_input_per_1m":60,"best_output_per_1m":240,"direct_input_per_1m":35000,"direct_output_per_1m":100000},
+  {"model":"gpt-6-luna","best_live_discount_pct":98.88,"best_trusted_offer_discount_pct":0,"healthy_seller_count":45,"best_cache_read_per_1m":112,"best_input_per_1m":1120,"best_output_per_1m":5600,"direct_input_per_1m":100000,"direct_output_per_1m":500000},
+  {"model":"glm-5.3-flash","best_live_discount_pct":97.5,"best_trusted_offer_discount_pct":0,"healthy_seller_count":25,"best_cache_read_per_1m":13,"best_input_per_1m":65,"best_output_per_1m":217,"direct_input_per_1m":65000,"direct_output_per_1m":217000},
+  {"model":"expensive-zero-cache","best_live_discount_pct":98.5,"best_trusted_offer_discount_pct":0,"healthy_seller_count":40,"best_cache_read_per_1m":50,"best_input_per_1m":1600,"best_output_per_1m":2000}
+]}
+JSON
   elif [ "${FAKE_UNTRUSTED_SCENARIO:-0}" = "1" ]; then
     cat <<'JSON'
 {"markets":[
@@ -184,6 +193,22 @@ JSON
   ]},
   {"name":"surplus-bulk-min97","base-url":"https://api.surplusintelligence.ai/min97/v1","models":[]},
   {"name":"surplus-bulk-min96","base-url":"https://api.surplusintelligence.ai/min96/v1","models":[]}
+]}
+JSON
+  elif [ "${FAKE_UNTRUSTED_MIN98_SCENARIO:-0}" = "1" ]; then
+    cat <<'JSON'
+{"openai-compatibility":[
+  {"name":"surplus-bulk","base-url":"https://api.surplusintelligence.ai/min99/v1","models":[
+    {"name":"openai-gpt-oss-120b","alias":"surplus-bulk"},
+    {"name":"openai-gpt-oss-120b","alias":"openai-gpt-oss-120b"}
+  ]},
+  {"name":"surplus-bulk-untrusted","base-url":"https://api.surplusintelligence.ai/min99/v1","models":[
+    {"name":"openai-gpt-oss-120b","alias":"untrusted/openai-gpt-oss-120b","force-mapping":true},
+    {"name":"gpt-6-luna","alias":"untrusted/gpt-6-luna","force-mapping":true}
+  ]},
+  {"name":"surplus-bulk-untrusted-min98","base-url":"https://api.surplusintelligence.ai/min98/v1","models":[
+    {"name":"openai-gpt-oss-120b","alias":"untrusted/openai-gpt-oss-120b","force-mapping":true}
+  ]}
 ]}
 JSON
   elif [ "${FAKE_UNTRUSTED_SCENARIO:-0}" = "1" ]; then
@@ -498,5 +523,30 @@ The output should include '+ untrusted/gpt-6-luna'
 The output should include '+ untrusted/glm-5.3-flash'
 The output should include 'config_untouched=true'
 The contents of file "$CURL_LOG" should not include 'PATCH '
+End
+
+It 'syncs surplus-bulk-untrusted-min98 for >=98% models passing <= $1/1B blended and <= $1.50/1B 0%-cache'
+When run bash -c '
+  mkdir -p "$1/.cli-proxy-api"
+  cat >"$1/.cli-proxy-api/config.yaml" <<YAML
+payload:
+  filter:
+    - models:
+        - name: "untrusted/*"
+          protocol: "openai"
+      params:
+        - "prompt_cache_key"
+YAML
+  FAKE_UNTRUSTED_MIN98_SCENARIO=1 HOME="$1" bash "$1/sync-surplus-models.sh" || exit 1
+  min98_patch=$(grep "^BODY .*\"name\":\"surplus-bulk-untrusted-min98\"" "$CURL_LOG" | sed "s/^BODY //")
+  echo "has_gpt6=$(printf "%s" "$min98_patch" | jq -r "[.value.models[] | select(.name == \"gpt-6-luna\" and .alias == \"untrusted/gpt-6-luna\" and .[\"force-mapping\"] == true)] | length")"
+  echo "has_glm53=$(printf "%s" "$min98_patch" | jq -r "[.value.models[].name] | index(\"glm-5.3-flash\") != null")"
+  echo "has_expensive=$(printf "%s" "$min98_patch" | jq -r "[.value.models[].name] | index(\"expensive-zero-cache\") != null")"
+' _ "$TEMP_SYNC"
+The status should be success
+The output should include 'Added 1 untrusted Surplus model(s) to surplus-bulk-untrusted-min98: gpt-6-luna'
+The output should include 'has_gpt6=1'
+The output should include 'has_glm53=false'
+The output should include 'has_expensive=false'
 End
 End
