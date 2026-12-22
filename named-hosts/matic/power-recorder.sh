@@ -3,6 +3,7 @@
 # nothing in the journal, can still be explained on the next boot.
 #   run          append one sample per interval until stopped
 #                and mark any sample the disk held up as a stall
+#                and save the captures stall-sampler left in RAM
 #   event NAME   append a marker, such as "sleep"
 #   report       describe how the previous boot ended in stops.log
 set -euo pipefail
@@ -10,6 +11,8 @@ set -euo pipefail
 DIR="${POWER_RECORDER_DIR:-/var/log/power-recorder}"
 INTERVAL="${POWER_RECORDER_INTERVAL:-10}"
 KEEP_DAYS="${POWER_RECORDER_KEEP_DAYS:-30}"
+KEEP_STALLS="${POWER_RECORDER_KEEP_STALLS:-100}"
+RUN_DIR="${POWER_RECORDER_RUN_DIR:-/run/power-recorder}"
 SYS="${POWER_RECORDER_SYS:-/sys}"
 PROC="${POWER_RECORDER_PROC:-/proc}"
 NVME_DEVICE="${POWER_RECORDER_NVME:-/dev/nvme0}"
@@ -82,10 +85,35 @@ slept() {
   tail -q -n 3 "$DIR"/samples-*.log | tail -n 3 | grep -aq 'event=sleep'
 }
 
+# stall-sampler finishes a capture only after the disk has recovered. A failed
+# copy stays in RAM for the next pass, and must not end the recorder.
+save_stalls() {
+  local capture
+  for capture in "$RUN_DIR"/stall-*.log; do
+    [ -e "$capture" ] || continue
+    if cp -f "$capture" "$DIR/.stall.tmp" && sync "$DIR/.stall.tmp" &&
+      mv -f "$DIR/.stall.tmp" "$DIR/$(basename "$capture")" && sync "$DIR"; then
+      rm -f "$capture"
+    fi
+  done
+}
+
+# Names sort by time. The count limit bounds disk use if stalls are frequent.
+prune_stalls() {
+  local oldest saved
+  oldest="$DIR/stall-$(date -u -d "-$KEEP_DAYS days" +%Y%m%dT%H%M%SZ).log"
+  saved=("$DIR"/stall-*.log)
+  while [ -e "${saved[0]:-}" ] &&
+    { [ "${#saved[@]}" -gt "$KEEP_STALLS" ] || [[ $oldest > ${saved[0]} ]]; }; do
+    rm -f "${saved[0]}"
+    saved=("${saved[@]:1}")
+  done
+}
+
 run() {
   # Restarting this unit is not a shutdown, so only mark one systemd is running.
   trap '[ "$(systemctl is-system-running 2>/dev/null || true)" != stopping ] || append "event=clean-stop"; exit 0' TERM INT
-  local begun now
+  local begun now second
   begun="$(date +%s)"
   while true; do
     append "$(sample)"
@@ -97,9 +125,15 @@ run() {
     fi
     begun="$now"
     find "$DIR" -name 'samples-*.log' -mtime "+$KEEP_DAYS" -delete
-    # An interruptible wait lets the trap run before systemd's stop timeout.
-    sleep "$INTERVAL" &
-    wait $! || true
+    prune_stalls || true
+    # A reset can follow a stall within seconds, so do not leave a capture in
+    # RAM until the next sample.
+    for ((second = 0; second < INTERVAL; second++)); do
+      save_stalls || true
+      # An interruptible wait lets the trap run before systemd's stop timeout.
+      sleep 1 &
+      wait $! || true
+    done
   done
 }
 

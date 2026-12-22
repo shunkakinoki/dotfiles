@@ -15,3 +15,8 @@ implementation uses a protocol that is safer to keep explicit:
 
 These exceptions are covered by the Python CI lane; new repository-only
 tooling should be implemented and tested in shell or Nix instead.
+
+## Intentional C exception
+
+The Matic stall sampler must keep running while the disk is frozen, so it locks
+its memory and starts no other program. A shell cannot do either.

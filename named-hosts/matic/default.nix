@@ -93,6 +93,11 @@ import ../../hosts/nixos {
           ];
           text = builtins.readFile ./power-recorder.sh;
         };
+
+        stallSampler = pkgs.runCommandCC "stall-sampler" { meta.mainProgram = "stall-sampler"; } ''
+          mkdir -p $out/bin
+          $CC -O2 -Wall -Wextra -Werror ${./stall-sampler.c} -o $out/bin/stall-sampler
+        '';
       in
       {
         # Reasonix's enforced Linux shell sandbox requires bubblewrap. Keep it
@@ -373,6 +378,22 @@ import ../../hosts/nixos {
             Restart = "always";
             RestartSec = "10s";
             # Keep sampling while agents saturate the host.
+            CPUWeight = 1000;
+            OOMScoreAdjust = -900;
+          };
+        };
+        # Keeps watching block-layer state in RAM while the disk, and so the
+        # recorder above, is frozen. The recorder saves its captures afterwards.
+        systemd.services.power-recorder-stalls = {
+          description = "Capture block-layer state while the disk is stalled";
+          wantedBy = [ "multi-user.target" ];
+          serviceConfig = {
+            ExecStart = lib.getExe stallSampler;
+            RuntimeDirectory = "power-recorder";
+            RuntimeDirectoryMode = "0700";
+            RuntimeDirectoryPreserve = true;
+            Restart = "always";
+            RestartSec = "10s";
             CPUWeight = 1000;
             OOMScoreAdjust = -900;
           };
