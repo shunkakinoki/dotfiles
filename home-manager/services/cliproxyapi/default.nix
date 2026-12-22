@@ -84,10 +84,7 @@ let
 
   # Claude ids to serve before models.json makes them a client default, so a new
   # model can be tested through the proxy first.
-  previewClaudeModels = [
-    "claude-opus-5-6"
-    "claude-sonnet-5-6"
-  ];
+  previewClaudeModels = [ ];
 
   # start.sh adds these to the proxy's model catalog when the official one lacks
   # them, so a models.json bump needs no proxy upgrade.

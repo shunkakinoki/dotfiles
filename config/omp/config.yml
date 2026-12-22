@@ -51,7 +51,7 @@ disabledExtensions: []
 # Model identifier format: "<provider>/<model>[:thinkingLevel]"
 #
 # Common providers:
-#   anthropic    — Claude models (claude-sonnet-5-5, claude-opus-5-5, etc.)
+#   anthropic    — Claude models (claude-sonnet-5-6, claude-opus-5-6, etc.)
 #   openai       — OpenAI models (gpt-6.2-sol, gpt-6-luna, etc.)
 #   openai-codex — OpenAI Codex models/providers used by OMP
 #   google       — Gemini models (gemini-3.8-flash, etc.)

@@ -8,7 +8,7 @@ setup() {
   TEMP_DIR=$(mktemp -d)
   cat >"$TEMP_DIR/models.json" <<'JSON'
 {
-  "claude-opus": "claude-opus-5-5",
+  "claude-opus": "claude-opus-5-6",
   "gpt-sol": "gpt-6.2-sol",
   "gpt-luna": "gpt-6-luna",
   "gemini-neon": "gemini-4-neon",
@@ -39,7 +39,7 @@ It 'exports favorites, providerModelPreferences, and model selections with place
 cat >"$TEMP_DIR/settings.json" <<'JSON'
 {
   "favorites": [
-    {"provider": "claude-cliproxy", "model": "claude-opus-5-5"},
+    {"provider": "claude-cliproxy", "model": "claude-opus-5-6"},
     {"provider": "codex-cliproxy", "model": "gpt-6.2-sol"},
     {"provider": "codex", "model": "gpt-6.1-sol"},
     {"provider": "antigravity", "model": "gemini-4-neon"},
@@ -52,7 +52,7 @@ cat >"$TEMP_DIR/settings.json" <<'JSON'
       "modelOrder": ["gpt-6.2-sol", "gpt-6.1-sol"]
     }
   },
-  "defaultModelSelection": {"instanceId": "claude-cliproxy", "model": "claude-opus-5-5"},
+  "defaultModelSelection": {"instanceId": "claude-cliproxy", "model": "claude-opus-5-6"},
   "fallbackModelSelection": {"instanceId": "codex-cliproxy", "model": "gpt-6.2-sol"},
   "textGenerationModelSelection": {"instanceId": "codex-cliproxy", "model": "gpt-6-luna"},
   "reviewGuideModelSelection": {"instanceId": "codex-cliproxy", "model": "gpt-6.2-sol"}
@@ -98,7 +98,7 @@ printf '#!/usr/bin/env bash\ncp "$PWD/config/t3code/server-settings.tpl.json" "$
 chmod +x "$TEMP_DIR/repo/scripts/llm-update.sh"
 cat >"$TEMP_DIR/settings.json" <<'JSON'
 {
-  "favorites": [{"provider": "claude-cliproxy", "model": "claude-opus-5-5"}],
+  "favorites": [{"provider": "claude-cliproxy", "model": "claude-opus-5-6"}],
   "providerModelPreferences": {}
 }
 JSON
