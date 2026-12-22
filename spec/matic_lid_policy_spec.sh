@@ -4,9 +4,9 @@
 Describe 'named-hosts/matic/default.nix lid policy'
 CONFIG="$PWD/named-hosts/matic/default.nix"
 
-It 'hibernates on battery lid close'
-When run bash -c "grep -F 'services.logind.settings.Login.HandleLidSwitch = \"hibernate\";' '$CONFIG'"
-The output should include 'HandleLidSwitch = "hibernate"'
+It 'suspends on battery lid close'
+When run bash -c "grep -F 'services.logind.settings.Login.HandleLidSwitch = \"suspend\";' '$CONFIG'"
+The output should include 'HandleLidSwitch = "suspend"'
 End
 
 It 'lets Hyprland handle lid close while on AC power'

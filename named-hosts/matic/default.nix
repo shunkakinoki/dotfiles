@@ -79,12 +79,29 @@ import ../../hosts/nixos {
             }
           )
         );
+
+        powerRecorder = pkgs.writeShellApplication {
+          name = "power-recorder";
+          runtimeInputs = [
+            pkgs.coreutils
+            pkgs.findutils
+            pkgs.gawk
+            pkgs.gnugrep
+            pkgs.nvme-cli
+            pkgs.systemd
+            pkgs.util-linux
+          ];
+          text = builtins.readFile ./power-recorder.sh;
+        };
       in
       {
         # Reasonix's enforced Linux shell sandbox requires bubblewrap. Keep it
         # in the host system profile so the sandbox backend is available even
         # when Home Manager activation is interrupted or stale.
-        environment.systemPackages = [ pkgs.bubblewrap ];
+        environment.systemPackages = [
+          pkgs.bubblewrap
+          pkgs.nvme-cli
+        ];
 
         # Boot loader (EFI/systemd-boot)
         boot.loader.systemd-boot.enable = true;
@@ -187,7 +204,6 @@ import ../../hosts/nixos {
         };
 
         # AMD power management & kernel heap/stack zero-day mitigations
-        # (hibernation stays enabled for lid-switch; avoid nohibernate/protectKernelImage)
         boot.kernelParams = [
           "amdgpu.abmlevel=3" # auto backlight management
           "amdgpu.runpm=1" # runtime power management for GPU
@@ -291,8 +307,8 @@ import ../../hosts/nixos {
         # Audit logging
         security.auditd = {
           enable = true;
-          # The execve rules below log every process start; without rotation
-          # auditd appends to one audit.log until the disk fills.
+          # Without rotation auditd appends to one audit.log until the disk
+          # fills.
           settings = {
             max_log_file = 1024;
             num_logs = 5;
@@ -301,9 +317,14 @@ import ../../hosts/nixos {
         };
         security.audit = {
           enable = true;
+          backlogLimit = 8192;
           rules = [
-            "-a exit,always -F arch=b64 -S execve -k exec"
-            "-a exit,always -F arch=b32 -S execve -k exec"
+            # Only commands a logged-in user runs as root. Agents start hundreds
+            # of processes a second; recording each one overflows the kernel
+            # queue, stalls the disk, and rotates every useful record away
+            # within the hour.
+            "-a exit,always -F arch=b64 -S execve -F euid=0 -F auid>=1000 -F auid!=unset -k exec"
+            "-a exit,always -F arch=b32 -S execve -F euid=0 -F auid>=1000 -F auid!=unset -k exec"
             "-a exit,always -F arch=b64 -S setuid,setgid,setresuid,setresgid -k priv_esc"
             "-a exit,always -F arch=b64 -S init_module,finit_module,delete_module -k kernel_modules"
             "-a exit,always -F arch=b32 -S init_module,finit_module,delete_module -k kernel_modules"
@@ -314,6 +335,58 @@ import ../../hosts/nixos {
             "-w /etc/shadow -p wa -k identity"
             "-w /etc/ssh -p wa -k ssh"
           ];
+        };
+
+        # auditd keeps its own log. A second copy in the journal pushes out the
+        # boots that explain a crash.
+        systemd.sockets.systemd-journald-audit.enable = false;
+        services.journald.settings.Journal = {
+          Storage = "persistent";
+          SystemMaxUse = "4G";
+          SystemKeepFree = "10G";
+          MaxRetentionSec = "90day";
+          # An abrupt stop loses everything since the last sync; the default
+          # interval is five minutes.
+          SyncIntervalSec = "15s";
+        };
+
+        # Heat, load, and power history in /var/log/power-recorder, with a
+        # verdict on how each boot ended in stops.log.
+        systemd.services.power-recorder = {
+          description = "Record heat, load, and power for abrupt-stop diagnosis";
+          wantedBy = [ "multi-user.target" ];
+          after = [ "power-recorder-report.service" ];
+          serviceConfig = {
+            ExecStart = "${powerRecorder}/bin/power-recorder run";
+            LogsDirectory = "power-recorder";
+            Restart = "always";
+            RestartSec = "10s";
+            # Keep sampling while agents saturate the host.
+            CPUWeight = 1000;
+            OOMScoreAdjust = -900;
+          };
+        };
+        systemd.services.power-recorder-report = {
+          description = "Record how the previous boot ended";
+          wantedBy = [ "multi-user.target" ];
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+            LogsDirectory = "power-recorder";
+            ExecStart = "${powerRecorder}/bin/power-recorder report";
+          };
+          # A switch must not record a second verdict for the same boot.
+          restartIfChanged = false;
+        };
+        systemd.services.power-recorder-sleep = {
+          description = "Mark system sleep in the power record";
+          before = [ "sleep.target" ];
+          wantedBy = [ "sleep.target" ];
+          serviceConfig = {
+            Type = "oneshot";
+            LogsDirectory = "power-recorder";
+            ExecStart = "${powerRecorder}/bin/power-recorder event sleep";
+          };
         };
 
         # Docker
@@ -452,6 +525,10 @@ import ../../hosts/nixos {
         powerManagement.enable = true;
         powerManagement.powertop.enable = true;
         services.upower.enable = true;
+        # Shut down cleanly before the battery is empty; the default hybrid
+        # sleep needs disk swap.
+        services.upower.criticalPowerAction = "PowerOff";
+        services.upower.percentageAction = 4;
         services.power-profiles-daemon.enable = false;
         services.auto-cpufreq = {
           enable = true;
@@ -460,9 +537,14 @@ import ../../hosts/nixos {
               governor = "powersave";
               turbo = "never";
             };
+            # Sustained agent load on AC runs the CPU into its 100C limit, and
+            # the host then loses power without a shutdown. Cap the power
+            # budget and the boost spikes above it.
             charger = {
               governor = "performance";
               turbo = "auto";
+              platform_profile = "balanced";
+              scaling_max_freq = 3500000;
             };
           };
         };
@@ -473,8 +555,9 @@ import ../../hosts/nixos {
 
         # Power button behavior - lock screen instead of shutdown
         services.logind.settings.Login.HandlePowerKey = "lock";
-        # Hibernate on battery lid close; on AC, Hyprland locks on the lid switch event.
-        services.logind.settings.Login.HandleLidSwitch = "hibernate";
+        # Suspend on battery lid close; on AC, Hyprland locks on the lid switch event.
+        # The host has no disk swap, so it cannot hibernate or hybrid-sleep.
+        services.logind.settings.Login.HandleLidSwitch = "suspend";
         services.logind.settings.Login.HandleLidSwitchExternalPower = "ignore";
 
         # Auto timezone (via geolocation)

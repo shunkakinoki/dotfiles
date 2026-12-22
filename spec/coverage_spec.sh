@@ -333,6 +333,10 @@ It 'has spec file for named-hosts/matic/gnome-keyring-tpm-unlock.sh'
 The path "spec/gnome_keyring_tpm_unlock_spec.sh" should be exist
 End
 
+It 'has spec file for named-hosts/matic/power-recorder.sh'
+The path "spec/matic_power_recorder_spec.sh" should be exist
+End
+
 It 'has spec file for scripts/fishtape-wrapper.sh'
 The path "spec/fishtape_wrapper_spec.sh" should be exist
 End
@@ -919,6 +923,7 @@ named-hosts/kyber/prepare-containerd-disk.sh
 named-hosts/kyber/rekey-galactica.sh
 named-hosts/kyber/setup.sh
 named-hosts/matic/gnome-keyring-tpm-unlock.sh
+named-hosts/matic/power-recorder.sh
 nix-darwin/config/keyboard/apply-hid-user-key-mappings.sh
 nix-darwin/services/pmset-battery-policy/power-policy.sh
 scripts/build-neovim-plugins.sh

@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# Keep a synced record of heat, load, and power so an abrupt stop, which leaves
+# nothing in the journal, can still be explained on the next boot.
+#   run          append one sample per interval until stopped
+#   event NAME   append a marker, such as "sleep"
+#   report       describe how the previous boot ended in stops.log
+set -euo pipefail
+
+DIR="${POWER_RECORDER_DIR:-/var/log/power-recorder}"
+INTERVAL="${POWER_RECORDER_INTERVAL:-10}"
+KEEP_DAYS="${POWER_RECORDER_KEEP_DAYS:-30}"
+SYS="${POWER_RECORDER_SYS:-/sys}"
+PROC="${POWER_RECORDER_PROC:-/proc}"
+NVME_DEVICE="${POWER_RECORDER_NVME:-/dev/nvme0}"
+
+append() {
+  local file
+  file="$DIR/samples-$(date +%F).log"
+  printf '%s %s\n' "$(date -Is)" "$*" >>"$file"
+  # A power cut loses everything still in the page cache.
+  sync "$file"
+}
+
+read_value() { cat "$1" 2>/dev/null || true; }
+
+temperatures() {
+  local input chip label value
+  for input in "$SYS"/class/hwmon/hwmon*/temp*_input; do
+    [ -e "$input" ] || continue
+    value="$(read_value "$input")"
+    [ -n "$value" ] || continue
+    chip="$(read_value "${input%/*}/name")"
+    label="$(read_value "${input%_input}_label")"
+    [ -n "$label" ] || label="$(basename "${input%_input}")"
+    printf ' %s.%s=%sC' "${chip:-hwmon}" "${label// /_}" "$((value / 1000))"
+  done
+}
+
+power() {
+  local supply name draw
+  for supply in "$SYS"/class/power_supply/*; do
+    [ -e "$supply" ] || continue
+    name="$(basename "$supply")"
+    if [ -e "$supply/online" ]; then
+      printf ' %s.online=%s' "$name" "$(read_value "$supply/online")"
+    elif [ -e "$supply/capacity" ]; then
+      # Discharging while plugged in means the charger cannot carry the load.
+      draw="$(cat "$supply/current_now" "$supply/voltage_now" 2>/dev/null |
+        awk '{ v[NR] = $1 } END { if (NR == 2) printf ",%.1fW", v[1] * v[2] / 1e12 }')"
+      printf ' %s=%s%%,%s%s' "$name" "$(read_value "$supply/capacity")" \
+        "$(read_value "$supply/status" | tr ' ' '-')" "$draw"
+    fi
+  done
+}
+
+sample() {
+  local load available resource
+  load="$(read_value "$PROC/loadavg")"
+  available="$(awk '/^MemAvailable:/ { print int($2 / 1024) }' "$PROC/meminfo")"
+  printf 'load=%s mem_available=%sM' "${load%% *}" "$available"
+  for resource in io memory; do
+    awk -v r="$resource" '$1 == "full" { sub("avg10=", "", $2); printf " %s_stall=%s%%", r, $2 }' \
+      "$PROC/pressure/$resource" 2>/dev/null || true
+  done
+  power
+  temperatures
+}
+
+last_line() {
+  local file newest=""
+  for file in "$DIR"/samples-*.log; do
+    [ -s "$file" ] && newest="$file"
+  done
+  # A torn final write can leave NUL bytes behind.
+  [ -z "$newest" ] || tr -d '\0' <"$newest" | grep -a . | tail -n 1
+}
+
+run() {
+  # Restarting this unit is not a shutdown, so only mark one systemd is running.
+  trap '[ "$(systemctl is-system-running 2>/dev/null || true)" != stopping ] || append "event=clean-stop"; exit 0' TERM INT
+  while true; do
+    append "$(sample)"
+    find "$DIR" -name 'samples-*.log' -mtime "+$KEEP_DAYS" -delete
+    # An interruptible wait lets the trap run before systemd's stop timeout.
+    sleep "$INTERVAL" &
+    wait $! || true
+  done
+}
+
+report() {
+  local last verdict reason
+  last="$(last_line || true)"
+  case "$last" in
+  "") verdict="unknown (no earlier samples)" ;;
+  *event=clean-stop*) verdict="clean" ;;
+  *event=sleep*) verdict="ABRUPT while asleep" ;;
+  *) verdict="ABRUPT while running" ;;
+  esac
+  reason="$(journalctl -k -b --no-pager -o cat 2>/dev/null | grep -im1 'previous system reset reason' || true)"
+
+  {
+    printf '== boot %s: previous stop %s\n' "$(date -Is)" "$verdict"
+    printf 'last sample: %s\n' "${last:-none}"
+    printf 'reset reason: %s\n' "${reason:-not reported by the kernel}"
+    printf 'crash dumps: %s\n' "$(find "$SYS/fs/pstore" /var/lib/systemd/pstore -type f 2>/dev/null | wc -l)"
+    nvme smart-log "$NVME_DEVICE" 2>/dev/null |
+      grep -iE 'temp|critical|media_errors|power_cycles|unsafe' || true
+  } >>"$DIR/stops.log"
+  sync "$DIR/stops.log"
+
+  case "$verdict" in
+  ABRUPT*) logger -p daemon.crit -t power-recorder "previous stop: $verdict; last sample: $last; see $DIR/stops.log" ;;
+  esac
+}
+
+mkdir -p "$DIR"
+case "${1:-}" in
+run) run ;;
+event) append "event=${2:?event name required}" ;;
+report) report ;;
+*)
+  echo "usage: power-recorder run|event NAME|report" >&2
+  exit 2
+  ;;
+esac
