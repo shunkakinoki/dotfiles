@@ -12,6 +12,7 @@ let
         pkgs.coreutils
         pkgs.doppler
         pkgs.findutils
+        pkgs.gawk
         pkgs.gnugrep
         pkgs.gnused
         pkgs.jq
