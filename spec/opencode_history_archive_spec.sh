@@ -40,8 +40,10 @@ printf '%s %s\n' "$endpoint" "${args[*]}" >>"${store}/aws.log"
 if [ "${args[0]:-}" = "s3" ] && [ "${args[1]:-}" = "cp" ]; then
   local_file=""
   s3_uri=""
+  recursive=0
   for item in "${args[@]:2}"; do
     case "$item" in
+      --recursive) recursive=1 ;;
       --*) ;;
       s3://*) s3_uri="$item" ;;
       *) local_file="$item" ;;
@@ -51,8 +53,34 @@ if [ "${args[0]:-}" = "s3" ] && [ "${args[1]:-}" = "cp" ]; then
     exit 1
   fi
   rel="${s3_uri#s3://}"
+  if [ "$recursive" = "1" ]; then
+    mkdir -p "${store}/objects/${rel}"
+    cp -R "${local_file}/." "${store}/objects/${rel}/"
+    exit 0
+  fi
   mkdir -p "$(dirname "${store}/objects/${rel}")"
   cp -f "$local_file" "${store}/objects/${rel}"
+  exit 0
+fi
+
+if [ "${args[0]:-}" = "s3api" ] && [ "${args[1]:-}" = "list-objects-v2" ]; then
+  bucket=""
+  prefix=""
+  i=2
+  while [ $i -lt ${#args[@]} ]; do
+    case "${args[$i]}" in
+      --bucket) bucket="${args[$((i + 1))]}"; i=$((i + 2)) ;;
+      --prefix) prefix="${args[$((i + 1))]}"; i=$((i + 2)) ;;
+      *) i=$((i + 1)) ;;
+    esac
+  done
+  cd "${store}/objects/${bucket}"
+  for obj in "${prefix}"*; do
+    [ -f "$obj" ] || continue
+    size="$(stat -c '%s' "$obj" 2>/dev/null || stat -f '%z' "$obj")"
+    [ "$(basename "$obj")" != "${MOCK_TRUNCATED_OBJECT:-}" ] || size=1
+    printf '%s\t%s\n' "$size" "$obj"
+  done
   exit 0
 fi
 
@@ -67,13 +95,6 @@ if [ "${args[0]:-}" = "s3api" ] && [ "${args[1]:-}" = "head-object" ]; then
       *) i=$((i + 1)) ;;
     esac
   done
-  if [ "${MOCK_FAIL_HEAD:-0}" = "1" ]; then
-    exit 1
-  fi
-  if [ "${MOCK_MISMATCH_HEAD:-0}" = "1" ]; then
-    printf '999999999\n'
-    exit 0
-  fi
   obj="${store}/objects/${bucket}/${key}"
   [ -f "$obj" ] || exit 1
   if stat -c '%s' "$obj" 2>/dev/null; then
@@ -222,7 +243,7 @@ TRACES_R2_ACCESS_KEY_ID="test-key"
 TRACES_R2_SECRET_ACCESS_KEY="test-secret"
 R2_ACCOUNT_ID="acct123"
 EOF
-export OPENCODE_ARCHIVE_PRUNE_BATCH=2
+export OPENCODE_ARCHIVE_PASS_BATCH=2
 for name in a b c d; do
   make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-${name}.db"
   touch -t 202402030405 "${OPENCODE_DATA_DIR}/opencode-pass-${name}.db"
@@ -231,7 +252,9 @@ done
 mv "$MOCK_BIN/aws" "$MOCK_BIN/aws-real"
 cat >"$MOCK_BIN/aws" <<'EOF'
 #!/usr/bin/env bash
-case "$*" in *opencode-pass-c.db.zst*) kill -TERM "$PPID"; exit 1 ;; esac
+for arg in "$@"; do
+  [ ! -d "$arg" ] || [ -z "$(find "$arg" -name 'opencode-pass-c.db.zst')" ] || { kill -TERM "$PPID"; exit 1; }
+done
 exec "$(dirname "$0")/aws-real" "$@"
 EOF
 chmod +x "$MOCK_BIN/aws"
@@ -279,7 +302,31 @@ The path "$TMP_STAGE_ROOT/opencode-archive.stale" should not be exist
 The path "$TMP_STAGE_ROOT/opencode-archive.fresh" should be directory
 End
 
-It 'never prunes a pass DB when head-object verification fails or size mismatches'
+It 'uploads a batch with one aws call and prunes only the DBs whose uploaded size matches'
+cat >"$ENV_FILE" <<'EOF'
+TRACES_R2_ACCESS_KEY_ID="test-key"
+TRACES_R2_SECRET_ACCESS_KEY="test-secret"
+TRACES_R2_ENDPOINT="https://example.r2.cloudflarestorage.com"
+EOF
+for name in good cut other-day; do
+  make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-${name}.db"
+  touch -t 202402030405 "${OPENCODE_DATA_DIR}/opencode-pass-${name}.db"
+done
+touch -t 202402100405 "${OPENCODE_DATA_DIR}/opencode-pass-other-day.db"
+export MOCK_TRUNCATED_OBJECT="opencode-pass-cut.db.zst"
+
+When run bash "$SCRIPT"
+The status should be success
+The stderr should include 'upload/verify failed for opencode-pass-cut.db'
+The stderr should include 'archived=2 pruned=2 skipped_recent=0 skipped_held=0 failed=1'
+The path "${OPENCODE_DATA_DIR}/opencode-pass-good.db" should not be exist
+The path "${OPENCODE_DATA_DIR}/opencode-pass-other-day.db" should not be exist
+The path "${OPENCODE_DATA_DIR}/opencode-pass-cut.db" should be file
+The path "${MOCK_R2}/objects/traces/opencode-history/testhost/pass/2024/02/10/opencode-pass-other-day.db.zst" should be file
+The value "$(grep -c ' s3 cp ' "${MOCK_R2}/aws.log")" should equal 1
+End
+
+It 'never prunes a pass DB when the upload fails'
 cat >"$ENV_FILE" <<'EOF'
 TRACES_R2_ACCESS_KEY_ID="test-key"
 TRACES_R2_SECRET_ACCESS_KEY="test-secret"
@@ -288,7 +335,7 @@ EOF
 
 make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-unverified.db"
 touch -t 202402030405 "${OPENCODE_DATA_DIR}/opencode-pass-unverified.db"
-export MOCK_MISMATCH_HEAD=1
+export MOCK_FAIL_UPLOAD=1
 
 When run bash "$SCRIPT"
 The status should be success

@@ -44,9 +44,10 @@ fail the unit so a missing Doppler value shows as a failed service.
   locally.
 - **OpenCode per-pass DBs** (`opencode-pass-*.db`): archived & pruned once idle
   `>= OPENCODE_PASS_MIN_AGE_HOURS` (default `24h`, ignoring `.db-shm` mtime),
-  only after `s3 cp`, `s3api head-object` `ContentLength` check, and a post-upload
-  live-holder check. Pruning runs every `OPENCODE_ARCHIVE_PRUNE_BATCH` uploads
-  (default `25`), so a timed-out run keeps its progress.
+  only after `s3 cp`, a size check against a bucket listing, and a post-upload
+  live-holder check. Files are uploaded, verified and pruned in batches of
+  `OPENCODE_ARCHIVE_PASS_BATCH` (default `100`), so a timed-out run keeps its
+  progress.
 - **Pi / Codex / Claude `.jsonl` sessions**: archived once idle
   `>= HARNESS_SESSION_MIN_AGE_HOURS` (default `24h`, deduplicated via local
   manifest) and pruned locally only once older than `HARNESS_PRUNE_MIN_AGE_DAYS`
