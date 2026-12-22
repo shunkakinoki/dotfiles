@@ -62,6 +62,30 @@ The status should be success
 The result of function samples should include 'event=clean-stop'
 End
 
+# Holds the disk up for three seconds on the second sample.
+slow_disk() {
+  printf '#!/bin/sh\necho x >>"%s/syncs"\n[ "$(wc -l <"%s/syncs")" -ne 2 ] || sleep 3\n' \
+    "$TEST_ROOT" "$TEST_ROOT" >"$TEST_ROOT/bin/sync"
+  chmod +x "$TEST_ROOT/bin/sync"
+  export POWER_RECORDER_INTERVAL=1 POWER_RECORDER_STALL_SECONDS=2
+}
+record_for_six_seconds() { timeout 6 bash "$SCRIPT" run || true; }
+
+It 'marks a sample that the disk held up as a stall'
+slow_disk
+When call record_for_six_seconds
+The status should be success
+The result of function samples should include 'event=stall seconds='
+End
+
+It 'does not mistake time asleep for a stall'
+slow_disk
+echo '2026-01-01T00:00:00+00:00 event=sleep' >"$TEST_ROOT/log/samples-2026-01-01.log"
+When call record_for_six_seconds
+The status should be success
+The result of function samples should not include 'event=stall'
+End
+
 It 'reports an abrupt stop with its last sample and alerts'
 echo '2026-01-01T00:00:00+00:00 load=45.10 k10temp.Tctl=100C' >"$TEST_ROOT/log/samples-2026-01-01.log"
 When run bash "$SCRIPT" report
