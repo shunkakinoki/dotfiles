@@ -65,6 +65,9 @@ while IFS= read -r -d '' entry; do
   # A scan that fails partway cannot prove the tree is idle, so keep it.
   recent=$(find_recent_entry "$entry") || continue
   [ -n "$recent" ] && continue
+  # Deleting needs owner access to every directory, which rm does not restore.
+  # find does not follow symlinks here, so their targets keep their mode.
+  find "$entry" -type d -user "$(id -u)" ! -perm -700 -exec chmod u+rwx {} \;
   rm -rf -- "$entry" || status=1
 done < <(find "$root" -mindepth 1 -maxdepth 1 -print0)
 

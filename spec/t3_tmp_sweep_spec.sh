@@ -128,4 +128,33 @@ The output should include 'active-git-head'
 The output should include 'active-nm-dir'
 The output should include 'target'
 End
+
+running_as_root() { [ "$(id -u)" -eq 0 ]; }
+
+sweep_read_only() {
+  local ro="$TEMP_DIR/read-only" outside="$TEMP_DIR/outside" locked rc
+  locked="$ro/stale-locked/batch/inner"
+  mkdir -p "$locked" "$outside"
+  touch "$locked/file" "$outside/keep"
+  ln -s "$outside" "$locked/link"
+  ln -s "$outside" "$ro/stale-link"
+  find "$ro" -exec touch -h -d '3 days ago' {} +
+  chmod 500 "$locked" "$ro/stale-locked/batch" "$outside"
+
+  T3_TMP_DIR="$ro" bash "$SCRIPT"
+  rc=$?
+  echo "left: $(find "$ro" -mindepth 1 -maxdepth 1 -printf '%f ')"
+  echo "outside: $(stat -c %a "$outside") $(ls -1 "$outside")"
+  # AfterEach cannot delete the fixture while its directories are read-only.
+  chmod -R u+w "$TEMP_DIR"
+  return "$rc"
+}
+
+It 'removes a stale entry with read-only directories without touching symlink targets'
+Skip if 'root ignores directory permissions' running_as_root
+When call sweep_read_only
+The status should be success
+The line 1 of output should equal 'left: '
+The line 2 of output should equal 'outside: 500 keep'
+End
 End
