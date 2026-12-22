@@ -217,9 +217,9 @@ let
       # An abrupt stop is only explainable if earlier boots stay in the journal.
       assert !cfg.systemd.sockets.systemd-journald-audit.enable;
       assert cfg.services.journald.settings.Journal.Storage == "persistent";
-      assert lib.all (rule: !lib.hasInfix "execve" rule || lib.hasInfix "-F euid=0" rule) (
-        cfg.security.audit.rules
-      );
+      assert lib.all (
+        rule: !lib.hasInfix "execve" rule || lib.hasInfix "-F euid=0" rule
+      ) cfg.security.audit.rules;
       assert lib.elem "multi-user.target" cfg.systemd.services.power-recorder.wantedBy;
       assert !cfg.systemd.services.power-recorder-report.restartIfChanged;
       # Hibernate and hybrid sleep need disk swap.
