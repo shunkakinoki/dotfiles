@@ -1200,6 +1200,12 @@ openai-compatibility:
       - name: "gpt-5.6-luna"
         alias: "untrusted/gpt-5.6-luna"
         force-mapping: true
+      - name: "deepseek-v4.1-flash-1017"
+        alias: "untrusted/deepseek-v4.1-flash-1017"
+        force-mapping: true
+      - name: "deepseek-v4.1-flash"
+        alias: "untrusted/deepseek-v4.1-flash"
+        force-mapping: true
       - name: "glm-5.3-flash"
         alias: "untrusted/glm-5.3-flash"
         force-mapping: true
@@ -1425,6 +1431,12 @@ openai-compatibility:
         force-mapping: true
       - name: "gpt-5.6-luna"
         alias: "untrusted/gpt-5.6-luna"
+        force-mapping: true
+      - name: "deepseek-v4.1-flash-1017"
+        alias: "untrusted/deepseek-v4.1-flash-1017"
+        force-mapping: true
+      - name: "deepseek-v4.1-flash"
+        alias: "untrusted/deepseek-v4.1-flash"
         force-mapping: true
       - name: "glm-5.3-flash"
         alias: "untrusted/glm-5.3-flash"

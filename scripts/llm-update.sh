@@ -260,7 +260,7 @@ for src in "${!TEMPLATES[@]}"; do
     )"
     untrusted_min99_models="$(
       jq -r --slurpfile core "$MODELS" '
-        [($core[0]["gpt-luna"] // empty), "gpt-5.6-luna", "glm-5.3-flash", .[]]
+        [($core[0]["gpt-luna"] // empty), "gpt-5.6-luna", ($core[0]["deepseek-flash"] // empty), "deepseek-v4.1-flash", "glm-5.3-flash", .[]]
         | reduce .[] as $id ([]; if ($id | length) > 0 and (index($id) == null) then . + [$id] else . end)
         | .[]
       ' "$BULK_MODELS"
@@ -320,9 +320,10 @@ for src in "${!TEMPLATES[@]}"; do
 ' "$untrusted_min99_models" | jq -R -r --slurpfile pricing "$CUSTOM_PRICING" --slurpfile core "$MODELS" --argjson min_pct "$min_pct" '
             select(length > 0) as $id |
             ($core[0]["gpt-luna"] // "") as $gpt_luna |
-            (($min_pct == 98) and ($id == $gpt_luna or $id == "gpt-5.6-luna")) as $luna_min98_fallback |
+            ($core[0]["deepseek-flash"] // "") as $deepseek_flash |
+            (($min_pct == 98) and ($id == $gpt_luna or $id == "gpt-5.6-luna" or $id == $deepseek_flash or $id == "deepseek-v4.1-flash")) as $min98_fallback |
             ($pricing[0].models[$id] // null) as $r |
-            if $luna_min98_fallback then
+            if $min98_fallback then
               $id
             else
               select($r != null) |
