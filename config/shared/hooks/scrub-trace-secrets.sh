@@ -51,6 +51,7 @@ set_file_mtime_offset() {
 
 CURRENT_TMP=""
 STAMP_TMP=""
+SWEEP_LIST=""
 cleanup_tmp() {
   if [ -n "$CURRENT_TMP" ] && [ -e "$CURRENT_TMP" ]; then
     rm -f "$CURRENT_TMP" 2>/dev/null || true
@@ -64,8 +65,14 @@ cleanup_on_exit() {
     rm -f "$STAMP_TMP" 2>/dev/null || true
   fi
   STAMP_TMP=""
+  if [ -n "$SWEEP_LIST" ]; then
+    rm -f "$SWEEP_LIST" 2>/dev/null || true
+  fi
+  SWEEP_LIST=""
 }
-trap cleanup_on_exit EXIT HUP INT TERM
+trap cleanup_on_exit EXIT
+# A signal trap that returns lets the sweep carry on until systemd kills it.
+trap 'exit 143' HUP INT TERM
 
 scrub_file() {
   local target="$1"
@@ -216,7 +223,11 @@ scrub_batch_with_rg() {
   exec 3<&-
   wait "$rg_pid" || rg_rc=$?
   if [ "$rg_rc" -ne 0 ] && [ "$rg_rc" -ne 1 ]; then
-    sub_rc=1
+    # rg reports one vanished file as an error for the whole batch. Checking
+    # each file tells that apart from a file that cannot be scanned.
+    for f in "${batch[@]}"; do
+      scrub_file "$f" || sub_rc=1
+    done
   fi
   return "$sub_rc"
 }
@@ -225,7 +236,8 @@ scrub_null_delimited() {
   local sub_rc=0 f=""
   local -a batch=()
   STAMP_TMP=""
-  trap cleanup_tmp EXIT HUP INT TERM
+  SWEEP_LIST=""
+  trap cleanup_tmp EXIT
   while IFS= read -r -d '' f; do
     if [ "$HAS_RG" -eq 1 ]; then
       # Skip symlinks / non-regular / empty files before batching.
@@ -246,6 +258,10 @@ scrub_null_delimited() {
 }
 
 scrub_find_matches() {
+  if [ -n "$SWEEP_LIST" ]; then
+    find "$@" 2>/dev/null >>"$SWEEP_LIST"
+    return
+  fi
   if ! find "$@" 2>/dev/null | (scrub_null_delimited); then
     return 1
   fi
@@ -354,6 +370,76 @@ scrub_all_traces() {
   return "$rc"
 }
 
+# Moves the stamp up to, but not including, the second a finished batch ended on,
+# because files the sweep has not reached can share that second.
+advance_stamp() {
+  local reached="$(($1 - 1))"
+  local limit="$2"
+  local tmp
+  [ "$reached" -le "$limit" ] || reached="$limit"
+  [ "$reached" -gt "$STAMP_AT" ] || return 0
+  tmp="$(mktemp "${stamp_dir}/.${stamp_base}.tmp-XXXXXX")" || return 1
+  if perl -e 'utime($ARGV[0], $ARGV[0], $ARGV[1]) or exit 1' "$reached" "$tmp" && chmod 600 "$tmp" && mv -f "$tmp" "$STAMP_FILE"; then
+    STAMP_AT="$reached"
+    return 0
+  fi
+  rm -f "$tmp"
+  return 1
+}
+
+# Sweeps oldest first and saves the stamp after each clean batch, so a sweep that
+# hits its time limit resumes where it stopped. Once a listing or a file fails,
+# the stamp stays put and the failure is retried next time.
+sweep_since_stamp() {
+  local rc=0 limit entry rest mtime=0 size f
+  local batch_bytes=0
+  local -a batch=()
+  limit="$(($(date +%s) - 10#$STAMP_OVERLAP_SECONDS))"
+  SWEEP_LIST="$(mktemp "${stamp_dir}/.${stamp_base}.list-XXXXXX")" || return 1
+  scrub_all_traces "$MAX_AGE_MINUTES" "$EFFECTIVE_STAMP" || rc=1
+  [ -s "$SWEEP_LIST" ] || return "$rc"
+  command -v perl >/dev/null 2>&1 || return 1
+  if [ -f "$STAMP_FILE" ]; then
+    STAMP_AT="$(perl -e 'print((stat($ARGV[0]))[9])' "$STAMP_FILE")"
+  fi
+
+  sweep_batch() {
+    [ "${#batch[@]}" -gt 0 ] || return 0
+    if [ "$HAS_RG" -eq 1 ]; then
+      scrub_batch_with_rg "${batch[@]}" || rc=1
+    else
+      for f in "${batch[@]}"; do
+        scrub_file "$f" || rc=1
+      done
+    fi
+    if [ "$rc" -eq 0 ]; then
+      advance_stamp "$mtime" "$limit" || rc=1
+    fi
+    batch=()
+    batch_bytes=0
+  }
+
+  while IFS= read -r -d '' entry; do
+    mtime="${entry%% *}"
+    rest="${entry#* }"
+    size="${rest%% *}"
+    batch+=("${rest#* }")
+    batch_bytes=$((batch_bytes + size))
+    if [ "${#batch[@]}" -ge 100 ] || [ "$batch_bytes" -ge "$SWEEP_BATCH_BYTES" ]; then
+      sweep_batch
+    fi
+  done < <(
+    perl -0 -ne '
+      chomp;
+      my @s = lstat($_) or next;
+      push @f, [$s[9], $s[7], $_] if -f _ && $s[7] > 0;
+      END { printf "%d %d %s\0", @$_ for sort { $a->[0] <=> $b->[0] } @f }
+    ' "$SWEEP_LIST"
+  )
+  sweep_batch
+  return "$rc"
+}
+
 MAX_AGE_MINUTES="${TRACES_SCRUB_MAX_AGE_MINUTES:-}"
 if [ -n "$MAX_AGE_MINUTES" ] && ! validate_positive_int "$MAX_AGE_MINUTES"; then
   printf 'scrub-trace-secrets: invalid TRACES_SCRUB_MAX_AGE_MINUTES: %s\n' "$MAX_AGE_MINUTES" >&2
@@ -372,7 +458,14 @@ if ! validate_positive_int "$INITIAL_WINDOW_HOURS"; then
   exit 1
 fi
 
+SWEEP_BATCH_BYTES="${TRACES_SCRUB_BATCH_BYTES:-67108864}"
+if ! validate_positive_int "$SWEEP_BATCH_BYTES"; then
+  printf 'scrub-trace-secrets: invalid TRACES_SCRUB_BATCH_BYTES: %s\n' "$SWEEP_BATCH_BYTES" >&2
+  exit 1
+fi
+
 STAMP_FILE=""
+STAMP_AT=0
 EXPLICIT_ACTION=0
 RECENT_FLAG_SEEN=0
 declare -a ACTION_KINDS=()
@@ -497,6 +590,8 @@ if [ -n "$STAMP_FILE" ]; then
   stamp_base="$(basename "$STAMP_FILE")"
   umask 077
   mkdir -p "$stamp_dir"
+  # A killed sweep cannot remove its own temporary files.
+  find "$stamp_dir" -maxdepth 1 -type f \( -name ".${stamp_base}.tmp-*" -o -name ".${stamp_base}.list-*" \) -mmin +1440 -exec rm -f {} + 2>/dev/null || true
   STAMP_TMP="$(mktemp "${stamp_dir}/.${stamp_base}.tmp-XXXXXX")"
   set_file_mtime_offset "$STAMP_TMP" "$STAMP_OVERLAP_SECONDS"
   if [ -f "$STAMP_FILE" ]; then
@@ -519,7 +614,11 @@ for ((i = 0; i < ${#ACTION_KINDS[@]}; i++)); do
   case "${ACTION_KINDS[$i]}" in
   all)
     STAMP_SWEEP_RAN=1
-    scrub_all_traces "$MAX_AGE_MINUTES" "$EFFECTIVE_STAMP" || rc=1
+    if [ -n "$STAMP_FILE" ]; then
+      sweep_since_stamp || rc=1
+    else
+      scrub_all_traces "$MAX_AGE_MINUTES" "$EFFECTIVE_STAMP" || rc=1
+    fi
     ;;
   codex-snapshots)
     STAMP_SWEEP_RAN=1
