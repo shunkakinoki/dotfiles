@@ -323,8 +323,13 @@ class WorkerAdmissionTests(unittest.TestCase):
         config = json.loads((ROOT / "config/opencode/hooks.json").read_text())
         hook = config["hooks"]["PreToolUse"][0]
         self.assertEqual(hook["matcher"], "bash")
-        self.assertGreaterEqual(hook["hooks"][0]["timeout"], 5000)
-        self.assertIn("config/shared/hooks/security.sh", hook["hooks"][0]["command"])
+        security_hooks = [
+            entry
+            for entry in hook["hooks"]
+            if entry["command"] == "$HOME/dotfiles/config/shared/hooks/security.sh"
+        ]
+        self.assertEqual(len(security_hooks), 1, hook["hooks"])
+        self.assertGreaterEqual(security_hooks[0]["timeout"], 5000)
 
 
 if __name__ == "__main__":
