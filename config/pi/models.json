@@ -496,8 +496,8 @@
             "cacheRead": 0.09,
             "cacheWrite": 0.12
           },
-          "contextWindow": 32000,
-          "maxTokens": 8000,
+          "contextWindow": 30720,
+          "maxTokens": 4096,
           "compat": {
             "supportsDeveloperRole": false,
             "supportsReasoningEffort": false,

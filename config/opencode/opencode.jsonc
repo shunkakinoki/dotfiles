@@ -484,7 +484,7 @@
           },
           "limit": {
             "context": 32000,
-            "output": 8000
+            "output": 4096
           },
           "cost": [
             {
@@ -1443,7 +1443,7 @@
           },
           "limit": {
             "context": 32000,
-            "output": 8000
+            "output": 4096
           },
           "cost": [
             {
