@@ -32,7 +32,7 @@ let
     MemoryMin=256M
     TimeoutStartSec=180
     TimeoutStopSec=180
-    Restart=on-failure
+    Restart=always
     RestartSec=5
     RuntimeDirectory=tailscale
     RuntimeDirectoryMode=0755
@@ -179,7 +179,7 @@ in
 
       Service = {
         ExecStart = "${pkgs.tailscale}/bin/tailscaled --state=${config.xdg.dataHome}/tailscale/tailscaled.state --socket=${cfg.tailscaled.socketPath}";
-        Restart = "on-failure";
+        Restart = "always";
         RestartSec = 5;
       }
       // cfg.serviceConfig.service or { };
