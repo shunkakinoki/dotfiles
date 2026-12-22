@@ -124,7 +124,7 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
      blended), `gemma-4-31b` (`$1.42`), `gemma-4-26b-a4b-it`
      (`$1.16`), `nvidia-nemotron-3-super-120b` (`$1.08`),
      `voxtral-small-24b-2507` (`$1.20`), `openai-gpt-oss-safeguard-20b`
-     (`$1.36`), `qwen3-coder-30b-a3b-instruct` (`$1.43`),
+     (`$1.36`),
      `ministral-3-8b-instruct` (`$1.50`), `qwen3-235b-a22b-2507` (`$1.69`),
      `qwen3-coder-next` (`$1.88`), `qwen3-next-80b-a3b-instruct` (`$1.96`),
      plus Trusted `<= $1.00 / 1B` agent-blended `/min99/v1` LLMs:
