@@ -30,7 +30,7 @@ if [[ -z $OPENFACTOR_BIN ]]; then
   rm -f "$installer"
 elif [[ $OPENFACTOR_BIN == "$managed_bin" ]]; then
   # The CLI's own upgrade keeps the release current and is a no-op when it is.
-  if ! "$OPENFACTOR_BIN" upgrade >&2; then
+  if ! CLI_BINARY_NAME=openfactor "$OPENFACTOR_BIN" upgrade >&2; then
     echo "warning: OpenFactor CLI upgrade failed; registering hooks with the installed release" >&2
   fi
 fi

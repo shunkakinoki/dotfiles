@@ -378,9 +378,10 @@ When run bash -c '
   grep -Fq "request-retry: 0" <<<"$bulk99" &&
   grep -Fq "api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__" <<<"$bulk99" &&
   ! grep -Fq '\''name: "surplus-bulk-min95"'\'' "$PWD/config/cliproxyapi/config.template.yaml" &&
-  for model in openai-gpt-oss-120b openai-gpt-oss-20b openai-gpt-oss-safeguard-20b gemma-4-31b gemma-4-31b-it gemma-4-26b-a4b-it qwen3-235b-a22b-2507 qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b qwen3-coder-30b-a3b-instruct; do
+  for model in openai-gpt-oss-120b openai-gpt-oss-20b openai-gpt-oss-safeguard-20b gemma-4-31b gemma-4-31b-it gemma-4-26b-a4b-it qwen3-235b-a22b-2507 qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b; do
     printf "%s\n" "$bulk99" | grep -A 1 "name: \"$model\"" | grep -Fq "alias: \"surplus-bulk\"" || exit 1
   done &&
+  ! grep -Fq "qwen3-coder-30b-a3b-instruct" <<<"$bulk99" &&
   ! grep -Fq "glm-5.3-flash" <<<"$bulk99" &&
   ! grep -Fq "gpt-6-luna" <<<"$bulk99" &&
   ! grep -Fq "alias: \"surplus-bulk\"" <<<"$surplus"
@@ -391,7 +392,7 @@ End
 # Over-cap /min99 pools kept routable by operator decision. The cap check warns
 # on these; any other over-cap route fails.
 surplus_known_over_cap_min99() {
-  echo "gemma-4-31b gemma-4-31b-it gemma-4-26b-a4b-it nvidia-nemotron-3-super-120b voxtral-small-24b-2507 openai-gpt-oss-safeguard-20b qwen3-coder-30b-a3b-instruct qwen3-32b ministral-3-8b-instruct qwen3-235b-a22b-2507 qwen3-coder-next qwen3-next-80b-a3b-instruct deepseek-v3.2 qwen-3-8-27b nvidia-nemotron-nano-12b-v2 openai-gpt-oss-safeguard-120b palmyra-vision-7b qwen3.6-27b minimax-m2 minimax-m2.5"
+  echo "gemma-4-31b gemma-4-31b-it gemma-4-26b-a4b-it nvidia-nemotron-3-super-120b voxtral-small-24b-2507 openai-gpt-oss-safeguard-20b qwen3-32b ministral-3-8b-instruct qwen3-235b-a22b-2507 qwen3-coder-next qwen3-next-80b-a3b-instruct deepseek-v3.2 qwen-3-8-27b nvidia-nemotron-nano-12b-v2 openai-gpt-oss-safeguard-120b palmyra-vision-7b qwen3.6-27b minimax-m2 minimax-m2.5"
 }
 
 # Approved /min98 step-downs whose agent-blended cost (98% input at 50% cache
@@ -746,7 +747,7 @@ core = JSON.parse(File.read("models.json"))
 deepseek = [core.fetch("deepseek-flash"), "deepseek-v4.1-flash", "deepseek-v4-flash"]
 min99_eligible = %w[
   openai-gpt-oss-120b qwen3-235b-a22b-2507 qwen3-coder-next
-  qwen3-coder-30b-a3b-instruct qwen3-32b qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b
+  qwen3-32b qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b
   nvidia-nemotron-3-nano-30b-a3b gemma-4-26b-a4b-it gemma-4-e2b
   openai-gpt-oss-20b openai-gpt-oss-safeguard-20b
   gemma-4-31b-it gemma-4-31b gemma-3-27b-it gemma-3-12b-it gemma-3-4b-it ministral-3-8b-instruct ministral-3-3b-instruct
@@ -2437,7 +2438,7 @@ check_surplus_markets_and_stepdown() {
   ruby -ryaml - <<'RUBY'
 min99_core = %w[
   nvidia-nemotron-3-super-120b
-  qwen3-235b-a22b-2507 qwen3-next-80b-a3b-instruct qwen3-coder-30b-a3b-instruct
+  qwen3-235b-a22b-2507 qwen3-next-80b-a3b-instruct
   openai-gpt-oss-20b openai-gpt-oss-120b openai-gpt-oss-safeguard-20b
   gemma-4-31b gemma-4-31b-it gemma-4-26b-a4b-it gemma-4-e2b
   mistral-5-nano mistral-5-flash
@@ -2461,10 +2462,13 @@ end
   abort "dry/demoted /min99 model #{id} must live in surplus-bulk-cooled" unless min99_cooled_models.any? { |m| m["name"] == id && m["alias"] == id }
   abort "dry/demoted /min99 model #{id} must not stay uncooled in surplus-bulk" if min99_liquid_models.any? { |m| m["name"] == id || m["alias"] == id }
 end
-%w[openai-gpt-oss-120b qwen3-235b-a22b-2507 qwen3-coder-30b-a3b-instruct openai-gpt-oss-20b openai-gpt-oss-safeguard-20b gemma-4-26b-a4b-it gemma-4-31b gemma-4-e2b mistral-5-nano mistral-5-flash].each do |id|
+%w[openai-gpt-oss-120b qwen3-235b-a22b-2507 openai-gpt-oss-20b openai-gpt-oss-safeguard-20b gemma-4-26b-a4b-it gemma-4-31b gemma-4-e2b mistral-5-nano mistral-5-flash].each do |id|
   abort "liquid /min99 model #{id} must stay uncooled in surplus-bulk" unless min99_liquid_models.any? { |m| m["name"] == id && m["alias"] == id }
   abort "liquid /min99 model #{id} must not be cooled in surplus-bulk-cooled" if min99_cooled_models.any? { |m| m["name"] == id || m["alias"] == id }
 end
+abort "untrusted-only qwen3-coder-30b-a3b-instruct must not be routed in trusted surplus-bulk/surplus-bulk-cooled" if min99_models.any? { |m| m["name"] == "qwen3-coder-30b-a3b-instruct" || m["alias"] == "qwen3-coder-30b-a3b-instruct" }
+untrusted_min99_models = by_name.fetch("surplus-bulk-untrusted").fetch("models")
+abort "qwen3-coder-30b-a3b-instruct must remain routed under surplus-bulk-untrusted" unless untrusted_min99_models.any? { |m| m["name"] == "qwen3-coder-30b-a3b-instruct" && m["alias"] == "untrusted/qwen3-coder-30b-a3b-instruct" && m["force-mapping"] == true }
 min98_provider = by_name.fetch("surplus-bulk-min98")
 abort "surplus-bulk-min98 must stay enabled" if min98_provider["disabled"] == true
 min98_models = min98_provider.fetch("models")

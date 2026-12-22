@@ -43,14 +43,18 @@ TMP_BIN="$TMP_HOME/.local/bin"
 mkdir -p "$TMP_BIN"
 cat >"$TMP_BIN/openfactor" <<'SH'
 #!/usr/bin/env bash
-printf '%s\n' "$*"
+if [[ $1 == upgrade ]]; then
+  printf 'bin=%s %s\n' "${CLI_BINARY_NAME:-}" "$*"
+else
+  printf '%s\n' "$*"
+fi
 SH
 chmod +x "$TMP_BIN/openfactor"
 
-When run env -u OPENFACTOR_BIN HOME="$TMP_HOME" "$BASH_BIN" -c 'PATH="$2:/usr/bin:/bin" "$1"' _ "$SCRIPT" "$BASH_DIR"
+When run env -u OPENFACTOR_BIN -u CLI_BINARY_NAME HOME="$TMP_HOME" "$BASH_BIN" -c 'PATH="$2:/usr/bin:/bin" "$1"' _ "$SCRIPT" "$BASH_DIR"
 The status should be success
 The output should equal 'hooks install --scope host --json'
-The error should equal 'upgrade'
+The error should equal 'bin=openfactor upgrade'
 End
 
 It 'delegates host registration to the CLI'
