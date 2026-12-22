@@ -121,6 +121,10 @@ import ../../hosts/nixos {
         boot.initrd.luks.devices."luks-eb20879c-a48d-4334-99a4-bf77a3ad289a".crypttabExtraOpts = [
           "tpm2-device=auto"
         ];
+        # LUKS drops TRIM by default, so the weekly fstrim never reaches the SSD
+        # and it treats every deleted block as live data. The cost is that the
+        # raw drive shows which blocks are empty.
+        boot.initrd.luks.devices."luks-eb20879c-a48d-4334-99a4-bf77a3ad289a".allowDiscards = true;
 
         # Filesystem, network, and kernel LPE zero-day hardening
         boot.kernel.sysctl = {
@@ -176,6 +180,9 @@ import ../../hosts/nixos {
           "kernel.panic" = 10;
           "kernel.panic_on_oops" = 1;
           "kernel.softlockup_panic" = 1;
+          # The kernel stops naming blocked tasks after ten by default, and one
+          # disk stall uses those up.
+          "kernel.hung_task_warnings" = -1;
         };
 
         # powertop auto-tune turns the NMI watchdog off, so hard lockups are
@@ -202,6 +209,10 @@ import ../../hosts/nixos {
           Storage = "none";
           ProcessSizeMax = 0;
         };
+        # The socket daemon skips itself when the kernel lacks coredump socket
+        # support, and the unit bound to it then fails every switch. Crashes
+        # still reach systemd-coredump through kernel.core_pattern.
+        systemd.services.systemd-coredumpd.wantedBy = lib.mkForce [ ];
 
         # AMD power management & kernel heap/stack zero-day mitigations
         boot.kernelParams = [

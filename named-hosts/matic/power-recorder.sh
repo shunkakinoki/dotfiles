@@ -2,6 +2,7 @@
 # Keep a synced record of heat, load, and power so an abrupt stop, which leaves
 # nothing in the journal, can still be explained on the next boot.
 #   run          append one sample per interval until stopped
+#                and mark any sample the disk held up as a stall
 #   event NAME   append a marker, such as "sleep"
 #   report       describe how the previous boot ended in stops.log
 set -euo pipefail
@@ -12,6 +13,7 @@ KEEP_DAYS="${POWER_RECORDER_KEEP_DAYS:-30}"
 SYS="${POWER_RECORDER_SYS:-/sys}"
 PROC="${POWER_RECORDER_PROC:-/proc}"
 NVME_DEVICE="${POWER_RECORDER_NVME:-/dev/nvme0}"
+STALL_SECONDS="${POWER_RECORDER_STALL_SECONDS:-60}"
 
 append() {
   local file
@@ -75,11 +77,25 @@ last_line() {
   [ -z "$newest" ] || tr -d '\0' <"$newest" | grep -a . | tail -n 1
 }
 
+# At most one sample fits between the sleep marker and the suspend itself.
+slept() {
+  tail -q -n 3 "$DIR"/samples-*.log | tail -n 3 | grep -aq 'event=sleep'
+}
+
 run() {
   # Restarting this unit is not a shutdown, so only mark one systemd is running.
   trap '[ "$(systemctl is-system-running 2>/dev/null || true)" != stopping ] || append "event=clean-stop"; exit 0' TERM INT
+  local begun now
+  begun="$(date +%s)"
   while true; do
     append "$(sample)"
+    now="$(date +%s)"
+    # Sampling hangs with everything else when the disk stops answering, and a
+    # machine in that state looks switched off. Time asleep is not a stall.
+    if [ "$((now - begun))" -ge "$((INTERVAL + STALL_SECONDS))" ] && ! slept; then
+      append "event=stall seconds=$((now - begun))"
+    fi
+    begun="$now"
     find "$DIR" -name 'samples-*.log' -mtime "+$KEEP_DAYS" -delete
     # An interruptible wait lets the trap run before systemd's stop timeout.
     sleep "$INTERVAL" &

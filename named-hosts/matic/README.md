@@ -16,6 +16,14 @@ sudo systemd-cryptenroll --tpm2-device=auto /dev/nvme0n1p2
 
 If the boot chain changes (firmware/kernel update), TPM2 will refuse and fall back to the passphrase. Re-enroll after booting with the passphrase.
 
+TRIM passes through the encryption, so the weekly `fstrim` can tell the SSD which
+blocks are free. The setting applies from the next boot; `DISC-MAX` for the
+`luks-…` device must not be `0B`:
+
+```bash
+lsblk -D
+```
+
 ## Building and Switching
 
 ```bash
@@ -50,6 +58,8 @@ journalctl -b -1 -e                                 # the previous boot's journa
 - **Clean:** something asked for the shutdown; the previous boot's journal names it.
 - **ABRUPT, high CPU temperature in the last samples:** heat or a power limit.
 - **ABRUPT, battery discharging while `ACAD.online=1`:** the charger cannot carry the load.
+- **ABRUPT, `event=stall` or missing samples before the end:** the disk stopped
+  answering. The machine looks off but is still running, and may recover.
 - **ABRUPT while asleep:** the host died in suspend.
 - **Reset reason reported, or crash dumps above 0:** a kernel panic, watchdog, or
   hardware error; dumps are in `/var/lib/systemd/pstore`.
