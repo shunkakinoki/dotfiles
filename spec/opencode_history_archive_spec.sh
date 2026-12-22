@@ -216,6 +216,69 @@ The path "${OPENCODE_DATA_DIR}/opencode.db" should be file
 The path "${MOCK_R2}/objects/traces/opencode-history/testhost/pass/2024/02/03/opencode-pass-old.db.zst" should be file
 End
 
+It 'keeps the pruning already done when the run is killed part-way'
+cat >"$ENV_FILE" <<'EOF'
+TRACES_R2_ACCESS_KEY_ID="test-key"
+TRACES_R2_SECRET_ACCESS_KEY="test-secret"
+R2_ACCOUNT_ID="acct123"
+EOF
+export OPENCODE_ARCHIVE_PRUNE_BATCH=2
+for name in a b c d; do
+  make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-${name}.db"
+  touch -t 202402030405 "${OPENCODE_DATA_DIR}/opencode-pass-${name}.db"
+done
+# Stand in for the service timeout, which kills the run during an upload.
+mv "$MOCK_BIN/aws" "$MOCK_BIN/aws-real"
+cat >"$MOCK_BIN/aws" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in *opencode-pass-c.db.zst*) kill -TERM "$PPID"; exit 1 ;; esac
+exec "$(dirname "$0")/aws-real" "$@"
+EOF
+chmod +x "$MOCK_BIN/aws"
+
+When run bash "$SCRIPT"
+The status should eq 143
+The path "${OPENCODE_DATA_DIR}/opencode-pass-a.db" should not be exist
+The path "${OPENCODE_DATA_DIR}/opencode-pass-b.db" should not be exist
+The path "${OPENCODE_DATA_DIR}/opencode-pass-c.db" should be file
+The path "${OPENCODE_DATA_DIR}/opencode-pass-d.db" should be file
+End
+
+It 'backs up a main DB once while another process keeps writing to it'
+cat >"$ENV_FILE" <<'EOF'
+TRACES_R2_ACCESS_KEY_ID="test-key"
+TRACES_R2_SECRET_ACCESS_KEY="test-secret"
+R2_ACCOUNT_ID="acct123"
+EOF
+db="${OPENCODE_DATA_DIR}/opencode-v2.db"
+make_sqlite_db "$db"
+sqlite3 "$db" "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 40000)
+  INSERT INTO session SELECT 's' || i, hex(randomblob(500)) FROM n;"
+bash -c 'while :; do sqlite3 "$1" ".timeout 5000" "INSERT INTO session VALUES (1, 1);"; done' _ "$db" >/dev/null 2>&1 &
+HOLDER_PID=$!
+
+When run timeout 20 bash "$SCRIPT"
+The status should be success
+The stderr should include 'archived main db opencode-v2.db'
+The path "${MOCK_R2}/objects/traces/opencode-history/testhost/main/$(date -u '+%Y-%m-%d')/opencode-v2.db.zst" should be file
+End
+
+It 'removes staging copies a power cut left behind'
+cat >"$ENV_FILE" <<'EOF'
+TRACES_R2_ACCESS_KEY_ID="test-key"
+TRACES_R2_SECRET_ACCESS_KEY="test-secret"
+R2_ACCOUNT_ID="acct123"
+EOF
+mkdir -p "$TMP_STAGE_ROOT/opencode-archive.stale" "$TMP_STAGE_ROOT/opencode-archive.fresh"
+touch -t 202402030405 "$TMP_STAGE_ROOT/opencode-archive.stale"
+
+When run bash "$SCRIPT"
+The status should be success
+The stderr should include 'archived=0'
+The path "$TMP_STAGE_ROOT/opencode-archive.stale" should not be exist
+The path "$TMP_STAGE_ROOT/opencode-archive.fresh" should be directory
+End
+
 It 'never prunes a pass DB when head-object verification fails or size mismatches'
 cat >"$ENV_FILE" <<'EOF'
 TRACES_R2_ACCESS_KEY_ID="test-key"
