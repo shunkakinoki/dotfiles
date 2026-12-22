@@ -663,8 +663,55 @@ CREATE TEMP TABLE expired(thread_id TEXT PRIMARY KEY);
 SQL
 }
 
+# Lists "thread_id<TAB>last ordinal" for every thread whose newest item is
+# expired and that is not in the uploaded list with the same ordinal. Reads a few
+# index entries per thread: grouping the whole table by thread takes longer than
+# the service timeout on a slow disk. Codex thread ids sort by creation time, so
+# the oldest threads come first.
+list_pending_threads() {
+  local db="$1" uploaded="$2" cutoff_ms="$3"
+  sqlite3 -bail -separator $'\t' "$db" ".timeout 20000" "
+    WITH RECURSIVE t(id) AS (
+      SELECT min(thread_id) FROM thread_items
+      UNION ALL
+      SELECT (SELECT min(thread_id) FROM thread_items WHERE thread_id > t.id) FROM t WHERE t.id IS NOT NULL
+    )
+    SELECT id, (SELECT max(rollout_ordinal) FROM thread_items WHERE thread_id = t.id)
+    FROM t
+    WHERE id IS NOT NULL AND ${cutoff_ms} >
+      (SELECT created_at_ms FROM thread_items WHERE thread_id = t.id ORDER BY rollout_ordinal DESC LIMIT 1);" |
+    awk -v uploaded="$uploaded" '
+      BEGIN { while ((getline line < uploaded) > 0) seen[line] = 1 }
+      !($0 in seen)'
+}
+
+# Prints "position<TAB>thread_id<TAB>bytes" for the pending threads after
+# position `offset`, up to the thread that reaches batch_bytes. Bytes are empty
+# for a thread that has an unexpired item.
+select_thread_batch() {
+  local db="$1" pending="$2" offset="$3" cutoff_ms="$4" batch_bytes="$5"
+  sqlite3 -bail "$db" <<SQL
+.timeout 20000
+CREATE TEMP TABLE pending(thread_id TEXT, last_ordinal INTEGER);
+.mode tabs
+.import '$pending' pending
+WITH RECURSIVE walk(n, id, bytes, before) AS (
+  SELECT $offset, NULL, 0, 0
+  UNION ALL
+  SELECT n + 1, p.thread_id,
+    (SELECT CASE WHEN max(created_at_ms) < $cutoff_ms THEN sum(octet_length(item_json) + 512) END
+     FROM thread_items WHERE thread_id = p.thread_id),
+    before + coalesce(bytes, 0)
+  FROM walk JOIN temp.pending AS p ON p.rowid = n + 1
+  WHERE before + coalesce(bytes, 0) < $batch_bytes
+)
+SELECT n, id, bytes FROM walk WHERE id IS NOT NULL;
+SQL
+}
+
 archive_and_prune_codex_thread_history() {
   local now_epoch cutoff_ms today open_snap db label spec marker
+  local pending uploaded batch ids offset total batch_no bytes free_bytes complete
   now_epoch="$(date -u '+%s')"
   cutoff_ms=$(((now_epoch - CODEX_THREAD_HISTORY_RETENTION_DAYS * 86400) * 1000))
   today="$(date -u '+%Y-%m-%d')"
@@ -677,23 +724,58 @@ archive_and_prune_codex_thread_history() {
     open_snap="${STAGE_DIR}/${label}-thread-open.txt"
     build_open_paths_snapshot "$(dirname "$db")" "$open_snap"
     marker="${STATE_DIR}/threads-last-${label}-${today}"
-    local ids="${STAGE_DIR}/${label}-expired-ids.txt"
-    : >"$ids"
-    if [ ! -f "$marker" ] && ! sqlite3 "$db" ".timeout 20000" "SELECT thread_id FROM thread_items GROUP BY thread_id HAVING MAX(created_at_ms) < ${cutoff_ms};" >"$ids"; then
+    uploaded="${STATE_DIR}/threads-uploaded-${label}.tsv"
+    pending="${STAGE_DIR}/${label}-pending.tsv"
+    batch="${STAGE_DIR}/${label}-batch.tsv"
+    ids="${STAGE_DIR}/${label}-expired-ids.txt"
+    local export_db="${STAGE_DIR}/${label}-thread-history-export.sqlite"
+    local export_zst="${export_db}.zst"
+    local has_realtime=0
+    if sqlite3 "$db" "SELECT 1 FROM sqlite_master WHERE type='table' AND name='thread_realtime_items';" 2>/dev/null | grep -qx 1; then has_realtime=1; fi
+    : >"$pending"
+    complete=1
+    if [ -f "$marker" ]; then
+      complete=0
+    elif ! list_pending_threads "$db" "$uploaded" "$cutoff_ms" >"$pending"; then
       echo "warn: failed to list expired ${label} threads; will retry next run" >&2
-      continue
+      complete=0
+      : >"$pending"
     fi
-    if [ -s "$ids" ]; then
-      local export_db="${STAGE_DIR}/${label}-thread-history-export.sqlite"
-      local export_zst="${export_db}.zst"
-      local has_realtime=0
-      if sqlite3 "$db" "SELECT 1 FROM sqlite_master WHERE type='table' AND name='thread_realtime_items';" 2>/dev/null | grep -qx 1; then has_realtime=1; fi
-      local key="${HARNESS_PREFIX}/${HOST_NAME}/${label}/thread-history/${today}/${now_epoch}.sqlite.zst"
+    total="$(wc -l <"$pending" | tr -d ' ')"
+    offset=0
+    batch_no=0
+    while [ "$offset" -lt "$total" ]; do
+      # The first batch always runs, so a run whose earlier stages were slow still
+      # makes progress.
+      if [ "$batch_no" -gt 0 ] && [ "$SECONDS" -ge "$CODEX_THREAD_HISTORY_MAX_SECONDS" ]; then
+        complete=0
+        break
+      fi
+      if ! select_thread_batch "$db" "$pending" "$offset" "$cutoff_ms" "$((CODEX_THREAD_HISTORY_BATCH_MB * 1048576))" >"$batch" || [ ! -s "$batch" ]; then
+        echo "warn: failed to select ${label} threads; will retry next run" >&2
+        complete=0
+        break
+      fi
+      offset="$(awk -F'\t' 'END { print $1 }' "$batch")"
+      awk -F'\t' '$3 != "" { print $2 }' "$batch" >"$ids"
+      [ -s "$ids" ] || continue
+      bytes="$(awk -F'\t' '{ sum += $3 } END { printf "%.0f", sum }' "$batch")"
+      free_bytes="$(df -PB1 "$STAGE_DIR" | awk 'NR==2 {print $4}')"
+      # The export and its compressed copy exist at the same time.
+      if [ "$free_bytes" -lt $((2 * bytes + CODEX_THREAD_HISTORY_MIN_FREE_MB * 1048576)) ]; then
+        echo "warn: too little free disk to export ${label} threads; will retry next run" >&2
+        complete=0
+        break
+      fi
+      batch_no=$((batch_no + 1))
+      local key
+      key="$(printf '%s/%s/%s/thread-history/%s/%s-%04d.sqlite.zst' "$HARNESS_PREFIX" "$HOST_NAME" "$label" "$today" "$now_epoch" "$batch_no")"
       if export_threads "$db" "$ids" "$export_db" && zstd -q -3 --rm "$export_db" &&
         s3_upload_and_verify "$export_zst" "$key"; then
         mkdir -p "$STATE_DIR"
-        find "$STATE_DIR" -maxdepth 1 -name "threads-last-${label}-[0-9]*" -delete 2>/dev/null || true
-        : >"$marker"
+        awk -F'\t' -v ids="$ids" '
+          BEGIN { while ((getline line < ids) > 0) want[line] = 1 }
+          $1 in want' "$pending" >>"$uploaded"
         if [ "$CODEX_THREAD_HISTORY_PRUNE_LOCAL" = "1" ] && ! is_db_held "$db" "${open_snap}.after"; then
           build_open_paths_snapshot "$(dirname "$db")" "${open_snap}.after"
           local realtime_delete=""
@@ -714,7 +796,19 @@ SQL
         fi
       else
         echo "warn: failed to archive ${label} thread history; keeping local rows" >&2
+        complete=0
+        break
       fi
+      rm -f "$export_zst"
+    done
+    rm -f "$export_db" "$export_zst"
+    if [ "$total" -gt 0 ]; then
+      echo "codex-thread-archive: label=${label} pending=${total} checked=${offset} batches=${batch_no} complete=${complete}" >&2
+    fi
+    if [ "$complete" -eq 1 ]; then
+      mkdir -p "$STATE_DIR"
+      find "$STATE_DIR" -maxdepth 1 -name "threads-last-${label}-[0-9]*" -delete 2>/dev/null || true
+      : >"$marker"
     fi
     local free page db_bytes avail
     free="$(sqlite3 "$db" 'PRAGMA freelist_count;' 2>/dev/null || echo 0)"
@@ -758,6 +852,9 @@ main() {
   HARNESS_HISTORY_SPECS="${HARNESS_HISTORY_SPECS:-pi:${HOME}/.pi/agent/sessions;codex:${HOME}/.codex/sessions;codex-t3:${HOME}/.codex-t3/sessions;claude:${HOME}/.claude/projects;claude-t3:${HOME}/.claude-t3/projects;claude-cliproxy:${HOME}/.claude-cliproxy/projects;fx:${FX_HOME:-${HOME}/.fx}/sessions}"
   CODEX_THREAD_HISTORY_RETENTION_DAYS="${CODEX_THREAD_HISTORY_RETENTION_DAYS:-14}"
   CODEX_THREAD_HISTORY_PRUNE_LOCAL="${CODEX_THREAD_HISTORY_PRUNE_LOCAL:-1}"
+  CODEX_THREAD_HISTORY_BATCH_MB="${CODEX_THREAD_HISTORY_BATCH_MB:-256}"
+  CODEX_THREAD_HISTORY_MIN_FREE_MB="${CODEX_THREAD_HISTORY_MIN_FREE_MB:-10240}"
+  CODEX_THREAD_HISTORY_MAX_SECONDS="${CODEX_THREAD_HISTORY_MAX_SECONDS:-1200}"
   CODEX_THREAD_HISTORY_VACUUM_MIN_FREELIST_MB="${CODEX_THREAD_HISTORY_VACUUM_MIN_FREELIST_MB:-256}"
   CODEX_THREAD_HISTORY_SPECS="${CODEX_THREAD_HISTORY_SPECS:-codex:${HOME}/.codex/thread_history_1.sqlite;codex-t3:${HOME}/.codex-t3/thread_history_1.sqlite;codex-t3-cliproxy:${HOME}/.codex-t3/cliproxy/thread_history_1.sqlite}"
 

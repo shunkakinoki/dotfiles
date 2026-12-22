@@ -608,18 +608,18 @@ PRAGMA auto_vacuum = 2;
 PRAGMA journal_mode = WAL;
 CREATE TABLE _sqlx_migrations(version BIGINT PRIMARY KEY, checksum BLOB NOT NULL);
 CREATE TABLE thread_turns(thread_id TEXT NOT NULL, turn_id TEXT NOT NULL, PRIMARY KEY (thread_id, turn_id));
-CREATE TABLE thread_items(thread_id TEXT NOT NULL, turn_id TEXT NOT NULL, item_id TEXT NOT NULL, created_at_ms INTEGER NOT NULL, item_json TEXT NOT NULL, PRIMARY KEY (thread_id, turn_id, item_id));
+CREATE TABLE thread_items(thread_id TEXT NOT NULL, turn_id TEXT NOT NULL, item_id TEXT NOT NULL, rollout_ordinal INTEGER NOT NULL, created_at_ms INTEGER NOT NULL, item_json TEXT NOT NULL, PRIMARY KEY (thread_id, turn_id, item_id));
 CREATE TABLE thread_history_projection_state(thread_id TEXT PRIMARY KEY, next_rollout_ordinal INTEGER NOT NULL);
 CREATE TABLE thread_realtime_items(thread_id TEXT NOT NULL, item_id TEXT NOT NULL, PRIMARY KEY (thread_id, item_id));
-CREATE INDEX idx_items ON thread_items(thread_id, created_at_ms);
+CREATE UNIQUE INDEX idx_items ON thread_items(thread_id, rollout_ordinal);
 CREATE TRIGGER cleanup AFTER DELETE ON thread_history_projection_state
 BEGIN
   DELETE FROM thread_realtime_items WHERE thread_id = OLD.thread_id;
 END;
 INSERT INTO _sqlx_migrations VALUES (1, x'00ff');
 INSERT INTO thread_turns VALUES ('old', 't1'), ('live', 't1');
-INSERT INTO thread_items VALUES ('old', 't1', 'i1', ${old_ms}, 'it''s old'), ('live', 't1', 'i1', ${old_ms}, 'first');
-INSERT INTO thread_items VALUES ('live', 't1', 'i2', ${now_ms}, hex(randomblob(2000000)));
+INSERT INTO thread_items VALUES ('old', 't1', 'i1', 1, ${old_ms}, 'it''s old'), ('live', 't1', 'i1', 1, ${old_ms}, 'first');
+INSERT INTO thread_items VALUES ('live', 't1', 'i2', 2, ${now_ms}, hex(randomblob(2000000)));
 INSERT INTO thread_history_projection_state VALUES ('old', 1), ('live', 2);
 INSERT INTO thread_realtime_items VALUES ('old', 'r1'), ('live', 'r1');
 SQL
@@ -688,6 +688,110 @@ The output should equal 'kept
 no-marker
 1'
 The stderr should include 'failed to archive codex thread history; keeping local rows'
+End
+
+# Adds five expired threads of about 700 KB each, so a 1 MB batch holds two.
+add_expired_threads() {
+  sqlite3 "$THREAD_DB" "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5)
+    INSERT INTO thread_items SELECT 'a' || i, 't1', 'i1', 1, 1000, hex(zeroblob(350000)) FROM n;"
+}
+
+archived_threads() {
+  local object
+  while IFS= read -r object; do
+    zstd -q -d -f -o "${TEST_ROOT}/part.sqlite" "$object"
+    sqlite3 "${TEST_ROOT}/part.sqlite" "SELECT group_concat(thread_id, ' ') FROM (SELECT thread_id FROM thread_items ORDER BY 1)"
+  done < <(find "$THREAD_OBJECTS" -name '*.sqlite.zst' | sort)
+}
+
+It 'resumes after the last verified batch, oldest first, without exporting a thread twice'
+resume_after_time_limit() {
+  add_expired_threads
+  export CODEX_THREAD_HISTORY_BATCH_MB=1
+  CODEX_THREAD_HISTORY_MAX_SECONDS=0 bash "$SCRIPT" 2>/dev/null || return 1
+  archived_threads
+  [ -z "$(find "$STATE_DIR" -name 'threads-last-*')" ] && echo no-marker
+  sleep 1
+  bash "$SCRIPT" 2>/dev/null || return 1
+  archived_threads
+  [ -n "$(find "$STATE_DIR" -name 'threads-last-*')" ] && echo marker
+  sqlite3 "$THREAD_DB" 'SELECT count(*) FROM thread_items'
+}
+When call resume_after_time_limit
+The output should equal 'a1 a2
+no-marker
+a1 a2
+a3 a4
+a5 old
+marker
+8'
+End
+
+It 'exports an archived thread again only after it gained items'
+grow_thread() {
+  bash "$SCRIPT" 2>/dev/null || return 1
+  find "$STATE_DIR" -name 'threads-last-*' -delete
+  bash "$SCRIPT" 2>/dev/null || return 1
+  archived_threads
+  sqlite3 "$THREAD_DB" "INSERT INTO thread_items VALUES ('old', 't1', 'i2', 2, 2000, 'more')"
+  find "$STATE_DIR" -name 'threads-last-*' -delete
+  sleep 1
+  bash "$SCRIPT" 2>/dev/null || return 1
+  archived_threads
+}
+When call grow_thread
+The output should equal 'old
+old
+old old'
+End
+
+It 'keeps a thread whose newest item by time is not the last one by ordinal'
+sqlite3 "$THREAD_DB" "INSERT INTO thread_items VALUES ('live', 't1', 'i3', 3, 1000, 'late')"
+When run bash "$SCRIPT"
+The status should be success
+The stderr should include 'label=codex pending=2 checked=2 batches=1 complete=1'
+The contents of file "${STATE_DIR}/threads-uploaded-codex.tsv" should equal "old	1"
+End
+
+It 'skips the export when free disk is too low'
+export CODEX_THREAD_HISTORY_MIN_FREE_MB=1000000000
+When run bash "$SCRIPT"
+The status should be success
+The stderr should include 'too little free disk to export codex threads'
+The path "$THREAD_OBJECTS" should not be exist
+The path "${STATE_DIR}/threads-uploaded-codex.tsv" should not be exist
+End
+
+It 'removes its staging directory and records nothing when terminated during an upload'
+terminate_during_upload() {
+  mv "$MOCK_BIN/aws" "$MOCK_BIN/aws-real"
+  cat >"$MOCK_BIN/aws" <<'EOF'
+#!/usr/bin/env bash
+touch "${MOCK_R2_STORE}/uploading"
+exec sleep 30
+EOF
+  chmod +x "$MOCK_BIN/aws"
+  # Job control gives the script its own process group, like a service manager.
+  set -m
+  bash "$SCRIPT" 2>/dev/null &
+  local pid=$! tries=0
+  set +m
+  while [ ! -e "${MOCK_R2}/uploading" ] && [ "$tries" -lt 100 ]; do
+    sleep 0.1
+    tries=$((tries + 1))
+  done
+  find "$TMP_STAGE_ROOT" -name '*.sqlite.zst' | wc -l | tr -d ' '
+  kill -TERM -- "-$pid"
+  wait "$pid"
+  echo "status=$?"
+  find "$TMP_STAGE_ROOT" -mindepth 1 | wc -l | tr -d ' '
+  find "$STATE_DIR" -name 'threads-*' | wc -l | tr -d ' '
+}
+When call terminate_during_upload
+The output should equal '1
+status=143
+0
+0'
 End
 End
 End
