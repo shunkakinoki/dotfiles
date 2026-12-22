@@ -428,6 +428,7 @@ done
 
 export HARNESS_HISTORY_SPECS="pi:${pi_root};codex:${codex_root};claude:${claude_root}"
 
+# shellcheck disable=SC2329
 run_twice() {
   bash "$SCRIPT"
   bash "$SCRIPT"
@@ -591,5 +592,102 @@ The path "${MOCK_R2}/objects/traces/harness-history/testhost/fx/v2/index.jsonl.z
 The path "${fx_root}/legacy-1/events.jsonl" should not be exist
 The path "${fx_root}/v2/sess-a/log.jsonl" should not be exist
 The path "${fx_root}/v2/index.jsonl" should be file
+End
+
+Describe 'Codex thread databases'
+setup_threads() {
+  printf 'TRACES_R2_ACCESS_KEY_ID=k\nTRACES_R2_SECRET_ACCESS_KEY=s\nTRACES_R2_ENDPOINT=https://r2.example.com\n' >"$ENV_FILE"
+  THREAD_DB="${TEST_ROOT}/codex-home/thread_history_1.sqlite"
+  THREAD_OBJECTS="${MOCK_R2}/objects/traces/harness-history/testhost/codex/thread-history"
+  mkdir -p "$(dirname "$THREAD_DB")"
+  export CODEX_THREAD_HISTORY_SPECS="codex:${THREAD_DB}"
+  local now_ms="$(($(date -u '+%s') * 1000))"
+  local old_ms="$((now_ms - 30 * 86400000))"
+  sqlite3 "$THREAD_DB" >/dev/null <<SQL
+PRAGMA auto_vacuum = 2;
+PRAGMA journal_mode = WAL;
+CREATE TABLE _sqlx_migrations(version BIGINT PRIMARY KEY, checksum BLOB NOT NULL);
+CREATE TABLE thread_turns(thread_id TEXT NOT NULL, turn_id TEXT NOT NULL, PRIMARY KEY (thread_id, turn_id));
+CREATE TABLE thread_items(thread_id TEXT NOT NULL, turn_id TEXT NOT NULL, item_id TEXT NOT NULL, created_at_ms INTEGER NOT NULL, item_json TEXT NOT NULL, PRIMARY KEY (thread_id, turn_id, item_id));
+CREATE TABLE thread_history_projection_state(thread_id TEXT PRIMARY KEY, next_rollout_ordinal INTEGER NOT NULL);
+CREATE TABLE thread_realtime_items(thread_id TEXT NOT NULL, item_id TEXT NOT NULL, PRIMARY KEY (thread_id, item_id));
+CREATE INDEX idx_items ON thread_items(thread_id, created_at_ms);
+CREATE TRIGGER cleanup AFTER DELETE ON thread_history_projection_state
+BEGIN
+  DELETE FROM thread_realtime_items WHERE thread_id = OLD.thread_id;
+END;
+INSERT INTO _sqlx_migrations VALUES (1, x'00ff');
+INSERT INTO thread_turns VALUES ('old', 't1'), ('live', 't1');
+INSERT INTO thread_items VALUES ('old', 't1', 'i1', ${old_ms}, 'it''s old'), ('live', 't1', 'i1', ${old_ms}, 'first');
+INSERT INTO thread_items VALUES ('live', 't1', 'i2', ${now_ms}, hex(randomblob(2000000)));
+INSERT INTO thread_history_projection_state VALUES ('old', 1), ('live', 2);
+INSERT INTO thread_realtime_items VALUES ('old', 'r1'), ('live', 'r1');
+SQL
+}
+BeforeEach 'setup_threads'
+
+dump_threads() {
+  sqlite3 "$1" "SELECT 'item', thread_id, item_id FROM thread_items" "SELECT 'turn', thread_id FROM thread_turns" \
+    "SELECT 'state', thread_id FROM thread_history_projection_state" "SELECT 'realtime', thread_id FROM thread_realtime_items"
+}
+
+run_and_restore() {
+  bash "$SCRIPT" 2>/dev/null || return 1
+  local schema='SELECT type, name, sql FROM sqlite_master ORDER BY type, name'
+  zstd -q -d -o "${TEST_ROOT}/restored.sqlite" "$THREAD_OBJECTS"/*/*.sqlite.zst || return 1
+  dump_threads "${TEST_ROOT}/restored.sqlite"
+  sqlite3 "${TEST_ROOT}/restored.sqlite" 'SELECT version, hex(checksum) FROM _sqlx_migrations' 'PRAGMA auto_vacuum' 'PRAGMA integrity_check'
+  [ "$(sqlite3 "${TEST_ROOT}/restored.sqlite" "$schema")" = "$(sqlite3 "$THREAD_DB" "$schema")" ] && echo same-schema
+  [ "$(wc -c <"${TEST_ROOT}/restored.sqlite")" -lt 1000000 ] && echo small
+  echo '-- source'
+  dump_threads "$THREAD_DB" | grep live
+}
+
+It 'exports only the expired threads with the full schema and keeps the unexpired rows'
+When call run_and_restore
+The status should be success
+The output should equal 'item|old|i1
+turn|old
+state|old
+realtime|old
+1|00FF
+2
+ok
+same-schema
+small
+-- source
+item|live|i1
+item|live|i2
+turn|live
+state|live
+realtime|live'
+End
+
+It 'uploads nothing on a second run in the same day'
+# shellcheck disable=SC2329
+run_twice() {
+  bash "$SCRIPT" 2>/dev/null && bash "$SCRIPT" 2>/dev/null || return 1
+  grep -c 's3 cp .*thread-history' "${MOCK_R2}/aws.log"
+}
+When call run_twice
+The output should equal 1
+End
+
+It 'keeps every row when the upload fails and archives them on the next run'
+fail_then_retry() {
+  local before
+  before="$(dump_threads "$THREAD_DB")"
+  MOCK_FAIL_UPLOAD=1 bash "$SCRIPT" || return 1
+  [ "$(dump_threads "$THREAD_DB")" = "$before" ] && echo kept
+  [ -z "$(find "$STATE_DIR" -name 'threads-last-*')" ] && echo no-marker
+  bash "$SCRIPT" 2>/dev/null || return 1
+  find "$THREAD_OBJECTS" -name '*.sqlite.zst' | wc -l | tr -d ' '
+}
+When call fail_then_retry
+The output should equal 'kept
+no-marker
+1'
+The stderr should include 'failed to archive codex thread history; keeping local rows'
+End
 End
 End

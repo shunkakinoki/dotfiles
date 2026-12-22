@@ -54,6 +54,8 @@ fail the unit so a missing Doppler value shows as a failed service.
   (default `14d`), verified by size against a bucket listing, and confirmed
   unheld. Each harness uploads up to `HARNESS_ARCHIVE_MAX_FILES` (default `250`)
   sessions per run as one batch.
-- **Codex thread databases**: expired threads are exported and verified in R2
-  before pruning. Active threads and projection offsets are retained. Retention
-  defaults to 14 days, and vacuuming requires free-space and holder checks.
+- **Codex thread databases**: only expired threads are exported, with the full
+  schema, at most once a day per database, and verified in R2 before pruning. A
+  failed upload is retried on the next run. Active threads and projection
+  offsets are retained. Retention defaults to 14 days, and vacuuming requires
+  free-space and holder checks.
