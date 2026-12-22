@@ -3064,6 +3064,10 @@ When run bash -c '
     (%w[gpt-6-luna gpt-5.6-luna glm-5.3-flash] + bulks).uniq.each do |id|
       abort "missing untrusted/#{id} in surplus-bulk-untrusted" unless min99_models["untrusted/#{id}"] == id
     end
+    min98_models = by_name.fetch("surplus-bulk-untrusted-min98").fetch("models").each_with_object({}) { |m, h| h[m["alias"]] = m["name"] }
+    %w[gpt-6-luna gpt-5.6-luna].each do |id|
+      abort "missing untrusted/#{id} in surplus-bulk-untrusted-min98" unless min98_models["untrusted/#{id}"] == id
+    end
     # Trusted surplus-bulk stays isolated from gpt-6-luna, untrusted/* aliases, and untrusted keys
     trusted_bulk = by_name.fetch("surplus-bulk")
     trusted_models = trusted_bulk.fetch("models")
