@@ -123,4 +123,179 @@ When run bash "$SCRIPT" nonsense
 The status should eq 2
 The stderr should include 'usage: power-recorder'
 End
+
+It 'drops saved stall captures past the age and count limits'
+touch "$TEST_ROOT/log/stall-20200101T000000Z.log" "$TEST_ROOT/log/stall-29990101T000000Z.log" \
+  "$TEST_ROOT/log/stall-29990102T000000Z.log"
+export POWER_RECORDER_KEEP_STALLS=1
+When call record_until_stopped
+The status should be success
+The path "$TEST_ROOT/log/stall-20200101T000000Z.log" should not be exist
+The path "$TEST_ROOT/log/stall-29990101T000000Z.log" should not be exist
+The path "$TEST_ROOT/log/stall-29990102T000000Z.log" should be exist
+End
+
+Describe 'stall-sampler'
+no_sampler_toolchain() { [ "$(uname -s)" != Linux ] || ! command -v cc >/dev/null; }
+Skip if 'the sampler needs Linux and a C compiler' no_sampler_toolchain
+
+STAT_STUCK='100 0 800 10 200 0 1600 20 3 500 30 0 0 0 0 7 5'
+STAT_MOVED='101 0 808 10 200 0 1600 20 0 500 30 0 0 0 0 8 5'
+STAT_IDLE='100 0 800 10 200 0 1600 20 0 500 30 0 0 0 0 7 5'
+REQUEST='{.op=FLUSH, .cmd_flags=PREFLUSH, .rq_flags=FLUSH_SEQ, .state=in_flight, .tag=5, .internal_tag=-1}'
+
+sampler_setup() {
+  [ -x "$SHELLSPEC_TMPBASE/stall-sampler" ] ||
+    cc -O2 -Wall -Wextra -Werror "$PWD/named-hosts/matic/stall-sampler.c" -o "$SHELLSPEC_TMPBASE/stall-sampler"
+  cp -f "$SHELLSPEC_TMPBASE/stall-sampler" "$TEST_ROOT/bin/stall-sampler"
+  BLOCK="$TEST_ROOT/sys/block" DEBUG="$TEST_ROOT/sys/kernel/debug/block/nvme0n1"
+  mkdir -p "$TEST_ROOT/run" "$BLOCK/nvme0n1" "$BLOCK/dm-0/slaves/nvme0n1p2" \
+    "$DEBUG/hctx0/cpu0" "$TEST_ROOT/proc/77"
+  echo "$STAT_IDLE" | tee "$BLOCK/nvme0n1/stat" >"$BLOCK/dm-0/stat"
+  echo '       0        0' | tee "$BLOCK/nvme0n1/inflight" >"$BLOCK/dm-0/inflight"
+  echo "00000000aaaaaaaa $REQUEST" >"$DEBUG/hctx0/busy"
+  echo "00000000bbbbbbbb {.op=WRITE, .state=idle, .tag=-1}" >"$DEBUG/requeue_list"
+  : >"$DEBUG/hctx0/dispatch"
+  : >"$DEBUG/hctx0/cpu0/default_rq_list"
+  echo SCHED_RESTART >"$DEBUG/hctx0/state"
+  echo 'jbd2/dm-0-8' >"$TEST_ROOT/proc/77/comm"
+  journal S 10
+  echo '[<0>] jbd2_journal_commit_transaction+0x1' >"$TEST_ROOT/proc/77/stack"
+  export POWER_RECORDER_RUN_DIR="$TEST_ROOT/run" POWER_RECORDER_IO_STALL_MS=500 \
+    POWER_RECORDER_IO_TICK_MS=100 POWER_RECORDER_INTERVAL=1
+}
+BeforeEach 'sampler_setup'
+
+journal() {
+  printf 'Name:\tjbd2/dm-0-8\nState:\t%s (x)\nvoluntary_ctxt_switches:\t%s\n' "$1" "$2" \
+    >"$TEST_ROOT/proc/77/status"
+}
+freeze() {
+  echo "$STAT_STUCK" >"$BLOCK/nvme0n1/stat"
+  echo '       0        2' >"$BLOCK/nvme0n1/inflight"
+  echo '       0        4' >"$BLOCK/dm-0/inflight"
+}
+thaw() {
+  echo "$STAT_MOVED" >"$BLOCK/nvme0n1/stat"
+  echo '       0        0' | tee "$BLOCK/nvme0n1/inflight" >"$BLOCK/dm-0/inflight"
+}
+sampler_for() {
+  stall-sampler 2>/dev/null &
+  SAMPLER=$!
+  sleep "$1"
+}
+stop_sampler() {
+  kill -TERM "$SAMPLER"
+  wait "$SAMPLER"
+}
+captured() { cat "$TEST_ROOT"/run/stall-*; }
+capture_count() { find "$TEST_ROOT/run" -type f | wc -l | tr -d ' '; }
+
+# The recorder hangs in sync, as it does on the frozen disk, until thawed.
+frozen_disk() {
+  printf '#!/bin/sh\nwhile [ -e "%s/frozen" ]; do sleep 0.1; done\n' "$TEST_ROOT" >"$TEST_ROOT/bin/sync"
+  chmod +x "$TEST_ROOT/bin/sync"
+  touch "$TEST_ROOT/frozen"
+  freeze
+  bash "$SCRIPT" run &
+  local recorder=$!
+  sampler_for 2
+  echo "during: samples=$(grep -c '^== ' "$TEST_ROOT"/run/stall-*.partial) saved=$(find "$TEST_ROOT/log" -name 'stall-*' | wc -l | tr -d ' ')"
+  thaw
+  rm -f "$TEST_ROOT/frozen"
+  for _ in $(seq 60); do
+    [ -z "$(find "$TEST_ROOT/log" -name 'stall-*.log')" ] || break
+    sleep 0.1
+  done
+  stop_sampler
+  kill -TERM "$recorder"
+  wait "$recorder"
+  cat "$TEST_ROOT"/log/stall-*.log
+  echo "left in RAM: $(capture_count)"
+}
+It 'samples through a frozen disk and saves the capture after recovery'
+When call frozen_disk
+The status should be success
+The output should match pattern '*during: samples=[1-9][0-9] saved=0*'
+The output should include 'nvme0n1: no_progress=0.5s inflight=[0        2] stat=[100 '
+The output should include 'dm-0: no_progress=0.5s inflight=[0        4]'
+The output should include 'full avg10=28.40'
+The output should match pattern '*hctx0/busy: seen=1.[0-9]s 00000000aaaaaaaa {.op=FLUSH*'
+The output should include 'requeue_list: seen=0.0s 00000000bbbbbbbb {.op=WRITE'
+The output should include 'hctx0/state: SCHED_RESTART'
+The output should include 'debugfs: read=5 empty=2 failed=0'
+The output should include 'event=recovered'
+The output should include 'left in RAM: 0'
+End
+
+stuck_journal() {
+  journal D 10
+  sampler_for 1
+  stop_sampler
+  captured
+}
+It 'captures a journal thread stuck in one wait while the disk makes progress'
+When call stuck_journal
+The status should be success
+The output should match pattern '*jbd2/dm-0-8: blocked=0.[5-9]s*'
+The output should include 'jbd2_journal_commit_transaction'
+End
+
+busy_disk() {
+  freeze
+  stall-sampler 2>/dev/null &
+  SAMPLER=$!
+  for i in $(seq 12); do
+    echo "$((100 + i)) ${STAT_STUCK#* }" >"$BLOCK/nvme0n1/stat"
+    echo "$((100 + i)) ${STAT_STUCK#* }" >"$BLOCK/dm-0/stat"
+    journal D "$i"
+    sleep 0.1
+  done
+  stop_sampler
+  capture_count
+}
+It 'captures nothing while requests keep completing'
+When call busy_disk
+The status should be success
+The output should eq 0
+End
+
+idle_disk() {
+  sampler_for 1
+  stop_sampler
+  capture_count
+}
+It 'captures nothing on an idle disk'
+When call idle_disk
+The status should be success
+The output should eq 0
+End
+
+without_debugfs() {
+  rm -rf "$TEST_ROOT/sys/kernel" "$TEST_ROOT/proc/77" "$TEST_ROOT/proc/pressure"
+  freeze
+  sampler_for 1
+  stop_sampler
+  captured
+}
+It 'still captures disk counters without debugfs, PSI, or a journal'
+When call without_debugfs
+The status should be success
+The output should include 'nvme0n1: no_progress='
+The output should include 'debugfs: read=0 empty=0 failed=0'
+End
+
+full_buffer() {
+  touch "$TEST_ROOT"/run/stall-{1,2,3,4}.log
+  freeze
+  sampler_for 1
+  stop_sampler
+  capture_count
+}
+It 'stops capturing while unsaved captures fill the RAM limit'
+When call full_buffer
+The status should be success
+The output should eq 4
+End
+End
 End

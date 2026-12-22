@@ -222,6 +222,10 @@ let
       ) cfg.security.audit.rules;
       assert lib.elem "multi-user.target" cfg.systemd.services.power-recorder.wantedBy;
       assert !cfg.systemd.services.power-recorder-report.restartIfChanged;
+      # Captures must land in RAM, where the recorder looks for them.
+      assert
+        cfg.systemd.services.power-recorder-stalls.serviceConfig.RuntimeDirectory == "power-recorder";
+      assert lib.elem "multi-user.target" cfg.systemd.services.power-recorder-stalls.wantedBy;
       # Hibernate and hybrid sleep need disk swap.
       assert cfg.swapDevices == [ ];
       # Unflushed refs come back empty after a power cut and block every fetch.

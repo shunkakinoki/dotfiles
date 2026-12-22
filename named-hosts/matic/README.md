@@ -64,6 +64,34 @@ journalctl -b -1 -e                                 # the previous boot's journa
 - **Reset reason reported, or crash dumps above 0:** a kernel panic, watchdog, or
   hardware error; dumps are in `/var/lib/systemd/pstore`.
 
+### Finding where a frozen disk request is stuck
+
+`power-recorder-stalls` checks the disk every second from locked memory. Once
+nothing has completed for 5 seconds while requests are outstanding, or an ext4
+journal thread has been blocked in one wait that long, it captures block-layer
+state in `/run/power-recorder`: every second for the first minute, then every
+10 seconds. When the disk recovers, `power-recorder` copies the capture to disk
+within seconds:
+
+```bash
+sudo sh -c 'ls /var/log/power-recorder/stall-*.log'
+```
+
+**A freeze that ends in a reset loses its capture, because it exists only in RAM.**
+Only stalls the disk recovered from before the reset are kept.
+
+`no_progress` is the time since the device last completed a request, and
+`seen` is how long the same request has shown up in consecutive samples.
+Field 9 of `stat` counts requests from submission; `inflight` counts only those
+the NVMe driver has started. Flush commands appear in neither, only in `busy`.
+
+| During the stall | Where the request is |
+| --- | --- |
+| `busy` lists it with `.state=in_flight` | Started by the driver: in the SSD, or its completion was lost |
+| Listed in `requeue_list`, `dispatch` or `*_rq_list` | Kernel block layer, waiting to be dispatched |
+| `stat` field 9 above 0, but no list shows a request | Block layer: a flush still waiting to be issued is on a list debugfs does not show |
+| `dm-*` in flight, `nvme0n1` all zero | Encryption layer, above the disk |
+
 The host has no disk swap, so hibernate and hybrid sleep are unavailable: the
 lid suspends on battery, and a nearly empty battery shuts the host down.
 
