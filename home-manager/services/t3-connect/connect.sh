@@ -24,7 +24,11 @@ TAG="${T3_CONNECT_TAG:-nightly}"
 version="$(npm view "t3@${TAG}" version 2>/dev/null || true)"
 spec="t3@${version:-$TAG}"
 
-npx --yes "$spec" --version >/dev/null
+# A private prefix keeps npx from reading a package.json in the working
+# directory, where one invalid override fails the run. The cache dir is the same.
+npx_prefix="${T3CODE_HOME:-$HOME/.t3}/runtime/npx"
+mkdir -p "$npx_prefix"
+npx --yes --prefix "$npx_prefix" "$spec" --version >/dev/null
 
 # npx never evicts its cache, and every nightly lands in a new 200-400MB dir, so
 # a worker gathered 90 of them (33GB). Keep the warmed spec plus the newest
@@ -110,16 +114,27 @@ for repo in "${GHQ_ROOT:-${HOME}/ghq}"/github.com/*/*; do
   [ -d "$repo/.git" ] && [ -d "$repo/orchestration" ] || continue
   projects+=("$repo")
 done
+register_project() {
+  output="$("${T3_SERVICE_CLI:?}" project add "$1" --title "$(basename "$1")" 2>&1)" && return
+  case "$output" in
+  *ProjectAlreadyExistsError*) return 0 ;;
+  esac
+  return 1
+}
 for project in "${projects[@]}"; do
-  if [ -e "$project/.git" ]; then
-    if ! output="$("${T3_SERVICE_CLI:?}" project add "$project" --title "$(basename "$project")" 2>&1)"; then
-      case "$output" in
-      *ProjectAlreadyExistsError*) ;;
-      *)
-        printf '%s\n' "$output" >&2
-        exit 1
-        ;;
-      esac
-    fi
+  [ -e "$project/.git" ] || continue
+  register_project "$project" && continue
+  printf '%s\n' "$output" >&2
+  case "$output" in
+  *BootServiceUpdatingError*) ;;
+  *) exit 1 ;;
+  esac
+  # T3 can start updating itself after the readiness check above, and refuses
+  # the CLI until the new server is up.
+  T3_SERVICE_READY_TIMEOUT_MS="${T3_SERVICE_READY_TIMEOUT_MS:-300000}" \
+    node "${T3_CHECK_SERVICE:?}"
+  if ! register_project "$project"; then
+    printf '%s\n' "$output" >&2
+    exit 1
   fi
 done

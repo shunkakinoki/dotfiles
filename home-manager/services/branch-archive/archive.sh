@@ -95,6 +95,12 @@ fi
 for repo in "$@"; do
   # Linked worktrees share their main checkout's refs.
   [ -d "$repo/.git" ] || continue
+  # Git always writes HEAD, so without one this is debris such as a stray lock,
+  # not a repository. -L keeps a symbolic-link HEAD whose branch is unborn.
+  if [ ! -e "$repo/.git/HEAD" ] && [ ! -L "$repo/.git/HEAD" ]; then
+    echo "Skipping $repo: .git has no HEAD."
+    continue
+  fi
   archive_repo "$repo" || status=1
 done
 exit "$status"
