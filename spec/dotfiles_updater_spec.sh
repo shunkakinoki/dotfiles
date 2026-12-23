@@ -423,266 +423,57 @@ The file "$HOME/installed" should be exist
 The file "$XDG_STATE_HOME/dotfiles-updater/installed-commit" should be exist
 End
 
-It 'builds a small activation delta with capped jobs below the build threshold'
+It 'builds a missing activation with capped jobs before installing without builds'
 printf '#!/usr/bin/env bash\necho "Filesystem 1024-blocks Used Available Capacity Mounted on"\necho "/dev/sda1 400000000 350000000 55000000 88%% /"\n' >"$WORK/stub/df"
 cat >"$WORK/stub/nix" <<'NIX'
 #!/usr/bin/env bash
 case "$*" in
 *path-info*) exit 1 ;;
-*'build --dry-run --no-link --impure --no-update-lock-file .#homeConfigurations.kamino4.activationPackage') cat >&2 <<'PLAN'
-these 1 derivations will be built:
-  /nix/store/aaaa-unit.service.drv
-these 20 paths will be fetched (5.7 MiB download, 20.0 MiB unpacked):
-  /nix/store/cccc-dep
-PLAN
+*'build --no-link --impure --no-update-lock-file .#homeConfigurations.kamino4.activationPackage')
+  printf '%s\n' "$NIX_CONFIG" >"$HOME/build-nix-config"
   ;;
-*'derivation show /nix/store/'*) echo '{"/nix/store/aaaa-unit.service.drv":{"name":"unit.service","env":{"text":"x"}}}' ;;
-*) echo "unexpected nix arguments: $*" >&2; exit 2 ;;
+*) exit 2 ;;
 esac
 NIX
 cat >"$WORK/stub/make" <<'MAKE'
 #!/usr/bin/env bash
-if [ "$1" = install ]; then
-  printf '%s\n' "${NIX_CONFIG:-}" >"$HOME/make-nix-config"
-fi
+if [ "$1" = install ]; then printf '%s\n' "$NIX_CONFIG" >"$HOME/install-nix-config"; fi
 MAKE
 chmod +x "$WORK/stub/df" "$WORK/stub/nix" "$WORK/stub/make"
-When run env PATH="$WORK/stub:$PATH" AUTOMATED_UPDATE=true HOST=kamino4 bash "$SCRIPT"
+When run env PATH="$WORK/stub:$PATH" AUTOMATED_UPDATE=true HOST=kamino4 NIX_CONFIG='max-jobs = 8' bash "$SCRIPT"
 The status should be success
+The output should include 'Changes detected'
 The error should be present
-The output should include 'Building the small Kamino activation delta'
-The contents of file "$HOME/make-nix-config" should include 'max-jobs = 1'
-The contents of file "$HOME/make-nix-config" should include 'cores = 2'
+The contents of file "$HOME/build-nix-config" should equal "$(printf 'max-jobs = 8\nmax-jobs = 1\ncores = 2')"
+The contents of file "$HOME/install-nix-config" should equal "$(printf 'max-jobs = 8\nmax-jobs = 0')"
 The file "$XDG_STATE_HOME/dotfiles-updater/installed-commit" should be exist
 End
 
-It 'defers a delta that compiles Rust below the build threshold'
-printf '#!/usr/bin/env bash\necho "Filesystem 1024-blocks Used Available Capacity Mounted on"\necho "/dev/sda1 400000000 350000000 55000000 88%% /"\n' >"$WORK/stub/df"
+It 'stops the build and defers when free space falls below the executor reserve'
+cat >"$WORK/stub/df" <<'DF'
+#!/usr/bin/env bash
+available=55000000
+[ ! -f "$HOME/build-pid" ] || available=40000000
+printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 400000000 350000000 %s 88%% /\n' "$available"
+DF
 cat >"$WORK/stub/nix" <<'NIX'
 #!/usr/bin/env bash
 case "$*" in
 *path-info*) exit 1 ;;
-*'build --dry-run --no-link --impure --no-update-lock-file .#homeConfigurations.kamino4.activationPackage') cat >&2 <<'PLAN'
-these 1 derivations will be built:
-  /nix/store/aaaa-unit.service.drv
-these 20 paths will be fetched (5.7 MiB download, 20.0 MiB unpacked):
-  /nix/store/cccc-dep
-PLAN
-  ;;
-*'derivation show /nix/store/'*) echo '{"/nix/store/aaaa-tool.drv":{"name":"tool","env":{"cargoDeps":"/nix/store/bbbb-vendor"}}}' ;;
-*) echo "unexpected nix arguments: $*" >&2; exit 2 ;;
+*) echo "$$" >"$HOME/build-pid"; exec sleep 30 ;;
 esac
 NIX
-cat >"$WORK/stub/make" <<'MAKE'
-#!/usr/bin/env bash
-if [ "$1" = install ]; then
-  printf '%s\n' "${NIX_CONFIG:-}" >"$HOME/make-nix-config"
-fi
-MAKE
+printf '#!/usr/bin/env bash\nif [ "$1" = install ]; then touch "$HOME/install-called"; fi\n' >"$WORK/stub/make"
 chmod +x "$WORK/stub/df" "$WORK/stub/nix" "$WORK/stub/make"
+build_is_stopped() { ! kill -0 "$(cat "$HOME/build-pid")" 2>/dev/null; }
 When run env PATH="$WORK/stub:$PATH" AUTOMATED_UPDATE=true HOST=kamino4 bash "$SCRIPT"
 The status should be success
-The error should be present
 The output should include 'Changes detected'
+The error should include 'Stopping the bounded activation build'
 The error should include 'Deferring automated Kamino install'
-The file "$HOME/make-nix-config" should not be exist
-The file "$XDG_STATE_HOME/dotfiles-updater/installed-commit" should not be exist
-End
-
-It 'defers a delta with a large download below the build threshold'
-printf '#!/usr/bin/env bash\necho "Filesystem 1024-blocks Used Available Capacity Mounted on"\necho "/dev/sda1 400000000 350000000 55000000 88%% /"\n' >"$WORK/stub/df"
-cat >"$WORK/stub/nix" <<'NIX'
-#!/usr/bin/env bash
-case "$*" in
-*path-info*) exit 1 ;;
-*'build --dry-run --no-link --impure --no-update-lock-file .#homeConfigurations.kamino4.activationPackage') cat >&2 <<'PLAN'
-these 1 derivations will be built:
-  /nix/store/aaaa-unit.service.drv
-these 20 paths will be fetched (900.0 MiB download, 3.1 GiB unpacked):
-  /nix/store/cccc-dep
-PLAN
-  ;;
-*'derivation show /nix/store/'*) echo '{"/nix/store/aaaa-unit.service.drv":{"name":"unit.service","env":{"text":"x"}}}' ;;
-*) echo "unexpected nix arguments: $*" >&2; exit 2 ;;
-esac
-NIX
-cat >"$WORK/stub/make" <<'MAKE'
-#!/usr/bin/env bash
-if [ "$1" = install ]; then
-  printf '%s\n' "${NIX_CONFIG:-}" >"$HOME/make-nix-config"
-fi
-MAKE
-chmod +x "$WORK/stub/df" "$WORK/stub/nix" "$WORK/stub/make"
-When run env PATH="$WORK/stub:$PATH" AUTOMATED_UPDATE=true HOST=kamino4 bash "$SCRIPT"
-The status should be success
-The error should be present
-The output should include 'Changes detected'
-The error should include 'Deferring automated Kamino install'
-The file "$HOME/make-nix-config" should not be exist
-The file "$XDG_STATE_HOME/dotfiles-updater/installed-commit" should not be exist
-End
-
-It 'defers when the size of the delta cannot be read'
-printf '#!/usr/bin/env bash\necho "Filesystem 1024-blocks Used Available Capacity Mounted on"\necho "/dev/sda1 400000000 350000000 55000000 88%% /"\n' >"$WORK/stub/df"
-cat >"$WORK/stub/nix" <<'NIX'
-#!/usr/bin/env bash
-case "$*" in
-*path-info*) exit 1 ;;
-*'build --dry-run --no-link --impure --no-update-lock-file .#homeConfigurations.kamino4.activationPackage') cat >&2 <<'PLAN'
-these 1 derivations will be built:
-  /nix/store/aaaa-unit.service.drv
-these 20 paths will be fetched:
-  /nix/store/cccc-dep
-PLAN
-  ;;
-*'derivation show /nix/store/'*) echo '{"/nix/store/aaaa-unit.service.drv":{"name":"unit.service","env":{"text":"x"}}}' ;;
-*) echo "unexpected nix arguments: $*" >&2; exit 2 ;;
-esac
-NIX
-cat >"$WORK/stub/make" <<'MAKE'
-#!/usr/bin/env bash
-if [ "$1" = install ]; then
-  printf '%s\n' "${NIX_CONFIG:-}" >"$HOME/make-nix-config"
-fi
-MAKE
-chmod +x "$WORK/stub/df" "$WORK/stub/nix" "$WORK/stub/make"
-When run env PATH="$WORK/stub:$PATH" AUTOMATED_UPDATE=true HOST=kamino4 bash "$SCRIPT"
-The status should be success
-The error should be present
-The output should include 'Changes detected'
-The error should include 'Deferring automated Kamino install'
-The file "$HOME/make-nix-config" should not be exist
-The file "$XDG_STATE_HOME/dotfiles-updater/installed-commit" should not be exist
-End
-
-It 'defers a delta with too many derivations below the build threshold'
-printf '#!/usr/bin/env bash\necho "Filesystem 1024-blocks Used Available Capacity Mounted on"\necho "/dev/sda1 400000000 350000000 55000000 88%% /"\n' >"$WORK/stub/df"
-cat >"$WORK/stub/nix" <<'NIX'
-#!/usr/bin/env bash
-case "$*" in
-*path-info*) exit 1 ;;
-*'build --dry-run --no-link --impure --no-update-lock-file .#homeConfigurations.kamino4.activationPackage') cat >&2 <<'PLAN'
-these 101 derivations will be built:
-  /nix/store/aaaa-unit0.drv
-  /nix/store/aaaa-unit1.drv
-  /nix/store/aaaa-unit2.drv
-  /nix/store/aaaa-unit3.drv
-  /nix/store/aaaa-unit4.drv
-  /nix/store/aaaa-unit5.drv
-  /nix/store/aaaa-unit6.drv
-  /nix/store/aaaa-unit7.drv
-  /nix/store/aaaa-unit8.drv
-  /nix/store/aaaa-unit9.drv
-  /nix/store/aaaa-unit10.drv
-  /nix/store/aaaa-unit11.drv
-  /nix/store/aaaa-unit12.drv
-  /nix/store/aaaa-unit13.drv
-  /nix/store/aaaa-unit14.drv
-  /nix/store/aaaa-unit15.drv
-  /nix/store/aaaa-unit16.drv
-  /nix/store/aaaa-unit17.drv
-  /nix/store/aaaa-unit18.drv
-  /nix/store/aaaa-unit19.drv
-  /nix/store/aaaa-unit20.drv
-  /nix/store/aaaa-unit21.drv
-  /nix/store/aaaa-unit22.drv
-  /nix/store/aaaa-unit23.drv
-  /nix/store/aaaa-unit24.drv
-  /nix/store/aaaa-unit25.drv
-  /nix/store/aaaa-unit26.drv
-  /nix/store/aaaa-unit27.drv
-  /nix/store/aaaa-unit28.drv
-  /nix/store/aaaa-unit29.drv
-  /nix/store/aaaa-unit30.drv
-  /nix/store/aaaa-unit31.drv
-  /nix/store/aaaa-unit32.drv
-  /nix/store/aaaa-unit33.drv
-  /nix/store/aaaa-unit34.drv
-  /nix/store/aaaa-unit35.drv
-  /nix/store/aaaa-unit36.drv
-  /nix/store/aaaa-unit37.drv
-  /nix/store/aaaa-unit38.drv
-  /nix/store/aaaa-unit39.drv
-  /nix/store/aaaa-unit40.drv
-  /nix/store/aaaa-unit41.drv
-  /nix/store/aaaa-unit42.drv
-  /nix/store/aaaa-unit43.drv
-  /nix/store/aaaa-unit44.drv
-  /nix/store/aaaa-unit45.drv
-  /nix/store/aaaa-unit46.drv
-  /nix/store/aaaa-unit47.drv
-  /nix/store/aaaa-unit48.drv
-  /nix/store/aaaa-unit49.drv
-  /nix/store/aaaa-unit50.drv
-  /nix/store/aaaa-unit51.drv
-  /nix/store/aaaa-unit52.drv
-  /nix/store/aaaa-unit53.drv
-  /nix/store/aaaa-unit54.drv
-  /nix/store/aaaa-unit55.drv
-  /nix/store/aaaa-unit56.drv
-  /nix/store/aaaa-unit57.drv
-  /nix/store/aaaa-unit58.drv
-  /nix/store/aaaa-unit59.drv
-  /nix/store/aaaa-unit60.drv
-  /nix/store/aaaa-unit61.drv
-  /nix/store/aaaa-unit62.drv
-  /nix/store/aaaa-unit63.drv
-  /nix/store/aaaa-unit64.drv
-  /nix/store/aaaa-unit65.drv
-  /nix/store/aaaa-unit66.drv
-  /nix/store/aaaa-unit67.drv
-  /nix/store/aaaa-unit68.drv
-  /nix/store/aaaa-unit69.drv
-  /nix/store/aaaa-unit70.drv
-  /nix/store/aaaa-unit71.drv
-  /nix/store/aaaa-unit72.drv
-  /nix/store/aaaa-unit73.drv
-  /nix/store/aaaa-unit74.drv
-  /nix/store/aaaa-unit75.drv
-  /nix/store/aaaa-unit76.drv
-  /nix/store/aaaa-unit77.drv
-  /nix/store/aaaa-unit78.drv
-  /nix/store/aaaa-unit79.drv
-  /nix/store/aaaa-unit80.drv
-  /nix/store/aaaa-unit81.drv
-  /nix/store/aaaa-unit82.drv
-  /nix/store/aaaa-unit83.drv
-  /nix/store/aaaa-unit84.drv
-  /nix/store/aaaa-unit85.drv
-  /nix/store/aaaa-unit86.drv
-  /nix/store/aaaa-unit87.drv
-  /nix/store/aaaa-unit88.drv
-  /nix/store/aaaa-unit89.drv
-  /nix/store/aaaa-unit90.drv
-  /nix/store/aaaa-unit91.drv
-  /nix/store/aaaa-unit92.drv
-  /nix/store/aaaa-unit93.drv
-  /nix/store/aaaa-unit94.drv
-  /nix/store/aaaa-unit95.drv
-  /nix/store/aaaa-unit96.drv
-  /nix/store/aaaa-unit97.drv
-  /nix/store/aaaa-unit98.drv
-  /nix/store/aaaa-unit99.drv
-  /nix/store/aaaa-unit100.drv
-PLAN
-  ;;
-*'derivation show /nix/store/'*) echo '{"/nix/store/aaaa-unit.service.drv":{"name":"unit.service","env":{"text":"x"}}}' ;;
-*) echo "unexpected nix arguments: $*" >&2; exit 2 ;;
-esac
-NIX
-cat >"$WORK/stub/make" <<'MAKE'
-#!/usr/bin/env bash
-if [ "$1" = install ]; then
-  printf '%s\n' "${NIX_CONFIG:-}" >"$HOME/make-nix-config"
-fi
-MAKE
-chmod +x "$WORK/stub/df" "$WORK/stub/nix" "$WORK/stub/make"
-When run env PATH="$WORK/stub:$PATH" AUTOMATED_UPDATE=true HOST=kamino4 bash "$SCRIPT"
-The status should be success
-The error should be present
-The output should include 'Changes detected'
-The error should include 'Deferring automated Kamino install'
-The file "$HOME/make-nix-config" should not be exist
+The file "$HOME/build-pid" should be exist
+Assert build_is_stopped
+The file "$HOME/install-called" should not be exist
 The file "$XDG_STATE_HOME/dotfiles-updater/installed-commit" should not be exist
 End
 

@@ -141,30 +141,32 @@ fi
 
 echo "Changes detected: ${CURRENT_COMMIT:0:8} -> ${REMOTE_COMMIT:0:8} (installed: ${INSTALLED_COMMIT:0:8})"
 
-# Succeeds only when realising the activation is bounded work: few derivations,
-# no Rust compilation, and a small download. Anything unreadable counts as large.
-MAX_SMALL_DELTA_DERIVATIONS=100
-MAX_SMALL_DELTA_UNPACKED_MIB=2048
-activation_delta_is_small() {
-  local plan drvs fetches unpacked_mib
-  plan=$(nix --extra-experimental-features 'nix-command flakes' \
-    build --dry-run --no-link --impure --no-update-lock-file "$1" 2>&1) || return 1
+available_kib() {
+  df -Pk / 2>/dev/null | awk 'NR == 2 { print $4 }'
+}
 
-  drvs=$(grep -oE '/nix/store/[^[:space:]]+\.drv' <<<"$plan" | sort -u || true)
-  if [ -n "$drvs" ]; then
-    [ "$(wc -l <<<"$drvs")" -le "$MAX_SMALL_DELTA_DERIVATIONS" ] || return 1
-    # shellcheck disable=SC2086 # Store paths contain no whitespace.
-    nix --extra-experimental-features 'nix-command flakes' derivation show $drvs 2>/dev/null |
-      jq -e 'length > 0 and (tostring | test("cargoDeps|cargoVendorDir|cargoArtifacts") | not)' >/dev/null || return 1
-  fi
-
-  fetches=$(grep -E 'paths? will be fetched' <<<"$plan" || true)
-  if [ -n "$fetches" ]; then
-    unpacked_mib=$(sed -nE 's/.*, ([0-9.]+) (KiB|MiB|GiB) unpacked.*/\1 \2/p' <<<"$fetches" |
-      awk '{ v = $1; if ($2 == "KiB") v /= 1024; if ($2 == "GiB") v *= 1024; print int(v) + 1 }')
-    [[ $unpacked_mib =~ ^[0-9]+$ ]] || return 1
-    [ "$unpacked_mib" -le "$MAX_SMALL_DELTA_UNPACKED_MIB" ] || return 1
-  fi
+# The size of a missing closure cannot be known before building it, so enforce
+# the limits while it builds. Paths finished before a stop stay in the store,
+# and the next run continues from them.
+BOUNDED_BUILD_SECONDS=$((40 * 60))
+build_activation_within_limits() {
+  local build_pid deadline available
+  NIX_CONFIG="${NIX_CONFIG:+$NIX_CONFIG$'\n'}max-jobs = 1"$'\n'"cores = 2" \
+    nix --extra-experimental-features 'nix-command flakes' \
+    build --no-link --impure --no-update-lock-file "$1" &
+  build_pid=$!
+  deadline=$((SECONDS + BOUNDED_BUILD_SECONDS))
+  while kill -0 "$build_pid" 2>/dev/null; do
+    available=$(available_kib)
+    if [[ ! $available =~ ^[0-9]+$ ]] || [ "$available" -lt "$RESERVE_KIB" ] || [ "$SECONDS" -ge "$deadline" ]; then
+      echo "Stopping the bounded activation build: it reached the ${RESERVE_LABEL} or the time limit." >&2
+      kill "$build_pid" 2>/dev/null || true
+      wait "$build_pid" || true
+      return 1
+    fi
+    sleep 2
+  done
+  wait "$build_pid"
 }
 
 # A local Home Manager activation can add substantial space to the Nix store
@@ -190,7 +192,7 @@ if [ "${AUTOMATED_UPDATE:-}" = true ] && { [[ $HOST =~ ^kamino[0-9]+$ ]] || [ "$
     RESERVE_LABEL="42 GiB executor reserve"
     BUILD_MIN_KIB="$MIN_FREE_FOR_LOCAL_BUILD_KIB"
   fi
-  AVAILABLE_KIB=$(df -Pk / 2>/dev/null | awk 'NR == 2 { print $4 }')
+  AVAILABLE_KIB=$(available_kib)
   if [[ ! $AVAILABLE_KIB =~ ^[0-9]+$ ]]; then
     echo "Deferring automated ${HOST_LABEL} install: root free space could not be read; installed marker is unchanged." >&2
     exit 0
@@ -204,28 +206,24 @@ if [ "${AUTOMATED_UPDATE:-}" = true ] && { [[ $HOST =~ ^kamino[0-9]+$ ]] || [ "$
 
   if [ "$AVAILABLE_KIB" -lt "$BUILD_MIN_KIB" ]; then
     ACTIVATION=".#homeConfigurations.${HOST}.activationPackage"
-    if nix --offline --extra-experimental-features 'nix-command flakes' \
-      path-info --recursive --impure --no-update-lock-file "$ACTIVATION" >/dev/null 2>&1; then
-      # The entire activation closure is already in the local store, so applying
-      # it needs no compilation or cache download. Keep any other Nix operation
-      # in this automated install from starting a local build at low headroom.
-      BUILD_LIMITS="max-jobs = 0"
-      echo "Applying the store-resident ${HOST_LABEL} activation with local Nix builds disabled (${AVAILABLE_KIB} KiB free)."
-    elif [ "$HOST" != "kyber" ] && activation_delta_is_small "$ACTIVATION"; then
-      BUILD_LIMITS=$'max-jobs = 1\ncores = 2'
-      echo "Building the small ${HOST_LABEL} activation delta with capped Nix jobs (${AVAILABLE_KIB} KiB free)."
-    else
+    if ! nix --offline --extra-experimental-features 'nix-command flakes' \
+      path-info --recursive --impure --no-update-lock-file "$ACTIVATION" >/dev/null 2>&1 &&
+      { [ "$HOST" = "kyber" ] || ! build_activation_within_limits "$ACTIVATION"; }; then
       AVAILABLE_GIB=$((AVAILABLE_KIB / 1024 / 1024))
       echo "Deferring automated ${HOST_LABEL} install: ${AVAILABLE_GIB} GiB free and the activation closure is not fully in the local Nix store. Free more disk or run an operator-managed build; installed marker is unchanged." >&2
       exit 0
     fi
 
+    # The entire activation closure is already in the local store, so applying
+    # it needs no compilation or cache download. Keep any other Nix operation
+    # in this automated install from starting a local build at low headroom.
     NIX_CONFIG="${NIX_CONFIG:-}"
     if [ -n "$NIX_CONFIG" ]; then
       NIX_CONFIG+=$'\n'
     fi
-    NIX_CONFIG+="$BUILD_LIMITS"
+    NIX_CONFIG+="max-jobs = 0"
     export NIX_CONFIG
+    echo "Applying the store-resident ${HOST_LABEL} activation with local Nix builds disabled (${AVAILABLE_KIB} KiB free)."
   fi
 fi
 
