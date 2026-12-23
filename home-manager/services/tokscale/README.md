@@ -18,6 +18,12 @@ The helper reads saved credentials directly and sends the cookie in HTTP
 headers; it never passes the cookie through process arguments. It honors
 `TOKSCALE_CONFIG_DIR` and `XDG_CONFIG_HOME` like Tokscale.
 
+Each submit reads the live OpenCode and Devin databases in full, because
+Tokscale caches a database only if nothing writes to it during the scan. A run
+that is stopped early uploads nothing and saves no cache. The submit may take up
+to two hours; with the other steps' limits it still fits the three-hour
+schedule, and a run that reaches the limit fails the service with status 124.
+
 On Beskar, `submit-vm-pool.sh` pulls VM Pool session transcripts from R2 and
 submits them as a separate "VM Pool" device with the `TOKSCALE_VM_POOL_API_TOKEN`
 secret from Doppler `agents/prd`. Tokscale runs with its own home under

@@ -26,11 +26,6 @@ When run bash -c "cat '$SCRIPT'"
 The output should include '/dev/null'
 End
 
-It 'allows slow I/O scans to run for up to 45 minutes'
-When run bash -c "grep -F 'timeout 2700 bun' '$SCRIPT'"
-The output should include 'timeout 2700 bun'
-End
-
 It 'uses the bun global tokscale entrypoint'
 When run bash -c "cat '$SCRIPT'"
 The output should include '.bun/install/global/node_modules/tokscale/bin.js'
@@ -179,6 +174,42 @@ When run env HOME="$FAKE_HOME" ANTIGRAVITY_FIXTURE_STATUS=1 bash "$SCRIPT"
 The output should include 'submitted'
 The stderr should include 'Antigravity sync failed'
 The status should be success
+End
+
+It 'keeps the summed step limits inside the three-hour timer slot'
+step_limit_total() {
+  grep -hoE '(^|[[:space:]])timeout [0-9]+' "$SCRIPT" "${SCRIPT%/*}/submit-vm-pool.sh" |
+    awk '{ total += $2 } END { print (total > 0 && total < 10800) ? "fits" : "exceeds: " total }'
+}
+When call step_limit_total
+The output should equal 'fits'
+End
+
+submit_with_recorded_limits() {
+  cat >"$MOCK_BIN/timeout" <<'EOF'
+#!/usr/bin/env bash
+limit="$1"
+shift
+case "$*" in
+*"--no-spinner submit") echo "submit limit $limit" ;;
+esac
+exec "$@"
+EOF
+  env HOME="$FAKE_HOME" bash "$SCRIPT"
+}
+
+It 'gives a full rescan of large live stores two hours'
+When call submit_with_recorded_limits
+The output should include 'submit limit 7200'
+The output should include 'submitted'
+The status should be success
+End
+
+It 'fails the job when the submit hits its limit'
+When run env HOME="$FAKE_HOME" SUBMIT_FIXTURE_STATUS=124 bash "$SCRIPT"
+The output should include 'submitted'
+The stderr should equal ''
+The status should equal 124
 End
 
 submit_with_vm_pool() {

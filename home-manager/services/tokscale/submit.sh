@@ -49,12 +49,13 @@ fi
 # stdin from /dev/null keeps submit non-interactive (skips the "star the repo"
 # prompt seen on a TTY).
 #
-# Wrap with `timeout`: busy hosts scan multi-gigabyte live SQLite stores
-# (OpenCode, Devin CLI) and Tokscale's source-message cache under sustained
-# disk I/O contention. Keep a finite 45-minute ceiling so a genuinely wedged
-# scan cannot overlap the next three-hour timer slot, while giving slow I/O
-# hosts headroom past the previous 15-minute budget.
-timeout 2700 bun "$TOKSCALE_BIN" --no-spinner submit </dev/null
+# Every submit rereads the live OpenCode and Devin SQLite stores in full:
+# Tokscale does not cache a store that is written during the scan, and saves its
+# cache only after the whole scan, so a run cut short uploads nothing and leaves
+# the next one the same work. On a host under disk contention that is several
+# gigabytes at 1-2 MB/s. Two hours plus the limits of the steps above still fits
+# the three-hour timer slot.
+timeout 7200 bun "$TOKSCALE_BIN" --no-spinner submit </dev/null
 if [ "$cursor_status" -ne 0 ]; then
   exit "$cursor_status"
 fi
