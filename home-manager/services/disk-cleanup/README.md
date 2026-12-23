@@ -42,6 +42,11 @@ its owner.
 macOS refreshes its `lsof` working-directory inventory before every candidate
 and keeps a candidate when that inventory is unavailable.
 
+Worktree roots are filtered first with one query per repository for commits on
+no remote branch, then with cheap local checks. Trees that pass still go through
+every check, and a failed or timed-out git query keeps the tree. Codex checkouts
+are covered both directly under the root and one directory deeper.
+
 Session databases, transcripts, and shell-history backups are never deleted
 based on age. Docker cleanup uses Docker's own unused-state pruning; it never
 removes volumes or runtime containerd/CRI objects.
