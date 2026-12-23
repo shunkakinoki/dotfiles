@@ -18,7 +18,7 @@ setup() {
   echo 1000000 >"$TEST_ROOT/sys/class/power_supply/BAT1/current_now"
   echo 16000000 >"$TEST_ROOT/sys/class/power_supply/BAT1/voltage_now"
   echo '45.10 41.00 39.00 3/900 1234' >"$TEST_ROOT/proc/loadavg"
-  echo 'MemAvailable:    2097152 kB' >"$TEST_ROOT/proc/meminfo"
+  printf 'MemFree:          524288 kB\nMemAvailable:    2097152 kB\n' >"$TEST_ROOT/proc/meminfo"
   echo 'full avg10=28.40 avg60=0.00 avg300=0.00 total=1' >"$TEST_ROOT/proc/pressure/io"
   printf '#!/bin/sh\necho "$*" >>"%s/logger"\n' "$TEST_ROOT" >"$TEST_ROOT/bin/logger"
   printf '#!/bin/sh\necho "unsafe_shutdowns : 7"\n' >"$TEST_ROOT/bin/nvme"
@@ -150,7 +150,9 @@ sampler_setup() {
   cp -f "$SHELLSPEC_TMPBASE/stall-sampler" "$TEST_ROOT/bin/stall-sampler"
   BLOCK="$TEST_ROOT/sys/block" DEBUG="$TEST_ROOT/sys/kernel/debug/block/nvme0n1"
   mkdir -p "$TEST_ROOT/run" "$BLOCK/nvme0n1" "$BLOCK/dm-0/slaves/nvme0n1p2" \
-    "$DEBUG/hctx0/cpu0" "$TEST_ROOT/proc/77"
+    "$DEBUG/hctx0/cpu0" "$TEST_ROOT/proc/77" "$TEST_ROOT/proc/88" "$TEST_ROOT/proc/99"
+  crypt_thread 88 dmcrypt_write/252:0 D rq_qos_wait wbt_wait
+  crypt_thread 99 kworker/u97:3-kcryptd-252:0-1 D mempool_alloc crypt_convert
   echo "$STAT_IDLE" | tee "$BLOCK/nvme0n1/stat" >"$BLOCK/dm-0/stat"
   echo '       0        0' | tee "$BLOCK/nvme0n1/inflight" >"$BLOCK/dm-0/inflight"
   echo "00000000aaaaaaaa $REQUEST" >"$DEBUG/hctx0/busy"
@@ -166,6 +168,11 @@ sampler_setup() {
 }
 BeforeEach 'sampler_setup'
 
+crypt_thread() {
+  echo "$2" >"$TEST_ROOT/proc/$1/comm"
+  printf 'Name:\tx\nState:\t%s (x)\n' "$3" >"$TEST_ROOT/proc/$1/status"
+  printf '[<0>] %s+0x1/0x2\n' "$4" "$5" >"$TEST_ROOT/proc/$1/stack"
+}
 journal() {
   printf 'Name:\tjbd2/dm-0-8\nState:\t%s (x)\nvoluntary_ctxt_switches:\t%s\n' "$1" "$2" \
     >"$TEST_ROOT/proc/77/status"
@@ -227,6 +234,10 @@ The output should include 'hctx0/state: SCHED_RESTART'
 The output should include 'debugfs: read=5 empty=2 failed=0'
 The output should include 'event=recovered'
 The output should match pattern '*event=stall-capture seconds=* in_flight=1 busy_other=0 requeue_list=1 dispatch=0 rq_list=0*no_progress=*file=stall-*'
+The output should include 'thread dmcrypt_write/252:0: state=D wait=rq_qos_wait<wbt_wait'
+The output should match pattern '*event=stall-capture * mem_free=512M mem_stall=0% *'
+The output should match pattern '*event=stall-capture * dmcrypt_write=D:rq_qos_wait<wbt_wait[*]*'
+The output should match pattern '*event=stall-capture * kcryptd=D:mempool_alloc<crypt_convert[*]*'
 The output should include 'left in RAM: 0'
 End
 

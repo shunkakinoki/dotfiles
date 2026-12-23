@@ -5,6 +5,7 @@
 // reads sysfs, procfs, and debugfs and writes to the runtime directory, which
 // must be a tmpfs. It never logs, because the journal is on the frozen disk.
 #define _GNU_SOURCE
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <glob.h>
@@ -34,6 +35,7 @@ enum {
   SLOW_EVERY = 10,
   LIST_BYTES = 16 << 10,
   SAMPLE_BYTES = 256 << 10,
+  THREAD_BYTES = 32 << 10,
   DETAIL_BYTES = 8 << 20,
   FILE_BYTES = 9 << 20,
 };
@@ -71,7 +73,8 @@ static long tick_ms;
 static struct tracker devices[MAX_DEVICES], tasks[MAX_TASKS];
 static int device_count, task_count, list_count;
 static struct list lists[MAX_LISTS];
-static struct source pressure;
+static struct source pressure, memory_pressure, cpu_pressure, meminfo;
+static DIR *processes;
 static struct seen seen[MAX_SEEN];
 
 static char text[64 << 10];
@@ -293,6 +296,52 @@ static void put_lists(double now) {
       skipped, lock_held ? " (busy timed out on the queue lock)" : "");
 }
 
+static ssize_t read_once(const char *pid, const char *name, char *buffer,
+                         size_t size) {
+  struct source source;
+  source_open(&source, "%s/%s/%s", proc_root, pid, name);
+  ssize_t length = source.fd < 0 ? -1 : source_read(&source, buffer, size);
+  if (source.fd >= 0)
+    close(source.fd);
+  return length;
+}
+
+// Requests can wait in dm-crypt before the SSD's queue sees them. Its threads
+// come and go, so each sample looks for them again. Only their own files are
+// read past `comm`: a user process can hold locks that its other files need.
+static void put_crypt_threads(void) {
+  size_t start = out_used;
+  if (!processes)
+    return;
+  rewinddir(processes);
+  for (struct dirent *entry; (entry = readdir(processes));) {
+    char name[128];
+    if (entry->d_name[0] < '1' || entry->d_name[0] > '9' ||
+        read_once(entry->d_name, "comm", name, sizeof(name)) <= 0)
+      continue;
+    one_line(name);
+    if (strncmp(name, "dmcrypt_write", 13) != 0 &&
+        (strncmp(name, "kworker/", 8) != 0 || !strstr(name, "kcryptd")))
+      continue;
+    if (out_used - start > THREAD_BYTES) {
+      put("thread more: not shown\n");
+      break;
+    }
+    read_once(entry->d_name, "status", text, sizeof(text));
+    const char *state = strstr(text, "\nState:\t");
+    put("thread %s: state=%c wait=", name, state ? state[8] : '?');
+    // One line per thread, innermost function first and without addresses.
+    int frames = 0;
+    if (read_once(entry->d_name, "stack", text, sizeof(text)) > 0)
+      for (char *frame = strstr(text, "] "); frame && frames < 12;
+           frame = strstr(frame, "] ")) {
+        frame += 2;
+        put("%s%.*s", frames++ ? "<" : "", (int)strcspn(frame, "+ \n"), frame);
+      }
+    put("%s\n", frames ? "" : "-");
+  }
+}
+
 static void put_sample(const char *event, double began, double now) {
   char stamp[32];
   sample_number++;
@@ -306,6 +355,12 @@ static void put_sample(const char *event, double began, double now) {
   }
   if (source_read(&pressure, text, sizeof(text)) > 0)
     put("pressure/io:\n%s", text);
+  if (source_read(&memory_pressure, text, sizeof(text)) > 0)
+    put("pressure/memory:\n%s", text);
+  if (source_read(&cpu_pressure, text, sizeof(text)) > 0)
+    put("pressure/cpu:\n%s", text);
+  if (source_read(&meminfo, text, sizeof(text)) > 0)
+    put("%s", text);
   for (int i = 0; i < task_count; i++) {
     struct tracker *task = &tasks[i];
     put("%s: blocked=%.1fs\n", task->name,
@@ -313,6 +368,7 @@ static void put_sample(const char *event, double began, double now) {
     if (task->outstanding && source_read(&task->stack, text, sizeof(text)) > 0)
       put("%.4096s", text);
   }
+  put_crypt_threads();
   flush_out();
   if (capture_bytes < DETAIL_BYTES)
     put_lists(now);
@@ -450,11 +506,17 @@ int main(void) {
   find_dm_devices();
   find_journal_tasks();
   source_open(&pressure, "%s/pressure/io", proc_root);
+  source_open(&memory_pressure, "%s/pressure/memory", proc_root);
+  source_open(&cpu_pressure, "%s/pressure/cpu", proc_root);
+  source_open(&meminfo, "%s/meminfo", proc_root);
+  processes = opendir(proc_root);
   find_lists("requeue_list", "requests", false);
   find_lists("hctx*/dispatch", "requests", false);
   // With no IO scheduler, requests wait here before reaching `dispatch`.
   find_lists("hctx*/cpu*/*_rq_list", "requests", false);
   find_lists("hctx*/state", "state", false);
+  // Write throttling holds a request before any of the lists above see it.
+  find_lists("rqos/wbt/*", "state", false);
   find_lists("hctx*/busy", "requests", true);
 
   catch_signal(SIGTERM, on_stop);
