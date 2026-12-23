@@ -84,14 +84,6 @@ find_recent_entry() {
     2>/dev/null
 }
 
-git_tree_is_safe_to_remove() {
-  local entry="$1"
-  [ -e "$entry/.git" ] || return 0
-  [ -z "$(GIT_OPTIONAL_LOCKS=0 git -C "$entry" status --porcelain --untracked-files=all 2>/dev/null || echo dirty)" ] || return 1
-  [ -z "$(git -C "$entry" ls-files --others --ignored --exclude-standard -- ':(glob)**/.env*' 2>/dev/null || echo kept)" ] || return 1
-  [ -n "$(git -C "$entry" branch -r --contains HEAD 2>/dev/null)" ] || return 1
-}
-
 # Any error or timeout means the commit cannot be proven pushed.
 is_pushed() {
   local entry="$1" missing
@@ -127,12 +119,20 @@ is_plainly_kept() {
   [ -n "$recent" ]
 }
 
+git_tree_is_safe_to_remove() {
+  local entry="$1"
+  [ -e "$entry/.git" ] || return 0
+  [ -z "$(GIT_OPTIONAL_LOCKS=0 git -C "$entry" status --porcelain --untracked-files=all 2>/dev/null || echo dirty)" ] || return 1
+  [ -z "$(git -C "$entry" ls-files --others --ignored --exclude-standard -- ':(glob)**/.env*' 2>/dev/null || echo kept)" ] || return 1
+  [ -n "$(git -C "$entry" branch -r --contains HEAD 2>/dev/null)" ] || return 1
+}
+
 prune_stale_entries() {
   local dir="$1" name="${2:-*}" minutes="${3:-$((age_days * 1440))}" mode="${4:-}" entry recent base common
-  [ -d "$dir" ] || return 0
   # Without this, git answers for an enclosing repository when an entry has no
   # usable .git of its own.
   local -x GIT_CEILING_DIRECTORIES="$dir"
+  [ -d "$dir" ] || return 0
   while IFS= read -r -d '' entry; do
     # A long-lived npx server lazily requires files from its cache directory.
     # pgrep reads its pattern as a regex, so path characters like . and + must be literal.
