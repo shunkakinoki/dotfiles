@@ -969,6 +969,10 @@ let
           cfg.systemd.user.services.boundless-gate.Service.Environment;
         assert lib.elem "BOUNDLESS_MAX_CONCURRENT=24"
           cfg.systemd.user.services.boundless-gate.Service.Environment;
+        assert lib.elem "BOUNDLESS_QUEUE_TIMEOUT_MS=20000"
+          cfg.systemd.user.services.boundless-gate.Service.Environment;
+        assert lib.elem "BOUNDLESS_MAX_QUEUE=300"
+          cfg.systemd.user.services.boundless-gate.Service.Environment;
         assert lib.elem "boundless-gate.service" cfg.systemd.user.services.cliproxyapi.Unit.After;
         assert lib.elem "boundless-gate.service" cfg.systemd.user.services.cliproxyapi.Unit.Wants;
         assert !(cfg.systemd.user.services.cliproxyapi-backup.Service ? IOReadIOPSMax);

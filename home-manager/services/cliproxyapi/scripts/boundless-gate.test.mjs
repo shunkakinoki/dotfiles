@@ -18,6 +18,11 @@ function close(server) {
 }
 
 test("ConcurrencyGate enforces exact cap of 24 and strict FIFO wakeup", async () => {
+	const defaults = new ConcurrencyGate();
+	assert.equal(defaults.maxConcurrent, 24);
+	assert.equal(defaults.queueTimeoutMs, 20000);
+	assert.equal(defaults.maxQueue, 300);
+
 	const gate = new ConcurrencyGate({ maxConcurrent: 24, queueTimeoutMs: 5000 });
 	const releases = [];
 

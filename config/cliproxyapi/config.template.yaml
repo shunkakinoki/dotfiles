@@ -1049,12 +1049,18 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "openai-gpt-oss-120b"
         alias: "openai-gpt-oss-120b"
+      - name: "qwen3-235b-a22b-2507"
+        alias: "qwen3-235b-a22b-2507"
       - name: "gemma-4-26b-a4b-it"
         alias: "gemma-4-26b-a4b-it"
       - name: "gemma-4-e2b"
         alias: "gemma-4-e2b"
       - name: "openai-gpt-oss-20b"
         alias: "openai-gpt-oss-20b"
+      - name: "openai-gpt-oss-safeguard-20b"
+        alias: "openai-gpt-oss-safeguard-20b"
+      - name: "gemma-3-27b-it"
+        alias: "gemma-3-27b-it"
       - name: "gemma-3-4b-it"
         alias: "gemma-3-4b-it"
       - name: "nvidia-nemotron-nano-9b-v2"
@@ -1075,6 +1081,8 @@ openai-compatibility:
         alias: "nvidia-nemotron-3-nano-30b-a3b"
       - name: "glm-4.7-flash"
         alias: "glm-4.7-flash"
+      - name: "gemma-4-31b-it"
+        alias: "gemma-4-31b-it"
   # Per-model cooled /min97 step-down strictly for approved models whose
   # agent-blended cost is <= $1.00 / 1B and 0%-cache cost is <= $1.50 / 1B at 3%
   # of list price (openai-gpt-oss-20b: $0.788 / 1B blended, $0.972 / 1B 0%-cache;
@@ -1164,12 +1172,18 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "mistral-5-nano"
         alias: "surplus-bulk"
+      - name: "qwen3-235b-a22b-2507"
+        alias: "qwen3-235b-a22b-2507"
       - name: "gemma-4-26b-a4b-it"
         alias: "gemma-4-26b-a4b-it"
       - name: "gemma-4-e2b"
         alias: "gemma-4-e2b"
       - name: "openai-gpt-oss-20b"
         alias: "openai-gpt-oss-20b"
+      - name: "openai-gpt-oss-safeguard-20b"
+        alias: "openai-gpt-oss-safeguard-20b"
+      - name: "gemma-3-27b-it"
+        alias: "gemma-3-27b-it"
       - name: "mistral-5-nano"
         alias: "mistral-5-nano"
       - name: "gpt-6-luna"
@@ -1180,6 +1194,8 @@ openai-compatibility:
         alias: "deepseek-v4.1-flash-1214"
       - name: "glm-4.7-flash"
         alias: "glm-4.7-flash"
+      - name: "gemma-4-31b-it"
+        alias: "gemma-4-31b-it"
   # Untrusted Surplus bulk pool (/min99/v1 -> /min98/v1 -> /min97/v1) using a
   # dedicated SURPLUS_UNTRUSTED_API_KEY* pool (trusted_only: false; omitted
   # when unset). Opt-in only via explicit untrusted/<model> aliases with
@@ -1522,11 +1538,23 @@ openai-compatibility:
       - name: "nvidia-nemotron-3-nano-30b-a3b"
         alias: "untrusted/nvidia-nemotron-3-nano-30b-a3b"
         force-mapping: true
+      - name: "qwen3-235b-a22b-2507"
+        alias: "untrusted/qwen3-235b-a22b-2507"
+        force-mapping: true
       - name: "openai-gpt-oss-20b"
         alias: "untrusted/openai-gpt-oss-20b"
         force-mapping: true
+      - name: "openai-gpt-oss-safeguard-20b"
+        alias: "untrusted/openai-gpt-oss-safeguard-20b"
+        force-mapping: true
+      - name: "gemma-4-31b-it"
+        alias: "untrusted/gemma-4-31b-it"
+        force-mapping: true
       - name: "gemma-4-e2b"
         alias: "untrusted/gemma-4-e2b"
+        force-mapping: true
+      - name: "gemma-3-27b-it"
+        alias: "untrusted/gemma-3-27b-it"
         force-mapping: true
       - name: "gemma-3-4b-it"
         alias: "untrusted/gemma-3-4b-it"
@@ -1625,11 +1653,23 @@ openai-compatibility:
       - name: "gemma-4-26b-a4b-it"
         alias: "untrusted/gemma-4-26b-a4b-it"
         force-mapping: true
+      - name: "qwen3-235b-a22b-2507"
+        alias: "untrusted/qwen3-235b-a22b-2507"
+        force-mapping: true
       - name: "openai-gpt-oss-20b"
         alias: "untrusted/openai-gpt-oss-20b"
         force-mapping: true
+      - name: "openai-gpt-oss-safeguard-20b"
+        alias: "untrusted/openai-gpt-oss-safeguard-20b"
+        force-mapping: true
+      - name: "gemma-4-31b-it"
+        alias: "untrusted/gemma-4-31b-it"
+        force-mapping: true
       - name: "gemma-4-e2b"
         alias: "untrusted/gemma-4-e2b"
+        force-mapping: true
+      - name: "gemma-3-27b-it"
+        alias: "untrusted/gemma-3-27b-it"
         force-mapping: true
       - name: "glm-4.7-flash"
         alias: "untrusted/glm-4.7-flash"

@@ -301,7 +301,8 @@ in
           "BOUNDLESS_GATE_HOST=127.0.0.1"
           "BOUNDLESS_GATE_PORT=8319"
           "BOUNDLESS_MAX_CONCURRENT=24"
-          "BOUNDLESS_QUEUE_TIMEOUT_MS=12000"
+          "BOUNDLESS_QUEUE_TIMEOUT_MS=20000"
+          "BOUNDLESS_MAX_QUEUE=300"
         ];
         Restart = "always";
         RestartSec = 2;
