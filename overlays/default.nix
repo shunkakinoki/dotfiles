@@ -60,6 +60,31 @@
     });
   })
   (_: prev: {
+    # Not packaged in nixpkgs.
+    gh-pr-artifact = prev.buildGoModule (finalAttrs: {
+      pname = "gh-pr-artifact";
+      version = "0.5.1";
+      src = prev.fetchFromGitHub {
+        owner = "github";
+        repo = "gh-pr-artifact";
+        tag = "v${finalAttrs.version}";
+        hash = "sha256-dhGbMOHe7HMd13Tw+r9sNnRVd/uQ0Awl8AHurOLXfho=";
+      };
+      vendorHash = "sha256-LBa/sMpbPbgMGct6BkKrjWm6QEHM/9PDikChx+ZNSKs=";
+      ldflags = [
+        "-s"
+        "-w"
+        "-X main.version=${finalAttrs.version}"
+      ];
+      meta = {
+        description = "GitHub CLI extension for pull request artifacts";
+        homepage = "https://github.com/github/gh-pr-artifact";
+        license = prev.lib.licenses.mit;
+        mainProgram = "gh-pr-artifact";
+      };
+    });
+  })
+  (_: prev: {
     # Provide non-deprecated alias so upstream modules using pkgs.system don't emit warnings.
     inherit (prev.stdenv.hostPlatform) system;
   })
