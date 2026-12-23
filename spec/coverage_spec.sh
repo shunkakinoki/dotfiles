@@ -424,6 +424,10 @@ It 'has spec file for home-manager/activation/check-host-identity.sh'
 The path "spec/check_host_identity_spec.sh" should be exist
 End
 
+It 'has spec file for home-manager/activation/restore-previous-generation.sh'
+The path "spec/restore_previous_generation_spec.sh" should be exist
+End
+
 It 'has spec file for home-manager/activation/deploy-agenix-secret.sh'
 The path "spec/activation_shared_spec.sh" should be exist
 End
@@ -803,6 +807,7 @@ home-manager/activation/atuin-login.sh
 home-manager/activation/import-gpg-key.sh
 home-manager/activation/mask-poweroff-targets.sh
 home-manager/activation/remove-stale-gh-credential-helpers.sh
+home-manager/activation/restore-previous-generation.sh
 home-manager/modules/bin-shells/activate.sh
 home-manager/modules/cargo-globals/install-cargo-globals.sh
 home-manager/modules/local-binaries/sync-local-binaries.sh

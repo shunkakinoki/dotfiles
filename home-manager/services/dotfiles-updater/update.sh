@@ -6,7 +6,17 @@ set -euo pipefail
 # This is needed because systemd doesn't inherit the shell environment
 export HOST="${HOST:-$(/usr/bin/hostname 2>/dev/null || hostname 2>/dev/null || echo '')}"
 
-bash "$HOME/dotfiles/home-manager/activation/check-host-identity.sh" "$HOST"
+# Set when this run restarts itself after the checkout moved. The restart needs
+# the caller's NIX_CONFIG, not the limits this run adds to it below.
+RESTARTED_FROM="${DOTFILES_UPDATER_STARTED_AT:-}"
+STARTED_AT="${RESTARTED_FROM:-$(date +%s)}"
+CALLER_NIX_CONFIG="${NIX_CONFIG:-}"
+
+# This runs a file from the checkout. After a restart that file belongs to a
+# revision whose signature is not verified yet, and the host was already checked.
+if [ -z "$RESTARTED_FROM" ]; then
+  bash "$HOME/dotfiles/home-manager/activation/check-host-identity.sh" "$HOST"
+fi
 
 cd ~/dotfiles
 
@@ -70,7 +80,7 @@ fi
 # model request for its restart, so only the 18:00 UTC run swaps images. A
 # systemd user session on a non-NixOS host can lack the docker group, which the
 # service's own start wrapper also handles.
-if { [ "$HOST" = "kyber" ] || [ "$HOST" = "beskar" ]; } && [ "$(date -u +%H)" = 18 ]; then
+if [ -z "$RESTARTED_FROM" ] && { [ "$HOST" = "kyber" ] || [ "$HOST" = "beskar" ]; } && [ "$(date -u +%H)" = 18 ]; then
   if docker info >/dev/null 2>&1; then
     make cliproxy-update || echo "⚠️  cliproxy-update failed" >&2
   elif [ -x /usr/bin/sg ]; then
@@ -141,6 +151,46 @@ fi
 
 echo "Changes detected: ${CURRENT_COMMIT:0:8} -> ${REMOTE_COMMIT:0:8} (installed: ${INSTALLED_COMMIT:0:8})"
 
+available_kib() {
+  df -Pk / 2>/dev/null | awk 'NR == 2 { print $4 }'
+}
+
+# The size of a missing closure cannot be known before building it, so enforce
+# the limits while it builds. Paths finished before a stop stay in the store,
+# and the next run continues from them.
+BOUNDED_BUILD_SECONDS=$((40 * 60))
+build_activation_within_limits() {
+  local build_pid deadline available
+  NIX_CONFIG="${NIX_CONFIG:+$NIX_CONFIG$'\n'}max-jobs = 1"$'\n'"cores = 2" \
+    nix --extra-experimental-features 'nix-command flakes' \
+    build --no-link --impure --no-update-lock-file "$1" &
+  build_pid=$!
+  deadline=$((SECONDS + BOUNDED_BUILD_SECONDS))
+  while kill -0 "$build_pid" 2>/dev/null; do
+    available=$(available_kib)
+    if [[ ! $available =~ ^[0-9]+$ ]] || [ "$available" -lt "$RESERVE_KIB" ] || [ "$SECONDS" -ge "$deadline" ]; then
+      # A failed kill means the build already exited, so its own status decides.
+      kill "$build_pid" 2>/dev/null || break
+      echo "Stopping the bounded activation build: it reached the ${RESERVE_LABEL} or the time limit." >&2
+      wait "$build_pid" || true
+      AVAILABLE_KIB=${available:-0}
+      return 1
+    fi
+    sleep 2
+  done
+  if ! wait "$build_pid"; then
+    echo "ERROR: The activation build failed; installed marker is unchanged." >&2
+    exit 1
+  fi
+  # The build can cross the reserve between the last sample and its exit.
+  available=$(available_kib)
+  if [[ ! $available =~ ^[0-9]+$ ]] || [ "$available" -lt "$RESERVE_KIB" ]; then
+    echo "The activation build finished with free space below the ${RESERVE_LABEL}." >&2
+    AVAILABLE_KIB=${available:-0}
+    return 1
+  fi
+}
+
 # A local Home Manager activation can add substantial space to the Nix store
 # while compiling large Rust packages. Kamino executor admission requires 40
 # GiB free plus 2 GiB per new lane. Reserve 64 GiB before an automated local
@@ -164,7 +214,7 @@ if [ "${AUTOMATED_UPDATE:-}" = true ] && { [[ $HOST =~ ^kamino[0-9]+$ ]] || [ "$
     RESERVE_LABEL="42 GiB executor reserve"
     BUILD_MIN_KIB="$MIN_FREE_FOR_LOCAL_BUILD_KIB"
   fi
-  AVAILABLE_KIB=$(df -Pk / 2>/dev/null | awk 'NR == 2 { print $4 }')
+  AVAILABLE_KIB=$(available_kib)
   if [[ ! $AVAILABLE_KIB =~ ^[0-9]+$ ]]; then
     echo "Deferring automated ${HOST_LABEL} install: root free space could not be read; installed marker is unchanged." >&2
     exit 0
@@ -179,7 +229,8 @@ if [ "${AUTOMATED_UPDATE:-}" = true ] && { [[ $HOST =~ ^kamino[0-9]+$ ]] || [ "$
   if [ "$AVAILABLE_KIB" -lt "$BUILD_MIN_KIB" ]; then
     ACTIVATION=".#homeConfigurations.${HOST}.activationPackage"
     if ! nix --offline --extra-experimental-features 'nix-command flakes' \
-      path-info --recursive --impure --no-update-lock-file "$ACTIVATION" >/dev/null 2>&1; then
+      path-info --recursive --impure --no-update-lock-file "$ACTIVATION" >/dev/null 2>&1 &&
+      { [ "$HOST" = "kyber" ] || ! build_activation_within_limits "$ACTIVATION"; }; then
       AVAILABLE_GIB=$((AVAILABLE_KIB / 1024 / 1024))
       echo "Deferring automated ${HOST_LABEL} install: ${AVAILABLE_GIB} GiB free and the activation closure is not fully in the local Nix store. Free more disk or run an operator-managed build; installed marker is unchanged." >&2
       exit 0
@@ -211,15 +262,31 @@ if [ "${AUTOMATED_UPDATE:-}" = true ] && [ "${HOST:-}" = "kamino7" ] && [[ ${NIX
 fi
 
 # Bootstrap's install.sh fetches again; install the revision already checked above.
-make install
+install_status=0
+make install || install_status=$?
 
 # `make install` never touches agent rules, skills, or MCP configs, so without
 # this every host keeps the dotagents output it was provisioned with.
-make dotagents-switch-sync
+if [ "$install_status" -eq 0 ] && [ "$(git rev-parse HEAD)" = "$REMOTE_COMMIT" ]; then
+  make dotagents-switch-sync || install_status=$?
+fi
 
+# Other tools, such as an editor's automatic pull, can move the checkout during
+# the install. What was installed is then a mix of revisions, and a failure may
+# come from that mix, so start over on the new one, which verifies its signature.
+# Restarts stop after an hour because the service is killed after two.
 if [ "$(git rev-parse HEAD)" != "$REMOTE_COMMIT" ]; then
-  echo "ERROR: Checkout changed during installation; refusing to mark it installed." >&2
-  exit 1
+  if [ "$(($(date +%s) - STARTED_AT))" -ge 3600 ]; then
+    echo "Checkout changed during installation; installed marker is unchanged and the next run installs the new revision." >&2
+    exit "$install_status"
+  fi
+  echo "Checkout changed during installation; starting over on the new revision." >&2
+  export DOTFILES_UPDATER_STARTED_AT="$STARTED_AT" NIX_CONFIG="$CALLER_NIX_CONFIG"
+  exec bash "${BASH_SOURCE[0]}"
+fi
+
+if [ "$install_status" -ne 0 ]; then
+  exit "$install_status"
 fi
 
 mkdir -p "$(dirname "$INSTALLED_MARKER")"

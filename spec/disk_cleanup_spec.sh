@@ -19,6 +19,9 @@ setup() {
 #!/usr/bin/env bash
 exit 1
 EOF
+  # The real inventory takes seconds per call on a busy Mac.
+  printf '#!/usr/bin/env bash\nprintf "p123\\nn/unrelated\\n"\n' >"$MOCK_BIN/lsof"
+  chmod +x "$MOCK_BIN/lsof"
 }
 
 cleanup() {
@@ -312,6 +315,8 @@ esac
 exit 1
 EOF
   hold_cwd "$TMPDIR/tmp.cwdRun0001" || return
+  # Ask the real lsof, but only about the holder: a full inventory is slow.
+  printf '#!/usr/bin/env bash\nexec "%s" "$@" -p %s\n' "$(type -aP lsof | sed -n 2p)" "$(cat "$CLEANUP_ROOT/holder.pid")" >"$MOCK_BIN/lsof"
   # As on macOS; without the slash, find does not descend into a symlink.
   export TMPDIR="$TMPDIR/"
   prune_ci_runs
@@ -368,6 +373,67 @@ When call seed_worktrees .t3/worktrees/repo
 The status should be success
 The line 1 of output should equal 'secret unpushed untracked'
 The output should not match pattern '*worktrees/repo/pushed *'
+End
+
+It 'judges nested codex checkouts individually and keeps their parent'
+When call seed_worktrees .codex/worktrees/task
+The status should be success
+The line 1 of output should equal 'secret unpushed untracked'
+The output should not match pattern '*worktrees/task/pushed *'
+End
+
+# Makes git exit 128 for one subcommand pattern, as a corrupt repository would.
+break_git() {
+  local real_git
+  real_git="$(command -v git)"
+  cat >"$MOCK_BIN/git" <<EOF
+#!/usr/bin/env bash
+case " \$* " in $1) exit 128 ;; esac
+exec "$real_git" "\$@"
+EOF
+  chmod +x "$MOCK_BIN/git"
+}
+
+keep_when_pushed_check_errors() {
+  break_git '*" rev-list "*'
+  seed_worktrees .codex/worktrees
+}
+
+It 'keeps every worktree when the pushed check errors'
+When call keep_when_pushed_check_errors
+The status should be success
+The line 1 of output should equal 'ignored pushed secret unpushed untracked'
+The output should include 'worktrees/pushed '
+End
+
+judge_when_batch_query_errors() {
+  break_git '*" rev-list --all "*'
+  seed_worktrees .codex/worktrees
+}
+
+It 'still judges each worktree when the per-repository query errors'
+When call judge_when_batch_query_errors
+The status should be success
+The line 1 of output should equal 'secret unpushed untracked'
+The output should not match pattern '*worktrees/pushed *'
+End
+
+seed_parent_without_git() {
+  local repo="$HOME/dotfiles" parent="$HOME/dotfiles/.worktrees/parent"
+  git init -q "$repo"
+  git -C "$repo" -c commit.gpgSign=false -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+  git -C "$repo" update-ref refs/remotes/origin/main HEAD
+  printf '.worktrees/\n' >"$repo/.git/info/exclude"
+  git -C "$repo" worktree add -q --detach "$parent/child" HEAD
+  git -C "$parent/child" -c commit.gpgSign=false -c user.name=t -c user.email=t@t commit -q --allow-empty -m local
+  find "$repo" -exec touch -h -t 202001010000 {} +
+  bash "$SCRIPT" >/dev/null
+  [ -d "$parent/child" ]
+}
+
+It 'keeps a parent directory without .git inside a clean repository'
+When call seed_parent_without_git
+The status should be success
 End
 
 It 'keeps an npx cache entry that a running process references'

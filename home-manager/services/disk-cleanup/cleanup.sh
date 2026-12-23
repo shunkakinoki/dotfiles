@@ -91,6 +91,41 @@ find_recent_entry() {
     2>/dev/null
 }
 
+# Any error or timeout means the commit cannot be proven pushed.
+is_pushed() {
+  local entry="$1" missing
+  [ -e "$entry/.git" ] || return 1
+  missing=$(timeout 60 git -C "$entry" rev-list --max-count=1 HEAD --not --remotes -- 2>/dev/null) || return 1
+  [ -z "$missing" ]
+}
+
+# One query per repository covers the HEAD of every linked worktree. Loading
+# thousands of remote refs again for each tree would dominate the pass.
+declare -A unpushed_commits=()
+is_known_unpushed() {
+  local entry="$1" ids common
+  ids=$(git -C "$entry" rev-parse --path-format=absolute --git-common-dir HEAD 2>/dev/null) || return 0
+  common="${ids%$'\n'*}"
+  if [ -z "${unpushed_commits[$common]+set}" ]; then
+    unpushed_commits[$common]=$(timeout 120 git --git-dir="$common" rev-list --all --not --remotes 2>/dev/null) ||
+      unpushed_commits[$common]=
+  fi
+  [[ ${unpushed_commits[$common]} == *"${ids##*$'\n'}"* ]]
+}
+
+# The macOS process inventory takes seconds per call, so drop trees that some
+# cheaper check already keeps. This never authorizes deletion: every check runs
+# again, in full, on the trees that pass.
+is_plainly_kept() {
+  local entry="$1" minutes="$2" recent
+  [ -e "$entry/.git" ] || return 0
+  is_known_unpushed "$entry" && return 0
+  [ -z "$(find "$entry" -maxdepth 1 -name '.env*' -exec git -C "$entry" check-ignore -q {} \; -print -quit 2>/dev/null)" ] || return 0
+  [ -z "$(GIT_OPTIONAL_LOCKS=0 git -C "$entry" status --porcelain 2>/dev/null || echo dirty)" ] || return 0
+  recent=$(find_recent_entry "$entry" "$minutes") || return 0
+  [ -n "$recent" ]
+}
+
 git_tree_is_safe_to_remove() {
   local entry="$1"
   [ -e "$entry/.git" ] || return 0
@@ -112,6 +147,9 @@ is_ci_run_state() {
 
 prune_stale_entries() {
   local dir="$1" name="${2:-*}" minutes="${3:-$((age_days * 1440))}" mode="${4:-}" entry recent base common physical_dir physical
+  # Without this, git answers for an enclosing repository when an entry has no
+  # usable .git of its own.
+  local -x GIT_CEILING_DIRECTORIES="$dir"
   [ -d "$dir" ] || return 0
   # Liveness cannot be checked without the path the kernel reports.
   if ! physical_dir=$(CDPATH='' cd -P -- "$dir" 2>/dev/null && pwd -P); then
@@ -126,13 +164,16 @@ prune_stale_entries() {
     if has_live_argv "$entry" || has_live_argv "$physical"; then
       continue
     fi
+    if [ "$mode" = pushed ] && is_plainly_kept "$entry" "$minutes"; then
+      continue
+    fi
     # A build can run inside a tree without naming it on its command line.
     if has_live_cwd "$entry" "$physical"; then
       continue
     fi
     # Unpushed worktrees are never removed; skip walking their trees entirely.
     if [ "$mode" = pushed ]; then
-      [ -n "$(git -C "$entry" branch -r --contains HEAD 2>/dev/null)" ] || continue
+      is_pushed "$entry" || continue
     fi
     # Temporary CI trees may still hold uncommitted or unpublished work. Keep
     # Git-owned entries unless their contents and remote custody are clean.
@@ -154,7 +195,7 @@ prune_stale_entries() {
       # Ignored files are build output except local secrets, which exist nowhere else.
       [ -z "$(git -C "$entry" ls-files --others --ignored --exclude-standard -- ':(glob)**/.env*' 2>/dev/null || echo kept)" ] || continue
       # Re-check pushed state right before deletion in case a commit landed during the scan.
-      [ -n "$(git -C "$entry" branch -r --contains HEAD 2>/dev/null)" ] || continue
+      is_pushed "$entry" || continue
       common=$(git -C "$entry" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || continue
     fi
     case "$mode" in custody | ci-run) git_tree_is_safe_to_remove "$entry" || continue ;; esac
@@ -218,6 +259,13 @@ done
 prune_stale_entries "${TMPDIR:-/tmp}" 'tmp.*' "$ci_run_minutes" ci-run
 # Codex keeps a full checkout per task and never removes it.
 prune_stale_entries "$HOME/.codex/worktrees" '*' "$scratch_minutes" pushed
+# It also nests checkouts as <id>/<repo>. The <id> directory has no .git, so it
+# is kept; only the checkouts inside it are judged.
+for group in "$HOME/.codex/worktrees"/*/; do
+  group="${group%/}"
+  if [ -L "$group" ] || [ -e "$group/.git" ] || ! compgen -G "$group/*/.git" >/dev/null; then continue; fi
+  prune_stale_entries "$group" '*' "$scratch_minutes" pushed
+done
 # Agent worktrees inside this checkout are never removed by their creators.
 for trees in "$HOME/dotfiles/.worktrees" "$HOME/dotfiles/.claude/worktrees"; do
   prune_stale_entries "$trees" '*' "$((age_days * 1440))" pushed

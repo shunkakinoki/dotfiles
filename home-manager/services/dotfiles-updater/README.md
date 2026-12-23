@@ -10,7 +10,11 @@ it is the only changed path, the updater restores it to HEAD and continues.
 The updater installs its selected revision with `make install`, then syncs
 dotagents. Only successful completion of both steps, with the selected HEAD still
 present, advances `~/.local/state/dotfiles-updater/installed-commit` (or the same
-path under XDG_STATE_HOME). Failed installs and syncs are attempted on a later run.
+path under XDG_STATE_HOME). When something else moves the checkout during an
+install, such as an editor's automatic pull, the updater starts over on the new
+revision, repeating its branch, signature and disk checks. Once a run is an hour old it instead ends with
+the marker unchanged, and the next run installs the new revision. Failed installs
+and syncs are attempted on a later run.
 The marker records installation completion; it does not certify live service health.
 
 On automated Kamino updates, a local Nix build starts only with at least 64 GiB
@@ -19,8 +23,12 @@ one executor lane and adds margin based on roughly 20 GB of K4 Nix-store growth
 observed during an updater run. That observed growth does not bound every
 future build. Between 42 and 64 GiB, the updater can apply an activation
 closure already present in the local Nix store while disabling local Nix
-builds for that install. If the closure is missing, the updater leaves the
-installed marker unchanged and retries on the next timer. A trusted Nix builder
+builds for that install. If the closure is missing, the updater first builds it
+with one Nix job on two cores, and stops that build after 40 minutes or once free
+space falls below 42 GiB or cannot be read. A stopped build defers the install
+and leaves the installed marker unchanged; the next timer reuses finished paths
+that garbage collection has not removed. A build that fails also fails the
+updater run. A trusted Nix builder
 can build this exact flake output at the target commit and copy its closure into
 the host store with `nix copy`; the updater verifies it with offline
 `nix path-info --recursive`. Otherwise, free root space or increase host capacity

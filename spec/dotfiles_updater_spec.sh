@@ -334,20 +334,100 @@ When run bash "$SCRIPT"
 The status should be failure
 The output should include 'Changes detected'
 The error should include 'Checkout changed during installation'
+The error should include 'unpublished or divergent commits'
 The file "$XDG_STATE_HOME/dotfiles-updater/installed-commit" should not be exist
 End
 
+Describe 'pull during an install'
+# The first install pulls a newer revision into the checkout it runs from.
+setup_pull() {
+  cat >"$WORK/src/install.sh" <<'EOF'
+#!/usr/bin/env bash
+set -e
+printf '%s nix=%s\n' "$(cat version)" "${NIX_CONFIG:-}" >>"$HOME/installs"
+[ ! -e "$HOME/pulled" ] || exit 0
+touch "$HOME/pulled"
+echo second >"$SRC/version"
+echo 'touch "$HOME/pulled-code-ran"' >"$SRC/home-manager/activation/check-host-identity.sh"
+printf 'install:\n\t@./install.sh\ndotagents-switch-sync:\n\t@touch "$$HOME/pulled-code-ran"\n' >"$SRC/Makefile"
+git -C "$SRC" commit -q -am second
+git -C "$HOME/dotfiles" pull -q --ff-only origin main
+exit "${FIRST_INSTALL_RESULT:-0}"
+EOF
+  echo first >"$WORK/src/version"
+  git -C "$WORK/src" add install.sh version
+  git -C "$WORK/src" commit -q -m first
+  export SRC="$WORK/src"
+  MARKER="$XDG_STATE_HOME/dotfiles-updater/installed-commit"
+}
+Before 'setup_pull'
+
+It 'starts over and marks the revision it installed completely'
+When run env HOST=kamino7 AUTOMATED_UPDATE=true NIX_CONFIG=caller=1 bash "$SCRIPT"
+The status should be success
+The output should include 'Changes detected'
+The error should include 'starting over on the new revision'
+The value "$(cat "$MARKER")" should equal "$(git -C "$SRC" rev-parse main)"
+The value "$(grep nix= "$HOME/installs")" should equal "$(printf 'first nix=caller=1\nsecond nix=caller=1')"
+The value "$(grep -c max-jobs "$HOME/installs")" should equal 2
+End
+
+It 'starts over when the pull breaks the running install'
+When run env FIRST_INSTALL_RESULT=1 bash "$SCRIPT"
+The status should be success
+The output should include 'Changes detected'
+The error should include 'starting over on the new revision'
+The value "$(cat "$MARKER")" should equal "$(git -C "$SRC" rev-parse main)"
+End
+
+It 'leaves the new revision to the next run once an hour has passed'
+late_then_next() {
+  DOTFILES_UPDATER_STARTED_AT="$(($(date +%s) - 3600))" bash "$SCRIPT" || return
+  [ ! -e "$MARKER" ] || return
+  bash "$SCRIPT"
+}
+When call late_then_next
+The status should be success
+The output should include 'Changes detected'
+The error should include 'installed marker is unchanged'
+The error should not include 'starting over'
+The value "$(cat "$MARKER")" should equal "$(git -C "$SRC" rev-parse main)"
+End
+
+It 'neither runs nor marks a pulled revision whose signature is not trusted'
+unsigned_pull() {
+  # Accept only the first revision, as a keyring that signed just that one would.
+  FIRST="$(git -C "$SRC" rev-parse main)"
+  REAL_GIT="$(command -v git)"
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$WORK/stub/gpg"
+  cat >"$WORK/stub/git" <<EOF
+#!/usr/bin/env bash
+case "\$*" in *verify-commit*) [ "\${!#}" = "$FIRST" ]; exit ;; esac
+exec "$REAL_GIT" "\$@"
+EOF
+  chmod +x "$WORK/stub/gpg" "$WORK/stub/git"
+  touch "$WORK/keyring"
+  DOTFILES_SKIP_SIG_VERIFY_FOR_TESTS=0 DOTFILES_TRUSTED_SIGNERS_KEYRING="$WORK/keyring" bash "$SCRIPT"
+}
+When call unsigned_pull
+The status should be failure
+The output should include 'Changes detected'
+The error should include 'commit signature verification failed'
+The file "$HOME/pulled-code-ran" should not be exist
+The file "$MARKER" should not be exist
+End
+End
+
 Describe 'automated Kamino disk headroom'
-It 'defers a local activation build below the required headroom without advancing the marker'
+It 'fails when the bounded activation build fails and retries the same commit later'
 printf '#!/usr/bin/env bash\necho "Filesystem 1024-blocks Used Available Capacity Mounted on"\necho "/dev/sda1 400000000 350000000 55000000 88%% /"\n' >"$WORK/stub/df"
 cat >"$WORK/stub/nix" <<'NIX'
 #!/usr/bin/env bash
-expected='--offline --extra-experimental-features nix-command flakes path-info --recursive --impure --no-update-lock-file .#homeConfigurations.kamino4.activationPackage'
-if [[ "$*" != "$expected" ]]; then
-  echo "unexpected nix arguments: $*" >&2
-  exit 2
-fi
-exit 1
+case "$*" in
+'--offline --extra-experimental-features nix-command flakes path-info --recursive --impure --no-update-lock-file .#homeConfigurations.kamino4.activationPackage') exit 1 ;;
+*'build --no-link --impure --no-update-lock-file .#homeConfigurations.kamino4.activationPackage') exit 1 ;;
+*) echo "unexpected nix arguments: $*" >&2; exit 2 ;;
+esac
 NIX
 printf '#!/usr/bin/env bash\nif [ "$1" = install ]; then touch "$HOME/install-called"; fi\n' >"$WORK/stub/make"
 chmod +x "$WORK/stub/df" "$WORK/stub/nix"
@@ -359,20 +439,23 @@ script_path=$1
 workspace=$2
 export PATH="$workspace/stub:$PATH"
 export AUTOMATED_UPDATE=true HOST=kamino4
-bash "$script_path" >"$workspace/deferred.log" 2>&1
+if bash "$script_path" >"$workspace/failed.log" 2>&1; then
+  echo "expected the failed build to fail the run" >&2
+  exit 1
+fi
 test ! -f "$XDG_STATE_HOME/dotfiles-updater/installed-commit"
 test ! -f "$HOME/install-called"
 expected_commit=$(git -C "$HOME/dotfiles" rev-parse HEAD)
 printf '#!/usr/bin/env bash\necho "Filesystem 1024-blocks Used Available Capacity Mounted on"\necho "/dev/sda1 400000000 300000000 70000000 80%% /"\n' >"$workspace/stub/df"
 bash "$script_path" >"$workspace/retried.log" 2>&1
 test "$(cat "$XDG_STATE_HOME/dotfiles-updater/installed-commit")" = "$expected_commit"
-cat "$workspace/deferred.log" "$workspace/retried.log"
+cat "$workspace/failed.log" "$workspace/retried.log"
 echo retried-same-commit
 RETRY
 chmod +x "$WORK/retry.sh"
 When run bash "$WORK/retry.sh" "$SCRIPT" "$WORK"
 The status should be success
-The output should include 'Deferring automated Kamino install'
+The output should include 'The activation build failed'
 The output should include 'Changes detected'
 The output should include 'retried-same-commit'
 End
@@ -421,6 +504,124 @@ The output should include 'Applying the store-resident Kamino activation with lo
 The error should include 'From '
 The file "$HOME/installed" should be exist
 The file "$XDG_STATE_HOME/dotfiles-updater/installed-commit" should be exist
+End
+
+It 'builds a missing activation with capped jobs before installing without builds'
+printf '#!/usr/bin/env bash\necho "Filesystem 1024-blocks Used Available Capacity Mounted on"\necho "/dev/sda1 400000000 350000000 55000000 88%% /"\n' >"$WORK/stub/df"
+cat >"$WORK/stub/nix" <<'NIX'
+#!/usr/bin/env bash
+case "$*" in
+*path-info*) exit 1 ;;
+*'build --no-link --impure --no-update-lock-file .#homeConfigurations.kamino4.activationPackage')
+  printf '%s\n' "$NIX_CONFIG" >"$HOME/build-nix-config"
+  ;;
+*) exit 2 ;;
+esac
+NIX
+cat >"$WORK/stub/make" <<'MAKE'
+#!/usr/bin/env bash
+if [ "$1" = install ]; then printf '%s\n' "$NIX_CONFIG" >"$HOME/install-nix-config"; fi
+MAKE
+chmod +x "$WORK/stub/df" "$WORK/stub/nix" "$WORK/stub/make"
+When run env PATH="$WORK/stub:$PATH" AUTOMATED_UPDATE=true HOST=kamino4 NIX_CONFIG='max-jobs = 8' bash "$SCRIPT"
+The status should be success
+The output should include 'Changes detected'
+The error should be present
+The contents of file "$HOME/build-nix-config" should equal "$(printf 'max-jobs = 8\nmax-jobs = 1\ncores = 2')"
+The contents of file "$HOME/install-nix-config" should equal "$(printf 'max-jobs = 8\nmax-jobs = 0')"
+The file "$XDG_STATE_HOME/dotfiles-updater/installed-commit" should be exist
+End
+
+It 'stops the build and defers when free space falls below the executor reserve'
+cat >"$WORK/stub/df" <<'DF'
+#!/usr/bin/env bash
+available=55000000
+[ ! -f "$HOME/build-pid" ] || available=40000000
+printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 400000000 350000000 %s 88%% /\n' "$available"
+DF
+cat >"$WORK/stub/nix" <<'NIX'
+#!/usr/bin/env bash
+case "$*" in
+*path-info*) exit 1 ;;
+*)
+  echo "$$" >"$HOME/build-pid"
+  sleep 20 >/dev/null 2>&1
+  touch "$HOME/build-finished"
+  ;;
+esac
+NIX
+printf '#!/usr/bin/env bash\nif [ "$1" = install ]; then touch "$HOME/install-called"; fi\n' >"$WORK/stub/make"
+chmod +x "$WORK/stub/df" "$WORK/stub/nix" "$WORK/stub/make"
+When run env PATH="$WORK/stub:$PATH" AUTOMATED_UPDATE=true HOST=kamino4 bash "$SCRIPT"
+The status should be success
+The output should include 'Changes detected'
+The error should include 'Stopping the bounded activation build'
+The error should include 'Deferring automated Kamino install: 38 GiB free'
+The file "$HOME/build-pid" should be exist
+The file "$HOME/build-finished" should not be exist
+The file "$HOME/install-called" should not be exist
+The file "$XDG_STATE_HOME/dotfiles-updater/installed-commit" should not be exist
+End
+
+It 'fails when the build fails on its own just before the low-space stop'
+cat >"$WORK/stub/df" <<'DF'
+#!/usr/bin/env bash
+available=55000000
+if [ -f "$HOME/build-pid" ]; then
+  build_pid=$(cat "$HOME/build-pid")
+  while kill -0 "$build_pid" 2>/dev/null; do sleep 0.1; done
+  available=40000000
+fi
+printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 400000000 350000000 %s 88%% /\n' "$available"
+DF
+cat >"$WORK/stub/nix" <<'NIX'
+#!/usr/bin/env bash
+case "$*" in
+*path-info*) exit 1 ;;
+*)
+  echo "$$" >"$HOME/build-pid.tmp"
+  mv -f "$HOME/build-pid.tmp" "$HOME/build-pid"
+  sleep 3
+  exit 1
+  ;;
+esac
+NIX
+printf '#!/usr/bin/env bash\nif [ "$1" = install ]; then touch "$HOME/install-called"; fi\n' >"$WORK/stub/make"
+chmod +x "$WORK/stub/df" "$WORK/stub/nix" "$WORK/stub/make"
+When run env PATH="$WORK/stub:$PATH" AUTOMATED_UPDATE=true HOST=kamino4 bash "$SCRIPT"
+The status should be failure
+The output should include 'Changes detected'
+The error should include 'The activation build failed'
+The error should not include 'Deferring automated Kamino install'
+The file "$HOME/install-called" should not be exist
+The file "$XDG_STATE_HOME/dotfiles-updater/installed-commit" should not be exist
+End
+
+It 'defers when a finished build leaves free space below the executor reserve'
+cat >"$WORK/stub/df" <<'DF'
+#!/usr/bin/env bash
+available=55000000
+[ ! -f "$HOME/build-finished" ] || available=40000000
+printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 400000000 350000000 %s 88%% /\n' "$available"
+DF
+cat >"$WORK/stub/nix" <<'NIX'
+#!/usr/bin/env bash
+case "$*" in
+*path-info*) exit 1 ;;
+*)
+  sleep 1
+  touch "$HOME/build-finished"
+  ;;
+esac
+NIX
+printf '#!/usr/bin/env bash\nif [ "$1" = install ]; then touch "$HOME/install-called"; fi\n' >"$WORK/stub/make"
+chmod +x "$WORK/stub/df" "$WORK/stub/nix" "$WORK/stub/make"
+When run env PATH="$WORK/stub:$PATH" AUTOMATED_UPDATE=true HOST=kamino4 bash "$SCRIPT"
+The status should be success
+The output should include 'Changes detected'
+The error should include 'Deferring automated Kamino install: 38 GiB free'
+The file "$HOME/install-called" should not be exist
+The file "$XDG_STATE_HOME/dotfiles-updater/installed-commit" should not be exist
 End
 
 It 'allows a manual updater run to build below the automated headroom threshold'
