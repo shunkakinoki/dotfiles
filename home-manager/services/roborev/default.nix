@@ -103,13 +103,9 @@ lib.mkIf enabled {
       TasksMax = 2048;
       CPUQuota = "1600%";
       # At most two review workers run at a time, including queued panel members.
-      # Bound their child tools and daemon housekeeping together; small random
-      # reads and writes need IOPS limits as well as bandwidth limits.
+      # Never set IO*Max here: a capped task can hold the ext4 journal lock while
+      # its I/O is throttled, which stalls every writer on the filesystem.
       IOAccounting = true;
-      IOReadBandwidthMax = "/ 20M";
-      IOWriteBandwidthMax = "/ 10M";
-      IOReadIOPSMax = "/ 200";
-      IOWriteIOPSMax = "/ 100";
       # The config template caps review workers at two on every host.
       # MemoryHigh throttles via reclaim before MemoryMax kills the cgroup.
       MemoryHigh = "24G";
@@ -127,10 +123,6 @@ lib.mkIf enabled {
       CPUQuota = "250%";
       IOSchedulingClass = "idle";
       IOAccounting = true;
-      IOReadBandwidthMax = "/ 20M";
-      IOWriteBandwidthMax = "/ 10M";
-      IOReadIOPSMax = "/ 200";
-      IOWriteIOPSMax = "/ 100";
       MemoryHigh = "12G";
       MemoryMax = "16G";
     };

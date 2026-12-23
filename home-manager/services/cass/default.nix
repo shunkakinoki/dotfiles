@@ -57,10 +57,6 @@ in
       MemoryHigh = "2G";
       MemoryMax = "4G";
       IOAccounting = true;
-      IOReadBandwidthMax = "/ 10M";
-      IOWriteBandwidthMax = "/ 10M";
-      IOReadIOPSMax = "/ 50";
-      IOWriteIOPSMax = "/ 25";
       Environment = [
         "CASS_DAILY_TIMEOUT_BIN=${timeoutBin}"
         "CASS_DAILY_SYNC_TIMEOUT=${syncTimeout}"

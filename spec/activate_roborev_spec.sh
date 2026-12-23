@@ -161,12 +161,13 @@ When run bash -c "sed -n '/optionalAttrs isMatic {/,/^    };/p' '$PWD/home-manag
 The status should be success
 The output should include 'IOSchedulingClass = "idle";'
 The output should include 'IOAccounting = true;'
-The output should include 'IOReadBandwidthMax = "/ 20M";'
-The output should include 'IOWriteBandwidthMax = "/ 10M";'
-The output should include 'IOReadIOPSMax = "/ 200";'
-The output should include 'IOWriteIOPSMax = "/ 100";'
 The output should include 'MemoryHigh = "12G";'
 The output should include 'MemoryMax = "16G";'
+End
+
+It 'sets no hard IO caps on any host'
+When run grep -E 'IO(Read|Write)(Bandwidth|IOPS)Max' "$PWD/home-manager/services/roborev/default.nix"
+The status should eq 1
 End
 End
 
