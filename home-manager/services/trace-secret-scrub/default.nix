@@ -27,13 +27,18 @@ in
       Type = "oneshot";
       # Isolate quota-throttled background sweeps from interactive app.slice PSI metrics.
       Slice = "background.slice";
-      Environment = [ "PATH=${servicePath}" ];
+      Environment = [
+        "PATH=${servicePath}"
+        "TRACES_SCRUB_TIME_BUDGET_SECONDS=480"
+      ];
       Nice = 19;
       IOSchedulingClass = "idle";
       CPUQuota = "30%";
       MemoryHigh = "1G";
       MemoryMax = "2G";
-      TimeoutStartSec = "10m";
+      # Only stops a hung sweep. The time budget is checked between batches, and
+      # one large file can outlast it under the CPU quota.
+      TimeoutStartSec = "2h";
       ExecStart = "${pkgs.bash}/bin/bash ${scrubScript} --since-stamp ${lib.escapeShellArg stampFile}";
       NoNewPrivileges = true;
       UMask = "0077";

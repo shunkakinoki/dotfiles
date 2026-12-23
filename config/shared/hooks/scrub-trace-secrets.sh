@@ -74,6 +74,95 @@ trap cleanup_on_exit EXIT
 # A signal trap that returns lets the sweep carry on until systemd kills it.
 trap 'exit 143' HUP INT TERM
 
+# Kept out of the perl command line because bash prints that text to the journal
+# when a signal ends perl.
+# shellcheck disable=SC2016
+SCRUB_PROGRAM='
+  my $changed = 0;
+  my $original = $_;
+
+  # PEM private keys (complete or truncated, multiline and JSON-escaped single-line)
+  $changed += (s/-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|$)/[REDACTED:pem-private-key]/g || 0);
+  $changed += (s/-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----\\n[^"]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|(?="))/[REDACTED:pem-private-key]/g || 0);
+
+  # Crypto seed phrases (12 or 24 lowercase words in mnemonic/seed-phrase context)
+  $changed += (s/((?:mnemonic|seed[\s_-]?phrase|recovery[\s_-]?phrase|backup[\s_-]?phrase|wallet[\s_-]?seed)["\x27]?\s*[:=]\s*["\x27]?)([a-z]{3,8}(?:[ \t]+[a-z]{3,8}){11}(?:(?:[ \t]+[a-z]{3,8}){12})?)/${1}[REDACTED:seed-phrase]/gi || 0);
+
+  # Solana 64-byte JSON integer array keypairs (~/.config/solana/id.json)
+  $changed += (s/\[(?:\s*(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\s*,){63}\s*(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\s*\]/[REDACTED:solana-keypair]/g || 0);
+
+  # BIP-32 extended private keys (xprv/tprv/yprv/zprv)
+  $changed += (s/\b(?:xprv|tprv|yprv|zprv)[1-9A-HJ-NP-Za-km-z]{100,112}\b/[REDACTED:bip32-xprv]/g || 0);
+
+  # Context-keyed EVM/crypto hex private keys (64 hex chars, optional 0x)
+  $changed += (s/((?:private[\s_-]?key|priv[\s_-]?key|wallet[\s_-]?key|signer[\s_-]?key|eth[\s_-]?key|evm[\s_-]?key|deployer[\s_-]?key|secret[\s_-]?key)["\x27]?\s*[:=]\s*["\x27]?)(?:0x)?[0-9a-fA-F]{64}\b/${1}[REDACTED:hex-private-key]/gi || 0);
+
+  # Context-keyed base58 Solana/WIF private keys (51-88 base58 chars)
+  $changed += (s/((?:solana[\s_-]?(?:private|secret)[\s_-]?key|private[\s_-]?key|secret[\s_-]?key|wif)["\x27]?\s*[:=]\s*["\x27]?)[1-9A-HJ-NP-Za-km-z]{51,88}\b/${1}[REDACTED:private-key]/gi || 0);
+
+  # AI / LLM providers
+  $changed += (s/\bsk-or-v1-[A-Za-z0-9]{16,}\b/[REDACTED:openrouter-key]/g || 0);
+  $changed += (s/\bsk-ant-(?:api|admin)[A-Za-z0-9_-]{20,}\b/[REDACTED:anthropic-key]/g || 0);
+  $changed += (s/\bsk-(?:proj|svcacct|live|test)-[A-Za-z0-9_-]{20,}\b/[REDACTED:openai-key]/g || 0);
+  $changed += (s/\bgsk_[A-Za-z0-9]{20,}\b/[REDACTED:groq-key]/g || 0);
+  $changed += (s/\bhf_[A-Za-z0-9]{20,}\b/[REDACTED:huggingface-token]/g || 0);
+  $changed += (s/\br8_[A-Za-z0-9]{20,}\b/[REDACTED:replicate-token]/g || 0);
+  $changed += (s/\bpplx-[A-Za-z0-9]{20,}\b/[REDACTED:perplexity-key]/g || 0);
+  $changed += (s/\bxai-[A-Za-z0-9]{20,}\b/[REDACTED:xai-key]/g || 0);
+  $changed += (s/\bsk-[A-Za-z0-9_-]{32,}\b/[REDACTED:api-key]/g || 0);
+
+  # Cloud / infra / secrets / package registries
+  $changed += (s/\bdp\.(?:st|pt|sa|ct|audit|scim|cli)\.[A-Za-z0-9._-]{20,}\b/[REDACTED:doppler-token]/g || 0);
+  $changed += (s/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/[REDACTED:aws-access-key]/g || 0);
+  $changed += (s/\bAIzaSy[A-Za-z0-9_-]{30,}\b/[REDACTED:google-api-key]/g || 0);
+  $changed += (s/\b(?:ya29\.[A-Za-z0-9._-]{30,}|GOCSPX-[A-Za-z0-9_-]{20,})\b/[REDACTED:google-oauth-secret]/g || 0);
+  $changed += (s/\btskey-(?:auth|api|client|oauth|ephemeral)-[A-Za-z0-9_-]{16,}\b/[REDACTED:tailscale-key]/g || 0);
+  $changed += (s/\bpscale_(?:tkn|pw|oauth)_[A-Za-z0-9._-]{20,}\b/[REDACTED:planetscale-token]/g || 0);
+  $changed += (s/\b(?:vcp|vck|vercel)_[A-Za-z0-9_-]{20,}\b/[REDACTED:vercel-token]/g || 0);
+  $changed += (s/\b(?:sbp_[A-Fa-f0-9]{30,}|sb_secret_[A-Za-z0-9_-]{20,})\b/[REDACTED:supabase-token]/g || 0);
+  $changed += (s/\bsntry[su]_[A-Za-z0-9_-]{20,}\b/[REDACTED:sentry-token]/g || 0);
+  $changed += (s/\bhttps:\/\/(?:hooks\.slack\.com\/services\/T[A-Za-z0-9]+\/B[A-Za-z0-9]+\/[A-Za-z0-9]+|discord(?:app)?\.com\/api\/webhooks\/\d+\/[A-Za-z0-9_-]{30,})\b/[REDACTED:webhook-url]/g || 0);
+  $changed += (s/\bnpm_[A-Za-z0-9]{30,}\b/[REDACTED:npm-token]/g || 0);
+  $changed += (s/\bpypi-[A-Za-z0-9_-]{30,}\b/[REDACTED:pypi-token]/g || 0);
+  $changed += (s/\bAGE-SECRET-KEY-1[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{58}\b/[REDACTED:age-secret-key]/g || 0);
+
+  # VCS / messaging / payments / analytics / email
+  $changed += (s/\b(?:gh[pousrh]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/[REDACTED:github-pat]/g || 0);
+  $changed += (s/\bcf(?:ut|at)_[A-Za-z0-9_-]{20,}\b/[REDACTED:cloudflare-token]/g || 0);
+  $changed += (s/\b\d{8,10}:AA[A-Za-z0-9_-]{33}\b/[REDACTED:telegram-bot-token]/g || 0);
+  $changed += (s/\bglpat-[A-Za-z0-9_-]{20,}\b/[REDACTED:gitlab-token]/g || 0);
+  $changed += (s/\bxox[baprs]-[A-Za-z0-9-]{20,}\b/[REDACTED:slack-token]/g || 0);
+  $changed += (s/\b(?:(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{20,}|whsec_[A-Za-z0-9]{20,})\b/[REDACTED:stripe-key]/g || 0);
+  $changed += (s/\blin_api_[A-Za-z0-9]{20,}\b/[REDACTED:linear-key]/g || 0);
+  $changed += (s/\bph[cx]_[A-Za-z0-9]{20,}\b/[REDACTED:posthog-key]/g || 0);
+  $changed += (s/\bre_[A-Za-z0-9]{20,}\b/[REDACTED:resend-key]/g || 0);
+  $changed += (s/\bSG\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b/[REDACTED:sendgrid-key]/g || 0);
+
+  # Bare JWTs, auth headers, git/npmrc/query/cookie/DB credentials
+  $changed += (s/\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/[REDACTED:jwt]/g || 0);
+  $changed += (s/\b((?:Bearer|Basic)[ \t]+)(?!\[REDACTED:)[A-Za-z0-9._~+\/-]{16,}=*/${1}[REDACTED:auth-token]/gi || 0);
+  $changed += (s/\bx-access-token:[^\/\s@"\x27`\\]{10,}(\@)/x-access-token:[REDACTED:git-token]${1}/g || 0);
+  # Anchoring on the registry URL would retry every "//" in a long base64 run.
+  $changed += (s/(:_auth(?:Token)?=)[^\s\x27"\\]{12,}/${1}[REDACTED:npmrc-token]/g || 0);
+  $changed += (s/([?&](?:key|token|api_key|apikey|access_token|refresh_token|sig|signature|secret|client_secret|auth|password|x-amz-signature|x-amz-security-token|x-goog-signature)=)[^&\s"\x27`<>\\]{16,}/${1}[REDACTED:query-secret]/gi || 0);
+  $changed += (s/(\b(?:set-cookie|cookie)\\?"?[ \t]*:[ \t]*\\?"?)[^\r\n"\x27`\\]{12,}/${1}[REDACTED:cookie]/gi || 0);
+  $changed += (s/((?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|rediss|amqps?|clickhouse|nats|libsql):\/\/[^\/\s:@"\x27`]+:)[^\/\s@"\x27`\\]{8,}(\@)/${1}[REDACTED:db-password]${2}/g || 0);
+
+  # Lowercase / quoted / JSON-escaped secret fields
+  $changed += (s/(\\?"(?:[A-Za-z0-9_.-]*(?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|service[_-]?token|client[_-]?secret|webhook[_-]?secret|signing[_-]?secret|session[_-]?secret|private[_-]?key|secret[_-]?key|encryption[_-]?key|master[_-]?key|password|passwd|x-api-key|x-auth-token|x-goog-api-key|authorization))\\?"\s*:\s*\\?")(?!\[REDACTED:|<|\$\{?|\{env:|DUMMY|EXAMPLE|PLACEHOLDER)(?:(?:Bearer|Basic|Token|ApiKey|Bot)\s+)?[A-Za-z0-9._~+\/=-]{16,}/${1}[REDACTED:json-secret]/gi || 0);
+
+  # Generic high-sensitivity env/JSON secret assignments (excluding already-redacted & template vars)
+  $changed += (s/(\b[A-Z0-9_]*(?:PRIVATE_KEY|SECRET_ACCESS_KEY|SECRET_KEY|API_KEY|API_SECRET|ACCESS_KEY|CLIENT_SECRET|ACCESS_TOKEN|AUTH_TOKEN|BEARER_TOKEN|BOT_TOKEN|TELEGRAM_TOKEN|SIGNING_KEY|ENCRYPTION_KEY|USER_KEY|MASTER_KEY|WALLET_SECRET|WEBHOOK_SECRET|SESSION_SECRET|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|PAT)\b["\x27]?\s*[:=]\s*\\?["\x27]?)(?!\[REDACTED:|<|\$\{?|\{env:|process\.env|DUMMY|EXAMPLE|PLACEHOLDER|your_|(?:true|false|null|undefined|none)(?:$|[\s,"\x27}]))[A-Za-z0-9_\/+.-]{16,}/${1}[REDACTED:generic-secret]/g || 0);
+
+  # Some rules match their own marker. Rewriting such a file would give it a new
+  # mtime, and so another scan, on every sweep.
+  if ($changed > 0 && $_ ne $original) {
+    print or exit 1;
+  } else {
+    exit 42;
+  }
+'
+
 scrub_file() {
   local target="$1"
   # Refuse symlinks, non-regular files, and empty files.
@@ -102,87 +191,7 @@ scrub_file() {
   CURRENT_TMP="$tmp"
 
   local perl_rc=0
-  perl -0777 -ne '
-    my $changed = 0;
-
-    # PEM private keys (complete or truncated, multiline and JSON-escaped single-line)
-    $changed += (s/-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|$)/[REDACTED:pem-private-key]/g || 0);
-    $changed += (s/-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----\\n[^"]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|(?="))/[REDACTED:pem-private-key]/g || 0);
-
-    # Crypto seed phrases (12 or 24 lowercase words in mnemonic/seed-phrase context)
-    $changed += (s/((?:mnemonic|seed[\s_-]?phrase|recovery[\s_-]?phrase|backup[\s_-]?phrase|wallet[\s_-]?seed)["\x27]?\s*[:=]\s*["\x27]?)([a-z]{3,8}(?:[ \t]+[a-z]{3,8}){11}(?:(?:[ \t]+[a-z]{3,8}){12})?)/${1}[REDACTED:seed-phrase]/gi || 0);
-
-    # Solana 64-byte JSON integer array keypairs (~/.config/solana/id.json)
-    $changed += (s/\[(?:\s*(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\s*,){63}\s*(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\s*\]/[REDACTED:solana-keypair]/g || 0);
-
-    # BIP-32 extended private keys (xprv/tprv/yprv/zprv)
-    $changed += (s/\b(?:xprv|tprv|yprv|zprv)[1-9A-HJ-NP-Za-km-z]{100,112}\b/[REDACTED:bip32-xprv]/g || 0);
-
-    # Context-keyed EVM/crypto hex private keys (64 hex chars, optional 0x)
-    $changed += (s/((?:private[\s_-]?key|priv[\s_-]?key|wallet[\s_-]?key|signer[\s_-]?key|eth[\s_-]?key|evm[\s_-]?key|deployer[\s_-]?key|secret[\s_-]?key)["\x27]?\s*[:=]\s*["\x27]?)(?:0x)?[0-9a-fA-F]{64}\b/${1}[REDACTED:hex-private-key]/gi || 0);
-
-    # Context-keyed base58 Solana/WIF private keys (51-88 base58 chars)
-    $changed += (s/((?:solana[\s_-]?(?:private|secret)[\s_-]?key|private[\s_-]?key|secret[\s_-]?key|wif)["\x27]?\s*[:=]\s*["\x27]?)[1-9A-HJ-NP-Za-km-z]{51,88}\b/${1}[REDACTED:private-key]/gi || 0);
-
-    # AI / LLM providers
-    $changed += (s/\bsk-or-v1-[A-Za-z0-9]{16,}\b/[REDACTED:openrouter-key]/g || 0);
-    $changed += (s/\bsk-ant-(?:api|admin)[A-Za-z0-9_-]{20,}\b/[REDACTED:anthropic-key]/g || 0);
-    $changed += (s/\bsk-(?:proj|svcacct|live|test)-[A-Za-z0-9_-]{20,}\b/[REDACTED:openai-key]/g || 0);
-    $changed += (s/\bgsk_[A-Za-z0-9]{20,}\b/[REDACTED:groq-key]/g || 0);
-    $changed += (s/\bhf_[A-Za-z0-9]{20,}\b/[REDACTED:huggingface-token]/g || 0);
-    $changed += (s/\br8_[A-Za-z0-9]{20,}\b/[REDACTED:replicate-token]/g || 0);
-    $changed += (s/\bpplx-[A-Za-z0-9]{20,}\b/[REDACTED:perplexity-key]/g || 0);
-    $changed += (s/\bxai-[A-Za-z0-9]{20,}\b/[REDACTED:xai-key]/g || 0);
-    $changed += (s/\bsk-[A-Za-z0-9_-]{32,}\b/[REDACTED:api-key]/g || 0);
-
-    # Cloud / infra / secrets / package registries
-    $changed += (s/\bdp\.(?:st|pt|sa|ct|audit|scim|cli)\.[A-Za-z0-9._-]{20,}\b/[REDACTED:doppler-token]/g || 0);
-    $changed += (s/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/[REDACTED:aws-access-key]/g || 0);
-    $changed += (s/\bAIzaSy[A-Za-z0-9_-]{30,}\b/[REDACTED:google-api-key]/g || 0);
-    $changed += (s/\b(?:ya29\.[A-Za-z0-9._-]{30,}|GOCSPX-[A-Za-z0-9_-]{20,})\b/[REDACTED:google-oauth-secret]/g || 0);
-    $changed += (s/\btskey-(?:auth|api|client|oauth|ephemeral)-[A-Za-z0-9_-]{16,}\b/[REDACTED:tailscale-key]/g || 0);
-    $changed += (s/\bpscale_(?:tkn|pw|oauth)_[A-Za-z0-9._-]{20,}\b/[REDACTED:planetscale-token]/g || 0);
-    $changed += (s/\b(?:vcp|vck|vercel)_[A-Za-z0-9_-]{20,}\b/[REDACTED:vercel-token]/g || 0);
-    $changed += (s/\b(?:sbp_[A-Fa-f0-9]{30,}|sb_secret_[A-Za-z0-9_-]{20,})\b/[REDACTED:supabase-token]/g || 0);
-    $changed += (s/\bsntry[su]_[A-Za-z0-9_-]{20,}\b/[REDACTED:sentry-token]/g || 0);
-    $changed += (s/\bhttps:\/\/(?:hooks\.slack\.com\/services\/T[A-Za-z0-9]+\/B[A-Za-z0-9]+\/[A-Za-z0-9]+|discord(?:app)?\.com\/api\/webhooks\/\d+\/[A-Za-z0-9_-]{30,})\b/[REDACTED:webhook-url]/g || 0);
-    $changed += (s/\bnpm_[A-Za-z0-9]{30,}\b/[REDACTED:npm-token]/g || 0);
-    $changed += (s/\bpypi-[A-Za-z0-9_-]{30,}\b/[REDACTED:pypi-token]/g || 0);
-    $changed += (s/\bAGE-SECRET-KEY-1[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{58}\b/[REDACTED:age-secret-key]/g || 0);
-
-    # VCS / messaging / payments / analytics / email
-    $changed += (s/\b(?:gh[pousrh]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/[REDACTED:github-pat]/g || 0);
-    $changed += (s/\bcf(?:ut|at)_[A-Za-z0-9_-]{20,}\b/[REDACTED:cloudflare-token]/g || 0);
-    $changed += (s/\b\d{8,10}:AA[A-Za-z0-9_-]{33}\b/[REDACTED:telegram-bot-token]/g || 0);
-    $changed += (s/\bglpat-[A-Za-z0-9_-]{20,}\b/[REDACTED:gitlab-token]/g || 0);
-    $changed += (s/\bxox[baprs]-[A-Za-z0-9-]{20,}\b/[REDACTED:slack-token]/g || 0);
-    $changed += (s/\b(?:(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{20,}|whsec_[A-Za-z0-9]{20,})\b/[REDACTED:stripe-key]/g || 0);
-    $changed += (s/\blin_api_[A-Za-z0-9]{20,}\b/[REDACTED:linear-key]/g || 0);
-    $changed += (s/\bph[cx]_[A-Za-z0-9]{20,}\b/[REDACTED:posthog-key]/g || 0);
-    $changed += (s/\bre_[A-Za-z0-9]{20,}\b/[REDACTED:resend-key]/g || 0);
-    $changed += (s/\bSG\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b/[REDACTED:sendgrid-key]/g || 0);
-
-    # Bare JWTs, auth headers, git/npmrc/query/cookie/DB credentials
-    $changed += (s/\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/[REDACTED:jwt]/g || 0);
-    $changed += (s/\b((?:Bearer|Basic)[ \t]+)(?!\[REDACTED:)[A-Za-z0-9._~+\/-]{16,}=*/${1}[REDACTED:auth-token]/gi || 0);
-    $changed += (s/\bx-access-token:[^\/\s@"\x27`\\]{10,}(\@)/x-access-token:[REDACTED:git-token]${1}/g || 0);
-    $changed += (s/(\/\/[^\s]+\/:_authToken=|:_auth=)[^\s\x27"\\]{12,}/${1}[REDACTED:npmrc-token]/g || 0);
-    $changed += (s/([?&](?:key|token|api_key|apikey|access_token|refresh_token|sig|signature|secret|client_secret|auth|password|x-amz-signature|x-amz-security-token|x-goog-signature)=)[^&\s"\x27`<>\\]{16,}/${1}[REDACTED:query-secret]/gi || 0);
-    $changed += (s/(\b(?:set-cookie|cookie)\\?"?[ \t]*:[ \t]*\\?"?)[^\r\n"\x27`\\]{12,}/${1}[REDACTED:cookie]/gi || 0);
-    $changed += (s/((?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|rediss|amqps?|clickhouse|nats|libsql):\/\/[^\/\s:@"\x27`]+:)[^\/\s@"\x27`\\]{8,}(\@)/${1}[REDACTED:db-password]${2}/g || 0);
-
-    # Lowercase / quoted / JSON-escaped secret fields
-    $changed += (s/(\\?"(?:[A-Za-z0-9_.-]*(?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|service[_-]?token|client[_-]?secret|webhook[_-]?secret|signing[_-]?secret|session[_-]?secret|private[_-]?key|secret[_-]?key|encryption[_-]?key|master[_-]?key|password|passwd|x-api-key|x-auth-token|x-goog-api-key|authorization))\\?"\s*:\s*\\?")(?!\[REDACTED:|<|\$\{?|\{env:|DUMMY|EXAMPLE|PLACEHOLDER)(?:(?:Bearer|Basic|Token|ApiKey|Bot)\s+)?[A-Za-z0-9._~+\/=-]{16,}/${1}[REDACTED:json-secret]/gi || 0);
-
-    # Generic high-sensitivity env/JSON secret assignments (excluding already-redacted & template vars)
-    $changed += (s/(\b[A-Z0-9_]*(?:PRIVATE_KEY|SECRET_ACCESS_KEY|SECRET_KEY|API_KEY|API_SECRET|ACCESS_KEY|CLIENT_SECRET|ACCESS_TOKEN|AUTH_TOKEN|BEARER_TOKEN|BOT_TOKEN|TELEGRAM_TOKEN|SIGNING_KEY|ENCRYPTION_KEY|USER_KEY|MASTER_KEY|WALLET_SECRET|WEBHOOK_SECRET|SESSION_SECRET|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|PAT)\b["\x27]?\s*[:=]\s*\\?["\x27]?)(?!\[REDACTED:|<|\$\{?|\{env:|process\.env|DUMMY|EXAMPLE|PLACEHOLDER|your_|(?:true|false|null|undefined|none)(?:$|[\s,"\x27}]))[A-Za-z0-9_\/+.-]{16,}/${1}[REDACTED:generic-secret]/g || 0);
-
-    if ($changed > 0) {
-      print or exit 1;
-    } else {
-      exit 42;
-    }
-  ' "$target" >"$tmp" || perl_rc=$?
+  perl -0777 -ne "$SCRUB_PROGRAM" "$target" >"$tmp" || perl_rc=$?
 
   if [ "$perl_rc" -eq 42 ]; then
     cleanup_tmp
@@ -390,8 +399,11 @@ advance_stamp() {
 # Sweeps oldest first and saves the stamp after each clean batch, so a sweep that
 # hits its time limit resumes where it stopped. Once a listing or a file fails,
 # the stamp stays put and the failure is retried next time.
+#
+# The time budget only stops a clean sweep whose stamp has moved: stopping any
+# earlier would make the next sweep repeat the same files.
 sweep_since_stamp() {
-  local rc=0 limit entry rest mtime=0 size f
+  local rc=0 limit entry rest mtime=0 size f started_at left=0
   local batch_bytes=0
   local -a batch=()
   limit="$(($(date +%s) - 10#$STAMP_OVERLAP_SECONDS))"
@@ -402,6 +414,8 @@ sweep_since_stamp() {
   if [ -f "$STAMP_FILE" ]; then
     STAMP_AT="$(perl -e 'print((stat($ARGV[0]))[9])' "$STAMP_FILE")"
   fi
+
+  started_at="$STAMP_AT"
 
   sweep_batch() {
     [ "${#batch[@]}" -gt 0 ] || return 0
@@ -420,6 +434,10 @@ sweep_since_stamp() {
   }
 
   while IFS= read -r -d '' entry; do
+    if [ "$SWEEP_STOPPED" -eq 1 ]; then
+      left=$((left + 1))
+      continue
+    fi
     mtime="${entry%% *}"
     rest="${entry#* }"
     size="${rest%% *}"
@@ -427,6 +445,9 @@ sweep_since_stamp() {
     batch_bytes=$((batch_bytes + size))
     if [ "${#batch[@]}" -ge 100 ] || [ "$batch_bytes" -ge "$SWEEP_BATCH_BYTES" ]; then
       sweep_batch
+      if [ -n "$TIME_BUDGET_SECONDS" ] && [ "$SECONDS" -ge "$TIME_BUDGET_SECONDS" ] && [ "$rc" -eq 0 ] && [ "$STAMP_AT" -gt "$started_at" ]; then
+        SWEEP_STOPPED=1
+      fi
     fi
   done < <(
     perl -0 -ne '
@@ -437,6 +458,11 @@ sweep_since_stamp() {
     ' "$SWEEP_LIST"
   )
   sweep_batch
+  if [ "$left" -eq 0 ]; then
+    SWEEP_STOPPED=0
+  else
+    printf 'scrub-trace-secrets: time budget of %ss reached, %s files left for the next sweep\n' "$TIME_BUDGET_SECONDS" "$left"
+  fi
   return "$rc"
 }
 
@@ -458,14 +484,21 @@ if ! validate_positive_int "$INITIAL_WINDOW_HOURS"; then
   exit 1
 fi
 
-SWEEP_BATCH_BYTES="${TRACES_SCRUB_BATCH_BYTES:-67108864}"
+SWEEP_BATCH_BYTES="${TRACES_SCRUB_BATCH_BYTES:-4194304}"
 if ! validate_positive_int "$SWEEP_BATCH_BYTES"; then
   printf 'scrub-trace-secrets: invalid TRACES_SCRUB_BATCH_BYTES: %s\n' "$SWEEP_BATCH_BYTES" >&2
   exit 1
 fi
 
+TIME_BUDGET_SECONDS="${TRACES_SCRUB_TIME_BUDGET_SECONDS:-}"
+if [ -n "$TIME_BUDGET_SECONDS" ] && ! validate_positive_int "$TIME_BUDGET_SECONDS"; then
+  printf 'scrub-trace-secrets: invalid TRACES_SCRUB_TIME_BUDGET_SECONDS: %s\n' "$TIME_BUDGET_SECONDS" >&2
+  exit 1
+fi
+
 STAMP_FILE=""
 STAMP_AT=0
+SWEEP_STOPPED=0
 EXPLICIT_ACTION=0
 RECENT_FLAG_SEEN=0
 declare -a ACTION_KINDS=()
@@ -642,7 +675,7 @@ for ((i = 0; i < ${#ACTION_KINDS[@]}; i++)); do
   esac
 done
 
-if [ -n "$STAMP_FILE" ] && [ "$STAMP_SWEEP_RAN" -eq 1 ] && [ "$rc" -eq 0 ]; then
+if [ -n "$STAMP_FILE" ] && [ "$STAMP_SWEEP_RAN" -eq 1 ] && [ "$SWEEP_STOPPED" -eq 0 ] && [ "$rc" -eq 0 ]; then
   if ! chmod 600 "$STAMP_TMP" || ! mv -f "$STAMP_TMP" "$STAMP_FILE"; then
     rc=1
   else

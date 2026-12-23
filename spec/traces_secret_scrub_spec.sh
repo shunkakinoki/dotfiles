@@ -675,6 +675,111 @@ The contents of file "$SESSIONS/third.jsonl" should include 'thirdordered1234567
 The value "$(ls -A "$(dirname "$STAMP")")" should equal 'last-sweep.stamp'
 End
 
+It 'stops at the time budget and scrubs the rest on later sweeps'
+setup_ordered_traces
+# The first scan alone outlasts the one second budget.
+cat >"$MOCK_BIN/rg" <<EOF
+#!/usr/bin/env bash
+sleep 1.1
+exec "$REAL_RG" "\$@"
+EOF
+chmod +x "$MOCK_BIN/rg"
+sweep() {
+  env HOME="$TEMP_HOME" PATH="$MOCK_BIN:$PATH" TRACES_SCRUB_BATCH_BYTES=1 TRACES_SCRUB_TIME_BUDGET_SECONDS=1 bash "$SCRUB_SCRIPT" --since-stamp "$STAMP" || return
+  grep -l 'REDACTED' "$SESSIONS"/*.jsonl | xargs -n 1 basename
+}
+sweep_until_done() {
+  sweep && [ "$(stamp_epoch "$STAMP")" -eq "$((FIRST_EPOCH - 1))" ] && sweep && sweep
+}
+When call sweep_until_done
+The status should be success
+The line 1 of output should equal 'scrub-trace-secrets: time budget of 1s reached, 2 files left for the next sweep'
+The line 2 of output should equal 'first.jsonl'
+# A scrubbed file has a new mtime, so later sweeps list it once more.
+The line 3 of output should equal 'scrub-trace-secrets: time budget of 1s reached, 2 files left for the next sweep'
+The line 4 of output should equal 'first.jsonl'
+The line 5 of output should equal 'second.jsonl'
+The line 6 of output should equal 'scrub-trace-secrets: time budget of 1s reached, 2 files left for the next sweep'
+The line 7 of output should equal 'first.jsonl'
+The line 8 of output should equal 'second.jsonl'
+The line 9 of output should equal 'third.jsonl'
+The value "$(stamp_epoch "$STAMP")" should equal "$((FIRST_EPOCH + 7199))"
+End
+
+It 'scans a file again when it changes after a sweep'
+setup_ordered_traces
+change_between_sweeps() {
+  env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" --since-stamp "$STAMP" || return
+  printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'addedlater1234567890abcdefgh' >>"$SESSIONS/first.jsonl"
+  env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" --since-stamp "$STAMP"
+}
+When call change_between_sweeps
+The status should be success
+The contents of file "$SESSIONS/first.jsonl" should not include 'addedlater1234567890abcdefgh'
+The value "$(grep -c 'REDACTED:openrouter-key' "$SESSIONS/first.jsonl")" should equal 2
+End
+
+It 'leaves an already scrubbed file untouched'
+TRACE="$TEMP_HOME/scrubbed.jsonl"
+VALUE='abcdefgh1234567890ijklmnop'
+{
+  printf '{"a":"//registry.example/:_%s=%s"}\n' authToken "$VALUE"
+  printf '{"a":"https://x.example/?token=%s"}\n' "$VALUE"
+  printf '{"a":"Cookie: %s"}\n' "$VALUE"
+  printf '{"a":"x-access-token:%s@example.com"}\n' "$VALUE"
+  printf '{"a":"postgres://user:%s@db.example/x"}\n' "$VALUE"
+} >"$TRACE"
+scrub_twice() {
+  bash "$SCRUB_SCRIPT" "$TRACE" || return
+  touch -t 202001010000 "$TRACE"
+  SCRUBBED_EPOCH="$(stamp_epoch "$TRACE")"
+  bash "$SCRUB_SCRIPT" "$TRACE"
+}
+When call scrub_twice
+The status should be success
+The contents of file "$TRACE" should not include "$VALUE"
+The value "$(grep -c 'REDACTED' "$TRACE")" should equal 5
+The value "$(stamp_epoch "$TRACE")" should equal "$SCRUBBED_EPOCH"
+End
+
+It 'scrubs every npm registry token in a line'
+TRACE="$TEMP_HOME/npmrc.jsonl"
+{
+  printf '{"a":"//one.example/:_%s=%s","b":"//two.example/x/:_%s=%s"}\n' authToken firsttoken1234567890 authToken secondtoken1234567890
+  printf '{"a":"//one.example/:_%s=%s","b":"//two.example/x/:_%s=%s"}\n' auth thirdtoken1234567890 authToken fourthtoken1234567890
+} >"$TRACE"
+When run bash "$SCRUB_SCRIPT" "$TRACE"
+The status should be success
+The contents of file "$TRACE" should not include 'token1234567890'
+The contents of file "$TRACE" should include '//two.example/x/:_authToken=[REDACTED:npmrc-token]'
+End
+
+It 'scrubs a trace with a long base64 run in linear time'
+TRACE="$TEMP_HOME/base64.jsonl"
+perl -e '
+  srand 1;
+  my @c = ("A".."Z", "a".."z", 0..9, "+", "/");
+  print "{\"key\":\"", join("", map { $c[rand 64] } 1 .. 8_000_000), "\"}\n";
+' >"$TRACE"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'afterbase641234567890abcdefgh' >>"$TRACE"
+When run bash -c 'ulimit -t 5; exec bash "$1" "$2"' _ "$SCRUB_SCRIPT" "$TRACE"
+The status should be success
+The value "$(tail -n 1 "$TRACE")" should equal '{"out":"[REDACTED:openrouter-key]"}'
+End
+
+It 'does not print the scrub program when a signal ends perl'
+MOCK_BIN="$TEMP_HOME/mock-bin"
+mkdir -p "$MOCK_BIN"
+TRACE="$TEMP_HOME/killed.jsonl"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'killedperl1234567890abcdefgh' >"$TRACE"
+printf '#!/usr/bin/env bash\nkill -TERM $$\n' >"$MOCK_BIN/perl"
+chmod +x "$MOCK_BIN/perl"
+When run env PATH="$MOCK_BIN:$PATH" bash "$SCRUB_SCRIPT" "$TRACE"
+The status should be failure
+The stderr should not include 'REDACTED'
+The contents of file "$TRACE" should include 'killedperl1234567890abcdefgh'
+End
+
 It 'commits the stamp when a listed file is deleted before it is scanned'
 setup_ordered_traces
 cat >"$MOCK_BIN/rg" <<EOF
@@ -717,7 +822,8 @@ When run bash -c "sed -n '/systemd\.user\.services\.trace-secret-scrub =/,/^  };
 The status should be success
 The output should include 'MemoryHigh = "1G";'
 The output should include 'MemoryMax = "2G";'
-The output should include 'TimeoutStartSec = "10m";'
+The output should include 'TimeoutStartSec = "2h";'
+The output should include '"TRACES_SCRUB_TIME_BUDGET_SECONDS=480"'
 End
 
 It 'uses OnUnitInactiveSec without Persistent on the Linux timer to prevent failure restart storms'
