@@ -139,6 +139,29 @@ if [ "$INSTALLED_COMMIT" = "$REMOTE_COMMIT" ]; then
   exit 0
 fi
 
+# Other tools, such as an editor's automatic pull, can move the live checkout
+# during the install, which reads its files for up to an hour. Install from a
+# private worktree so that every step sees the verified commit.
+LIVE_CHECKOUT="$PWD"
+SNAPSHOT="$(dirname "$INSTALLED_MARKER")/checkout"
+remove_snapshot() {
+  cd "$LIVE_CHECKOUT" || return
+  # Forced twice to cover a worktree still locked by an interrupted `git worktree add`.
+  git worktree remove --force --force "$SNAPSHOT" 2>/dev/null || rm -rf "$SNAPSHOT"
+}
+finish() {
+  remove_snapshot || echo "WARNING: Could not remove $SNAPSHOT" >&2
+  start_enabled_timers
+}
+trap finish EXIT
+
+git submodule --quiet sync --recursive
+git submodule --quiet update --init --recursive
+remove_snapshot
+mkdir -p "$(dirname "$SNAPSHOT")"
+git worktree add --quiet --force --detach "$SNAPSHOT" "$REMOTE_COMMIT"
+cd "$SNAPSHOT"
+
 echo "Changes detected: ${CURRENT_COMMIT:0:8} -> ${REMOTE_COMMIT:0:8} (installed: ${INSTALLED_COMMIT:0:8})"
 
 # A local Home Manager activation can add substantial space to the Nix store
@@ -215,11 +238,26 @@ make install
 
 # `make install` never touches agent rules, skills, or MCP configs, so without
 # this every host keeps the dotagents output it was provisioned with.
+# It also updates this untracked file in the checkout it runs from.
+LOCAL_SETTINGS=".claude/settings.local.json"
+if [ -f "$LIVE_CHECKOUT/$LOCAL_SETTINGS" ]; then
+  mkdir -p "$(dirname "$LOCAL_SETTINGS")"
+  cp -f "$LIVE_CHECKOUT/$LOCAL_SETTINGS" "$LOCAL_SETTINGS"
+fi
 make dotagents-switch-sync
+if [ -f "$LIVE_CHECKOUT/$LOCAL_SETTINGS" ] && ! cmp -s "$LOCAL_SETTINGS" "$LIVE_CHECKOUT/$LOCAL_SETTINGS"; then
+  cp -f "$LOCAL_SETTINGS" "$LIVE_CHECKOUT/$LOCAL_SETTINGS"
+fi
 
 if [ "$(git rev-parse HEAD)" != "$REMOTE_COMMIT" ]; then
   echo "ERROR: Checkout changed during installation; refusing to mark it installed." >&2
   exit 1
+fi
+
+# The live link is a garbage collection root; left alone, it would keep an old
+# closure in the store.
+if [ -L result ] && [ -L "$LIVE_CHECKOUT/result" ]; then
+  ln -sfn "$(readlink result)" "$LIVE_CHECKOUT/result"
 fi
 
 mkdir -p "$(dirname "$INSTALLED_MARKER")"

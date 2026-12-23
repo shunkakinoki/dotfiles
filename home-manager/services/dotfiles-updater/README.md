@@ -7,10 +7,15 @@ or resolves development work automatically. The one exception is
 `generated/hooks/moshi`: moshi-hook output that hosts never edit by hand. When
 it is the only changed path, the updater restores it to HEAD and continues.
 
-The updater installs its selected revision with `make install`, then syncs
-dotagents. Only successful completion of both steps, with the selected HEAD still
-present, advances `~/.local/state/dotfiles-updater/installed-commit` (or the same
-path under XDG_STATE_HOME). Failed installs and syncs are attempted on a later run.
+The updater checks out its selected revision into a temporary detached worktree,
+`~/.local/state/dotfiles-updater/checkout`, and runs `make install` and the
+dotagents sync there. A pull that moves `~/dotfiles` during the install does not
+affect it; the next run installs the newer revision. The worktree is removed when
+the run ends, and a leftover one is replaced by the next install.
+
+Only successful completion of both steps, with the worktree still at the selected
+revision, advances `~/.local/state/dotfiles-updater/installed-commit`. Both paths
+follow XDG_STATE_HOME. Failed installs and syncs are attempted on a later run.
 The marker records installation completion; it does not certify live service health.
 
 On automated Kamino updates, a local Nix build starts only with at least 64 GiB

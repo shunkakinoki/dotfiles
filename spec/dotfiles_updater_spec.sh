@@ -326,6 +326,80 @@ The error should include 'unpublished or divergent commits'
 The file "$HOME/installed" should not be exist
 End
 
+It 'installs and marks the selected revision when a pull moves the live checkout'
+cat >"$WORK/src/install.sh" <<'EOF'
+#!/usr/bin/env bash
+set -e
+cp version "$HOME/version-before"
+if [ ! -e "$HOME/pulled" ]; then
+  touch "$HOME/pulled"
+  echo second >"$SRC/version"
+  git -C "$SRC" commit -q -am second
+  git -C "$HOME/dotfiles" pull -q --ff-only origin main
+fi
+cp version "$HOME/version-after"
+EOF
+echo first >"$WORK/src/version"
+git -C "$WORK/src" add install.sh version
+git -C "$WORK/src" commit -q -m first
+FIRST="$(git -C "$WORK/src" rev-parse HEAD)"
+MARKER="$XDG_STATE_HOME/dotfiles-updater/installed-commit"
+update_twice() {
+  SRC="$WORK/src" bash "$SCRIPT" 2>/dev/null || return
+  [ "$(cat "$MARKER")" = "$FIRST" ] || return
+  [ "$(cat "$HOME/version-before" "$HOME/version-after")" = "$(printf 'first\nfirst')" ] || return
+  [ "$(cat "$HOME/dotfiles/version")" = second ] || return
+  echo 'first installed'
+  SRC="$WORK/src" bash "$SCRIPT" 2>/dev/null
+}
+When call update_twice
+The status should be success
+The output should include 'first installed'
+The contents of file "$HOME/version-after" should equal 'second'
+The value "$(cat "$MARKER")" should equal "$(git -C "$WORK/src" rev-parse HEAD)"
+End
+
+It 'replaces a leftover install worktree and removes its own'
+SNAPSHOT="$XDG_STATE_HOME/dotfiles-updater/checkout"
+mkdir -p "$(dirname "$SNAPSHOT")"
+git -C "$HOME/dotfiles" worktree add -q --detach "$SNAPSHOT"
+git -C "$HOME/dotfiles" worktree lock "$SNAPSHOT"
+echo stale >"$SNAPSHOT/install.sh"
+When run bash -c "bash '$SCRIPT' 2>/dev/null"
+The status should be success
+The output should include 'Changes detected'
+The file "$HOME/installed" should be exist
+The path "$SNAPSHOT" should not be exist
+The lines of value "$(git -C "$HOME/dotfiles" worktree list)" should equal 1
+End
+
+It 'removes the install worktree when the install fails'
+touch "$HOME/install-fails"
+When run bash -c "bash '$SCRIPT' 2>/dev/null"
+The status should be failure
+The output should include 'Changes detected'
+The path "$XDG_STATE_HOME/dotfiles-updater/checkout" should not be exist
+End
+
+It 'carries the build link and local agent settings back to the live checkout'
+mkdir -p "$WORK/bin" "$HOME/dotfiles/.claude"
+ln -s /nix/store/old "$HOME/dotfiles/result"
+echo old >"$HOME/dotfiles/.claude/settings.local.json"
+cat >"$WORK/bin/make" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+install) ln -s /nix/store/new result ;;
+dotagents-switch-sync) echo synced >>.claude/settings.local.json ;;
+esac
+EOF
+chmod +x "$WORK/bin/make"
+When run bash -c "PATH='$WORK/bin':\$PATH bash '$SCRIPT' 2>/dev/null"
+The status should be success
+The output should include 'Changes detected'
+The value "$(readlink "$HOME/dotfiles/result")" should equal '/nix/store/new'
+The contents of file "$HOME/dotfiles/.claude/settings.local.json" should equal "$(printf 'old\nsynced')"
+End
+
 It 'does not mark a checkout changed during installation as installed'
 printf '\ngit commit -q --allow-empty -m moved\n' >>"$WORK/src/install.sh"
 git -C "$WORK/src" add install.sh
