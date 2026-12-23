@@ -406,6 +406,11 @@
       "output_cost_per_million_tokens": 2.295,
       "cache_read_input_token_cost_per_million_tokens": 0.0255,
       "source": "https://api.inference.boundless.network/v1/models"
+    },
+    "kimi-k2-thinking": {
+      "input_cost_per_million_tokens": 0.5,
+      "output_cost_per_million_tokens": 2.0,
+      "source": "https://models.dev/api.json"
     }
   }
 }

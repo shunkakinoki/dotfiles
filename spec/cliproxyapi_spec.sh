@@ -414,9 +414,10 @@ When run bash -c '
   for model in openai-gpt-oss-120b openai-gpt-oss-20b openai-gpt-oss-safeguard-20b gemma-4-31b gemma-4-31b-it gemma-4-26b-a4b-it qwen3-235b-a22b-2507 qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b; do
     printf "%s\n" "$bulk99" | grep -A 1 "name: \"$model\"" | grep -Fq "alias: \"surplus-bulk\"" || exit 1
   done &&
-  ! grep -Fq "qwen3-coder-30b-a3b-instruct" <<<"$bulk99" &&
-  ! grep -Fq "glm-5.3-flash" <<<"$bulk99" &&
-  ! grep -Fq "gpt-6-luna" <<<"$bulk99" &&
+  for model in gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1017 glm-5.3-flash qwen3-coder-30b-a3b-instruct; do
+    printf "%s\n" "$bulk99" | grep -A 1 "name: \"$model\"" | grep -Fq "alias: \"$model\"" || exit 1
+  done &&
+  ! grep -Fq "name: \"deepseek-v4.1-flash\"" <<<"$bulk99" &&
   ! grep -Fq "alias: \"surplus-bulk\"" <<<"$surplus"
 '
 The status should be success
@@ -425,21 +426,24 @@ End
 # Over-cap /min99 pools kept routable by operator decision. The cap check warns
 # on these; any other over-cap route fails.
 surplus_known_over_cap_min99() {
-  echo "gemma-4-31b gemma-4-31b-it gemma-4-26b-a4b-it nvidia-nemotron-3-super-120b voxtral-small-24b-2507 openai-gpt-oss-safeguard-20b qwen3-32b ministral-3-8b-instruct qwen3-235b-a22b-2507 qwen3-coder-next qwen3-next-80b-a3b-instruct deepseek-v3.2 qwen-3-8-27b nvidia-nemotron-nano-12b-v2 openai-gpt-oss-safeguard-120b palmyra-vision-7b qwen3.6-27b minimax-m2 minimax-m2.5"
+  echo "gemma-4-31b gemma-4-31b-it gemma-4-26b-a4b-it nvidia-nemotron-3-super-120b voxtral-small-24b-2507 openai-gpt-oss-safeguard-20b qwen3-32b ministral-3-8b-instruct qwen3-235b-a22b-2507 qwen3-coder-next qwen3-next-80b-a3b-instruct deepseek-v3.2 qwen-3-8-27b nvidia-nemotron-nano-12b-v2 openai-gpt-oss-safeguard-120b palmyra-vision-7b qwen3.6-27b minimax-m2 minimax-m2.5 gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1017 gemini-3-6-flash gemini-3-5-flash-lite gemini-3.1-flash-lite gemini-3-flash-preview glm-5.3 kimi-k2.5 kimi-k2-thinking glm-5.4 glm-4.5-air deepseek-v3.1 qwen3-coder qwen3-coder-30b-a3b-instruct devstral-2-123b magistral-small-2509 ministral-3-14b-instruct glm-5"
 }
 
 # Approved /min98 step-downs whose agent-blended cost (98% input at 50% cache
 # read + 2% output) is <= $1.00 / 1B and 0%-cache (98/2) cost is <= $1.50 / 1B
-# even though the strict 90/10 0%-cache formula exceeds $1.00 / 1B.
+# even though the strict 90/10 0%-cache formula exceeds $1.00 / 1B, plus
+# operator-approved exact-name trusted Surplus step-downs (gpt-6-luna,
+# gpt-5.6-luna, deepseek-v4.1-flash-1017).
 surplus_known_over_cap_min98() {
-  echo "openai-gpt-oss-120b nvidia-nemotron-nano-9b-v2 glm-4.7-flash nvidia-nemotron-3-nano-30b-a3b"
+  echo "openai-gpt-oss-120b nvidia-nemotron-nano-9b-v2 glm-4.7-flash nvidia-nemotron-3-nano-30b-a3b glm-5.3-flash gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1017"
 }
 
 # Approved /min97 step-downs whose agent-blended cost (98% input at 50% cache
 # read + 2% output) is <= $1.00 / 1B and 0%-cache (98/2) cost is <= $1.50 / 1B
-# even though the strict 90/10 0%-cache formula exceeds $1.00 / 1B.
+# even though the strict 90/10 0%-cache formula exceeds $1.00 / 1B, plus
+# operator-approved exact-name trusted Luna step-downs.
 surplus_known_over_cap_min97() {
-  echo "openai-gpt-oss-20b gemma-4-e2b mistral-5-nano"
+  echo "openai-gpt-oss-20b gemma-4-e2b mistral-5-nano gpt-6-luna gpt-5.6-luna"
 }
 
 check_surplus_bulk_cost_cap() {
@@ -450,13 +454,18 @@ known_over_cap_min98 = ENV.fetch("KNOWN_OVER_CAP_MIN98").split
 known_over_cap_min97 = ENV.fetch("KNOWN_OVER_CAP_MIN97").split
 pricing = JSON.parse(File.read("config/tokscale/custom-pricing.json")).fetch("models")
 doc = YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true)
-banned = %w[
+# Generic surplus-bulk pool must never include over-cap models, and Boundless-owned deepseek-v4.1-flash stays off trusted Surplus bulk.
+banned_pool = %w[
   gemini-3-flash-preview devstral-2-123b gemini-3-5-flash-lite
-  qwen3-coder gemini-3.1-flash-lite gpt-5.6-luna gemini-3.8-flash gemini-3-6-flash
+  qwen3-coder gemini-3.1-flash-lite gpt-5.6-luna gpt-6-luna gemini-3.8-flash gemini-3-6-flash
   glm-5.4 glm-5.3 glm-5 glm-4.5-air kimi-k2.5 kimi-k2-thinking
-  deepseek-v3.1
+  deepseek-v3.1 deepseek-v4.1-flash-1017 deepseek-v4.1-flash
   magistral-small-2509 ministral-3-14b-instruct
 ]
+trusted_stepdown_exact = {
+  98 => %w[gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1017],
+  97 => %w[gpt-6-luna gpt-5.6-luna],
+}
 checked = 0
 warned = {}
 doc.fetch("openai-compatibility").each do |provider|
@@ -473,8 +482,8 @@ doc.fetch("openai-compatibility").each do |provider|
   provider.fetch("models").each do |model|
     upstream = model.fetch("name")
     alias_id = model["alias"] || upstream
-    abort "over-cap model #{upstream} routed in #{name}" if banned.include?(upstream)
-    abort "over-cap alias #{alias_id} routed in #{name}" if banned.include?(alias_id)
+    abort "Boundless-owned deepseek-v4.1-flash must not route in #{name}" if name.start_with?("surplus-bulk") && (upstream == "deepseek-v4.1-flash" || alias_id == "deepseek-v4.1-flash")
+    abort "over-cap model #{upstream} routed under generic surplus-bulk alias in #{name}" if alias_id == "surplus-bulk" && banned_pool.include?(upstream)
     checked += 1
     rate = pricing[upstream]
     abort "missing pricing for #{upstream} in config/tokscale/custom-pricing.json (referenced by #{name})" unless rate
@@ -485,6 +494,7 @@ doc.fetch("openai-compatibility").each do |provider|
     agent_blended_usd_per_1b = (((0.98 * (0.5 * in_per_1m + 0.5 * cache_read_per_1m)) + (0.02 * out_per_1m)) * scale).round(6)
     zero_cache_98_2_usd_per_1b = (((0.98 * in_per_1m) + (0.02 * out_per_1m)) * scale).round(6)
     if [97, 98].include?(min_pct)
+      next if alias_id == upstream && trusted_stepdown_exact.fetch(min_pct, []).include?(upstream)
       if agent_blended_usd_per_1b > 1.00 || zero_cache_98_2_usd_per_1b > 1.50
         abort format(
           "worst-case cost cap exceeded in %s: %s (alias=%s) at /min%d = $%.3f / 1B (blended=$%.3f, 0%%-cache=$%.3f)",
@@ -846,13 +856,13 @@ providers.fetch("openai-compatibility").each do |provider|
     upstream = model.fetch("name")
     id = model["alias"] || upstream
     abort "EOL NVIDIA google/gemma-4-31b-it route still present in #{name}" if upstream == "google/gemma-4-31b-it"
-    abort "EOL glm-5.3-flash route still present in #{name}" if name != "boundless" && !(name.start_with?("surplus-bulk-untrusted") && id == "untrusted/glm-5.3-flash") && (upstream.include?("glm-5.3-flash") || id == "glm-5.3-flash")
+    abort "EOL glm-5.3-flash route still present in #{name}" if name != "boundless" && !(%w[surplus-bulk surplus-bulk-min98].include?(name) && upstream == "glm-5.3-flash") && !(name.start_with?("surplus-bulk-untrusted") && id == "untrusted/glm-5.3-flash") && (upstream.include?("glm-5.3-flash") || id == "glm-5.3-flash")
     abort "active provider #{name} must not target upstream deepseek-v4.1-flash" if !disabled_by_name[name] && !(name.start_with?("surplus-bulk-untrusted") && id == "untrusted/deepseek-v4.1-flash") && upstream == "deepseek-v4.1-flash"
     abort "openrouter paid tier must not route openrouter/free: #{id}" if name == "openrouter" && upstream == "openrouter/free"
     free_by_tier[name] << id if free_tiers[name] == upstream
     next unless name.start_with?("surplus-bulk", "surplus-deepseek-bulk")
     next if name.start_with?("surplus-bulk-untrusted")
-    abort "gpt-6-luna must not route through #{name}" if upstream == "gpt-6-luna" || id == "gpt-6-luna"
+    abort "gpt-6-luna must not route through cross-model fallback #{name}" if name.include?("fallback") && (upstream == "gpt-6-luna" || id == "gpt-6-luna")
     abort "nvidia-nemotron-3-super-120b must be /min99-only; found #{floor} in #{name}" if upstream == "nvidia-nemotron-3-super-120b" && floor != "min99"
     if name.include?("fallback")
       abort "isolated coding pool #{id} must not enter cross-model fallback #{name}" if isolated_coding.include?(id)
@@ -906,7 +916,7 @@ end
 end
 expected_pools = {
   "min99" => min99_eligible - %w[voxtral-small-24b-2507],
-  "min98" => min98_eligible,
+  "min98" => min98_eligible + %w[glm-5.3-flash],
   "min97" => min97_eligible,
 }
 expected_pools.each do |floor, expected|
@@ -918,7 +928,9 @@ abort "unexpected /min95 shared pool routes: #{pools["min95"]}" unless pools["mi
     exact = exact_routes[[floor, id]]
     fb = fallback_routes[[floor, id]]
     expected_exact =
-      if deepseek.include?(id)
+      if id == "deepseek-v4.1-flash-1017" && %w[min99 min98].include?(floor)
+        [id]
+      elsif deepseek.include?(id)
         []
       elsif (floor == "min99" && min99_eligible.include?(id)) ||
             (floor == "min98" && min98_eligible.include?(id)) ||
@@ -1010,7 +1022,7 @@ When run bash -c '
   for model in openai-gpt-oss-120b gemini-3.1-flash-lite gemma-4-31b gemma-4-31b-it gemma-4-26b-a4b-it gemma-4-e2b mistral-5-nano mistral-5-flash gemini-3-flash-preview gemini-3.8-flash glm-5.3 qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b qwen3-coder-30b-a3b-instruct qwen3-32b gemma-3-27b-it ministral-3-3b-instruct openai-gpt-oss-20b openai-gpt-oss-safeguard-20b qwen3.6-27b gpt-5.6-luna gemini-3-5-flash-lite qwen3-coder devstral-2-123b; do
     grep -Fq "name: \"$model\"" <<<"$filter" || exit 1
   done
-  ! grep -Fq "name: \"glm-5.3-flash\"" <<<"$filter" &&
+  grep -Fq "name: \"glm-5.3-flash\"" <<<"$filter" &&
   grep -Fq "name: \"qwen-3-8-27b\"" <<<"$filter"
 '
 The status should be success
@@ -1454,7 +1466,7 @@ The status should be success
 End
 
 It 'forces OpenRouter Claude, OpenAI, and Gemini provider-only restrictions'
-When run bash -c "sed -n '/^payload:/,/^# Optional payload configuration/p' '$PWD/config/cliproxyapi/config.template.yaml'"
+When run bash -c "sed -n '/^payload:/,/^  filter:/p' '$PWD/config/cliproxyapi/config.template.yaml'"
 The output should include 'override-raw:'
 The output should include 'name: "@preset/anthropic/*"'
 The output should include 'name: "@preset/claude-*"'
@@ -2463,7 +2475,7 @@ The status should be success
 End
 
 It 'removes EOL NVIDIA google/gemma-4-31b-it and non-Boundless glm-5.3-flash routes'
-When run bash -c '! grep -Fq "google/gemma-4-31b-it" "$PWD/config/cliproxyapi/config.tpl.yaml" && ! grep -Fq "google/gemma-4-31b-it" "$PWD/config/cliproxyapi/config.template.yaml" && ruby -ryaml -e "ARGV.each { |f| YAML.safe_load(File.read(f), aliases: true).fetch(\"openai-compatibility\").each { |p| next if p[\"name\"] == \"boundless\"; p.fetch(\"models\", []).each { |m| next if p[\"name\"].start_with?(\"surplus-bulk-untrusted\") && m[\"alias\"] == \"untrusted/glm-5.3-flash\"; abort \"EOL glm-5.3-flash in #{f}:#{p[\"name\"]}\" if m[\"name\"].to_s.include?(\"glm-5.3-flash\") || m[\"alias\"].to_s.include?(\"glm-5.3-flash\") } } }" "$PWD/config/cliproxyapi/config.tpl.yaml" "$PWD/config/cliproxyapi/config.template.yaml"'
+When run bash -c '! grep -Fq "google/gemma-4-31b-it" "$PWD/config/cliproxyapi/config.tpl.yaml" && ! grep -Fq "google/gemma-4-31b-it" "$PWD/config/cliproxyapi/config.template.yaml" && ruby -ryaml -e "ARGV.each { |f| YAML.safe_load(File.read(f), aliases: true).fetch(\"openai-compatibility\").each { |p| next if p[\"name\"] == \"boundless\"; p.fetch(\"models\", []).each { |m| next if (%w[surplus-bulk surplus-bulk-min98].include?(p[\"name\"]) && m[\"name\"] == \"glm-5.3-flash\") || (p[\"name\"].start_with?(\"surplus-bulk-untrusted\") && m[\"alias\"] == \"untrusted/glm-5.3-flash\"); abort \"EOL glm-5.3-flash in #{f}:#{p[\"name\"]}\" if m[\"name\"].to_s.include?(\"glm-5.3-flash\") || m[\"alias\"].to_s.include?(\"glm-5.3-flash\") } } }" "$PWD/config/cliproxyapi/config.tpl.yaml" "$PWD/config/cliproxyapi/config.template.yaml"'
 The status should be success
 End
 
@@ -2478,11 +2490,7 @@ min99_core = %w[
 ]
 min98_core = %w[openai-gpt-oss-120b gemma-4-e2b mistral-5-nano openai-gpt-oss-20b gemma-3-4b-it nvidia-nemotron-nano-9b-v2 nvidia-nemotron-3-nano-30b-a3b glm-4.7-flash]
 min97_core = %w[gemma-4-e2b mistral-5-nano openai-gpt-oss-20b]
-removed_over_cap = %w[
-  gemini-3-flash-preview devstral-2-123b
-  gemini-3-5-flash-lite qwen3-coder gemini-3.1-flash-lite gpt-5.6-luna
-  glm-5.3-flash gpt-6-luna
-]
+removed_over_cap = %w[]
 doc = YAML.safe_load(File.read("config/cliproxyapi/config.template.yaml"), aliases: true)
 by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
 min99_liquid_models = by_name.fetch("surplus-bulk").fetch("models")
@@ -2499,7 +2507,7 @@ end
   abort "liquid /min99 model #{id} must stay uncooled in surplus-bulk" unless min99_liquid_models.any? { |m| m["name"] == id && m["alias"] == id }
   abort "liquid /min99 model #{id} must not be cooled in surplus-bulk-cooled" if min99_cooled_models.any? { |m| m["name"] == id || m["alias"] == id }
 end
-abort "untrusted-only qwen3-coder-30b-a3b-instruct must not be routed in trusted surplus-bulk/surplus-bulk-cooled" if min99_models.any? { |m| m["name"] == "qwen3-coder-30b-a3b-instruct" || m["alias"] == "qwen3-coder-30b-a3b-instruct" }
+abort "qwen3-coder-30b-a3b-instruct must be routed in trusted surplus-bulk" unless min99_liquid_models.any? { |m| m["name"] == "qwen3-coder-30b-a3b-instruct" && m["alias"] == "qwen3-coder-30b-a3b-instruct" }
 untrusted_min99_models = by_name.fetch("surplus-bulk-untrusted").fetch("models")
 abort "qwen3-coder-30b-a3b-instruct must remain routed under surplus-bulk-untrusted" unless untrusted_min99_models.any? { |m| m["name"] == "qwen3-coder-30b-a3b-instruct" && m["alias"] == "untrusted/qwen3-coder-30b-a3b-instruct" && m["force-mapping"] == true }
 min98_provider = by_name.fetch("surplus-bulk-min98")
@@ -2508,7 +2516,7 @@ min98_models = min98_provider.fetch("models")
 min98_core.each do |id|
   abort "missing exact #{id} in surplus-bulk-min98" unless min98_models.any? { |m| m["name"] == id && m["alias"] == id }
 end
-%w[gemma-4-31b-it gemma-4-31b gemma-3-12b-it mistral-5-flash gpt-6-luna glm-5.3-flash nvidia-nemotron-3-super-120b qwen3-235b-a22b-2507 qwen3-next-80b-a3b-instruct qwen3-coder-30b-a3b-instruct gemma-4-26b-a4b-it openai-gpt-oss-safeguard-20b qwen-3-8-27b].each do |id|
+%w[gemma-4-31b-it gemma-4-31b gemma-3-12b-it mistral-5-flash nvidia-nemotron-3-super-120b qwen3-235b-a22b-2507 qwen3-next-80b-a3b-instruct qwen3-coder-30b-a3b-instruct gemma-4-26b-a4b-it openai-gpt-oss-safeguard-20b qwen-3-8-27b].each do |id|
   abort "cost/anti-amp guardrail violated: #{id} in surplus-bulk-min98" if min98_models.any? { |m| m["name"] == id || m["alias"] == id }
 end
 min97_provider = by_name.fetch("surplus-bulk-min97")
@@ -3101,11 +3109,30 @@ When run bash -c '
     %w[gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1017 deepseek-v4.1-flash].each do |id|
       abort "missing untrusted/#{id} in surplus-bulk-untrusted-min98" unless min98_models["untrusted/#{id}"] == id
     end
-    # Trusted surplus-bulk stays isolated from gpt-6-luna, untrusted/* aliases, and untrusted keys
+    # Trusted surplus-bulk* stays isolated from untrusted/* aliases and untrusted keys,
+    # while mirroring every untrusted model (except Boundless-owned deepseek-v4.1-flash) as plain <model>.
     trusted_bulk = by_name.fetch("surplus-bulk")
-    trusted_models = trusted_bulk.fetch("models")
-    abort "trusted surplus-bulk must remain untouched" if trusted_models.any? { |m| m["name"] == "gpt-6-luna" || m["alias"].to_s.start_with?("untrusted/") }
-    abort "trusted surplus-bulk must not receive untrusted keys" unless trusted_bulk.fetch("api-key-entries") == [{"api-key" => "surplus-canonical-test-key", "proxy-url" => "direct"}]
+    trusted_cooled = by_name.fetch("surplus-bulk-cooled")
+    trusted_min98 = by_name.fetch("surplus-bulk-min98")
+    trusted_min97 = by_name.fetch("surplus-bulk-min97")
+    [trusted_bulk, trusted_cooled, trusted_min98, trusted_min97].each do |tp|
+      tmodels = tp.fetch("models")
+      abort "#{tp["name"]} must not contain untrusted/* aliases" if tmodels.any? { |m| m["alias"].to_s.start_with?("untrusted/") }
+      abort "#{tp["name"]} must not shadow Boundless deepseek-v4.1-flash" if tmodels.any? { |m| m["name"] == "deepseek-v4.1-flash" || m["alias"] == "deepseek-v4.1-flash" }
+      abort "#{tp["name"]} must not receive untrusted keys" unless tp.fetch("api-key-entries") == [{"api-key" => "surplus-canonical-test-key", "proxy-url" => "direct"}]
+    end
+    trusted_min99_exact = (trusted_bulk.fetch("models") + trusted_cooled.fetch("models")).select { |m| m["alias"] == m["name"] }.map { |m| m["name"] }.uniq
+    min99_models.values.uniq.reject { |id| id == "deepseek-v4.1-flash" }.each do |id|
+      abort "missing trusted plain #{id} in surplus-bulk/surplus-bulk-cooled" unless trusted_min99_exact.include?(id)
+    end
+    trusted_min98_exact = trusted_min98.fetch("models").select { |m| m["alias"] == m["name"] }.map { |m| m["name"] }.uniq
+    min98_models.values.uniq.reject { |id| id == "deepseek-v4.1-flash" }.each do |id|
+      abort "missing trusted plain #{id} in surplus-bulk-min98" unless trusted_min98_exact.include?(id)
+    end
+    trusted_min97_exact = trusted_min97.fetch("models").select { |m| m["alias"] == m["name"] }.map { |m| m["name"] }.uniq
+    %w[gpt-6-luna gpt-5.6-luna].each do |id|
+      abort "missing trusted plain #{id} in surplus-bulk-min97" unless trusted_min97_exact.include?(id)
+    end
     # payload.filter strips prompt_cache_key for untrusted/*
     filters = doc.fetch("payload").fetch("filter")
     has_untrusted_filter = filters.any? do |f|

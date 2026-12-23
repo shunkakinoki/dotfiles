@@ -269,7 +269,7 @@ for src in "${!TEMPLATES[@]}"; do
     render_surplus_floor_models() {
       local min_pct="$1"
       local out_file="$2"
-      local eligible
+      local eligible exact_eligible
       eligible="$(
         printf '%s
 ' "$min99_exact_models" | jq -R -r --slurpfile pricing "$CUSTOM_PRICING" --argjson min_pct "$min_pct" '
@@ -286,8 +286,32 @@ for src in "${!TEMPLATES[@]}"; do
           $id
         '
       )"
+      exact_eligible="$(
+        printf '%s
+' "$min99_exact_models" | jq -R -r --slurpfile pricing "$CUSTOM_PRICING" --slurpfile core "$MODELS" --argjson min_pct "$min_pct" '
+          select(length > 0) as $id |
+          ($core[0]["gpt-luna"] // "") as $gpt_luna |
+          ($core[0]["deepseek-flash"] // "") as $deepseek_flash |
+          (($min_pct == 98) and ($id == $gpt_luna or $id == "gpt-5.6-luna" or $id == $deepseek_flash)) as $min98_fallback |
+          (($min_pct == 97) and ($id == $gpt_luna or $id == "gpt-5.6-luna")) as $min97_fallback |
+          if ($min98_fallback or $min97_fallback) then
+            $id
+          else
+            ($pricing[0].models[$id] // empty) as $r |
+            select($r != null) |
+            ((100 - $min_pct) * 10) as $scale |
+            ($r.input_cost_per_million_tokens | tonumber) as $in |
+            ($r.output_cost_per_million_tokens | tonumber) as $out |
+            (($r.cache_read_input_token_cost_per_million_tokens // $r.input_cost_per_million_tokens) | tonumber) as $cr |
+            ((((0.98 * (0.5 * $in + 0.5 * $cr)) + (0.02 * $out)) * $scale) <= 1.0000001) as $ok_blended |
+            ((((0.98 * $in) + (0.02 * $out)) * $scale) <= 1.5000001) as $ok_zero_cache |
+            select($ok_blended and $ok_zero_cache) |
+            $id
+          end
+        '
+      )"
       : >"$out_file"
-      if [[ -z $eligible ]]; then
+      if [[ -z $eligible && -z $exact_eligible ]]; then
         printf '    models: []
 ' >"$out_file"
         return 0
@@ -305,7 +329,7 @@ for src in "${!TEMPLATES[@]}"; do
         printf '      - name: "%s"
         alias: "%s"
 ' "$mid" "$mid" >>"$out_file"
-      done <<<"$eligible"
+      done <<<"$exact_eligible"
     }
     # shellcheck disable=SC2016
     render_surplus_untrusted_models() {
