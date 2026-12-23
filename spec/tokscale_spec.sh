@@ -327,6 +327,29 @@ The output should include 'Type = "oneshot";'
 The output should include 'ExecStart ='
 End
 
+# mkIf is stubbed to return its condition, so each unit evaluates to whether it is enabled.
+linux_units_enabled() {
+  nix-instantiate --eval --strict --json --expr "
+    let
+      units = (import $CONFIG {
+        config = { };
+        inputs.host = $1;
+        lib.mkIf = condition: _: condition;
+        pkgs.stdenv.hostPlatform = { isLinux = true; isDarwin = false; };
+      }).systemd.user;
+    in [ units.services.tokscale units.timers.tokscale ]"
+}
+
+It 'leaves the Linux units off CI-only boxes, which have no usage to submit'
+When call linux_units_enabled '{ isCiBox = true; }'
+The output should equal '[false,false]'
+End
+
+It 'keeps the Linux units on every other host'
+When call linux_units_enabled '{ }'
+The output should equal '[true,true]'
+End
+
 It 'gives the Linux service its managed runtime environment'
 When run bash -c "cat '$CONFIG'"
 The output should include 'HOME='

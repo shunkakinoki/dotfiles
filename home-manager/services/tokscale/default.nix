@@ -6,6 +6,8 @@
   ...
 }:
 let
+  # CI-only boxes run no agents, so they have no usage and no Tokscale login.
+  linuxEnabled = pkgs.stdenv.hostPlatform.isLinux && !(inputs.host.isCiBox or false);
   binPath = lib.makeBinPath [
     pkgs.bun
     pkgs.bash
@@ -81,7 +83,7 @@ in
   };
 
   # Linux (systemd)
-  systemd.user.services.tokscale = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
+  systemd.user.services.tokscale = lib.mkIf linuxEnabled {
     Unit = {
       Description = "Submit local usage data to Tokscale";
       Wants = [ "network-online.target" ];
@@ -109,7 +111,7 @@ in
     };
   };
 
-  systemd.user.timers.tokscale = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
+  systemd.user.timers.tokscale = lib.mkIf linuxEnabled {
     Unit.Description = "Submit local usage data to Tokscale every three hours";
     Timer = {
       OnBootSec = "1min";
