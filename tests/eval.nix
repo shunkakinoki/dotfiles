@@ -641,6 +641,8 @@ let
           ];
         assert cfg.age.secrets."traces.env".mode == "0400";
         assert lib.hasSuffix "/traces.env.age" (toString cfg.age.secrets."traces.env".file);
+        assert !(cfg.systemd.user.services ? kamino7-test-postgres);
+        assert !(cfg.systemd.user.timers ? kamino7-test-postgres-reap);
         mkEvalCheck "home-kamino2-identity" kamino.activationPackage;
       eval-home-kamino7 =
         let
@@ -657,6 +659,18 @@ let
         assert roborev.Service.MemoryMax == "45G";
         assert roborev.Service.TasksMax == 8192;
         assert !(cfg.age.secrets ? "agents-prd.env");
+        assert cfg.systemd.user.services ? kamino7-test-postgres;
+        assert cfg.systemd.user.services.kamino7-test-postgres.Unit.X-SwitchMethod == "keep-old";
+        assert cfg.systemd.user.services.kamino7-test-postgres.Service.Type == "oneshot";
+        assert cfg.systemd.user.services.kamino7-test-postgres.Service.RemainAfterExit;
+        assert cfg.systemd.user.services.kamino7-test-postgres.Service.NoNewPrivileges;
+        assert cfg.systemd.user.services.kamino7-test-postgres.Service.UMask == "0077";
+        assert lib.elem "-/etc/kamino7-test-postgres.env"
+          cfg.systemd.user.services.kamino7-test-postgres.Service.EnvironmentFile;
+        assert cfg.systemd.user.services ? kamino7-test-postgres-reap;
+        assert cfg.systemd.user.services.kamino7-test-postgres-reap.Unit.X-SwitchMethod == "keep-old";
+        assert cfg.systemd.user.timers ? kamino7-test-postgres-reap;
+        assert cfg.systemd.user.timers.kamino7-test-postgres-reap.Timer.OnUnitActiveSec == "30min";
         mkEvalCheck "home-kamino7" kamino.activationPackage;
       eval-home-kamino4-t3-publish-only =
         let
@@ -728,6 +742,8 @@ let
         assert warmTimer.Timer.OnUnitInactiveSec == "5min";
         assert warmTimer.Timer.RandomizedDelaySec == "2min";
         assert warmTimer.Install.WantedBy == [ "timers.target" ];
+        assert !(cfg.systemd.user.services ? kamino7-test-postgres);
+        assert !(cfg.systemd.user.timers ? kamino7-test-postgres-reap);
         assert builtins.all (candidate: candidate.systemd.user.services ? ci-box-warm) otherWarmConfigs;
         assert builtins.all (
           candidate:

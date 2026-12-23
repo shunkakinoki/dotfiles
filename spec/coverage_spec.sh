@@ -297,6 +297,14 @@ It 'has spec file for config/openclaw/hydrate.sh'
 The path "spec/openclaw_hydrate_spec.sh" should be exist
 End
 
+It 'has spec file for home-manager/services/kamino7-test-postgres/start.sh'
+The path "spec/kamino7_test_postgres_spec.sh" should be exist
+End
+
+It 'has spec file for home-manager/services/kamino7-test-postgres/reap.sh'
+The path "spec/kamino7_test_postgres_spec.sh" should be exist
+End
+
 It 'has spec file for config/roborev/hydrate.sh'
 The path "spec/roborev_hydrate_spec.sh" should be exist
 End
@@ -823,6 +831,8 @@ home-manager/services/openclaw/k3s-proxy.sh
 home-manager/services/openclaw/state-maintenance.sh
 home-manager/services/qmd/activate.sh
 home-manager/services/roborev/activate.sh
+home-manager/services/kamino7-test-postgres/reap.sh
+home-manager/services/kamino7-test-postgres/start.sh
 home-manager/services/roborev/start.sh
 home-manager/services/herdr/start.sh
 home-manager/modules/tailscale/activate-create-dirs.sh
