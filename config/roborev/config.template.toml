@@ -34,6 +34,8 @@ poll_interval = "1m"
 throttle_bypass_users = ["shunkakinoki"]
 # Never cancel a running CI review just to post an early result.
 batch_timeout = "0"
+# Let in-flight CI panels finish and post after a PR merges instead of canceling.
+complete_merged_reviews = true
 repos = ["__ROBOREV_REPOS__"]
 
 [agent_hook]
