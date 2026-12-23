@@ -12,7 +12,7 @@ dotagents. Only successful completion of both steps, with the selected HEAD stil
 present, advances `~/.local/state/dotfiles-updater/installed-commit` (or the same
 path under XDG_STATE_HOME). When something else moves the checkout during an
 install, such as an editor's automatic pull, the updater starts over on the new
-revision with all of its checks. Once a run is an hour old it instead ends with
+revision, repeating its branch, signature and disk checks. Once a run is an hour old it instead ends with
 the marker unchanged, and the next run installs the new revision. Failed installs
 and syncs are attempted on a later run.
 The marker records installation completion; it does not certify live service health.

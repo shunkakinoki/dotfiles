@@ -12,7 +12,11 @@ RESTARTED_FROM="${DOTFILES_UPDATER_STARTED_AT:-}"
 STARTED_AT="${RESTARTED_FROM:-$(date +%s)}"
 CALLER_NIX_CONFIG="${NIX_CONFIG:-}"
 
-bash "$HOME/dotfiles/home-manager/activation/check-host-identity.sh" "$HOST"
+# This runs a file from the checkout. After a restart that file belongs to a
+# revision whose signature is not verified yet, and the host was already checked.
+if [ -z "$RESTARTED_FROM" ]; then
+  bash "$HOME/dotfiles/home-manager/activation/check-host-identity.sh" "$HOST"
+fi
 
 cd ~/dotfiles
 
@@ -222,13 +226,13 @@ make install || install_status=$?
 
 # `make install` never touches agent rules, skills, or MCP configs, so without
 # this every host keeps the dotagents output it was provisioned with.
-if [ "$install_status" -eq 0 ]; then
+if [ "$install_status" -eq 0 ] && [ "$(git rev-parse HEAD)" = "$REMOTE_COMMIT" ]; then
   make dotagents-switch-sync || install_status=$?
 fi
 
 # Other tools, such as an editor's automatic pull, can move the checkout during
 # the install. What was installed is then a mix of revisions, and a failure may
-# come from that mix, so start over on the new one with every check above.
+# come from that mix, so start over on the new one, which verifies its signature.
 # Restarts stop after an hour because the service is killed after two.
 if [ "$(git rev-parse HEAD)" != "$REMOTE_COMMIT" ]; then
   if [ "$(($(date +%s) - STARTED_AT))" -ge 3600 ]; then

@@ -348,6 +348,8 @@ printf '%s nix=%s\n' "$(cat version)" "${NIX_CONFIG:-}" >>"$HOME/installs"
 [ ! -e "$HOME/pulled" ] || exit 0
 touch "$HOME/pulled"
 echo second >"$SRC/version"
+echo 'touch "$HOME/pulled-code-ran"' >"$SRC/home-manager/activation/check-host-identity.sh"
+printf 'install:\n\t@./install.sh\ndotagents-switch-sync:\n\t@touch "$$HOME/pulled-code-ran"\n' >"$SRC/Makefile"
 git -C "$SRC" commit -q -am second
 git -C "$HOME/dotfiles" pull -q --ff-only origin main
 exit "${FIRST_INSTALL_RESULT:-0}"
@@ -392,7 +394,7 @@ The error should not include 'starting over'
 The value "$(cat "$MARKER")" should equal "$(git -C "$SRC" rev-parse main)"
 End
 
-It 'does not mark a pulled revision whose signature is not trusted'
+It 'neither runs nor marks a pulled revision whose signature is not trusted'
 unsigned_pull() {
   # Accept only the first revision, as a keyring that signed just that one would.
   FIRST="$(git -C "$SRC" rev-parse main)"
@@ -411,6 +413,7 @@ When call unsigned_pull
 The status should be failure
 The output should include 'Changes detected'
 The error should include 'commit signature verification failed'
+The file "$HOME/pulled-code-ran" should not be exist
 The file "$MARKER" should not be exist
 End
 End
