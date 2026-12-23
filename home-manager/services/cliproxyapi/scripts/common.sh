@@ -116,18 +116,127 @@ cliproxy_manager_backup_s3_uri() {
   printf 's3://%s/%scpa-manager-plus/%s' "${OBJECTSTORE_BUCKET:?OBJECTSTORE_BUCKET is required}" "${OBJECTSTORE_PREFIX:-}" "$object_name"
 }
 
+# R2 accepts at most 5 GiB minus 5 MiB per copy request. Above that it wants
+# equal parts except the last, at most 10,000 of them; 1 GiB parts reach R2's
+# maximum object size well before that count.
+CLIPROXY_SINGLE_COPY_MAX_BYTES=5363466240
+CLIPROXY_COPY_PART_BYTES=1073741824
+
+cliproxy_s3api() {
+  local operation="$1" errors status=0
+  shift
+  # CLI connection errors quote the endpoint and bucket, so only the service's
+  # error code reaches the journal. The default checksum headers are off
+  # because R2 does not implement them for every operation.
+  { errors="$(
+    AWS_ACCESS_KEY_ID="$OBJECTSTORE_ACCESS_KEY" \
+      AWS_SECRET_ACCESS_KEY="$OBJECTSTORE_SECRET_KEY" \
+      AWS_RETRY_MODE=standard \
+      AWS_MAX_ATTEMPTS=3 \
+      AWS_REQUEST_CHECKSUM_CALCULATION=when_required \
+      @aws@ s3api "$operation" \
+      --endpoint-url="$OBJECTSTORE_ENDPOINT" \
+      --bucket="$OBJECTSTORE_BUCKET" \
+      --no-cli-pager \
+      "$@" 2>&1 >&3 3>&-
+  )"; } 3>&1 || status=$?
+  if [ "$status" -ne 0 ]; then
+    if [[ $errors =~ An\ error\ occurred\ \(([A-Za-z0-9]+)\) ]]; then
+      echo "Object store ${operation} failed (${BASH_REMATCH[1]})" >&2
+    else
+      echo "Object store ${operation} failed (exit ${status})" >&2
+    fi
+  fi
+  return "$status"
+}
+
+# Prints size, ETag and content type separated by tabs.
+cliproxy_object_facts() {
+  cliproxy_s3api head-object --key="$1" \
+    --query='[ContentLength,ETag,ContentType]' --output=text
+}
+
+cliproxy_multipart_copy() (
+  source_key="$1"
+  destination_key="$2"
+  source_facts="$3"
+  IFS=$'\t' read -r size _ content_type <<<"$source_facts"
+  upload_id=""
+
+  # Runs on every exit while the upload is open. Signals are ignored and the
+  # timeouts are short so that it finishes within systemd's stop timeout.
+  # shellcheck disable=SC2329
+  abort_upload() {
+    trap '' TERM INT HUP
+    [ -n "$upload_id" ] || return 0
+    cliproxy_s3api abort-multipart-upload --key="$destination_key" \
+      --upload-id="$upload_id" \
+      --cli-connect-timeout=5 --cli-read-timeout=10 >/dev/null || true
+  }
+  trap abort_upload EXIT
+  trap 'exit 143' TERM INT HUP
+
+  upload_id="$(cliproxy_s3api create-multipart-upload --key="$destination_key" \
+    --content-type="$content_type" --query=UploadId --output=text)" || exit 1
+
+  parts=""
+  part=1
+  start=0
+  while [ "$start" -lt "$size" ]; do
+    end=$((start + CLIPROXY_COPY_PART_BYTES - 1))
+    [ "$end" -lt "$size" ] || end=$((size - 1))
+    etag="$(cliproxy_s3api upload-part-copy --key="$destination_key" \
+      --upload-id="$upload_id" \
+      --part-number="$part" \
+      --copy-source="${OBJECTSTORE_BUCKET}/${source_key}" \
+      --copy-source-range="bytes=${start}-${end}" \
+      --cli-read-timeout=300 \
+      --query=CopyPartResult.ETag --output=text)" || exit 1
+    etag="${etag//\"/}"
+    parts="${parts:+${parts},}{\"PartNumber\":${part},\"ETag\":\"\\\"${etag}\\\"\"}"
+    part=$((part + 1))
+    start=$((end + 1))
+  done
+
+  # R2 has no x-amz-copy-source-if-match, so parts of two different archives
+  # could be joined if the source were replaced while they were copied.
+  current_facts="$(cliproxy_object_facts "$source_key")" || exit 1
+  if [ "$current_facts" != "$source_facts" ]; then
+    echo "Analytics archive changed during the copy; keeping the previous latest archive" >&2
+    exit 1
+  fi
+
+  cliproxy_s3api complete-multipart-upload --key="$destination_key" \
+    --upload-id="$upload_id" \
+    --multipart-upload="{\"Parts\":[${parts}]}" \
+    --cli-read-timeout=300 >/dev/null || exit 1
+  upload_id=""
+)
+
 cliproxy_promote_manager_backup() {
-  local source_object="$1"
-  local destination_object="${2:-analytics-backup.tar.gz}"
-  AWS_ACCESS_KEY_ID="$OBJECTSTORE_ACCESS_KEY" \
-    AWS_SECRET_ACCESS_KEY="$OBJECTSTORE_SECRET_KEY" \
-    @aws@ s3api copy-object \
-    --endpoint-url="$OBJECTSTORE_ENDPOINT" \
-    --bucket="$OBJECTSTORE_BUCKET" \
-    --key="${OBJECTSTORE_PREFIX:-}cpa-manager-plus/${destination_object}" \
-    --copy-source="${OBJECTSTORE_BUCKET}/${OBJECTSTORE_PREFIX:-}cpa-manager-plus/${source_object}" \
-    --no-cli-pager \
-    >/dev/null
+  local key_prefix="${OBJECTSTORE_PREFIX:-}cpa-manager-plus/"
+  local source_key="${key_prefix}$1"
+  local destination_key="${key_prefix}${2:-analytics-backup.tar.gz}"
+  local source_facts destination_facts size
+  source_facts="$(cliproxy_object_facts "$source_key")" || return 1
+  size="${source_facts%%$'\t'*}"
+  if ! [[ $size =~ ^[0-9]+$ ]]; then
+    echo "Analytics archive size is unknown; keeping the previous latest archive" >&2
+    return 1
+  fi
+
+  if [ "$size" -le "$CLIPROXY_SINGLE_COPY_MAX_BYTES" ]; then
+    cliproxy_s3api copy-object --key="$destination_key" \
+      --copy-source="${OBJECTSTORE_BUCKET}/${source_key}" >/dev/null || return 1
+  else
+    cliproxy_multipart_copy "$source_key" "$destination_key" "$source_facts" || return
+  fi
+
+  destination_facts="$(cliproxy_object_facts "$destination_key")" || return 1
+  if [ "${destination_facts%%$'\t'*}" != "$size" ]; then
+    echo "Latest analytics archive size mismatch: expected ${size}, got ${destination_facts%%$'\t'*}" >&2
+    return 1
+  fi
 }
 
 cliproxy_manager_archive_s3_uri() {
@@ -303,5 +412,9 @@ cliproxy_backup_manager_data() (
   # Server-side copy: use the low-level API because this S3-compatible backend
   # does not implement GetObjectTagging, which the high-level `s3 cp` command
   # requests while preserving tags.
+  #
+  # The trap makes this shell wait for a multipart copy to abort its upload;
+  # dying at once would end the service and get the abort killed.
+  trap 'exit 143' TERM INT HUP
   cliproxy_promote_manager_backup "$hourly_object"
 )

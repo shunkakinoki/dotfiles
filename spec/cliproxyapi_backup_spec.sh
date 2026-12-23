@@ -110,10 +110,67 @@ The output should include 'Missing S3 credentials'
 End
 End
 
+# Object store double for the archive promotion. The hourly object answers with
+# S3_SOURCE_SIZE, the latest object with S3_LATEST_SIZE.
+mock_object_store() {
+  cat >"$MOCK_BIN/aws" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "aws $*" >>"$MOCK_LOG"
+source_size="${S3_SOURCE_SIZE:-1024}"
+
+fail() {
+  echo "An error occurred ($1) when calling $OBJECTSTORE_ENDPOINT/$OBJECTSTORE_BUCKET" >&2
+  exit 254
+}
+
+[ "$1" = "s3api" ] || exit 0
+shift
+case "$*" in
+  head-object*/analytics-backup.tar.gz*)
+    printf '%s\t"latest"\tapplication/x-tar\n' "${S3_LATEST_SIZE:-$source_size}"
+    ;;
+  head-object*)
+    etag=original
+    if [ -n "${S3_CHANGE_SOURCE:-}" ] && grep -q 'upload-part-copy' "$MOCK_LOG"; then
+      etag=replaced
+    fi
+    printf '%s\t"%s"\tapplication/x-tar\n' "$source_size" "$etag"
+    ;;
+  create-multipart-upload*)
+    [ -z "${S3_FAIL_CREATE:-}" ] || fail AccessDenied
+    echo upload-1
+    ;;
+  upload-part-copy*)
+    request="$*"
+    part="${request#*--part-number=}"
+    part="${part%% *}"
+    [ "$part" != "${S3_FAIL_PART:-}" ] || fail InternalError
+    if [ "$part" = "${S3_HANG_PART:-}" ]; then
+      touch "$S3_HANGING"
+      exec sleep 30
+    fi
+    printf '"part-%s"\n' "$part"
+    ;;
+  complete-multipart-upload*)
+    [ -z "${S3_FAIL_COMPLETE:-}" ] || fail InternalError
+    ;;
+  abort-multipart-upload*)
+    if [ -n "${S3_HANG_PART:-}" ]; then
+      sleep 1
+      echo 'aws s3api abort-multipart-upload finished' >>"$MOCK_LOG"
+    fi
+    ;;
+esac
+EOF
+  chmod +x "$MOCK_BIN/aws"
+}
+
 Describe 'backup.sh'
 
 setup() {
   mock_bin_setup aws
+  mock_object_store
   # The analytics snapshot pauses the manager so the WAL can be truncated.
   # Default to "not running" so a spec host never touches a real unit.
   cat >"$MOCK_BIN/systemctl" <<'EOF'
@@ -318,6 +375,16 @@ The status should eq 143
 The output should eq ''
 End
 
+It 'aborts the multipart copy when terminated during a part'
+seed_manager_data
+# Same systemd stop sequence as above: the abort must finish before the main
+# process exits, because whatever is left then gets SIGKILL.
+When run bash -c 'set -m; export HOME="'"$TEMP_HOME"'" S3_SOURCE_SIZE=8000000000 S3_HANG_PART=2 S3_HANGING="'"$TEMP_HOME"'/hanging"; bash "'"$__BACKUP_SCRIPT"'" full >/dev/null 2>&1 & pid=$!; for _ in $(seq 100); do [ -f "$S3_HANGING" ] && break; sleep 0.1; done; kill -TERM -- "-$pid"; { wait "$pid"; } 2>/dev/null; status=$?; kill -KILL -- "-$pid" 2>/dev/null; cat "$MOCK_LOG"; exit "$status"'
+The status should eq 143
+The output should include 'aws s3api abort-multipart-upload finished'
+The output should not include 'aws s3api complete-multipart-upload'
+End
+
 It 'fails closed and skips analytics uploads when the WAL checkpoint is busy'
 seed_manager_data
 When run bash -c 'HOME="'"$TEMP_HOME"'" MANAGER_ACTIVE=1 SQLITE_CHECKPOINT_RESULT="1|5|3" bash "'"$__BACKUP_SCRIPT"'" full 2>&1; status=$?; cat "$MOCK_LOG" 2>/dev/null || true; exit "$status"'
@@ -337,6 +404,9 @@ printf '%s\n' "aws $*" >>"$MOCK_LOG"
 if [ "$1 $2" = "s3 cp" ] && [ -f "${*: -2:1}" ]; then
   tar -tzf "${*: -2:1}" >>"$MOCK_LOG"
 fi
+if [ "$1 $2" = "s3api head-object" ]; then
+  printf '1024\t"etag"\tapplication/x-tar\n'
+fi
 EOF
 chmod +x "$MOCK_BIN/aws"
 When run bash -c 'HOME="'"$TEMP_HOME"'" bash "'"$__BACKUP_SCRIPT"'" full 2>&1; status=$?; cat "$MOCK_LOG" 2>/dev/null || true; exit "$status"'
@@ -351,6 +421,131 @@ touch "$TEMP_HOME/.cli-proxy-api/objectstore/auths/test-auth.json"
 When run bash -c 'HOME="'"$TEMP_HOME"'" bash "'"$__BACKUP_SCRIPT"'" full 2>&1'
 The status should be success
 The output should include 'Missing S3 credentials'
+End
+End
+
+Describe 'cliproxy_promote_manager_backup'
+setup() {
+  mock_bin_setup aws
+  mock_object_store
+  export OBJECTSTORE_ACCESS_KEY=test_key
+  export OBJECTSTORE_SECRET_KEY=test_secret
+  export OBJECTSTORE_ENDPOINT=https://test.endpoint.com
+  export OBJECTSTORE_BUCKET=cliproxyapi
+  export OBJECTSTORE_PREFIX=''
+}
+
+cleanup() {
+  mock_bin_cleanup
+  unset S3_SOURCE_SIZE S3_LATEST_SIZE S3_CHANGE_SOURCE S3_FAIL_CREATE S3_FAIL_PART S3_FAIL_COMPLETE
+}
+
+run_promote() {
+  bash -c '. "'"$__COMMON_SCRIPT"'" && cliproxy_promote_manager_backup analytics-backup-04.tar.gz' 2>&1
+}
+
+requests() { grep -c "aws s3api $1 " "$MOCK_LOG" || true; }
+single_copies() { requests copy-object; }
+uploads_created() { requests create-multipart-upload; }
+parts_copied() { requests upload-part-copy; }
+uploads_completed() { requests complete-multipart-upload; }
+uploads_aborted() { requests abort-multipart-upload; }
+
+part_ranges() {
+  sed -n 's/.*--part-number=\([0-9]*\).*--copy-source-range=\([^ ]*\).*/\1 \2/p' "$MOCK_LOG"
+}
+
+Before 'setup'
+After 'cleanup'
+
+It 'copies an object at the single-request limit in one request'
+export S3_SOURCE_SIZE=5363466240
+When call run_promote
+The status should be success
+The output should eq ''
+The result of function single_copies should eq 1
+The result of function uploads_created should eq 0
+End
+
+It 'copies a larger object in equal ranged parts with a shorter last part'
+export S3_SOURCE_SIZE=5363466241
+When call run_promote
+The status should be success
+The output should eq ''
+The result of function single_copies should eq 0
+The result of function part_ranges should eq '1 bytes=0-1073741823
+2 bytes=1073741824-2147483647
+3 bytes=2147483648-3221225471
+4 bytes=3221225472-4294967295
+5 bytes=4294967296-5363466240'
+The contents of file "$MOCK_LOG" should include '--content-type=application/x-tar'
+The contents of file "$MOCK_LOG" should include '{"PartNumber":1,"ETag":"\"part-1\""},{"PartNumber":2,"ETag":"\"part-2\""}'
+The contents of file "$MOCK_LOG" should include '{"PartNumber":5,"ETag":"\"part-5\""}]}'
+The result of function uploads_completed should eq 1
+The result of function uploads_aborted should eq 0
+End
+
+It 'emits no empty trailing part when the size is a multiple of the part size'
+export S3_SOURCE_SIZE=6442450944
+When call run_promote
+The status should be success
+The result of function parts_copied should eq 6
+The contents of file "$MOCK_LOG" should include 'bytes=5368709120-6442450943'
+End
+
+It 'aborts without completing when a part fails and prints only the error code'
+export S3_SOURCE_SIZE=8000000000 S3_FAIL_PART=3
+When call run_promote
+The status should be failure
+The output should include 'upload-part-copy failed (InternalError)'
+The output should not include 'test.endpoint.com'
+The output should not include 'cliproxyapi'
+The result of function parts_copied should eq 3
+The result of function uploads_completed should eq 0
+The result of function uploads_aborted should eq 1
+The contents of file "$MOCK_LOG" should include '--upload-id=upload-1'
+End
+
+It 'aborts without completing when the source changes during the copy'
+export S3_SOURCE_SIZE=8000000000 S3_CHANGE_SOURCE=1
+When call run_promote
+The status should be failure
+The output should include 'changed during the copy'
+The result of function uploads_completed should eq 0
+The result of function uploads_aborted should eq 1
+End
+
+It 'aborts when completing fails'
+export S3_SOURCE_SIZE=8000000000 S3_FAIL_COMPLETE=1
+When call run_promote
+The status should be failure
+The output should include 'complete-multipart-upload failed (InternalError)'
+The result of function uploads_aborted should eq 1
+End
+
+It 'copies nothing when the upload cannot be created'
+export S3_SOURCE_SIZE=8000000000 S3_FAIL_CREATE=1
+When call run_promote
+The status should be failure
+The output should include 'create-multipart-upload failed (AccessDenied)'
+The result of function parts_copied should eq 0
+The result of function uploads_aborted should eq 0
+End
+
+It 'fails when the latest archive differs in size after a multipart copy'
+export S3_SOURCE_SIZE=8000000000 S3_LATEST_SIZE=7999999999
+When call run_promote
+The status should be failure
+The output should include 'size mismatch'
+The result of function uploads_completed should eq 1
+End
+
+It 'fails when the latest archive differs in size after a single copy'
+export S3_SOURCE_SIZE=1024 S3_LATEST_SIZE=1023
+When call run_promote
+The status should be failure
+The output should include 'size mismatch'
+The result of function single_copies should eq 1
 End
 End
 

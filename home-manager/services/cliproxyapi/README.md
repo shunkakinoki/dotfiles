@@ -92,6 +92,12 @@ times per hour. It stays restricted to the kilobyte-scale auth cache.
 3. Stream the snapshot and its matching `data.key` as a tarball into the UTC
    hour slot, then server-side copy that object to the `latest` archive
 
+Archives above R2's single-copy limit (5 GiB minus 5 MiB) are copied as a
+multipart upload in 1 GiB ranges. A failed part, a signal or a source that
+changed during the copy aborts the upload and keeps the previous `latest`. The
+run fails unless `latest` ends up the same size as the hourly object. The ETag
+of a multipart `latest` is not an MD5 of the archive.
+
 The SQLite online backup command is required because the live analytics database
 uses WAL mode. Copying only `usage.sqlite` while CPA Manager Plus is running can
 produce an incomplete backup. Each run updates the `latest` archive and its UTC
