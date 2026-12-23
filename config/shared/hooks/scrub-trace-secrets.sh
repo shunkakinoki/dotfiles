@@ -1,13 +1,22 @@
 #!/usr/bin/env bash
-# Zero-secret, atomic in-place scrubber for agent trace files and Codex shell
-# snapshots. Fast-paths clean files via grep (no disk write when clean), refuses
-# symlinks, uses mktemp with cleanup trap, verifies non-empty output before
-# replacing, and writes atomically with mode 0600. Never prints secret values.
+# Zero-secret in-place scrubber for agent trace files and Codex shell snapshots.
+# Fast-paths clean files via grep (no disk write when clean), refuses symlinks,
+# uses mktemp with cleanup trap, verifies non-empty output before writing, and
+# writes back into the same file (mode 0600) only if it did not change while it
+# was read. Never prints secret values.
 set -euo pipefail
 
 # Broad fast-path trigger regex (POSIX ERE / Rust regex) covering all redacted
 # families. Prefers ripgrep (linear-time DFA, ~10ms on 1MB) over grep.
 SECRET_TRIGGER_REGEX='(sk-or-v1-[A-Za-z0-9]{16,}|sk-ant-(api|admin)[A-Za-z0-9_-]{20,}|sk-(proj|svcacct|live|test)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{32,}|gsk_[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{20,}|r8_[A-Za-z0-9]{20,}|pplx-[A-Za-z0-9]{20,}|xai-[A-Za-z0-9]{20,}|cf(ut|at)_[A-Za-z0-9_-]{20,}|[0-9]{8,10}:AA[A-Za-z0-9_-]{33}|dp\.(st|pt|sa|ct|audit|scim|cli)\.[A-Za-z0-9._-]{20,}|(AKIA|ASIA)[0-9A-Z]{16}|AIzaSy[A-Za-z0-9_-]{30,}|tskey-(auth|api|client|oauth)-[A-Za-z0-9_-]{16,}|pscale_(tkn|pw|oauth)_[A-Za-z0-9._-]{20,}|vcp_[A-Za-z0-9]{20,}|sbp_[A-Fa-f0-9]{30,}|npm_[A-Za-z0-9]{30,}|pypi-[A-Za-z0-9_-]{30,}|gh[pousrh]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|(sk|rk)_(live|test)_[A-Za-z0-9]{20,}|whsec_[A-Za-z0-9]{20,}|lin_api_[A-Za-z0-9]{20,}|ph[cx]_[A-Za-z0-9]{20,}|re_[A-Za-z0-9]{20,}|SG\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}|AGE-SECRET-KEY-1[A-Z0-9]{58}|(xprv|tprv|yprv|zprv)[1-9A-HJ-NP-Za-km-z]{100,112}|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.|[Bb][Ee][Aa][Rr][Ee][Rr][[:space:]]+[A-Za-z0-9._~+/-]{16,}|[Bb][Aa][Ss][Ii][Cc][[:space:]]+[A-Za-z0-9._~+/-]{16,}|x-access-token:[^/[:space:]@]{10,}@|:_auth(Token)?=[^[:space:]]{12,}|[?&]([Xx]-[Aa][Mm][Zz]-[Ss]ignature|key|token|api_key|apikey|access_token|sig|secret|auth|password)=[^&[:space:]]{16,}|([Ss][Ee][Tt]-)?[Cc][Oo][Oo][Kk][Ii][Ee]\\?"?[[:space:]]*:[[:space:]]*\\?"?[^\r\n]{12,}|(postgres|postgresql|mysql|mongodb|mongodb\+srv|redis|rediss|amqps?|clickhouse|nats|libsql)://[^/:[:space:]@]+:[^/@[:space:]]{8,}@|\[([[:space:]]*[0-9]{1,3}[[:space:]]*,){7}[[:space:]]*[0-9]{1,3}|[Mm][Nn][Ee][Mm][Oo][Nn][Ii][Cc]|[Ss][Ee][Ee][Dd][[:space:]_-]?[Pp][Hh][Rr][Aa][Ss][Ee]|[Rr][Ee][Cc][Oo][Vv][Ee][Rr][Yy][[:space:]_-]?[Pp][Hh][Rr][Aa][Ss][Ee]|(PRIVATE_KEY|SECRET_KEY|API_KEY|API_SECRET|CLIENT_SECRET|ACCESS_TOKEN|AUTH_TOKEN|BEARER_TOKEN|BOT_TOKEN|TELEGRAM_TOKEN|SIGNING_KEY|ENCRYPTION_KEY|MASTER_KEY|WALLET_SECRET|WEBHOOK_SECRET|SESSION_SECRET|PASSWORD|TOKEN|SECRET|api[_-]?key|apikey|access[_-]?token|authorization|private[_-]?key|priv[_-]?key|wallet[_-]?key|signer[_-]?key|secret[_-]?key))'
+
+# Anchors the list above missed. Each one stands for a rule in SCRUB_PROGRAM, so a
+# file holding only that kind of secret is still handed to the scrubber.
+SECRET_TRIGGER_REGEX="${SECRET_TRIGGER_REGEX}|"'(ya29\.[A-Za-z0-9._-]{30,}|GOCSPX-[A-Za-z0-9_-]{20,}|(vck|vercel)_[A-Za-z0-9_-]{20,}|sb_secret_[A-Za-z0-9_-]{20,}|sntry[su]_[A-Za-z0-9_-]{20,}|hooks\.slack\.com/services/T|discord(app)?\.com/api/webhooks/[0-9]|tskey-ephemeral-|PASSWD|CREDENTIAL|ACCESS_KEY|USER_KEY|PAT[^A-Za-z0-9_:=]{0,8}[:=])'
+
+# Rules in SCRUB_PROGRAM that ignore case need a pre-filter that ignores case
+# too. Kept apart so the list above keeps its case-sensitive anchors.
+SECRET_TRIGGER_REGEX_CI='(([A-Za-z0-9_.-]*(refresh|id|auth|service)[_-]?token|[A-Za-z0-9_.-]*(client|webhook|signing|session)[_-]?secret|[A-Za-z0-9_.-]*(encryption|master)[_-]?key|passw(or)?d|x-auth-token|x-goog-api-key)\\?"[[:space:]]*:|[?&](key|token|api_key|apikey|access_token|refresh_token|sig|signature|secret|client_secret|auth|password|x-amz-signature|x-amz-security-token|x-goog-signature)=|(backup|wallet)[[:space:]_-]?(phrase|seed)|((private|priv|wallet|signer|eth|evm|deployer|secret)[[:space:]_-]?key|wif)[^A-Za-z0-9]{0,4}[:=])'
 
 HAS_RG=0
 if command -v rg >/dev/null 2>&1; then
@@ -17,9 +26,12 @@ fi
 has_secret_trigger() {
   local target="$1"
   if [ "$HAS_RG" -eq 1 ]; then
-    rg -j 1 -q --no-config --no-messages -e "$SECRET_TRIGGER_REGEX" "$target" 2>/dev/null
+    rg -j 1 -q --no-config --no-messages -e "$SECRET_TRIGGER_REGEX" -e "(?i:$SECRET_TRIGGER_REGEX_CI)" "$target" 2>/dev/null
   else
-    grep -Eq "$SECRET_TRIGGER_REGEX" "$target" 2>/dev/null
+    local rc=0
+    grep -Eq "$SECRET_TRIGGER_REGEX" "$target" 2>/dev/null || rc=$?
+    [ "$rc" -eq 1 ] || return "$rc"
+    grep -Eiq "$SECRET_TRIGGER_REGEX_CI" "$target" 2>/dev/null
   fi
 }
 
@@ -81,9 +93,12 @@ SCRUB_PROGRAM='
   my $changed = 0;
   my $original = $_;
 
-  # PEM private keys (complete or truncated, multiline and JSON-escaped single-line)
-  $changed += (s/-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|$)/[REDACTED:pem-private-key]/g || 0);
+  # PEM private keys (complete or truncated, multiline and JSON-escaped single-line).
+  # A complete key is matched up to its END line within 64 KiB. A header with no
+  # END line loses only the key text that follows it, never the rest of the file.
+  $changed += (s/-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]{0,65536}?-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/[REDACTED:pem-private-key]/g || 0);
   $changed += (s/-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----\\n[^"]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|(?="))/[REDACTED:pem-private-key]/g || 0);
+  $changed += (s/-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----(?:[A-Za-z0-9+\/=\r\n]|\\[rn]|(?:Proc-Type|DEK-Info):[^\r\n\\]*){0,65536}/[REDACTED:pem-private-key]/g || 0);
 
   # Crypto seed phrases (12 or 24 lowercase words in mnemonic/seed-phrase context)
   $changed += (s/((?:mnemonic|seed[\s_-]?phrase|recovery[\s_-]?phrase|backup[\s_-]?phrase|wallet[\s_-]?seed)["\x27]?\s*[:=]\s*["\x27]?)([a-z]{3,8}(?:[ \t]+[a-z]{3,8}){11}(?:(?:[ \t]+[a-z]{3,8}){12})?)/${1}[REDACTED:seed-phrase]/gi || 0);
@@ -190,6 +205,15 @@ scrub_file() {
   tmp="$(mktemp "${dir}/.${base}.scrub-XXXXXX")" || return 1
   CURRENT_TMP="$tmp"
 
+  # Device, inode, size and mtime before the read. Agents may still be
+  # appending to a session file, so it is only rewritten if none of these moved.
+  local before=""
+  before="$(perl -e '@s = stat($ARGV[0]) or exit 1; print "$s[0]:$s[1]:$s[7]:$s[9]"' "$target")" || {
+    cleanup_tmp
+    [ -e "$target" ] || return 0
+    return 1
+  }
+
   local perl_rc=0
   perl -0777 -ne "$SCRUB_PROGRAM" "$target" >"$tmp" || perl_rc=$?
 
@@ -209,11 +233,34 @@ scrub_file() {
     return 1
   fi
 
-  if ! chmod 600 "$tmp" || ! mv -f "$tmp" "$target"; then
-    cleanup_tmp
-    return 1
-  fi
-  CURRENT_TMP=""
+  # Write back into the same file rather than renaming over it. A writer that
+  # still holds the file open keeps appending to it; after a rename its writes
+  # would go to the replaced copy and be lost. Signals are held off for the few
+  # milliseconds of the write, so a stopped sweep cannot leave half a file.
+  local write_rc=0
+  perl -e '
+    my ($src, $dst, $want) = @ARGV;
+    local $SIG{TERM} = "IGNORE";
+    local $SIG{INT} = "IGNORE";
+    local $SIG{HUP} = "IGNORE";
+    open(my $in, "<:raw", $src) or exit 1;
+    my $data = do { local $/; <$in> };
+    close $in or exit 1;
+    open(my $out, "+<:raw", $dst) or exit 1;
+    my @s = stat($out) or exit 1;
+    exit 43 if "$s[0]:$s[1]:$s[7]:$s[9]" ne $want;
+    seek($out, 0, 0) or exit 1;
+    print {$out} $data or exit 1;
+    truncate($out, length $data) or exit 1;
+    close $out or exit 1;
+  ' "$tmp" "$target" "$before" || write_rc=$?
+  cleanup_tmp
+
+  # The file changed while it was read. It now has a newer mtime, so the next
+  # sweep scans it again.
+  [ "$write_rc" -ne 43 ] || return 0
+  [ "$write_rc" -eq 0 ] || return 1
+  chmod 600 "$target" || return 1
 }
 
 scrub_batch_with_rg() {
@@ -223,7 +270,7 @@ scrub_batch_with_rg() {
   # Batch candidate files into one rg invocation to avoid spawning thousands of
   # processes under CPUQuota on hosts with large session directories.
   exec 3< <(
-    rg -j 1 --files-with-matches -0 --no-config --no-messages -e "$SECRET_TRIGGER_REGEX" -- "${batch[@]}" 2>/dev/null
+    rg -j 1 --files-with-matches -0 --no-config --no-messages -e "$SECRET_TRIGGER_REGEX" -e "(?i:$SECRET_TRIGGER_REGEX_CI)" -- "${batch[@]}" 2>/dev/null
   )
   rg_pid=$!
   while IFS= read -r -d '' f <&3; do

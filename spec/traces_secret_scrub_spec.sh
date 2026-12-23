@@ -806,6 +806,53 @@ chmod +x "$MOCK_BIN/rg"
 When run env HOME="$TEMP_HOME" PATH="$MOCK_BIN:$PATH" bash "$SCRUB_SCRIPT" --all
 The status should be failure
 End
+
+It 'keeps the rest of the file after a private key header with no END line'
+TARGET="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-23_pemcut.jsonl"
+HEADER="$(printf '%s %s%s' '-----BEGIN RSA PRIVATE' 'KEY' '-----')"
+printf '%s\n' "{\"a\":\"$HEADER" 'MIIEowIBAAKCAQEAfakefakefakefake' 'fakefakefakefake"}' '{"b":"keep me"}' >"$TARGET"
+When run env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" --pi-session pemcut
+The status should be success
+The output should equal ''
+The contents of file "$TARGET" should include '{"a":"[REDACTED:pem-private-key]"}'
+The contents of file "$TARGET" should include '{"b":"keep me"}'
+The contents of file "$TARGET" should not include 'MIIEowIBAAKCAQEA'
+End
+
+It 'keeps lines that a still-open writer appends after the scrub'
+TARGET="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-23_live1.jsonl"
+live_append() {
+  exec 7>>"$TARGET"
+  printf '{"out":"sk-or-v1-secretkey1234567890abcdef"}\n' >&7
+  env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" --pi-session live1 || return 1
+  printf '{"later":"kept"}\n' >&7
+  exec 7>&-
+}
+When call live_append
+The status should be success
+The contents of file "$TARGET" should include '[REDACTED:openrouter-key]'
+The contents of file "$TARGET" should include '{"later":"kept"}'
+The contents of file "$TARGET" should not include 'sk-or-v1-secretkey1234567890abcdef'
+End
+
+It 'hands files that hold only lowercase or newer secret formats to the scrubber'
+TARGET="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-23_formats.jsonl"
+{
+  printf '{"refresh_token":"%s"}\n' 'abcdefghijklmnopqrstuvwx'
+  printf '{"client_secret":"%s"}\n' 'abcdefghijklmnopqrstuvwx'
+  printf 'DB_PASSWD=%s\n' 'abcdefghijklmnopqrstuvwx'
+  printf 'https://x.example/f?x-amz-security-token=%s\n' 'abcdefghijklmnopqrstuvwx'
+  printf '%s-%s\n' 'GOCSPX' 'abcdefghijklmnopqrstuvwx'
+} >"$TARGET"
+When run env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" --pi-session formats
+The status should be success
+The output should equal ''
+The contents of file "$TARGET" should include '[REDACTED:json-secret]'
+The contents of file "$TARGET" should include 'DB_PASSWD=[REDACTED:generic-secret]'
+The contents of file "$TARGET" should include 'x-amz-security-token=[REDACTED:query-secret]'
+The contents of file "$TARGET" should include '[REDACTED:google-oauth-secret]'
+The contents of file "$TARGET" should not include 'abcdefghijklmnopqrstuvwx'
+End
 End
 
 Describe 'home-manager/services/trace-secret-scrub/default.nix'
@@ -834,4 +881,5 @@ The output should include 'OnUnitInactiveSec = "30m";'
 The output should include 'RandomizedDelaySec = "60s";'
 The output should not include 'Persistent = true;'
 End
+
 End
