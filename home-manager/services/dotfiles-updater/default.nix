@@ -51,6 +51,12 @@ in
     };
   };
 
+  # Runs in the activate shell, before writeBoundary moves the profile to the
+  # new generation.
+  home.activation.adoptPreviousGeneration = lib.mkIf pkgs.stdenv.hostPlatform.isLinux (
+    config.lib.dag.entryBefore [ "writeBoundary" ] (builtins.readFile ./adopt-previous-generation.sh)
+  );
+
   systemd.user.services.dotfiles-updater = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
     Unit = {
       Description = "Dotfiles auto-updater service";

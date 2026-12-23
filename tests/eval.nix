@@ -460,6 +460,7 @@ let
         assert !(cfg.home.activation ? atuinLogin);
         assert !(cfg.systemd.user.timers ? atuin-push);
         assert !(cfg.systemd.user.timers ? atuin-prune-foreign);
+        assert builtins.elem "writeBoundary" cfg.home.activation.adoptPreviousGeneration.before;
         assert cfg.home.activation ? setKaminoJournaldLimits;
         assert lib.hasInfix "journald-limits /etc/systemd/journald.conf.d/10-kamino-limits.conf"
           cfg.home.activation.setKaminoJournaldLimits.data;

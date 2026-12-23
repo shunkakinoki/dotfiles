@@ -62,6 +62,8 @@ JSON
   {"model":"expensive-zero-cache","best_live_discount_pct":98.5,"best_trusted_offer_discount_pct":0,"healthy_seller_count":40,"best_cache_read_per_1m":50,"best_input_per_1m":1600,"best_output_per_1m":2000}
 ]}
 JSON
+  elif [ "${FAKE_LARGE_MARKETS:-0}" = "1" ]; then
+    printf '{"padding":"%0200000d","markets":[{"model":"qwen3.6-27b","best_trusted_offer_discount_pct":99.5,"healthy_seller_count":50,"best_cache_read_per_1m":452,"best_input_per_1m":1500,"best_output_per_1m":15000,"direct_input_per_1m":60000,"direct_output_per_1m":200000}]}' 0
   elif [ "${FAKE_UNTRUSTED_SCENARIO:-0}" = "1" ]; then
     cat <<'JSON'
 {"markets":[
@@ -446,6 +448,18 @@ The output should include 'Synced 3 Surplus model(s) into'
 The output should include 'openai-gpt-oss-120b,palmyra-vision-7b,qwen-3-8-27b,qwen3.6-27b'
 The output should include '0.06,0.2'
 The output should include 'second_sync_count=0'
+End
+
+It 'syncs pi models.json when the markets payload is larger than one command argument may be'
+When run bash -c '
+  mkdir -p "$1/.pi/agent"
+  echo "{\"providers\":{\"cliproxyapi\":{\"models\":[]}}}" >>"$1/.pi/agent/models.json"
+  FAKE_LARGE_MARKETS=1 HOME="$1" bash "$1/sync-surplus-models.sh"
+  jq -r ".providers.cliproxyapi.models[] | \"\(.id) \(.cost.input),\(.cost.output)\"" "$1/.pi/agent/models.json"
+' _ "$TEMP_SYNC"
+The status should be success
+The output should include 'Synced 2 Surplus model(s) into'
+The output should include 'qwen3.6-27b 0.06,0.2'
 End
 
 It 'syncs local pi and opencode configs on non-management hosts when CLIPROXY_MANAGEMENT_PASSWORD is unset'

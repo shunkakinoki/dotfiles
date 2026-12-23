@@ -404,8 +404,9 @@ sync_pi_models_json() {
   fi
 
   tmp_file="$(mktemp "$(dirname "$PI_MODELS_FILE")/.models.json.XXXXXX")"
-  if "$JQ" --argjson missing "$missing" --argjson markets "$markets" '
-    ((if ($markets | type) == "object" then $markets.markets else $markets end) // []) as $mlist |
+  # The markets payload exceeds Linux's 128 KiB limit on a single argument.
+  if "$JQ" --argjson missing "$missing" --slurpfile markets <(printf '%s' "$markets") '
+    ($markets[0] | (if type == "object" then .markets else . end) // []) as $mlist |
     (reduce $mlist[] as $m ({}; if ($m.model // "") != "" then .[$m.model] = $m else . end)) as $by_id |
     .providers.cliproxyapi.models += [
       $missing[] as $id |
