@@ -59,9 +59,42 @@ It 'warms the exact version and prepares cache and service runtimes'
 When call warm_cache
 The status should be success
 The output should include 'npm view t3@nightly version'
-The output should include 'npx --yes t3@1.2.3 --version'
+The output should include "npx --yes --prefix $T3CODE_HOME/runtime/npx t3@1.2.3 --version"
 The output should include "prepare $npm_config_cache/_npx/cache/"
 The output should include "prepare $T3CODE_HOME/runtime/versions/1.2.3/"
+The output should include 'setup-browser'
+End
+
+# npx loads package.json from its prefix, which defaults to the caller's
+# directory, and rejects the whole run when an override there is invalid.
+mock_npx_overrides() {
+  cat >"$MOCK_BIN/npx" <<'MOCK'
+#!/usr/bin/env bash
+printf '%s\n' "npx $*" >>"$MOCK_LOG"
+prefix="$PWD"
+while [ "$#" -gt 0 ]; do
+  if [ "$1" = --prefix ]; then prefix="$2"; fi
+  shift
+done
+[ -d "$prefix" ] || exit 1
+if grep -qs '"overrides"' "$prefix/package.json"; then
+  echo 'npm error Override without name: @org/pkg/child' >&2
+  exit 1
+fi
+MOCK
+}
+
+warm_beside_invalid_override() {
+  mock_npx_overrides
+  mkdir -p "$T3_TEST_ROOT/caller"
+  printf '{"overrides":{"@org/pkg/child":"1.0.0"}}\n' >"$T3_TEST_ROOT/caller/package.json"
+  cd "$T3_TEST_ROOT/caller" && warm_cache
+}
+
+It 'warms the cache despite an invalid override in the working directory'
+When run warm_beside_invalid_override
+The status should be success
+The output should include "npx --yes --prefix $T3CODE_HOME/runtime/npx t3@1.2.3 --version"
 The output should include 'setup-browser'
 End
 
@@ -367,7 +400,7 @@ The status should be success
 The contents of file "$MOCK_LOG" should include "service-cli project add $T3_CONNECT_PROJECT --title dotfiles"
 The contents of file "$MOCK_LOG" should include "service-cli project add $T3_CONNECT_WORKER_PROJECT --title worker-repo"
 The contents of file "$MOCK_LOG" should not include 'plain-repo'
-The contents of file "$MOCK_LOG" should not include 'npx --yes t3@1.2.3 project add'
+The contents of file "$MOCK_LOG" should not include 't3@1.2.3 project add'
 End
 
 It 'registers the worker checkout even when dotfiles is absent'
