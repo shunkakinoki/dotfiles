@@ -9,7 +9,7 @@ default_agent = 'opencode'
 [review.subagents.pi]
 agent = 'pi'
 provider = 'cliproxyapi'
-model = 'deepseek-v4.1-flash'
+model = 'glm-5.3-flash'
 review_type = 'default'
 allow_failure = true
 
@@ -22,6 +22,8 @@ allow_failure = true
 [review.panels.full]
 members = ['opencode', 'pi']
 synthesis_agent = 'opencode'
+synthesis_model = 'shunkakinoki/gpt-6-luna'
+synthesis_backup_agent = 'pi'
 
 [ci]
 enabled = true
@@ -32,6 +34,8 @@ poll_interval = "1m"
 throttle_bypass_users = ["shunkakinoki"]
 # Never cancel a running CI review just to post an early result.
 batch_timeout = "0"
+# Let in-flight CI panels finish and post after a PR merges instead of canceling.
+complete_merged_reviews = true
 repos = ["__ROBOREV_REPOS__"]
 
 [agent_hook]

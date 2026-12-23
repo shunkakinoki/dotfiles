@@ -30,4 +30,11 @@ for wt_meta in "${HOME}/ghq/github.com"/*/*/.git/worktrees/roborev-ci-*; do
 done
 shopt -u nullglob
 
+# Keep SQLite in WAL mode so high-concurrency workers and read-only health
+# probes do not serialize on journal locks.
+REVIEWS_DB="${HOME}/.roborev/reviews.db"
+if [ -f "$REVIEWS_DB" ] && command -v sqlite3 >/dev/null 2>&1; then
+  sqlite3 "$REVIEWS_DB" 'PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;' >/dev/null 2>&1 || true
+fi
+
 exec "$ROBOREV_BIN" daemon run --addr "$SERVER_ADDR"

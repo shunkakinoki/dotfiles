@@ -83,6 +83,7 @@ lib.mkIf enabled {
       UMask = "0077";
     }
     // lib.optionalAttrs isKamino7 {
+      Restart = "always";
       RestartSec = 30;
       KillMode = "control-group";
       TimeoutStopSec = 60;
