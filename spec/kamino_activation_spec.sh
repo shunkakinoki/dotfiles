@@ -3,7 +3,11 @@ Describe 'named-hosts/kamino/activate.sh'
 SCRIPT="$PWD/named-hosts/kamino/activate.sh"
 
 setup() {
+  # A host BASH_ENV can put real tools ahead of the stubs, which would run the
+  # real T3 installer against the live service.
+  unset BASH_ENV
   TEST_ROOT=$(mktemp -d)
+  export T3CODE_HOME="$TEST_ROOT/default-t3"
   mkdir -p "$TEST_ROOT/bin"
   cat >"$TEST_ROOT/bin/id" <<'EOF'
 #!/usr/bin/env bash
@@ -388,6 +392,18 @@ End
 It 'leaves a protocol-3 launcher alone so the desktop client owns upgrades'
 mkdir -p "$TEST_ROOT/t3/runtime" "$TEST_ROOT/t3/userdata/secrets"
 printf '{\n  "protocol": 3,\n  "activeVersion": "0.0.43-nightly.20260920.2031"\n}\n' >"$TEST_ROOT/t3/runtime/service-state.json"
+: >"$TEST_ROOT/t3/userdata/secrets/cloud-cli-oauth-token.bin"
+When run env T3CODE_HOME="$TEST_ROOT/t3" PATH="$TEST_ROOT/bin:/usr/bin:/bin" COMMAND_LOG="$TEST_ROOT/commands" bash "$SCRIPT" t3-connect "$TEST_ROOT/bin/t3"
+The status should be success
+The output should include 'T3 Connect publish-only link requested.'
+The contents of file "$TEST_ROOT/commands" should not include 'service install'
+The contents of file "$TEST_ROOT/commands" should not include 'service update'
+The contents of file "$TEST_ROOT/commands" should include 't3 connect link --publish-only'
+End
+
+It 'leaves a launcher newer than protocol 3 alone'
+mkdir -p "$TEST_ROOT/t3/runtime" "$TEST_ROOT/t3/userdata/secrets"
+printf '{\n  "protocol": 4,\n  "activeVersion": "0.0.43-nightly.20260920.2031"\n}\n' >"$TEST_ROOT/t3/runtime/service-state.json"
 : >"$TEST_ROOT/t3/userdata/secrets/cloud-cli-oauth-token.bin"
 When run env T3CODE_HOME="$TEST_ROOT/t3" PATH="$TEST_ROOT/bin:/usr/bin:/bin" COMMAND_LOG="$TEST_ROOT/commands" bash "$SCRIPT" t3-connect "$TEST_ROOT/bin/t3"
 The status should be success

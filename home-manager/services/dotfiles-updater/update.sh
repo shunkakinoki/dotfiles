@@ -141,6 +141,46 @@ fi
 
 echo "Changes detected: ${CURRENT_COMMIT:0:8} -> ${REMOTE_COMMIT:0:8} (installed: ${INSTALLED_COMMIT:0:8})"
 
+available_kib() {
+  df -Pk / 2>/dev/null | awk 'NR == 2 { print $4 }'
+}
+
+# The size of a missing closure cannot be known before building it, so enforce
+# the limits while it builds. Paths finished before a stop stay in the store,
+# and the next run continues from them.
+BOUNDED_BUILD_SECONDS=$((40 * 60))
+build_activation_within_limits() {
+  local build_pid deadline available
+  NIX_CONFIG="${NIX_CONFIG:+$NIX_CONFIG$'\n'}max-jobs = 1"$'\n'"cores = 2" \
+    nix --extra-experimental-features 'nix-command flakes' \
+    build --no-link --impure --no-update-lock-file "$1" &
+  build_pid=$!
+  deadline=$((SECONDS + BOUNDED_BUILD_SECONDS))
+  while kill -0 "$build_pid" 2>/dev/null; do
+    available=$(available_kib)
+    if [[ ! $available =~ ^[0-9]+$ ]] || [ "$available" -lt "$RESERVE_KIB" ] || [ "$SECONDS" -ge "$deadline" ]; then
+      # A failed kill means the build already exited, so its own status decides.
+      kill "$build_pid" 2>/dev/null || break
+      echo "Stopping the bounded activation build: it reached the ${RESERVE_LABEL} or the time limit." >&2
+      wait "$build_pid" || true
+      AVAILABLE_KIB=${available:-0}
+      return 1
+    fi
+    sleep 2
+  done
+  if ! wait "$build_pid"; then
+    echo "ERROR: The activation build failed; installed marker is unchanged." >&2
+    exit 1
+  fi
+  # The build can cross the reserve between the last sample and its exit.
+  available=$(available_kib)
+  if [[ ! $available =~ ^[0-9]+$ ]] || [ "$available" -lt "$RESERVE_KIB" ]; then
+    echo "The activation build finished with free space below the ${RESERVE_LABEL}." >&2
+    AVAILABLE_KIB=${available:-0}
+    return 1
+  fi
+}
+
 # A local Home Manager activation can add substantial space to the Nix store
 # while compiling large Rust packages. Kamino executor admission requires 40
 # GiB free plus 2 GiB per new lane. Reserve 64 GiB before an automated local
@@ -164,7 +204,7 @@ if [ "${AUTOMATED_UPDATE:-}" = true ] && { [[ $HOST =~ ^kamino[0-9]+$ ]] || [ "$
     RESERVE_LABEL="42 GiB executor reserve"
     BUILD_MIN_KIB="$MIN_FREE_FOR_LOCAL_BUILD_KIB"
   fi
-  AVAILABLE_KIB=$(df -Pk / 2>/dev/null | awk 'NR == 2 { print $4 }')
+  AVAILABLE_KIB=$(available_kib)
   if [[ ! $AVAILABLE_KIB =~ ^[0-9]+$ ]]; then
     echo "Deferring automated ${HOST_LABEL} install: root free space could not be read; installed marker is unchanged." >&2
     exit 0
@@ -179,7 +219,8 @@ if [ "${AUTOMATED_UPDATE:-}" = true ] && { [[ $HOST =~ ^kamino[0-9]+$ ]] || [ "$
   if [ "$AVAILABLE_KIB" -lt "$BUILD_MIN_KIB" ]; then
     ACTIVATION=".#homeConfigurations.${HOST}.activationPackage"
     if ! nix --offline --extra-experimental-features 'nix-command flakes' \
-      path-info --recursive --impure --no-update-lock-file "$ACTIVATION" >/dev/null 2>&1; then
+      path-info --recursive --impure --no-update-lock-file "$ACTIVATION" >/dev/null 2>&1 &&
+      { [ "$HOST" = "kyber" ] || ! build_activation_within_limits "$ACTIVATION"; }; then
       AVAILABLE_GIB=$((AVAILABLE_KIB / 1024 / 1024))
       echo "Deferring automated ${HOST_LABEL} install: ${AVAILABLE_GIB} GiB free and the activation closure is not fully in the local Nix store. Free more disk or run an operator-managed build; installed marker is unchanged." >&2
       exit 0

@@ -367,7 +367,8 @@ t3-connect)
   # that the service is left alone: the desktop owns version upgrades, and
   # running a protocol-2 `service install` here would downgrade the launcher
   # and break the client's update path again.
-  if [ ! -f "$state" ] || ! grep -q '"protocol": 3' "$state"; then
+  # Later protocols satisfy this too; reinstalling over them replaces a live service.
+  if [ ! -f "$state" ] || ! grep -Eq '"protocol": *([3-9]|[1-9][0-9]+)([^0-9]|$)' "$state"; then
     echo "T3 launcher needs a protocol-3 release; bootstrapping with t3@nightly." >&2
     npx --yes t3@nightly service install ||
       npx --yes t3@nightly service update ||
