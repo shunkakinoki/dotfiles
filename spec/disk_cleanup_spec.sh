@@ -216,6 +216,30 @@ The output should not include 'ci-ship-reference-old'
 The output should not include 'merged-tree-old'
 End
 
+seed_ci_run_state() {
+  local old=202001010000 run two_hours_ago
+  two_hours_ago=$(date -d '2 hours ago' +%Y%m%d%H%M 2>/dev/null || date -v-2H +%Y%m%d%H%M)
+  mkdir -p "$TMPDIR/tmp.halfGone01.reaping.42" "$TMPDIR/tmp.unrelated1" "$TMPDIR/tmp.patchOnly1"
+  touch "$TMPDIR/tmp.halfGone01.reaping.42/extra.paths" "$TMPDIR/tmp.unrelated1/notes" \
+    "$TMPDIR/tmp.patchOnly1/candidate.patch"
+  for run in idleRun001 busyRun001 recentRun1; do
+    mkdir -p "$TMPDIR/tmp.$run/tmp"
+    touch "$TMPDIR/tmp.$run/candidate.patch" "$TMPDIR/tmp.$run/main.patch"
+  done
+  find "$TMPDIR" -mindepth 1 -path "$TMPDIR/tmp.*" -exec touch -h -t "$old" {} +
+  touch -t "$two_hours_ago" "$TMPDIR/tmp.recentRun1"
+  touch "$TMPDIR/tmp.busyRun001/tmp/live"
+  touch -t "$old" "$TMPDIR/tmp.busyRun001/tmp" "$TMPDIR/tmp.busyRun001"
+  bash "$SCRIPT" >/dev/null
+  find "$TMPDIR" -mindepth 1 -maxdepth 1 -name 'tmp.*' -exec basename {} \; | LC_ALL=C sort | paste -sd ' ' -
+}
+
+It 'prunes abandoned CI run state and keeps active runs and unrelated mktemp directories'
+When call seed_ci_run_state
+The status should be success
+The output should equal 'tmp.busyRun001 tmp.patchOnly1 tmp.recentRun1 tmp.unrelated1'
+End
+
 seed_worktrees() {
   local repo="$CLEANUP_ROOT/repo" trees="$HOME/$1"
   git init -q --bare "$CLEANUP_ROOT/origin.git"

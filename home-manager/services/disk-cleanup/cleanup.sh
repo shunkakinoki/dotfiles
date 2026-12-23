@@ -16,6 +16,8 @@ age_days="${DISK_CLEANUP_AGE_DAYS:-1}"
 var_tmp="${DISK_CLEANUP_VAR_TMP:-/var/tmp}"
 # Orphaned scratch checkouts reach 8G each and pile up several per day.
 scratch_minutes=$((${DISK_CLEANUP_SCRATCH_HOURS:-1} * 60))
+# A live CI run can go quiet for longer than other scratch owners.
+ci_run_minutes=$((${DISK_CLEANUP_CI_RUN_HOURS:-3} * 60))
 bun_cache_dir="${BUN_INSTALL_CACHE_DIR:-$HOME/.bun/install/cache}"
 bun_cache_cap_kb=$((${DISK_CLEANUP_BUN_CACHE_CAP_MB:-4096} * 1024))
 bun_cache_max_age_days="${DISK_CLEANUP_BUN_CACHE_MAX_AGE_DAYS:-7}"
@@ -92,10 +94,22 @@ git_tree_is_safe_to_remove() {
   [ -n "$(git -C "$entry" branch -r --contains HEAD 2>/dev/null)" ] || return 1
 }
 
+# Bare mktemp names say nothing about their owner, so only the files a CI run
+# writes, or the suffix it renames to before deleting, identify its state.
+is_ci_run_state() {
+  local entry="$1"
+  [ -d "$entry" ] && [ ! -L "$entry" ] || return 1
+  case "${entry##*/}" in
+  tmp.*.reaping.*) return 0 ;;
+  esac
+  [ -f "$entry/candidate.patch" ] && [ -f "$entry/main.patch" ]
+}
+
 prune_stale_entries() {
   local dir="$1" name="${2:-*}" minutes="${3:-$((age_days * 1440))}" mode="${4:-}" entry recent base common
   [ -d "$dir" ] || return 0
   while IFS= read -r -d '' entry; do
+    if [ "$mode" = ci-run ]; then is_ci_run_state "$entry" || continue; fi
     # A long-lived npx server lazily requires files from its cache directory.
     # pgrep reads its pattern as a regex, so path characters like . and + must be literal.
     if pgrep -f -- "$(printf '%s' "$entry" | sed 's/[][\.*^$+?(){}|]/\\&/g')" >/dev/null 2>&1; then
@@ -189,6 +203,8 @@ for pattern in 'turbo-cache' 'turbo-cache-*' 'ci-remote-base-debt-probe-*'; do
   prune_stale_entries "${TMPDIR:-/tmp}" "$pattern" "$scratch_minutes" custody
   prune_stale_entries "$var_tmp" "$pattern" "$scratch_minutes" custody
 done
+# A CI run killed before its exit trap finishes leaves its indexes and patches.
+prune_stale_entries "${TMPDIR:-/tmp}" 'tmp.*' "$ci_run_minutes" ci-run
 # Codex keeps a full checkout per task and never removes it.
 prune_stale_entries "$HOME/.codex/worktrees" '*' "$scratch_minutes" pushed
 # Agent worktrees inside this checkout are never removed by their creators.

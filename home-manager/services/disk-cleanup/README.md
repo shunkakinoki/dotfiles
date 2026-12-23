@@ -35,7 +35,10 @@ flowchart TD
 Without a Linux native adapter, the standalone cleaner reclaims caches idle
 for one day and generated scratch idle for one hour. The user Turbo cache uses
 the one-day window, while generic CI Turbo cache directories and stale
-CI remote-base-debt probe directories use the one-hour scratch window. It
+CI remote-base-debt probe directories use the one-hour scratch window.
+Abandoned CI run state (`tmp.*` directories holding both `candidate.patch` and
+`main.patch`, or renamed to `tmp.*.reaping.*`) goes after three idle hours;
+other `mktemp` directories are kept. The cleaner
 checks process arguments and working directories, preserves dirty or unpushed
 worktrees and local environment files, and leaves Herdr worktree retirement to
 its owner.
