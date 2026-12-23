@@ -442,9 +442,12 @@ When run bash -c '
         "OPENCLAW_GATEWAY_TOKEN=oc-tok" \
         "CPA_MANAGER_ADMIN_KEY=cpa-admin" \
         "GH_FLEET_APP_2_PRIVATE_KEY_B64=app2-pem" \
-        "GH_FLEET_APP_11_PRIVATE_KEY_B64=app11-pem")
+        "GH_FLEET_APP_11_PRIVATE_KEY_B64=app11-pem" \
+        "KAMINO7_TEST_POSTGRES_PASSWORD=pg-secret" \
+        "TEST_POSTGRES_URL=postgresql://postgres:pg-secret@100.64.0.7:5433/postgres")
       k1=$(printf "%s\n" "$input" | bash "'"$PWD"'/scripts/filter-host-env.sh" kamino1)
       k7=$(printf "%s\n" "$input" | bash "'"$PWD"'/scripts/filter-host-env.sh" kamino7)
+      k8=$(printf "%s\n" "$input" | bash "'"$PWD"'/scripts/filter-host-env.sh" kamino8)
       bs=$(printf "%s\n" "$input" | bash "'"$PWD"'/scripts/filter-host-env.sh" beskar)
       ky=$(printf "%s\n" "$input" | bash "'"$PWD"'/scripts/filter-host-env.sh" kyber)
       printf "%s\n" "$k1" | grep -Fxq "CLIPROXY_API_KEY=shared" || { echo "bad k1: $k1"; exit 1; }
@@ -461,6 +464,16 @@ When run bash -c '
       ! printf "%s\n" "$bs" | grep -Fq "GH_FLEET_APP_11_PRIVATE_KEY_B64" || exit 7
       printf "%s\n" "$ky" | grep -Fxq "HERMES_GATEWAY_TOKEN=hermes-tok" || exit 8
       printf "%s\n" "$ky" | grep -Fxq "GH_FLEET_APP_2_PRIVATE_KEY_B64=app2-pem" || exit 9
+      printf "%s\n" "$k1" | grep -Fxq "TEST_POSTGRES_URL=postgresql://postgres:pg-secret@100.64.0.7:5433/postgres" || exit 16
+      ! printf "%s\n" "$k1" | grep -Fq "KAMINO7_TEST_POSTGRES_PASSWORD" || exit 17
+      printf "%s\n" "$k7" | grep -Fxq "TEST_POSTGRES_URL=postgresql://postgres:pg-secret@100.64.0.7:5433/postgres" || exit 18
+      printf "%s\n" "$k7" | grep -Fxq "KAMINO7_TEST_POSTGRES_PASSWORD=pg-secret" || exit 19
+      printf "%s\n" "$k8" | grep -Fxq "TEST_POSTGRES_URL=postgresql://postgres:pg-secret@100.64.0.7:5433/postgres" || exit 20
+      ! printf "%s\n" "$k8" | grep -Fq "KAMINO7_TEST_POSTGRES_PASSWORD" || exit 21
+      ! printf "%s\n" "$bs" | grep -Fq "TEST_POSTGRES_URL" || exit 22
+      ! printf "%s\n" "$bs" | grep -Fq "KAMINO7_TEST_POSTGRES_PASSWORD" || exit 23
+      ! printf "%s\n" "$ky" | grep -Fq "TEST_POSTGRES_URL" || exit 24
+      ! printf "%s\n" "$ky" | grep -Fq "KAMINO7_TEST_POSTGRES_PASSWORD" || exit 25
       ! grep -Fq "if [ -x scripts/filter-host-env.sh ]" "'"$PWD"'/Makefile" || exit 13
       echo ok
     '

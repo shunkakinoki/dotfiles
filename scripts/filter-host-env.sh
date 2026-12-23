@@ -23,11 +23,27 @@ should_drop() {
     GH_FLEET_APP_*_PRIVATE_KEY_B64)
       return 0
       ;;
+    KAMINO7_TEST_POSTGRES_PASSWORD)
+      # Only kamino7 hosts the RAM-backed test PostgreSQL server.
+      [ "$host_name" = "kamino7" ] && return 1
+      return 0
+      ;;
+    TEST_POSTGRES_URL)
+      # All kamino workers (kamino1-6, kamino7, kamino8-15) consume TEST_POSTGRES_URL.
+      return 1
+      ;;
     esac
     ;;
   beskar)
     case "$key" in
-    GH_FLEET_APP_*_PRIVATE_KEY_B64)
+    GH_FLEET_APP_*_PRIVATE_KEY_B64 | KAMINO7_TEST_POSTGRES_PASSWORD | TEST_POSTGRES_URL)
+      return 0
+      ;;
+    esac
+    ;;
+  *)
+    case "$key" in
+    KAMINO7_TEST_POSTGRES_PASSWORD | TEST_POSTGRES_URL)
       return 0
       ;;
     esac
