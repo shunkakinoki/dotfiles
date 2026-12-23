@@ -21,8 +21,10 @@ future build. Between 42 and 64 GiB, the updater can apply an activation
 closure already present in the local Nix store while disabling local Nix
 builds for that install. If the closure is missing, the updater first builds it
 with one Nix job on two cores, and stops that build after 40 minutes or once free
-space falls below 42 GiB. A stopped build leaves the installed marker unchanged;
-the next timer continues from the paths already finished. A trusted Nix builder
+space falls below 42 GiB or cannot be read. A stopped build defers the install
+and leaves the installed marker unchanged; the next timer reuses finished paths
+that garbage collection has not removed. A build that fails also fails the
+updater run. A trusted Nix builder
 can build this exact flake output at the target commit and copy its closure into
 the host store with `nix copy`; the updater verifies it with offline
 `nix path-info --recursive`. Otherwise, free root space or increase host capacity

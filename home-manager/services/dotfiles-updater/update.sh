@@ -162,11 +162,15 @@ build_activation_within_limits() {
       echo "Stopping the bounded activation build: it reached the ${RESERVE_LABEL} or the time limit." >&2
       kill "$build_pid" 2>/dev/null || true
       wait "$build_pid" || true
+      AVAILABLE_KIB=${available:-0}
       return 1
     fi
     sleep 2
   done
-  wait "$build_pid"
+  if ! wait "$build_pid"; then
+    echo "ERROR: The activation build failed; installed marker is unchanged." >&2
+    exit 1
+  fi
 }
 
 # A local Home Manager activation can add substantial space to the Nix store

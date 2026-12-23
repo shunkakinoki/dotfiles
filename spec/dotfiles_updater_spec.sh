@@ -338,16 +338,15 @@ The file "$XDG_STATE_HOME/dotfiles-updater/installed-commit" should not be exist
 End
 
 Describe 'automated Kamino disk headroom'
-It 'defers a local activation build below the required headroom without advancing the marker'
+It 'fails when the bounded activation build fails and retries the same commit later'
 printf '#!/usr/bin/env bash\necho "Filesystem 1024-blocks Used Available Capacity Mounted on"\necho "/dev/sda1 400000000 350000000 55000000 88%% /"\n' >"$WORK/stub/df"
 cat >"$WORK/stub/nix" <<'NIX'
 #!/usr/bin/env bash
-expected='--offline --extra-experimental-features nix-command flakes path-info --recursive --impure --no-update-lock-file .#homeConfigurations.kamino4.activationPackage'
-if [[ "$*" != "$expected" ]]; then
-  echo "unexpected nix arguments: $*" >&2
-  exit 2
-fi
-exit 1
+case "$*" in
+'--offline --extra-experimental-features nix-command flakes path-info --recursive --impure --no-update-lock-file .#homeConfigurations.kamino4.activationPackage') exit 1 ;;
+*'build --no-link --impure --no-update-lock-file .#homeConfigurations.kamino4.activationPackage') exit 1 ;;
+*) echo "unexpected nix arguments: $*" >&2; exit 2 ;;
+esac
 NIX
 printf '#!/usr/bin/env bash\nif [ "$1" = install ]; then touch "$HOME/install-called"; fi\n' >"$WORK/stub/make"
 chmod +x "$WORK/stub/df" "$WORK/stub/nix"
@@ -359,20 +358,23 @@ script_path=$1
 workspace=$2
 export PATH="$workspace/stub:$PATH"
 export AUTOMATED_UPDATE=true HOST=kamino4
-bash "$script_path" >"$workspace/deferred.log" 2>&1
+if bash "$script_path" >"$workspace/failed.log" 2>&1; then
+  echo "expected the failed build to fail the run" >&2
+  exit 1
+fi
 test ! -f "$XDG_STATE_HOME/dotfiles-updater/installed-commit"
 test ! -f "$HOME/install-called"
 expected_commit=$(git -C "$HOME/dotfiles" rev-parse HEAD)
 printf '#!/usr/bin/env bash\necho "Filesystem 1024-blocks Used Available Capacity Mounted on"\necho "/dev/sda1 400000000 300000000 70000000 80%% /"\n' >"$workspace/stub/df"
 bash "$script_path" >"$workspace/retried.log" 2>&1
 test "$(cat "$XDG_STATE_HOME/dotfiles-updater/installed-commit")" = "$expected_commit"
-cat "$workspace/deferred.log" "$workspace/retried.log"
+cat "$workspace/failed.log" "$workspace/retried.log"
 echo retried-same-commit
 RETRY
 chmod +x "$WORK/retry.sh"
 When run bash "$WORK/retry.sh" "$SCRIPT" "$WORK"
 The status should be success
-The output should include 'Deferring automated Kamino install'
+The output should include 'The activation build failed'
 The output should include 'Changes detected'
 The output should include 'retried-same-commit'
 End
@@ -460,19 +462,22 @@ cat >"$WORK/stub/nix" <<'NIX'
 #!/usr/bin/env bash
 case "$*" in
 *path-info*) exit 1 ;;
-*) echo "$$" >"$HOME/build-pid"; exec sleep 30 ;;
+*)
+  echo "$$" >"$HOME/build-pid"
+  sleep 20 >/dev/null 2>&1
+  touch "$HOME/build-finished"
+  ;;
 esac
 NIX
 printf '#!/usr/bin/env bash\nif [ "$1" = install ]; then touch "$HOME/install-called"; fi\n' >"$WORK/stub/make"
 chmod +x "$WORK/stub/df" "$WORK/stub/nix" "$WORK/stub/make"
-build_is_stopped() { ! kill -0 "$(cat "$HOME/build-pid")" 2>/dev/null; }
 When run env PATH="$WORK/stub:$PATH" AUTOMATED_UPDATE=true HOST=kamino4 bash "$SCRIPT"
 The status should be success
 The output should include 'Changes detected'
 The error should include 'Stopping the bounded activation build'
-The error should include 'Deferring automated Kamino install'
+The error should include 'Deferring automated Kamino install: 38 GiB free'
 The file "$HOME/build-pid" should be exist
-Assert build_is_stopped
+The file "$HOME/build-finished" should not be exist
 The file "$HOME/install-called" should not be exist
 The file "$XDG_STATE_HOME/dotfiles-updater/installed-commit" should not be exist
 End
