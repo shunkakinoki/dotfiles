@@ -78,9 +78,9 @@ in
       );
 
   home.activation.restorePreviousGeneration = lib.mkIf pkgs.stdenv.hostPlatform.isLinux (
-    config.lib.dag.entryBefore [ "writeBoundary" ] ''
-      source ${./activation/restore-previous-generation.sh}
-    ''
+    config.lib.dag.entryBefore [ "writeBoundary" ] (
+      builtins.readFile ./activation/restore-previous-generation.sh
+    )
   );
 
   home.activation.maskPoweroffTargets =

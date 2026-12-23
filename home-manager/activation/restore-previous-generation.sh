@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sourced by the Home Manager activation script, which provides oldGenPath and
+# Inlined into the Home Manager activation script, which provides oldGenPath and
 # genProfilePath and uses oldGenPath afterwards.
 
 # Home Manager records current-home only as its last step. Without that record,

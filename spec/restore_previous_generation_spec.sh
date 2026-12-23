@@ -42,6 +42,6 @@ It 'runs before the profile moves to the new generation'
 When run bash -c 'grep -A3 "home.activation.restorePreviousGeneration" home-manager/default.nix'
 The status should be success
 The output should include 'entryBefore [ "writeBoundary" ]'
-The output should include 'source ${./activation/restore-previous-generation.sh}'
+The output should include 'builtins.readFile ./activation/restore-previous-generation.sh'
 End
 End
