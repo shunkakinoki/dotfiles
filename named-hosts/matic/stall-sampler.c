@@ -4,6 +4,9 @@
 // locked, files are found and opened, and buffers are static. The loop only
 // reads sysfs, procfs, and debugfs and writes to the runtime directory, which
 // must be a tmpfs. It never logs, because the journal is on the frozen disk.
+//
+// It also asks the kernel to look at the disk's queue again, as the kernel does
+// by itself for every flush. That releases a request nothing is working on.
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <errno.h>
@@ -33,6 +36,8 @@ enum {
   MAX_PENDING = 4,
   FAST_SAMPLES = 60,
   SLOW_EVERY = 10,
+  KICK_AFTER = 2,
+  FLUSH_PATIENCE = 3,
   LIST_BYTES = 16 << 10,
   SAMPLE_BYTES = 256 << 10,
   THREAD_BYTES = 32 << 10,
@@ -50,7 +55,8 @@ struct tracker {
   struct source stat, inflight, stack;
   char stat_text[512], inflight_text[64];
   unsigned long long progress;
-  bool outstanding;
+  bool outstanding, stacked, waiting_now;
+  unsigned long long progress_now;
   double since;
 };
 
@@ -70,7 +76,8 @@ static const char *sys_root, *proc_root, *run_dir, *disk;
 static double stall_seconds;
 static long tick_ms;
 
-static struct tracker devices[MAX_DEVICES], tasks[MAX_TASKS];
+static struct tracker devices[MAX_DEVICES], tasks[MAX_TASKS], flushes;
+static struct source queue_control;
 static int device_count, task_count, list_count;
 static struct list lists[MAX_LISTS];
 static struct source pressure, memory_pressure, cpu_pressure, meminfo;
@@ -186,7 +193,8 @@ static void track(struct tracker *tracker, bool outstanding,
 
 // The two in-flight counts differ: `stat` counts a request from submission,
 // while `inflight` on an NVMe disk counts it only once the driver has started
-// it. A request held in the block layer shows up in `stat` alone.
+// it. A request held in the block layer shows up in `stat` alone, and only for
+// the partition it was sent to, never for the whole disk.
 static void poll_device(struct tracker *device, double now) {
   unsigned long long f[17] = {0}, reads = 0, writes = 0;
   source_read(&device->stat, device->stat_text, sizeof(device->stat_text));
@@ -199,6 +207,18 @@ static void poll_device(struct tracker *device, double now) {
     f[i] = strtoull(cursor, &cursor, 10);
   sscanf(device->inflight_text, "%llu %llu", &reads, &writes);
   track(device, f[8] || reads || writes, f[0] + f[4] + f[11] + f[15], now);
+  if (device == &devices[0])
+    flushes.progress_now = f[15];
+  else if (!device->stacked)
+    flushes.waiting_now |= f[8] > 0;
+}
+
+// Reads can keep completing while a flush waits, and then no device looks
+// stalled. The recorder syncs every ten seconds, so a disk with requests
+// outstanding that completes no flush for longer than that has one stuck.
+static void poll_flushes(double now) {
+  track(&flushes, flushes.waiting_now, flushes.progress_now, now);
+  flushes.waiting_now = false;
 }
 
 // The disk can keep completing other requests while one flush is lost. The
@@ -212,7 +232,25 @@ static void poll_task(struct tracker *task, double now) {
 }
 
 static bool stalled(const struct tracker *tracker, double now) {
-  return tracker->outstanding && now - tracker->since >= stall_seconds;
+  double limit = stall_seconds * (tracker == &flushes ? FLUSH_PATIENCE : 1);
+  return tracker->outstanding && now - tracker->since >= limit;
+}
+
+// `kick` restarts the work that issues queued flushes, on the CPU running this
+// process, and `run` looks for requests no queue run has picked up. Trying them
+// one at a time shows which of the two was missed.
+static void kick_queue(unsigned attempt, double began, double now) {
+  const char *command = attempt % 2 ? "run" : "kick";
+  if (queue_control.fd < 0)
+    queue_control.fd = open(queue_control.path, O_WRONLY | O_CLOEXEC);
+  ssize_t wrote = queue_control.fd < 0
+                      ? -1
+                      : pwrite(queue_control.fd, command, strlen(command), 0);
+  if (capture >= 0) {
+    put("queue: %s t=+%.1fs %s\n", command, now - began,
+        wrote < 0 ? strerror(errno) : "sent");
+    flush_out();
+  }
 }
 
 // Request structures are reused, so an age is certain only up to the
@@ -306,11 +344,25 @@ static ssize_t read_once(const char *pid, const char *name, char *buffer,
   return length;
 }
 
-// Requests can wait in dm-crypt before the SSD's queue sees them. Its threads
-// come and go, so each sample looks for them again. Only their own files are
-// read past `comm`: a user process can hold locks that its other files need.
-static void put_crypt_threads(void) {
+// dm-crypt's own threads, and every worker of the high-priority pools: those
+// issue flushes, and one that never yields holds up the rest on its CPU.
+static bool is_io_thread(const char *name) {
+  if (strncmp(name, "dmcrypt_write", 13) == 0)
+    return true;
+  if (strncmp(name, "kworker/", 8) != 0)
+    return false;
+  size_t id = strcspn(name, "+-");
+  return (id > 8 && name[id - 1] == 'H') || strstr(name, "kcryptd") ||
+         strstr(name, "kblockd") || strstr(name, "kdmflush");
+}
+
+// Requests can wait in dm-crypt or for a kernel worker before the SSD's queue
+// sees them. These threads come and go, so each sample looks for them again.
+// Only their own files are read past `comm`: a user process can hold locks that
+// its other files need.
+static void put_io_threads(void) {
   size_t start = out_used;
+  int idle = 0;
   if (!processes)
     return;
   rewinddir(processes);
@@ -320,8 +372,7 @@ static void put_crypt_threads(void) {
         read_once(entry->d_name, "comm", name, sizeof(name)) <= 0)
       continue;
     one_line(name);
-    if (strncmp(name, "dmcrypt_write", 13) != 0 &&
-        (strncmp(name, "kworker/", 8) != 0 || !strstr(name, "kcryptd")))
+    if (!is_io_thread(name))
       continue;
     if (out_used - start > THREAD_BYTES) {
       put("thread more: not shown\n");
@@ -329,6 +380,10 @@ static void put_crypt_threads(void) {
     }
     read_once(entry->d_name, "status", text, sizeof(text));
     const char *state = strstr(text, "\nState:\t");
+    if (state && state[8] == 'I') {
+      idle++;
+      continue;
+    }
     put("thread %s: state=%c wait=", name, state ? state[8] : '?');
     // One line per thread, innermost function first and without addresses.
     int frames = 0;
@@ -340,6 +395,7 @@ static void put_crypt_threads(void) {
       }
     put("%s\n", frames ? "" : "-");
   }
+  put("threads: idle=%d\n", idle);
 }
 
 static void put_sample(const char *event, double began, double now) {
@@ -353,6 +409,8 @@ static void put_sample(const char *event, double began, double now) {
         device->outstanding ? now - device->since : 0.0, device->inflight_text,
         device->stat_text);
   }
+  put("flushes: no_progress=%.1fs completed=%llu\n",
+      flushes.outstanding ? now - flushes.since : 0.0, flushes.progress);
   if (source_read(&pressure, text, sizeof(text)) > 0)
     put("pressure/io:\n%s", text);
   if (source_read(&memory_pressure, text, sizeof(text)) > 0)
@@ -368,7 +426,7 @@ static void put_sample(const char *event, double began, double now) {
     if (task->outstanding && source_read(&task->stack, text, sizeof(text)) > 0)
       put("%.4096s", text);
   }
-  put_crypt_threads();
+  put_io_threads();
   flush_out();
   if (capture_bytes < DETAIL_BYTES)
     put_lists(now);
@@ -408,11 +466,14 @@ static void end_capture(void) {
   rename(partial_path, final_path);
 }
 
-static void add_device(const char *name) {
+static void add_device(const char *name, bool stacked) {
   if (device_count == MAX_DEVICES)
     return;
   struct tracker *device = &devices[device_count++];
-  snprintf(device->name, sizeof(device->name), "%s", name);
+  const char *partition = strchr(name, '/');
+  snprintf(device->name, sizeof(device->name), "%s",
+           partition ? partition + 1 : name);
+  device->stacked = stacked;
   source_open(&device->stat, "%s/block/%s/stat", sys_root, name);
   source_open(&device->inflight, "%s/block/%s/inflight", sys_root, name);
 }
@@ -425,8 +486,14 @@ static void find_dm_devices(void) {
   glob(pattern, 0, NULL, &found);
   for (size_t i = 0; i < found.gl_pathc; i++) {
     char *name = found.gl_pathv[i] + strlen(sys_root) + strlen("/block/");
+    const char *slave = strrchr(name, '/') + 1;
+    if (strcmp(slave, disk) != 0) {
+      char partition[128];
+      snprintf(partition, sizeof(partition), "%s/%s", disk, slave);
+      add_device(partition, false);
+    }
     *strchr(name, '/') = '\0';
-    add_device(name);
+    add_device(name, true);
   }
   globfree(&found);
 }
@@ -498,7 +565,7 @@ int main(void) {
     return 2;
   }
 
-  add_device(disk);
+  add_device(disk, false);
   if (devices[0].stat.fd < 0) {
     fprintf(stderr, "stall-sampler: no block device %s\n", disk);
     return 1;
@@ -510,6 +577,9 @@ int main(void) {
   source_open(&cpu_pressure, "%s/pressure/cpu", proc_root);
   source_open(&meminfo, "%s/meminfo", proc_root);
   processes = opendir(proc_root);
+  snprintf(queue_control.path, sizeof(queue_control.path),
+           "%s/kernel/debug/block/%s/state", sys_root, disk);
+  queue_control.fd = open(queue_control.path, O_WRONLY | O_CLOEXEC);
   find_lists("requeue_list", "requests", false);
   find_lists("hctx*/dispatch", "requests", false);
   // With no IO scheduler, requests wait here before reaching `dispatch`.
@@ -531,8 +601,8 @@ int main(void) {
           device_count, task_count, list_count, memory_locked, io_flusher);
 
   const struct timespec tick = {tick_ms / 1000, tick_ms % 1000 * 1000000};
-  double began = 0;
-  unsigned ticks = 0;
+  double began = 0, stall_began = 0;
+  unsigned ticks = 0, stall_ticks = 0;
   bool was_stalled = false;
   while (!stopping) {
     double now = now_monotonic();
@@ -545,6 +615,8 @@ int main(void) {
       poll_task(&tasks[i], now);
       is_stalled |= stalled(&tasks[i], now);
     }
+    poll_flushes(now);
+    is_stalled |= stalled(&flushes, now);
 
     if (capture < 0) {
       if (is_stalled && !was_stalled) {
@@ -562,6 +634,16 @@ int main(void) {
       } else if (due && capture_bytes < FILE_BYTES) {
         put_sample("sample", began, now);
       }
+    }
+    // After the sample, so that the capture shows the queue as it was. A stall
+    // with no room for a capture is kicked as well.
+    if (is_stalled && !was_stalled) {
+      stall_ticks = 0;
+      stall_began = now;
+    } else if (is_stalled) {
+      stall_ticks++;
+      if (stall_ticks % SLOW_EVERY == KICK_AFTER)
+        kick_queue(stall_ticks / SLOW_EVERY, stall_began, now);
     }
     was_stalled = is_stalled;
     nanosleep(&tick, NULL);

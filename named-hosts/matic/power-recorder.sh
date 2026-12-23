@@ -87,8 +87,9 @@ slept() {
 
 # Captures hold kernel addresses and stay readable by root only, so their
 # conclusion goes in the samples: the most requests seen at once with the SSD
-# (in_flight) and in each kernel list, the least free memory, and where the
-# encryption threads waited most often, innermost function first.
+# (in_flight) and in each kernel list, the least free memory, where the kernel's
+# disk threads waited most often, innermost function first, and how long after
+# the last nudge to the queue the disk recovered.
 summarize_stall() {
   awk '
     function finish(place) {
@@ -116,7 +117,8 @@ summarize_stall() {
     }
     /^thread .* state=/ {
       kind = $2
-      if (match(kind, /kcryptd(_io)?/)) kind = substr(kind, RSTART, RLENGTH)
+      if (match(kind, /kcryptd(_io)?|kblockd|kdmflush/)) kind = substr(kind, RSTART, RLENGTH)
+      else if (kind ~ /^kworker/) kind = "highpri"
       else sub(/[\/:].*/, "", kind)
       n = split(substr($4, 6), part, "<")
       wait = part[1]
@@ -126,6 +128,12 @@ summarize_stall() {
         often[kind] = waits[kind, wait]
         usual[kind] = wait
       }
+    }
+    /^queue: / {
+      nudges++
+      nudge = $2
+      nudged = seconds
+      if ($0 !~ / sent$/) nudge = nudge "(failed)"
     }
     /^[^ ]+: shown=/ { truncated = " truncated" }
     /timed out on the queue lock/ { locked = " queue_locked" }
@@ -137,6 +145,7 @@ summarize_stall() {
       for (d in idle) { name = d; sub(/:$/, "", name); printf " %s.no_progress=%.0fs", name, idle[d] }
       if (free != "") printf " mem_free=%dM mem_stall=%.0f%%", free / 1024, pressure
       for (kind in usual) printf " %s=%s*%d", kind, usual[kind], often[kind]
+      if (nudges) printf " nudges=%d last_nudge=%s,%.0fs_before_recovery", nudges, nudge, seconds - nudged
       print truncated locked
     }' "$1"
 }
