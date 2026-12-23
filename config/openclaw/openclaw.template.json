@@ -221,10 +221,13 @@
     "ownership": "explicit",
     "defaults": {
       "model": {
-        "primary": "openai/gpt-6-luna",
+        "primary": "cliproxy/gpt-6-luna",
         "fallbacks": [
           "cliproxy/deepseek-v4.1-flash-1017",
-          "cliproxy/free"
+          "cliproxy/free",
+          "cliproxy/claude-haiku-5-5",
+          "cliproxy/gpt-6.2-sol",
+          "cliproxy/claude-sonnet-5-6"
         ]
       },
       "workspace": "__HOME__/.openclaw/workspace",

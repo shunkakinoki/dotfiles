@@ -87,8 +87,8 @@ When run bash -c "jq -e '.agents.ownership == \"explicit\" and (.agents | has(\"
 The status should be success
 End
 
-It 'prefers OpenAI Codex Luna over the DeepSeek fallback'
-When run bash -c "jq -e '.agents.defaults.model.primary == \"openai/__GPT_LUNA__\" and .agents.defaults.model.fallbacks == [\"cliproxy/__DEEPSEEK_FLASH__\", \"cliproxy/free\"]' '$PWD/config/openclaw/openclaw.tpl.json' >/dev/null"
+It 'prefers CLIProxy Luna with a multi-hop vendor-diverse fallback chain'
+When run bash -c "jq -e '.agents.defaults.model.primary == \"cliproxy/__GPT_LUNA__\" and .agents.defaults.model.fallbacks == [\"cliproxy/__DEEPSEEK_FLASH__\", \"cliproxy/free\", \"cliproxy/__CLAUDE_HAIKU__\", \"cliproxy/__GPT_SOL__\", \"cliproxy/__CLAUDE_SONNET__\"]' '$PWD/config/openclaw/openclaw.tpl.json' >/dev/null"
 The status should be success
 End
 
