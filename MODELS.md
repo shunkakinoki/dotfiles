@@ -309,7 +309,7 @@ Rules:
 | --- | --- | --- | --- |
 | OpenCode | `shunkakinoki/openai-gpt-oss-120b` | Surplus bulk chain (no `free`, `glm-4.7-flash`, or `nvidia-nemotron-3-nano-30b-a3b`), `shunkakinoki/` prefix | [opencode-fallback.tpl.jsonc](config/opencode/opencode-fallback.tpl.jsonc) |
 | Pi | `cliproxyapi/free` (`defaultModel`) | Surplus bulk chain (no `free`, `glm-4.7-flash`, or `nvidia-nemotron-3-nano-30b-a3b`), `cliproxyapi/` prefix | [fallback.tpl.json](config/pi/fallback.tpl.json) |
-| OpenClaw | `cliproxy/deepseek-v4.1-flash-1017` | shared chain, `cliproxy/` prefix | [openclaw.tpl.json](config/openclaw/openclaw.tpl.json) |
+| OpenClaw | `cliproxy/gpt-6-luna` | `deepseek-v4.1-flash-1017` -> `free` -> `claude-haiku-5-5` -> `gpt-6.2-sol` -> `claude-sonnet-5-6`, `cliproxy/` prefix | [openclaw.tpl.json](config/openclaw/openclaw.tpl.json) |
 | Hermes | `cliproxy/deepseek-v4.1-flash-1017` | `free` -> `gpt-6-luna` -> `glm-5.3` -> `qwen3.6-27b` -> `claude-haiku-5-5` -> `gpt-6.2-sol` -> `gpt-5.6-luna` -> `claude-sonnet-5-6` via `fallback_providers` | [config.tpl.yaml](config/hermes/config.tpl.yaml) |
 | OMP | `cliproxyapi/deepseek-v4.1-flash-1017` | shared chain, `cliproxyapi/` prefix | [config.tpl.yml](config/omp/config.tpl.yml) |
 
