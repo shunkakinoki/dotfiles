@@ -1114,9 +1114,9 @@ let
             "%h/dotfiles/.env"
             "%h/.config/cliproxyapi/removed-models"
           ];
-        assert lib.hasInfix "try-reload-or-restart cliproxyapi.service" (
+        assert
           toString cfg.systemd.user.services.cliproxyapi-env-reload.Service.ExecStart
-        );
+          == "/usr/bin/systemctl --user try-reload-or-restart cliproxyapi.service";
         assert !(lib.hasInfix "--slice=orchestration.slice" cfg.programs.fish.shellInit);
         assert lib.length tailscaleServeRoutes.kyber == 2;
         assert

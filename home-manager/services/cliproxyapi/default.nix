@@ -420,7 +420,9 @@ in
 
     # try-reload-or-restart only acts on a running unit, and cliproxyapi defines
     # ExecReload, so this re-renders config.yaml and the server hot-reloads it
-    # without dropping in-flight requests.
+    # without dropping in-flight requests. It needs the host's own systemctl,
+    # which falls back to the session bus when the manager's private socket
+    # refuses connections. The Nix build exits instead, and new keys never load.
     systemd.user.services.cliproxyapi-env-reload = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
       Unit = {
         Description = "Re-render and hot-reload CLIProxyAPI after a render input changes";
@@ -428,7 +430,7 @@ in
       };
       Service = {
         Type = "oneshot";
-        ExecStart = "${pkgs.systemd}/bin/systemctl --user try-reload-or-restart cliproxyapi.service";
+        ExecStart = "${config.systemd.user.systemctlPath} --user try-reload-or-restart cliproxyapi.service";
         UMask = "0077";
         NoNewPrivileges = true;
         LimitCORE = 0;
