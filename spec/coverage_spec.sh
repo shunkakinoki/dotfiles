@@ -743,6 +743,7 @@ config/opencode/service-env.sh
 config/shared/hooks/block-gh-settings.sh
 config/shared/hooks/block-git-push.sh
 config/shared/hooks/block-git-identity.sh
+config/shared/hooks/checkout-guard.sh
 config/shared/hooks/dcg-guard.sh
 config/shared/hooks/git-ai-checkpoint.sh
 config/shared/hooks/traces-agent-hook.sh
