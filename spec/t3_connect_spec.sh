@@ -431,6 +431,67 @@ mock_service_cli_project
 When run bash "$SCRIPT"
 The status should be failure
 The stderr should include 'network unavailable'
+The value "$(grep -c 'project add' "$MOCK_LOG")" should equal 1
+End
+
+# Fails the first MOCK_UPDATING_FAILURES registrations with an update in
+# progress, then answers with MOCK_PROJECT_ERROR or succeeds.
+mock_service_cli_updating() {
+  cat >"$MOCK_BIN/service-cli" <<'MOCK'
+#!/usr/bin/env bash
+printf '%s\n' "$0 $*" >>"$MOCK_LOG"
+[ "$1 $2" = 'project add' ] || exit 0
+if [ "$(grep -c 'project add' "$MOCK_LOG")" -le "${MOCK_UPDATING_FAILURES:-1}" ]; then
+  echo 'BootServiceUpdatingError: The background service is updating.' >&2
+  exit 1
+fi
+[ -z "${MOCK_PROJECT_ERROR:-}" ] && exit 0
+printf '%s\n' "$MOCK_PROJECT_ERROR" >&2
+exit 1
+MOCK
+}
+
+It 'waits for readiness and retries once when T3 is updating itself'
+rm -rf "$T3_CONNECT_WORKER_PROJECT"
+mock_service_cli_updating
+retry_after_ready() {
+  bash "$SCRIPT" || return
+  grep -oE 'check-service|project add' "$MOCK_LOG"
+}
+When call retry_after_ready
+The status should be success
+The output should equal "$(printf 'check-service\nproject add\ncheck-service\nproject add')"
+The stderr should include 'BootServiceUpdatingError'
+End
+
+It 'accepts an already-registered project after the update'
+export MOCK_PROJECT_ERROR='ProjectAlreadyExistsError: An active project already exists.'
+mock_service_cli_updating
+When run bash "$SCRIPT"
+The status should be success
+The stderr should include 'BootServiceUpdatingError'
+End
+
+It 'fails when T3 is still updating after the retry'
+export MOCK_UPDATING_FAILURES=99
+mock_service_cli_updating
+When run bash "$SCRIPT"
+The status should be failure
+The stderr should include 'BootServiceUpdatingError'
+The value "$(grep -c 'project add' "$MOCK_LOG")" should equal 2
+End
+
+It 'does not retry when readiness fails after an update error'
+mock_service_cli_updating
+cat >"$MOCK_BIN/node" <<'MOCK'
+#!/usr/bin/env bash
+printf '%s\n' "$0 $*" >>"$MOCK_LOG"
+[ "$(grep -c check-service "$MOCK_LOG")" -lt 2 ] || exit 37
+MOCK
+When run bash "$SCRIPT"
+The status should equal 37
+The stderr should include 'BootServiceUpdatingError'
+The value "$(grep -c 'project add' "$MOCK_LOG")" should equal 1
 End
 End
 
