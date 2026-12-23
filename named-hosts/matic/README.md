@@ -79,7 +79,8 @@ sudo sh -c 'ls /var/log/power-recorder/stall-*.log'
 ```
 
 Each saved capture also adds a line to `samples-*.log`, which needs no root. It
-gives the freeze's length and the most requests seen at once in each place:
+gives the freeze's length, the most requests seen at once in each place, the
+least free memory, and where the encryption threads waited most often:
 
 ```bash
 grep -h event=stall-capture /var/log/power-recorder/samples-*.log
@@ -98,7 +99,7 @@ the NVMe driver has started. Flush commands appear in neither, only in `busy`.
 | `busy` lists it with `.state=in_flight` | Started by the driver: in the SSD, or its completion was lost |
 | Listed in `requeue_list`, `dispatch` or `*_rq_list` | Kernel block layer, waiting to be dispatched |
 | `stat` field 9 above 0, but no list shows a request | Block layer: a flush still waiting to be issued is on a list debugfs does not show |
-| `dm-*` in flight, `nvme0n1` all zero | Encryption layer, above the disk |
+| `dm-*` in flight, `nvme0n1` all zero | Encryption layer, above the disk; the `thread` lines show what its threads wait for |
 
 The host has no disk swap, so hibernate and hybrid sleep are unavailable: the
 lid suspends on battery, and a nearly empty battery shuts the host down.

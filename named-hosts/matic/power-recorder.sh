@@ -87,7 +87,8 @@ slept() {
 
 # Captures hold kernel addresses and stay readable by root only, so their
 # conclusion goes in the samples: the most requests seen at once with the SSD
-# (in_flight), and in each kernel list.
+# (in_flight) and in each kernel list, the least free memory, and where the
+# encryption threads waited most often, innermost function first.
 summarize_stall() {
   awk '
     function finish(place) {
@@ -107,6 +108,25 @@ summarize_stall() {
       else if (place ~ /_rq_list$/) place = "rq_list"
       now[place]++
     }
+    /^MemFree:/ { if (free == "" || $2 < free) free = $2 }
+    /^pressure\// { resource = $1 }
+    /^full avg10=/ && resource == "pressure/memory:" {
+      sub(/^avg10=/, "", $2)
+      if ($2 + 0 > pressure) pressure = $2 + 0
+    }
+    /^thread .* state=/ {
+      kind = $2
+      if (match(kind, /kcryptd(_io)?/)) kind = substr(kind, RSTART, RLENGTH)
+      else sub(/[\/:].*/, "", kind)
+      n = split(substr($4, 6), part, "<")
+      wait = part[1]
+      for (i = 2; i <= n && i <= 4; i++) wait = wait "<" part[i]
+      wait = substr($3, 7) ":" wait
+      if (++waits[kind, wait] > often[kind]) {
+        often[kind] = waits[kind, wait]
+        usual[kind] = wait
+      }
+    }
     /^[^ ]+: shown=/ { truncated = " truncated" }
     /timed out on the queue lock/ { locked = " queue_locked" }
     END {
@@ -115,6 +135,8 @@ summarize_stall() {
       n = split("in_flight busy_other requeue_list dispatch rq_list", order, " ")
       for (i = 1; i <= n; i++) printf " %s=%d", order[i], most[order[i]]
       for (d in idle) { name = d; sub(/:$/, "", name); printf " %s.no_progress=%.0fs", name, idle[d] }
+      if (free != "") printf " mem_free=%dM mem_stall=%.0f%%", free / 1024, pressure
+      for (kind in usual) printf " %s=%s*%d", kind, usual[kind], often[kind]
       print truncated locked
     }' "$1"
 }
