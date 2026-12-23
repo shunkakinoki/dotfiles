@@ -24,11 +24,16 @@ bun_cache_max_age_days="${DISK_CLEANUP_BUN_CACHE_MAX_AGE_DAYS:-7}"
 turbo_cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/turbo"
 status=0
 
+# pgrep reads its pattern as a regex, so path characters like . and + must be literal.
+has_live_argv() {
+  pgrep -f -- "$(printf '%s' "$1" | sed 's/[][\.*^$+?(){}|]/\\&/g')" >/dev/null 2>&1
+}
+
 # macOS has no /proc; a process can use a tree without naming it in argv.
 # Refresh it per entry: a process may enter a tree during a long cleanup pass.
 
 has_live_cwd() {
-  local entry="$1" cwd process_cwds
+  local entry="$1" physical="$2" cwd process_cwds
   if [ "$platform" = Darwin ]; then
     # An unreadable inventory cannot authorize deletion.
     if ! process_cwds=$(lsof -nP -a -d cwd -Fn 2>/dev/null); then
@@ -37,12 +42,12 @@ has_live_cwd() {
     fi
     while IFS= read -r cwd; do
       case "$cwd" in
-      "n$entry" | "n$entry/"*) return 0 ;;
+      "n$entry" | "n$entry/"* | "n$physical" | "n$physical/"*) return 0 ;;
       esac
     done <<<"$process_cwds"
     return 1
   fi
-  [ -n "$(find /proc -mindepth 2 -maxdepth 2 -name cwd \( -lname "$entry" -o -lname "$entry/*" \) -print -quit 2>/dev/null)" ]
+  [ -n "$(find /proc -mindepth 2 -maxdepth 2 -name cwd \( -lname "$physical" -o -lname "$physical/*" \) -print -quit 2>/dev/null)" ]
 }
 
 # Heavy dependency, build-cache, and VCS object trees can hold hundreds of
@@ -106,17 +111,23 @@ is_ci_run_state() {
 }
 
 prune_stale_entries() {
-  local dir="$1" name="${2:-*}" minutes="${3:-$((age_days * 1440))}" mode="${4:-}" entry recent base common
+  local dir="$1" name="${2:-*}" minutes="${3:-$((age_days * 1440))}" mode="${4:-}" entry recent base common physical_dir physical
   [ -d "$dir" ] || return 0
+  # Liveness cannot be checked without the path the kernel reports.
+  if ! physical_dir=$(CDPATH='' cd -P -- "$dir" 2>/dev/null && pwd -P); then
+    status=1
+    return 0
+  fi
   while IFS= read -r -d '' entry; do
     if [ "$mode" = ci-run ]; then is_ci_run_state "$entry" || continue; fi
+    # Only the parent is resolved: an entry that is a symlink stands for itself.
+    physical="${physical_dir%/}/${entry##*/}"
     # A long-lived npx server lazily requires files from its cache directory.
-    # pgrep reads its pattern as a regex, so path characters like . and + must be literal.
-    if pgrep -f -- "$(printf '%s' "$entry" | sed 's/[][\.*^$+?(){}|]/\\&/g')" >/dev/null 2>&1; then
+    if has_live_argv "$entry" || has_live_argv "$physical"; then
       continue
     fi
     # A build can run inside a tree without naming it on its command line.
-    if has_live_cwd "$entry"; then
+    if has_live_cwd "$entry" "$physical"; then
       continue
     fi
     # Unpushed worktrees are never removed; skip walking their trees entirely.
@@ -125,7 +136,7 @@ prune_stale_entries() {
     fi
     # Temporary CI trees may still hold uncommitted or unpublished work. Keep
     # Git-owned entries unless their contents and remote custody are clean.
-    if [ "$mode" = custody ]; then git_tree_is_safe_to_remove "$entry" || continue; fi
+    case "$mode" in custody | ci-run) git_tree_is_safe_to_remove "$entry" || continue ;; esac
     # A tool can keep writing inside a directory whose own mtime stays old.
     # A scan that fails partway cannot prove the tree is idle, so keep it.
     if [ -d "$entry" ] && [ ! -L "$entry" ]; then
@@ -146,7 +157,7 @@ prune_stale_entries() {
       [ -n "$(git -C "$entry" branch -r --contains HEAD 2>/dev/null)" ] || continue
       common=$(git -C "$entry" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || continue
     fi
-    if [ "$mode" = custody ]; then git_tree_is_safe_to_remove "$entry" || continue; fi
+    case "$mode" in custody | ci-run) git_tree_is_safe_to_remove "$entry" || continue ;; esac
     rm -rf -- "$entry" || status=1
     # The main repository keeps the branch checked out until its stale worktree is pruned.
     # A standalone clone took its git directory with it, so there is nothing to prune.

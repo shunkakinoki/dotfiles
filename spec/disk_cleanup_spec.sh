@@ -9,6 +9,8 @@ setup() {
   CLEANUP_ROOT="$(mktemp -d)"
   export HOME="$CLEANUP_ROOT/home"
   export TMPDIR="$CLEANUP_ROOT/tmp" DISK_CLEANUP_VAR_TMP="$CLEANUP_ROOT/var"
+  # Detached maintenance after a commit would race with backdating the tree.
+  export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false
   unset npm_config_cache BUN_INSTALL_CACHE_DIR XDG_CONFIG_HOME XDG_CACHE_HOME DISK_CLEANUP_BUN_CACHE_CAP_MB DISK_CLEANUP_BUN_CACHE_MAX_AGE_DAYS
   mkdir -p "$HOME/.npm/_npx/stale" "$HOME/.npm/_npx/fresh" "$HOME/.bun/install/cache/stale@1.0.0" "$TMPDIR/opencode/stale-tmp" "$DISK_CLEANUP_VAR_TMP/opencode/stale-var" "$HOME/.cache/turbo/stale" "$HOME/.cache/turbo/fresh" "$TMPDIR/turbo-cache-old" "$TMPDIR/turbo-cache-fresh" "$TMPDIR/ci-remote-base-debt-probe-old" "$TMPDIR/ci-remote-base-debt-probe-fresh" "$DISK_CLEANUP_VAR_TMP/turbo-cache-old" "$DISK_CLEANUP_VAR_TMP/turbo-cache-fresh" "$DISK_CLEANUP_VAR_TMP/ci-remote-base-debt-probe-old" "$DISK_CLEANUP_VAR_TMP/ci-remote-base-debt-probe-fresh"
   touch -t 202001010000 "$HOME/.npm/_npx/stale" "$HOME/.bun/install/cache/stale@1.0.0" "$TMPDIR/opencode/stale-tmp" "$DISK_CLEANUP_VAR_TMP/opencode/stale-var"
@@ -20,6 +22,11 @@ EOF
 }
 
 cleanup() {
+  local pid
+  if [ -f "$CLEANUP_ROOT/holder.pid" ]; then
+    read -r pid <"$CLEANUP_ROOT/holder.pid"
+    kill "$pid" 2>/dev/null
+  fi
   mock_bin_cleanup
   rm -rf "$CLEANUP_ROOT"
 }
@@ -216,6 +223,20 @@ The output should not include 'ci-ship-reference-old'
 The output should not include 'merged-tree-old'
 End
 
+seed_stale_ci_runs() {
+  local run
+  for run in "$@"; do
+    mkdir -p "$TMPDIR/tmp.$run"
+    touch "$TMPDIR/tmp.$run/candidate.patch" "$TMPDIR/tmp.$run/main.patch"
+    find "$TMPDIR/tmp.$run" -exec touch -h -t 202001010000 {} +
+  done
+}
+
+prune_ci_runs() {
+  DISK_CLEANUP_CI_RUN_HOURS=3 bash "$SCRIPT" >/dev/null || return
+  find "$TMPDIR/" -mindepth 1 -maxdepth 1 -name 'tmp.*' -exec basename {} \; | LC_ALL=C sort | paste -sd ' ' -
+}
+
 seed_ci_run_state() {
   local old=202001010000 run two_hours_ago
   two_hours_ago=$(date -d '2 hours ago' +%Y%m%d%H%M 2>/dev/null || date -v-2H +%Y%m%d%H%M)
@@ -230,14 +251,77 @@ seed_ci_run_state() {
   touch -t "$two_hours_ago" "$TMPDIR/tmp.recentRun1"
   touch "$TMPDIR/tmp.busyRun001/tmp/live"
   touch -t "$old" "$TMPDIR/tmp.busyRun001/tmp" "$TMPDIR/tmp.busyRun001"
-  bash "$SCRIPT" >/dev/null
-  find "$TMPDIR" -mindepth 1 -maxdepth 1 -name 'tmp.*' -exec basename {} \; | LC_ALL=C sort | paste -sd ' ' -
+  prune_ci_runs
 }
 
 It 'prunes abandoned CI run state and keeps active runs and unrelated mktemp directories'
 When call seed_ci_run_state
 The status should be success
 The output should equal 'tmp.busyRun001 tmp.patchOnly1 tmp.recentRun1 tmp.unrelated1'
+End
+
+seed_ci_run_checkouts() {
+  local run repo
+  git init -q --bare "$CLEANUP_ROOT/origin.git"
+  for run in dirtyRun01 unpushed01 pushedRun1; do
+    repo="$TMPDIR/tmp.$run"
+    git init -q "$repo"
+    printf 'candidate.patch\nmain.patch\n' >"$repo/.git/info/exclude"
+    git -C "$repo" -c commit.gpgSign=false -c user.name=t -c user.email=t@t commit -q --allow-empty -m "$run"
+    git -C "$repo" remote add origin "$CLEANUP_ROOT/origin.git"
+    [ "$run" = unpushed01 ] || git -C "$repo" push -q origin "HEAD:refs/heads/$run"
+  done
+  touch "$TMPDIR/tmp.dirtyRun01/uncommitted"
+  seed_stale_ci_runs dirtyRun01 unpushed01 pushedRun1 plainRun01
+  prune_ci_runs
+}
+
+It 'keeps CI run checkouts with uncommitted or unpushed work'
+When call seed_ci_run_checkouts
+The status should be success
+The output should equal 'tmp.dirtyRun01 tmp.unpushed01'
+End
+
+# The holder signals readiness itself, once its working directory is in place.
+hold_cwd() {
+  local ready="$CLEANUP_ROOT/ready" tries=0
+  (cd "$1" && exec python3 -c 'import sys, time
+open(sys.argv[1], "w").close()
+time.sleep(900)' "$ready") >/dev/null 2>&1 &
+  echo "$!" >"$CLEANUP_ROOT/holder.pid"
+  while [ ! -e "$ready" ]; do
+    tries=$((tries + 1))
+    [ "$tries" -le 100 ] || return 1
+    sleep 0.1
+  done
+}
+
+seed_symlinked_tmpdir() {
+  mv "$TMPDIR" "$CLEANUP_ROOT/real-tmp"
+  ln -s "$CLEANUP_ROOT/real-tmp" "$TMPDIR"
+  mkdir -p "$CLEANUP_ROOT/outside"
+  touch "$CLEANUP_ROOT/outside/candidate.patch" "$CLEANUP_ROOT/outside/main.patch"
+  ln -s "$CLEANUP_ROOT/outside" "$TMPDIR/tmp.linkEntry1"
+  touch -h -t 202001010000 "$TMPDIR/tmp.linkEntry1"
+  seed_stale_ci_runs cwdRun0001 realArgv01 aliasArgv1 plainRun01
+  cat >"$MOCK_BIN/pgrep" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in
+*/real-tmp/tmp\\.realArgv01 | */tmp/tmp\\.aliasArgv1) exit 0 ;;
+esac
+exit 1
+EOF
+  hold_cwd "$TMPDIR/tmp.cwdRun0001" || return
+  # As on macOS; without the slash, find does not descend into a symlink.
+  export TMPDIR="$TMPDIR/"
+  prune_ci_runs
+}
+
+It 'keeps live CI runs when TMPDIR is a symlink'
+When call seed_symlinked_tmpdir
+The status should be success
+The output should equal 'tmp.aliasArgv1 tmp.cwdRun0001 tmp.linkEntry1 tmp.realArgv01'
+The path "$CLEANUP_ROOT/outside/main.patch" should be exist
 End
 
 seed_worktrees() {

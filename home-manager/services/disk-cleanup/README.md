@@ -39,9 +39,10 @@ CI remote-base-debt probe directories use the one-hour scratch window.
 Abandoned CI run state (`tmp.*` directories holding both `candidate.patch` and
 `main.patch`, or renamed to `tmp.*.reaping.*`) goes after three idle hours;
 other `mktemp` directories are kept. The cleaner
-checks process arguments and working directories, preserves dirty or unpushed
-worktrees and local environment files, and leaves Herdr worktree retirement to
-its owner.
+checks process arguments and working directories against both the configured
+and the symlink-resolved path, preserves dirty or unpushed worktrees and local
+environment files, and leaves Herdr worktree retirement to its owner. It does
+not detect a process that references a directory only through its environment.
 macOS refreshes its `lsof` working-directory inventory before every candidate
 and keeps a candidate when that inventory is unavailable.
 
