@@ -237,6 +237,11 @@
             "type": "command"
           },
           {
+            "command": "$HOME/dotfiles/config/shared/hooks/checkout-guard.sh",
+            "timeout": 5,
+            "type": "command"
+          },
+          {
             "command": "$HOME/dotfiles/config/shared/hooks/block-git-push.sh",
             "timeout": 5,
             "type": "command"

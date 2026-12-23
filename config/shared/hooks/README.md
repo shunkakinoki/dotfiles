@@ -21,6 +21,8 @@ The settings hook blocks repository control-plane mutations through settings-ori
 
 The identity hook blocks `git config` writes, unsets, and edits of `user.name` or `user.email` at every scope. Home Manager exports `GIT_AUTHOR_*`/`GIT_COMMITTER_*`, which outrank every `user.*` setting, so a shell that carries them keeps the operator identity; the hook still stops writes that would misattribute commits from processes without them. Reads and per-command `GIT_AUTHOR_*`/`GIT_COMMITTER_*` overrides remain available; `git -c user.name=...` no longer changes the identity.
 
+The checkout hook, `checkout-guard.sh`, blocks a recursive `rm` of a canonical checkout under `~/ghq`, of `~/dotfiles`, of a directory that holds one, or of its `.git` history. It follows `cd` across the command line and resolves symlinks and globs, so a relative `rm -rf repo` is judged by the directory it would run in. Build output, linked worktrees, and clones elsewhere stay deletable. `security.sh` runs it for every client that uses that hook; Claude Code registers it directly. It reads command text only: deletes made from inside a script or another language are outside its reach.
+
 ## Herdr worker starts
 
 The shared security hook admits local `herdr agent start` commands only after
