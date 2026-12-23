@@ -1496,6 +1496,29 @@
             "maxTokensField": "max_tokens",
             "promptCacheKeyMode": "enabled"
           }
+        },
+        {
+          "id": "deepseek-v4.1-flash-1017",
+          "name": "Deepseek V4.1 Flash 1017",
+          "api": "openai-completions",
+          "reasoning": false,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.15,
+            "output": 0.7,
+            "cacheRead": 0.005,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 8192,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
         }
       ]
     },

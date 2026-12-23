@@ -801,6 +801,46 @@ openai-compatibility:
         alias: "__MISTRAL_5_NANO__"
       - name: "__MISTRAL_5_FLASH__"
         alias: "__MISTRAL_5_FLASH__"
+      - name: "__GPT_LUNA__"
+        alias: "__GPT_LUNA__"
+      - name: "__GPT_5_6_LUNA__"
+        alias: "__GPT_5_6_LUNA__"
+      - name: "__DEEPSEEK_FLASH__"
+        alias: "__DEEPSEEK_FLASH__"
+      - name: "glm-5.3-flash"
+        alias: "glm-5.3-flash"
+      - name: "__GEMINI_3_6_FLASH__"
+        alias: "__GEMINI_3_6_FLASH__"
+      - name: "__GEMINI_3_5_FLASH_LITE__"
+        alias: "__GEMINI_3_5_FLASH_LITE__"
+      - name: "__GEMINI_FLASH_LITE__"
+        alias: "__GEMINI_FLASH_LITE__"
+      - name: "__GEMINI_FLASH_PREVIEW__"
+        alias: "__GEMINI_FLASH_PREVIEW__"
+      - name: "__GLM_5_3__"
+        alias: "__GLM_5_3__"
+      - name: "__KIMI_K2_5__"
+        alias: "__KIMI_K2_5__"
+      - name: "__KIMI_K2_THINKING__"
+        alias: "__KIMI_K2_THINKING__"
+      - name: "__GLM_5_4__"
+        alias: "__GLM_5_4__"
+      - name: "__GLM_4_5_AIR__"
+        alias: "__GLM_4_5_AIR__"
+      - name: "__DEEPSEEK_V3_1__"
+        alias: "__DEEPSEEK_V3_1__"
+      - name: "__QWEN3_CODER__"
+        alias: "__QWEN3_CODER__"
+      - name: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
+        alias: "__QWEN3_CODER_30B_A3B_INSTRUCT__"
+      - name: "__DEVSTRAL_2_123B__"
+        alias: "__DEVSTRAL_2_123B__"
+      - name: "__MAGISTRAL_SMALL__"
+        alias: "__MAGISTRAL_SMALL__"
+      - name: "__MINISTRAL_14B__"
+        alias: "__MINISTRAL_14B__"
+      - name: "__GLM_5__"
+        alias: "__GLM_5__"
   # Dry/thin /min99 bulk pool: cool down per-(auth, model) for 60s on 503
   # minimum_discount_supply_cooldown/no_healthy_sellers so thin models do not
   # storm, while keeping transient 404 supply errors and generic 503 as
@@ -1305,8 +1345,7 @@ openai-compatibility:
   # Cross-model /min99 fallback strictly below same-model step-down (<= 295).
   # Disabled while live /min99 sellers for qwen3-235b-a22b-2507 are dry so
   # failed bulk requests do not amplify 503 RPM against the shared Surplus
-  # account rate limit. gpt-6-luna is excluded from all Surplus bulk tiers and
-  # served exclusively via Codex OAuth.
+  # account rate limit.
   - name: "surplus-bulk-fallback"
     priority: 295
     disabled: true
@@ -3186,7 +3225,13 @@ payload:
           protocol: "openai"
         - name: "__GEMINI_3_5_FLASH_LITE__"
           protocol: "openai"
+        - name: "__GPT_LUNA__"
+          protocol: "openai"
         - name: "__GPT_5_6_LUNA__"
+          protocol: "openai"
+        - name: "__DEEPSEEK_FLASH__"
+          protocol: "openai"
+        - name: "glm-5.3-flash"
           protocol: "openai"
         - name: "__GPT_OSS_20B__"
           protocol: "openai"

@@ -110,7 +110,7 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
    `<= $1.00 / 1B` agent-blended and `<= $1.50 / 1B` `0%`-cache (`98/2`).
    Cross-model fallbacks run strictly below same-model step-down (`<= 295`).
 2. Keep native Claude, Grok, and flagship GPT models out of the bulk catalog.
-   `gpt-6-luna` is served only via Codex OAuth.
+   Trusted Surplus bulk tiers (`surplus-bulk`, `surplus-bulk-min98`, `surplus-bulk-min97`) also carry plain `<model>` routes for every `surplus-bulk-untrusted*` model (except Boundless-owned `deepseek-v4.1-flash`), including `gpt-6-luna` and `gpt-5.6-luna`, while `untrusted/<model>` stays exclusively on `surplus-bulk-untrusted*`.
 3. Admit each model only on floors where the cost rule holds:
    - **`/min99/v1` within the cap**: `openai-gpt-oss-120b` (`$0.93`),
      `openai-gpt-oss-20b` (`$0.42`), `gemma-4-e2b` (`$0.44`),
