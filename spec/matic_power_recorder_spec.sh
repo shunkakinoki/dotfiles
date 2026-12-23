@@ -152,7 +152,13 @@ sampler_setup() {
   mkdir -p "$TEST_ROOT/run" "$BLOCK/nvme0n1" "$BLOCK/dm-0/slaves/nvme0n1p2" \
     "$DEBUG/hctx0/cpu0" "$TEST_ROOT/proc/77" "$TEST_ROOT/proc/88" "$TEST_ROOT/proc/99"
   crypt_thread 88 dmcrypt_write/252:0 D rq_qos_wait wbt_wait
-  crypt_thread 99 kworker/u97:3-kcryptd-252:0-1 D mempool_alloc crypt_convert
+  crypt_thread 99 kworker/u97:3+kcryptd-252:0-1 D mempool_alloc crypt_convert
+  mkdir -p "$TEST_ROOT/proc/100" "$TEST_ROOT/proc/101" "$BLOCK/nvme0n1/nvme0n1p2"
+  crypt_thread 100 kworker/3:1H+events_highpri R busy_work process_one_work
+  crypt_thread 101 kworker/4:0H-kblockd I worker_thread kthread
+  echo "$STAT_IDLE" >"$BLOCK/nvme0n1/nvme0n1p2/stat"
+  echo '       0        0' >"$BLOCK/nvme0n1/nvme0n1p2/inflight"
+  : >"$DEBUG/state"
   echo "$STAT_IDLE" | tee "$BLOCK/nvme0n1/stat" >"$BLOCK/dm-0/stat"
   echo '       0        0' | tee "$BLOCK/nvme0n1/inflight" >"$BLOCK/dm-0/inflight"
   echo "00000000aaaaaaaa $REQUEST" >"$DEBUG/hctx0/busy"
@@ -238,6 +244,8 @@ The output should include 'thread dmcrypt_write/252:0: state=D wait=rq_qos_wait<
 The output should match pattern '*event=stall-capture * mem_free=512M mem_stall=0% *'
 The output should match pattern '*event=stall-capture * dmcrypt_write=D:rq_qos_wait<wbt_wait[*]*'
 The output should match pattern '*event=stall-capture * kcryptd=D:mempool_alloc<crypt_convert[*]*'
+The output should match pattern '*event=stall-capture * highpri=R:busy_work<process_one_work[*]*'
+The output should include 'threads: idle=1'
 The output should include 'left in RAM: 0'
 End
 
@@ -252,6 +260,41 @@ When call stuck_journal
 The status should be success
 The output should match pattern '*jbd2/dm-0-8: blocked=0.[5-9]s*'
 The output should include 'jbd2_journal_commit_transaction'
+End
+
+# Reads go on completing, so only the flush count shows the wait.
+stuck_flush() {
+  export POWER_RECORDER_IO_STALL_MS=200
+  stall-sampler 2>/dev/null &
+  SAMPLER=$!
+  for i in $(seq 15); do
+    echo "$((100 + i)) ${STAT_IDLE#* }" | tee "$BLOCK/nvme0n1/stat" >"$BLOCK/dm-0/stat"
+    echo "$((100 + i)) ${STAT_STUCK#* }" >"$BLOCK/nvme0n1/nvme0n1p2/stat"
+    sleep 0.1
+  done
+  stop_sampler
+  captured
+  echo "queue: $(cat "$DEBUG/state")"
+}
+It 'captures a flush that waits while reads go on, and nudges the queue'
+When call stuck_flush
+The status should be success
+The output should match pattern '*nvme0n1: no_progress=0.0s*flushes: no_progress=0.[6-9]s completed=7*'
+The output should match pattern '*queue: kick t=+0.[2-4]s sent*'
+The output should include 'queue: kick'
+End
+
+It 'nudges the queue even when there is no room for a capture'
+nudge_without_room() {
+  touch "$TEST_ROOT"/run/stall-{1,2,3,4}.log
+  freeze
+  sampler_for 1.5
+  stop_sampler
+  cat "$DEBUG/state"
+}
+When call nudge_without_room
+The status should be success
+The output should eq kick
 End
 
 busy_disk() {

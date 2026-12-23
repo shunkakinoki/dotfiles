@@ -80,7 +80,8 @@ sudo sh -c 'ls /var/log/power-recorder/stall-*.log'
 
 Each saved capture also adds a line to `samples-*.log`, which needs no root. It
 gives the freeze's length, the most requests seen at once in each place, the
-least free memory, and where the encryption threads waited most often:
+least free memory, where the kernel's disk threads waited most often, and how
+long after the last nudge the disk recovered:
 
 ```bash
 grep -h event=stall-capture /var/log/power-recorder/samples-*.log
@@ -92,14 +93,25 @@ Only stalls the disk recovered from before the reset are kept.
 `no_progress` is the time since the device last completed a request, and
 `seen` is how long the same request has shown up in consecutive samples.
 Field 9 of `stat` counts requests from submission; `inflight` counts only those
-the NVMe driver has started. Flush commands appear in neither, only in `busy`.
+the NVMe driver has started. Requests sent through the encryption count in field 9
+of the partition, never of the whole disk. A flush the SSD is executing appears
+only in `busy`. `flushes: no_progress` is the time since the SSD last finished one
+while requests were outstanding; 15 seconds of that also counts as a freeze,
+because reads can keep completing while a flush waits.
 
 | During the stall | Where the request is |
 | --- | --- |
 | `busy` lists it with `.state=in_flight` | Started by the driver: in the SSD, or its completion was lost |
 | Listed in `requeue_list`, `dispatch` or `*_rq_list` | Kernel block layer, waiting to be dispatched |
-| `stat` field 9 above 0, but no list shows a request | Block layer: a flush still waiting to be issued is on a list debugfs does not show |
-| `dm-*` in flight, `nvme0n1` all zero | Encryption layer, above the disk; the `thread` lines show what its threads wait for |
+| Partition field 9 above 0, but no list shows a request | Block layer: a flush still waiting to be issued is on a list debugfs does not show |
+| `dm-*` in flight, the partition's field 9 at 0 | Encryption layer, above the disk; the `thread` lines show what its threads wait for |
+
+Two seconds into a freeze, and every ten after that, the sampler nudges the
+SSD's queue through debugfs. It alternates `kick`, which restarts the kernel work
+that issues waiting flushes, with `run`, which dispatches requests no queue run
+picked up. The kernel does both by itself all the time, so a nudge is harmless
+when nothing is stuck. A freeze that ends within a second of one was a request
+the kernel had stopped working on, not a slow SSD.
 
 The host has no disk swap, so hibernate and hybrid sleep are unavailable: the
 lid suspends on battery, and a nearly empty battery shuts the host down.
