@@ -47,9 +47,9 @@ When run grep -F 'max_workers = 2' "$PWD/config/roborev/config.template.toml"
 The output should include 'max_workers = 2'
 End
 
-It 'pins the default agent to opencode'
-When run grep -F "default_agent = 'opencode'" "$PWD/config/roborev/config.template.toml"
-The output should include "default_agent = 'opencode'"
+It 'pins the default agent to pi'
+When run grep -F "default_agent = 'pi'" "$PWD/config/roborev/config.template.toml"
+The output should include "default_agent = 'pi'"
 End
 
 It 'polls promptly without canceling running reviews'

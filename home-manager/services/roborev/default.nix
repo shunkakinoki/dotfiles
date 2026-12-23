@@ -83,6 +83,10 @@ lib.mkIf enabled {
       UMask = "0077";
     }
     // lib.optionalAttrs isKamino7 {
+      ExecStartPre = [
+        # Reclaim daemon port and prevent split-brain from CLI-autostarted orphan daemons
+        "-${pkgs.procps}/bin/pkill -KILL -f '[r]oborev daemon run'"
+      ];
       Restart = "always";
       RestartSec = 30;
       KillMode = "control-group";

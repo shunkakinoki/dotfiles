@@ -2,28 +2,30 @@
 # agents, so two daemon workers are the safe default for a developer machine.
 max_workers = 2
 
-# Upstream falls back to codex when no workflow agent is set; codex is not
-# usable here, so pin the default to opencode.
-default_agent = 'opencode'
+# Upstream falls back to codex when no workflow agent is set; pin the default
+# to lightweight pi (~170MB RSS, 1 process) so high-concurrency CI workers stay
+# clear of CPU saturation.
+default_agent = 'pi'
+default_model = 'cliproxyapi/deepseek-v4.1-flash'
 
-[review.subagents.pi]
+[review.subagents.pi-deepseek]
+agent = 'pi'
+provider = 'cliproxyapi'
+model = 'deepseek-v4.1-flash'
+review_type = 'default'
+
+[review.subagents.pi-glm]
 agent = 'pi'
 provider = 'cliproxyapi'
 model = 'glm-5.3-flash'
 review_type = 'default'
 allow_failure = true
 
-[review.subagents.opencode]
-agent = 'opencode'
-model = 'shunkakinoki/deepseek-v4.1-flash'
-review_type = 'default'
-allow_failure = true
-
 [review.panels.full]
-members = ['opencode', 'pi']
-synthesis_agent = 'opencode'
-synthesis_model = 'shunkakinoki/gpt-6-luna'
-synthesis_backup_agent = 'pi'
+members = ['pi-deepseek', 'pi-glm']
+synthesis_agent = 'pi'
+synthesis_model = 'cliproxyapi/gpt-6-luna'
+synthesis_backup_agent = 'opencode'
 
 [ci]
 enabled = true
