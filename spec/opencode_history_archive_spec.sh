@@ -277,7 +277,9 @@ db="${OPENCODE_DATA_DIR}/opencode-v2.db"
 make_sqlite_db "$db"
 sqlite3 "$db" "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 40000)
   INSERT INTO session SELECT 's' || i, hex(randomblob(500)) FROM n;"
-bash -c 'while :; do sqlite3 "$1" ".timeout 5000" "INSERT INTO session VALUES (1, 1);"; done' _ "$db" >/dev/null 2>&1 &
+# Bash runs the trap only after the current sqlite3 has exited, so once cleanup
+# has waited for this loop, nothing can still create files next to the database.
+bash -c 'trap "exit 0" TERM; while :; do sqlite3 "$1" ".timeout 5000" "INSERT INTO session VALUES (1, 1);"; done' _ "$db" >/dev/null 2>&1 &
 HOLDER_PID=$!
 
 When run timeout 20 bash "$SCRIPT"
