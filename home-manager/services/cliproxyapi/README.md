@@ -93,8 +93,9 @@ times per hour. It stays restricted to the kilobyte-scale auth cache.
    hour slot, then server-side copy that object to the `latest` archive
 
 Archives above R2's single-copy limit (5 GiB minus 5 MiB) are copied as a
-multipart upload in 1 GiB ranges. A failed part, a signal or a source that
-changed during the copy aborts the upload and keeps the previous `latest`. The
+multipart upload in 1 GiB ranges. A failed part, a signal or a changed source
+before completion aborts the upload and keeps the previous `latest`; a run
+interrupted during completion can fail although `latest` is already new. The
 run fails unless `latest` ends up the same size as the hourly object. The ETag
 of a multipart `latest` is not an MD5 of the archive.
 

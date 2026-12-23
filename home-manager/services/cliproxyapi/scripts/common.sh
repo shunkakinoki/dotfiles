@@ -117,8 +117,8 @@ cliproxy_manager_backup_s3_uri() {
 }
 
 # R2 accepts at most 5 GiB minus 5 MiB per copy request. Above that it wants
-# equal parts except the last, at most 10,000 of them; 1 GiB parts reach R2's
-# maximum object size well before that count.
+# equal parts except the last, at most 10,000 of them. 1 GiB parts allow about
+# 2 TiB, where the part list outgrows a single command-line argument.
 CLIPROXY_SINGLE_COPY_MAX_BYTES=5363466240
 CLIPROXY_COPY_PART_BYTES=1073741824
 
@@ -227,7 +227,8 @@ cliproxy_promote_manager_backup() {
 
   if [ "$size" -le "$CLIPROXY_SINGLE_COPY_MAX_BYTES" ]; then
     cliproxy_s3api copy-object --key="$destination_key" \
-      --copy-source="${OBJECTSTORE_BUCKET}/${source_key}" >/dev/null || return 1
+      --copy-source="${OBJECTSTORE_BUCKET}/${source_key}" \
+      --cli-read-timeout=300 >/dev/null || return 1
   else
     cliproxy_multipart_copy "$source_key" "$destination_key" "$source_facts" || return
   fi
