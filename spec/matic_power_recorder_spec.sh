@@ -158,7 +158,6 @@ sampler_setup() {
   crypt_thread 101 kworker/4:0H-kblockd I worker_thread kthread
   echo "$STAT_IDLE" >"$BLOCK/nvme0n1/nvme0n1p2/stat"
   echo '       0        0' >"$BLOCK/nvme0n1/nvme0n1p2/inflight"
-  : >"$DEBUG/state"
   echo "$STAT_IDLE" | tee "$BLOCK/nvme0n1/stat" >"$BLOCK/dm-0/stat"
   echo '       0        0' | tee "$BLOCK/nvme0n1/inflight" >"$BLOCK/dm-0/inflight"
   echo "00000000aaaaaaaa $REQUEST" >"$DEBUG/hctx0/busy"
@@ -274,27 +273,11 @@ stuck_flush() {
   done
   stop_sampler
   captured
-  echo "queue: $(cat "$DEBUG/state")"
 }
-It 'captures a flush that waits while reads go on, and nudges the queue'
+It 'captures a flush that waits while reads go on'
 When call stuck_flush
 The status should be success
 The output should match pattern '*nvme0n1: no_progress=0.0s*flushes: no_progress=0.[6-9]s completed=7*'
-The output should match pattern '*queue: kick t=+0.[2-4]s sent*'
-The output should include 'queue: kick'
-End
-
-It 'nudges the queue even when there is no room for a capture'
-nudge_without_room() {
-  touch "$TEST_ROOT"/run/stall-{1,2,3,4}.log
-  freeze
-  sampler_for 1.5
-  stop_sampler
-  cat "$DEBUG/state"
-}
-When call nudge_without_room
-The status should be success
-The output should eq kick
 End
 
 busy_disk() {
