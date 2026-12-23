@@ -146,6 +146,21 @@ The contents of file "$FIND_LOG" should include '-maxdepth 2 -type f -name *dept
 The contents of file "$FIND_LOG" should include '-maxdepth 2 -type f -name *.jsonl -mmin -1440 -print0'
 End
 
+It 'keeps every record and redacts a private key that spans records'
+TARGET="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-08_records.jsonl"
+printf '%s\n' '{"out":"sk-or-v1-00000000000000000000"}' '{"n":1}' '' '[{"n":2}' \
+  '{"out":"-----BEGIN PRIVATE KEY-----' '<PLACEHOLDER> <PLACEHOLDER>}' '{<PLACEHOLDER> <PLACEHOLDER>' '-----END PRIVATE KEY-----"}' \
+  '{"out":"sk-or-v1-00000000000000000000"}' >>"$TARGET"
+When run env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" "$TARGET"
+The status should be success
+The contents of file "$TARGET" should equal '{"out":"[REDACTED:openrouter-key]"}
+{"n":1}
+
+[{"n":2}
+{"out":"[REDACTED:pem-private-key]"}
+{"out":"[REDACTED:openrouter-key]"}'
+End
+
 It 'redacts PEM private keys, DB URL passwords, Bearer JWTs, Tailscale, PlanetScale, Stripe, and Linear keys'
 TARGET="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-08_expanded.jsonl"
 FAKE_JWT="$(printf '%s.%s.%s' 'eyJhbGciOiJIUzI1NiJ9' 'eyJzdWIiOiIxMjM0NTY3ODkwIn0' 'abcdefghijklmno')"
@@ -673,6 +688,56 @@ The status should equal 143
 The value "$(stamp_epoch "$STAMP")" should equal "$((FIRST_EPOCH - 1))"
 The contents of file "$SESSIONS/third.jsonl" should include 'thirdordered1234567890abcdefgh'
 The value "$(ls -A "$(dirname "$STAMP")")" should equal 'last-sweep.stamp'
+End
+
+It 'finishes a trace that holds a large base64 image and still redacts the secrets around it'
+TARGET="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-08_image.jsonl"
+perl -e '
+  my $image = ("//" . "A" x 98) x 20000;
+  print qq({"token":"sk-or-v1-) . qq(beforeimage1234567890abcdef", "image":"$image", "npmrc":"//registry.example.com/:_authToken=) . qq(afterimage1234567890"}\n);
+  print qq({"npmrc":"//registry.example.com/:_auth=) . qq(basicimage1234567890"}\n);
+' >"$TARGET"
+scrub_and_show() {
+  # Trying each // of the image takes minutes of CPU. A linear pass takes about a second.
+  (ulimit -t 20 && HOME="$TEMP_HOME" exec bash "$SCRUB_SCRIPT" --since-stamp "$TEMP_HOME/state/last-sweep.stamp") || echo "sweep failed: $?"
+  [ -f "$TEMP_HOME/state/last-sweep.stamp" ] || echo 'no stamp'
+  # shellspec takes minutes to report a failure that involves the whole image.
+  perl -pe 's{(?://A{98})+}{IMAGE}g' "$TARGET"
+}
+When call scrub_and_show
+The output should equal '{"token":"[REDACTED:openrouter-key]", "image":"IMAGE", "npmrc":"//registry.example.com/:_authToken=[REDACTED:npmrc-token]"}
+{"npmrc":"//registry.example.com/:_auth=[REDACTED:npmrc-token]"}'
+End
+
+It 'redacts every form that has a fixed-string check in front of its pattern'
+TARGET="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-08_forms.jsonl"
+ZEROS="$(printf '%064d' 0)"
+KS="$(printf '%0110d' 0 | tr 0 k)"
+WORDS="$(printf 'abandon %.0s' 1 2 3 4 5 6 7 8 9 10 11)about"
+# One record per form, so no other form can satisfy the check for it.
+printf '{"api_key":"x"}\n' >>"$TARGET"
+for form in ghp_ gho_ ghu_ ghs_ ghr_ github_pat_ sk_live_ sk_test_ rk_live_ rk_test_ whsec_ sbp_ sb_secret_ ya29. GOCSPX- \
+  'Signer-Key: ' 'BEARER ' 'bAsIc ' 'Set-Cookie: ' SIGNING_KEY= CLIENT_SECRET= DEPLOY_TOKEN= DB_PASSWD= DB_PASSWORD= \
+  SOME_CREDENTIAL= CI_PAT= '//registry.example.com/:_authToken='; do
+  printf '{"out":"%s%s"}\n' "$form" "$ZEROS" >>"$TARGET"
+done
+for form in Api_Key Access_Token Client_Secret Password Authorization; do
+  printf '{"out":"{\\"%s\\": \\"%s\\"}"}\n' "$form" "$ZEROS" >>"$TARGET"
+done
+for form in xprv tprv yprv zprv; do
+  printf '{"out":"%s%s"}\n' "$form" "$KS" >>"$TARGET"
+done
+printf '{"out":"Wif: %s"}\n' "${KS:0:52}" >>"$TARGET"
+for form in Mnemonic 'Recovery Phrase' 'Wallet Seed'; do
+  printf '{"out":"%s: %s"}\n' "$form" "$WORDS" >>"$TARGET"
+done
+unredacted() {
+  HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" "$TARGET" || return 1
+  grep -v 'REDACTED:' "$TARGET"
+}
+When call unredacted
+The status should be success
+The output should equal '{"api_key":"x"}'
 End
 
 It 'commits the stamp when a listed file is deleted before it is scanned'
