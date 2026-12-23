@@ -240,6 +240,16 @@ let
       # Unflushed refs come back empty after a power cut and block every fetch.
       assert lib.elem "reference" (lib.splitString "," hm.programs.git.settings.core.fsync);
       assert cfg.services.logind.settings.Login.HandleLidSwitch == "suspend";
+      assert cfg.services.logind.settings.Login.HandleLidSwitchExternalPower == "ignore";
+      assert cfg.services.logind.settings.Login.HandleLidSwitchDocked == "ignore";
+      assert cfg.services.logind.settings.Login.HandleHibernateKey == "ignore";
+      assert cfg.services.logind.settings.Login.IdleAction == "ignore";
+      assert !cfg.systemd.targets.hibernate.enable;
+      assert !cfg.systemd.targets.hybrid-sleep.enable;
+      assert !cfg.systemd.targets.suspend-then-hibernate.enable;
+      assert cfg.boot.kernel.sysctl."vm.dirty_background_bytes" == 67108864;
+      assert cfg.boot.kernel.sysctl."vm.dirty_bytes" == 268435456;
+      assert lib.elem "multi-user.target" cfg.systemd.services.nvme-hctm.wantedBy;
       assert cfg.services.upower.criticalPowerAction == "PowerOff";
       assert cfg.services.auto-cpufreq.settings.charger.scaling_max_freq == 3500000;
       assert cfg.nix.gc.automatic;
