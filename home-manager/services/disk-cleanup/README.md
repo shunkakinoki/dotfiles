@@ -64,6 +64,8 @@ attempt is recorded before it starts, as the modification time of
 `~/.local/state/disk-cleanup/bun-cache-check` (or under `XDG_STATE_HOME`), so a
 failed or interrupted attempt is also retried after six hours. A missing or
 future-dated marker makes the check due at once; delete the marker to force it.
+If the marker cannot be written, the cache is measured on every pass and the
+pass exits 1.
 
 Session databases, transcripts, and shell-history backups are never deleted
 based on age. Docker cleanup uses Docker's own unused-state pruning; it never
