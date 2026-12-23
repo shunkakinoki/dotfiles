@@ -19,8 +19,10 @@ one executor lane and adds margin based on roughly 20 GB of K4 Nix-store growth
 observed during an updater run. That observed growth does not bound every
 future build. Between 42 and 64 GiB, the updater can apply an activation
 closure already present in the local Nix store while disabling local Nix
-builds for that install. If the closure is missing, the updater leaves the
-installed marker unchanged and retries on the next timer. A trusted Nix builder
+builds for that install. In the same range it can also build a small missing
+delta with one Nix job on two cores: at most 100 derivations, none compiling
+Rust, and at most 2 GiB of unpacked downloads. A larger or unreadable delta
+leaves the installed marker unchanged and is retried on the next timer. A trusted Nix builder
 can build this exact flake output at the target commit and copy its closure into
 the host store with `nix copy`; the updater verifies it with offline
 `nix path-info --recursive`. Otherwise, free root space or increase host capacity
