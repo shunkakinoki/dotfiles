@@ -21,6 +21,8 @@ ci_run_minutes=$((${DISK_CLEANUP_CI_RUN_HOURS:-3} * 60))
 bun_cache_dir="${BUN_INSTALL_CACHE_DIR:-$HOME/.bun/install/cache}"
 bun_cache_cap_kb=$((${DISK_CLEANUP_BUN_CACHE_CAP_MB:-4096} * 1024))
 bun_cache_max_age_days="${DISK_CLEANUP_BUN_CACHE_MAX_AGE_DAYS:-7}"
+bun_cache_check="${XDG_STATE_HOME:-$HOME/.local/state}/disk-cleanup/bun-cache-check"
+bun_cache_check_minutes=360
 turbo_cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/turbo"
 status=0
 
@@ -275,6 +277,12 @@ prune_bun_cache() {
   else
     return 0
   fi
+  # Sizing the cache walks every file in it. Only the marker's mtime counts, and
+  # one in the future is ignored so a clock change cannot postpone the check.
+  [ -z "$(find "$bun_cache_check" -maxdepth 0 -mmin "-$bun_cache_check_minutes" ! -newermt now 2>/dev/null)" ] || return 0
+  # Marked before the scan so that a scan or prune that keeps failing or being
+  # killed cannot run on every pass.
+  { mkdir -p "${bun_cache_check%/*}" && touch "$bun_cache_check"; } || status=1
   read -r cache_kb _ < <(du -sk "$bun_cache_dir" 2>/dev/null) || return 0
   case "$cache_kb" in
   '' | *[!0-9]*) return 0 ;;

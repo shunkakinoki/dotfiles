@@ -11,7 +11,7 @@ setup() {
   export TMPDIR="$CLEANUP_ROOT/tmp" DISK_CLEANUP_VAR_TMP="$CLEANUP_ROOT/var"
   # Detached maintenance after a commit would race with backdating the tree.
   export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false
-  unset npm_config_cache BUN_INSTALL_CACHE_DIR XDG_CONFIG_HOME XDG_CACHE_HOME DISK_CLEANUP_BUN_CACHE_CAP_MB DISK_CLEANUP_BUN_CACHE_MAX_AGE_DAYS
+  unset npm_config_cache BUN_INSTALL_CACHE_DIR XDG_CONFIG_HOME XDG_CACHE_HOME XDG_STATE_HOME DISK_CLEANUP_BUN_CACHE_CAP_MB DISK_CLEANUP_BUN_CACHE_MAX_AGE_DAYS
   mkdir -p "$HOME/.npm/_npx/stale" "$HOME/.npm/_npx/fresh" "$HOME/.bun/install/cache/stale@1.0.0" "$TMPDIR/opencode/stale-tmp" "$DISK_CLEANUP_VAR_TMP/opencode/stale-var" "$HOME/.cache/turbo/stale" "$HOME/.cache/turbo/fresh" "$TMPDIR/turbo-cache-old" "$TMPDIR/turbo-cache-fresh" "$TMPDIR/ci-remote-base-debt-probe-old" "$TMPDIR/ci-remote-base-debt-probe-fresh" "$DISK_CLEANUP_VAR_TMP/turbo-cache-old" "$DISK_CLEANUP_VAR_TMP/turbo-cache-fresh" "$DISK_CLEANUP_VAR_TMP/ci-remote-base-debt-probe-old" "$DISK_CLEANUP_VAR_TMP/ci-remote-base-debt-probe-fresh"
   touch -t 202001010000 "$HOME/.npm/_npx/stale" "$HOME/.bun/install/cache/stale@1.0.0" "$TMPDIR/opencode/stale-tmp" "$DISK_CLEANUP_VAR_TMP/opencode/stale-var"
   touch -t 202001010000 "$HOME/.cache/turbo/stale" "$TMPDIR/turbo-cache-old" "$TMPDIR/ci-remote-base-debt-probe-old" "$DISK_CLEANUP_VAR_TMP/turbo-cache-old" "$DISK_CLEANUP_VAR_TMP/ci-remote-base-debt-probe-old"
@@ -78,6 +78,88 @@ It 'skips bun pm cache prune when the bun install cache is within cap'
 When call run_bun_cache_prune 4096
 The status should be success
 The output should not include 'bun pm cache prune'
+End
+
+# Runs one pass per argument, each naming what to change before that pass. A
+# number is a marker age in hours, negative for the past.
+run_bun_cache_passes() {
+  local step marker="$HOME/.local/state/disk-cleanup/bun-cache-check"
+  cat >>"$MOCK_BIN/bun" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "bun $*" >>"$MOCK_LOG"
+exit "${BUN_STATUS:-0}"
+EOF
+  cat >>"$MOCK_BIN/du" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "du $*" >>"$MOCK_LOG"
+[ -z "${DU_KILLS_CLEANER:-}" ] || kill -KILL "$CLEANER_PID"
+[ -z "${DU_FAILS:-}" ] || exit 1
+printf '8388608\t%s\n' "$2"
+EOF
+  chmod +x "$MOCK_BIN/bun" "$MOCK_BIN/du"
+  for step in "$@"; do
+    case "$step" in
+    keep) ;;
+    cache-gone) mv "$HOME/.bun" "$HOME/.bun-gone" ;;
+    cache-back) mv "$HOME/.bun-gone" "$HOME/.bun" ;;
+    corrupt) printf 'not a time\n' >>"$marker" ;;
+    *) python3 -c 'import os, sys, time; t = time.time() + 3600 * float(sys.argv[2]); os.utime(sys.argv[1], (t, t))' "$marker" "$step" ;;
+    esac
+    # shellcheck disable=SC2016
+    { bash -c 'export CLEANER_PID=$$; exec bash "$1"' _ "$SCRIPT"; } >/dev/null 2>&1
+    printf 'exit=%s ' "$?"
+  done
+  printf 'scans=%s prunes=%s\n' "$(grep -c '^du ' "$MOCK_LOG")" "$(grep -c '^bun pm cache prune --max-age 7$' "$MOCK_LOG")"
+}
+
+It 'checks an over-cap bun cache once across consecutive passes'
+When call run_bun_cache_passes keep keep keep
+The output should equal 'exit=0 exit=0 exit=0 scans=1 prunes=1'
+End
+
+It 'checks the bun cache again only after six hours'
+When call run_bun_cache_passes keep -5 -7 keep
+The output should equal 'exit=0 exit=0 exit=0 exit=0 scans=2 prunes=2'
+End
+
+It 'ignores a future-dated bun cache marker once and then replaces it'
+When call run_bun_cache_passes keep 48 keep
+The output should equal 'exit=0 exit=0 exit=0 scans=2 prunes=2'
+End
+
+It 'does not depend on the contents of the bun cache marker'
+When call run_bun_cache_passes keep corrupt -7
+The output should equal 'exit=0 exit=0 exit=0 scans=2 prunes=2'
+End
+
+It 'reports a failed bun cache prune and retries it after six hours'
+export BUN_STATUS=1
+When call run_bun_cache_passes keep keep -7
+The output should equal 'exit=1 exit=0 exit=1 scans=2 prunes=2'
+End
+
+It 'does not prune after a failed bun cache scan and retries it after six hours'
+export DU_FAILS=1
+When call run_bun_cache_passes keep keep -7
+The output should equal 'exit=0 exit=0 exit=0 scans=2 prunes=0'
+End
+
+It 'retries an interrupted bun cache scan after six hours'
+export DU_KILLS_CLEANER=1
+When call run_bun_cache_passes keep keep -7
+The output should equal 'exit=137 exit=0 exit=137 scans=2 prunes=0'
+End
+
+It 'still prunes an over-cap bun cache when the marker cannot be written'
+mkdir -p "$HOME/.local"
+touch "$HOME/.local/state"
+When call run_bun_cache_passes keep
+The output should equal 'exit=1 scans=1 prunes=1'
+End
+
+It 'checks a bun cache that appears after a pass without one'
+When call run_bun_cache_passes cache-gone cache-back
+The output should equal 'exit=0 exit=0 scans=1 prunes=1'
 End
 
 seed_retention_windows() {
