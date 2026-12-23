@@ -6,7 +6,17 @@ set -euo pipefail
 # This is needed because systemd doesn't inherit the shell environment
 export HOST="${HOST:-$(/usr/bin/hostname 2>/dev/null || hostname 2>/dev/null || echo '')}"
 
-bash "$HOME/dotfiles/home-manager/activation/check-host-identity.sh" "$HOST"
+# Set when this run restarts itself after the checkout moved. The restart needs
+# the caller's NIX_CONFIG, not the limits this run adds to it below.
+RESTARTED_FROM="${DOTFILES_UPDATER_STARTED_AT:-}"
+STARTED_AT="${RESTARTED_FROM:-$(date +%s)}"
+CALLER_NIX_CONFIG="${NIX_CONFIG:-}"
+
+# This runs a file from the checkout. After a restart that file belongs to a
+# revision whose signature is not verified yet, and the host was already checked.
+if [ -z "$RESTARTED_FROM" ]; then
+  bash "$HOME/dotfiles/home-manager/activation/check-host-identity.sh" "$HOST"
+fi
 
 cd ~/dotfiles
 
@@ -70,7 +80,7 @@ fi
 # model request for its restart, so only the 18:00 UTC run swaps images. A
 # systemd user session on a non-NixOS host can lack the docker group, which the
 # service's own start wrapper also handles.
-if { [ "$HOST" = "kyber" ] || [ "$HOST" = "beskar" ]; } && [ "$(date -u +%H)" = 18 ]; then
+if [ -z "$RESTARTED_FROM" ] && { [ "$HOST" = "kyber" ] || [ "$HOST" = "beskar" ]; } && [ "$(date -u +%H)" = 18 ]; then
   if docker info >/dev/null 2>&1; then
     make cliproxy-update || echo "⚠️  cliproxy-update failed" >&2
   elif [ -x /usr/bin/sg ]; then
@@ -252,15 +262,31 @@ if [ "${AUTOMATED_UPDATE:-}" = true ] && [ "${HOST:-}" = "kamino7" ] && [[ ${NIX
 fi
 
 # Bootstrap's install.sh fetches again; install the revision already checked above.
-make install
+install_status=0
+make install || install_status=$?
 
 # `make install` never touches agent rules, skills, or MCP configs, so without
 # this every host keeps the dotagents output it was provisioned with.
-make dotagents-switch-sync
+if [ "$install_status" -eq 0 ] && [ "$(git rev-parse HEAD)" = "$REMOTE_COMMIT" ]; then
+  make dotagents-switch-sync || install_status=$?
+fi
 
+# Other tools, such as an editor's automatic pull, can move the checkout during
+# the install. What was installed is then a mix of revisions, and a failure may
+# come from that mix, so start over on the new one, which verifies its signature.
+# Restarts stop after an hour because the service is killed after two.
 if [ "$(git rev-parse HEAD)" != "$REMOTE_COMMIT" ]; then
-  echo "ERROR: Checkout changed during installation; refusing to mark it installed." >&2
-  exit 1
+  if [ "$(($(date +%s) - STARTED_AT))" -ge 3600 ]; then
+    echo "Checkout changed during installation; installed marker is unchanged and the next run installs the new revision." >&2
+    exit "$install_status"
+  fi
+  echo "Checkout changed during installation; starting over on the new revision." >&2
+  export DOTFILES_UPDATER_STARTED_AT="$STARTED_AT" NIX_CONFIG="$CALLER_NIX_CONFIG"
+  exec bash "${BASH_SOURCE[0]}"
+fi
+
+if [ "$install_status" -ne 0 ]; then
+  exit "$install_status"
 fi
 
 mkdir -p "$(dirname "$INSTALLED_MARKER")"

@@ -334,7 +334,88 @@ When run bash "$SCRIPT"
 The status should be failure
 The output should include 'Changes detected'
 The error should include 'Checkout changed during installation'
+The error should include 'unpublished or divergent commits'
 The file "$XDG_STATE_HOME/dotfiles-updater/installed-commit" should not be exist
+End
+
+Describe 'pull during an install'
+# The first install pulls a newer revision into the checkout it runs from.
+setup_pull() {
+  cat >"$WORK/src/install.sh" <<'EOF'
+#!/usr/bin/env bash
+set -e
+printf '%s nix=%s\n' "$(cat version)" "${NIX_CONFIG:-}" >>"$HOME/installs"
+[ ! -e "$HOME/pulled" ] || exit 0
+touch "$HOME/pulled"
+echo second >"$SRC/version"
+echo 'touch "$HOME/pulled-code-ran"' >"$SRC/home-manager/activation/check-host-identity.sh"
+printf 'install:\n\t@./install.sh\ndotagents-switch-sync:\n\t@touch "$$HOME/pulled-code-ran"\n' >"$SRC/Makefile"
+git -C "$SRC" commit -q -am second
+git -C "$HOME/dotfiles" pull -q --ff-only origin main
+exit "${FIRST_INSTALL_RESULT:-0}"
+EOF
+  echo first >"$WORK/src/version"
+  git -C "$WORK/src" add install.sh version
+  git -C "$WORK/src" commit -q -m first
+  export SRC="$WORK/src"
+  MARKER="$XDG_STATE_HOME/dotfiles-updater/installed-commit"
+}
+Before 'setup_pull'
+
+It 'starts over and marks the revision it installed completely'
+When run env HOST=kamino7 AUTOMATED_UPDATE=true NIX_CONFIG=caller=1 bash "$SCRIPT"
+The status should be success
+The output should include 'Changes detected'
+The error should include 'starting over on the new revision'
+The value "$(cat "$MARKER")" should equal "$(git -C "$SRC" rev-parse main)"
+The value "$(grep nix= "$HOME/installs")" should equal "$(printf 'first nix=caller=1\nsecond nix=caller=1')"
+The value "$(grep -c max-jobs "$HOME/installs")" should equal 2
+End
+
+It 'starts over when the pull breaks the running install'
+When run env FIRST_INSTALL_RESULT=1 bash "$SCRIPT"
+The status should be success
+The output should include 'Changes detected'
+The error should include 'starting over on the new revision'
+The value "$(cat "$MARKER")" should equal "$(git -C "$SRC" rev-parse main)"
+End
+
+It 'leaves the new revision to the next run once an hour has passed'
+late_then_next() {
+  DOTFILES_UPDATER_STARTED_AT="$(($(date +%s) - 3600))" bash "$SCRIPT" || return
+  [ ! -e "$MARKER" ] || return
+  bash "$SCRIPT"
+}
+When call late_then_next
+The status should be success
+The output should include 'Changes detected'
+The error should include 'installed marker is unchanged'
+The error should not include 'starting over'
+The value "$(cat "$MARKER")" should equal "$(git -C "$SRC" rev-parse main)"
+End
+
+It 'neither runs nor marks a pulled revision whose signature is not trusted'
+unsigned_pull() {
+  # Accept only the first revision, as a keyring that signed just that one would.
+  FIRST="$(git -C "$SRC" rev-parse main)"
+  REAL_GIT="$(command -v git)"
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$WORK/stub/gpg"
+  cat >"$WORK/stub/git" <<EOF
+#!/usr/bin/env bash
+case "\$*" in *verify-commit*) [ "\${!#}" = "$FIRST" ]; exit ;; esac
+exec "$REAL_GIT" "\$@"
+EOF
+  chmod +x "$WORK/stub/gpg" "$WORK/stub/git"
+  touch "$WORK/keyring"
+  DOTFILES_SKIP_SIG_VERIFY_FOR_TESTS=0 DOTFILES_TRUSTED_SIGNERS_KEYRING="$WORK/keyring" bash "$SCRIPT"
+}
+When call unsigned_pull
+The status should be failure
+The output should include 'Changes detected'
+The error should include 'commit signature verification failed'
+The file "$HOME/pulled-code-ran" should not be exist
+The file "$MARKER" should not be exist
+End
 End
 
 Describe 'automated Kamino disk headroom'
