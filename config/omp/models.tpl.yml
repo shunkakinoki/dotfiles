@@ -14,7 +14,7 @@ providers:
           - text
         supportsTools: true
         contextWindow: 1000000
-        maxTokens: 384000
+        maxTokens: 131072
         cost:
           input: 0
           output: 0
