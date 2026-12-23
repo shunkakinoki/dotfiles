@@ -310,7 +310,7 @@ Rules:
 | OpenCode | `shunkakinoki/openai-gpt-oss-120b` | Surplus bulk chain (no `free`, `glm-4.7-flash`, or `nvidia-nemotron-3-nano-30b-a3b`), `shunkakinoki/` prefix | [opencode-fallback.tpl.jsonc](config/opencode/opencode-fallback.tpl.jsonc) |
 | Pi | `cliproxyapi/free` (`defaultModel`) | Surplus bulk chain (no `free`, `glm-4.7-flash`, or `nvidia-nemotron-3-nano-30b-a3b`), `cliproxyapi/` prefix | [fallback.tpl.json](config/pi/fallback.tpl.json) |
 | OpenClaw | `cliproxy/deepseek-v4.1-flash-1017` | shared chain, `cliproxy/` prefix | [openclaw.tpl.json](config/openclaw/openclaw.tpl.json) |
-| Hermes | `cliproxy/deepseek-v4.1-flash-1017` | shared chain via `fallback_providers` | [config.tpl.yaml](config/hermes/config.tpl.yaml) |
+| Hermes | `cliproxy/deepseek-v4.1-flash-1017` | `free` -> `gpt-6-luna` -> `claude-haiku-5-5` via `fallback_providers` | [config.tpl.yaml](config/hermes/config.tpl.yaml) |
 | OMP | `cliproxyapi/deepseek-v4.1-flash-1017` | shared chain, `cliproxyapi/` prefix | [config.tpl.yml](config/omp/config.tpl.yml) |
 
 OpenCode fallback is driven by the `opencode-runtime-fallback@0.2.3` plugin:
