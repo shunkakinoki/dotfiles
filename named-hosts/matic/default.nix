@@ -188,6 +188,12 @@ import ../../hosts/nixos {
           # The kernel stops naming blocked tasks after ten by default, and one
           # disk stall uses those up.
           "kernel.hung_task_warnings" = -1;
+
+          # Cap buffered writes into the encrypted NVMe SSD so sustained traffic
+          # flushes continuously instead of building multi-GB writeback storms
+          # that stall jbd2/dm-0 and spike controller temperature.
+          "vm.dirty_background_bytes" = 67108864; # 64 MiB
+          "vm.dirty_bytes" = 268435456; # 256 MiB
         };
 
         # powertop auto-tune turns the NMI watchdog off, so hard lockups are
@@ -198,6 +204,20 @@ import ../../hosts/nixos {
         systemd.settings.Manager.RuntimeWatchdogSec = "20min";
         # Agent checkouts rewrite the free space several times a week.
         services.fstrim.interval = "daily";
+
+        # Enable NVMe Host Controlled Thermal Management (volatile, reapplied
+        # each boot) so the SSD throttles before reaching its 85C operating
+        # limit and 90C warning threshold: TMT1=75C (348K), TMT2=82C (355K).
+        systemd.services.nvme-hctm = {
+          description = "Configure NVMe Host Controlled Thermal Management thresholds";
+          wantedBy = [ "multi-user.target" ];
+          unitConfig.ConditionPathExists = "/dev/nvme0";
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+            ExecStart = "${pkgs.nvme-cli}/bin/nvme feat hctm /dev/nvme0 --tmt1=348 --tmt2=355";
+          };
+        };
 
         # Agent fleets push this host into kernel OOM kills; with no swap at
         # all, reclaim has nothing to fall back on but page cache thrash.
@@ -595,6 +615,15 @@ import ../../hosts/nixos {
         # The host has no disk swap, so it cannot hibernate or hybrid-sleep.
         services.logind.settings.Login.HandleLidSwitch = "suspend";
         services.logind.settings.Login.HandleLidSwitchExternalPower = "ignore";
+        services.logind.settings.Login.HandleLidSwitchDocked = "ignore";
+        services.logind.settings.Login.HandleHibernateKey = "ignore";
+        services.logind.settings.Login.IdleAction = "ignore";
+
+        # Mask hibernation targets on this swapless host; keep sleep.target
+        # and suspend.target enabled for battery lid-close suspend.
+        systemd.targets.hibernate.enable = false;
+        systemd.targets.hybrid-sleep.enable = false;
+        systemd.targets.suspend-then-hibernate.enable = false;
 
         # Auto timezone (via geolocation)
         services.geoclue2.enable = true;
@@ -634,13 +663,9 @@ import ../../hosts/nixos {
           description = "Restart fprintd after resume to clear stale device claims";
           after = [
             "suspend.target"
-            "hibernate.target"
-            "hybrid-sleep.target"
           ];
           wantedBy = [
             "suspend.target"
-            "hibernate.target"
-            "hybrid-sleep.target"
           ];
           serviceConfig = {
             Type = "oneshot";

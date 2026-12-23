@@ -199,6 +199,9 @@
         "__DEEPSEEK_FLASH__": {
           "name": "__DEEPSEEK_FLASH_PRETTY__ (via shunkakinoki's CLIProxy)"
         },
+        "deepseek-v4.1-flash-1214": {
+          "name": "Deepseek V4.1 Flash 1214 (via shunkakinoki's CLIProxy)"
+        },
         "__DEEPSEEK_FLASH_UNVERSIONED__": {
           "name": "__DEEPSEEK_FLASH_PRETTY__ (via shunkakinoki's CLIProxy)",
           "compatibility": {
@@ -1157,6 +1160,9 @@
         },
         "__DEEPSEEK_FLASH__": {
           "name": "__DEEPSEEK_FLASH_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "deepseek-v4.1-flash-1214": {
+          "name": "Deepseek V4.1 Flash 1214 (via local CLIProxyAPI)"
         },
         "__DEEPSEEK_FLASH_UNVERSIONED__": {
           "name": "__DEEPSEEK_FLASH_PRETTY__ (via local CLIProxyAPI)",

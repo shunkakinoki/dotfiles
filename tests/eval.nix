@@ -240,6 +240,16 @@ let
       # Unflushed refs come back empty after a power cut and block every fetch.
       assert lib.elem "reference" (lib.splitString "," hm.programs.git.settings.core.fsync);
       assert cfg.services.logind.settings.Login.HandleLidSwitch == "suspend";
+      assert cfg.services.logind.settings.Login.HandleLidSwitchExternalPower == "ignore";
+      assert cfg.services.logind.settings.Login.HandleLidSwitchDocked == "ignore";
+      assert cfg.services.logind.settings.Login.HandleHibernateKey == "ignore";
+      assert cfg.services.logind.settings.Login.IdleAction == "ignore";
+      assert !cfg.systemd.targets.hibernate.enable;
+      assert !cfg.systemd.targets.hybrid-sleep.enable;
+      assert !cfg.systemd.targets.suspend-then-hibernate.enable;
+      assert cfg.boot.kernel.sysctl."vm.dirty_background_bytes" == 67108864;
+      assert cfg.boot.kernel.sysctl."vm.dirty_bytes" == 268435456;
+      assert lib.elem "multi-user.target" cfg.systemd.services.nvme-hctm.wantedBy;
       assert cfg.services.upower.criticalPowerAction == "PowerOff";
       assert cfg.services.auto-cpufreq.settings.charger.scaling_max_freq == 3500000;
       assert cfg.nix.gc.automatic;
@@ -631,6 +641,8 @@ let
           ];
         assert cfg.age.secrets."traces.env".mode == "0400";
         assert lib.hasSuffix "/traces.env.age" (toString cfg.age.secrets."traces.env".file);
+        assert !(cfg.systemd.user.services ? kamino7-test-postgres);
+        assert !(cfg.systemd.user.timers ? kamino7-test-postgres-reap);
         mkEvalCheck "home-kamino2-identity" kamino.activationPackage;
       eval-home-kamino7 =
         let
@@ -647,6 +659,18 @@ let
         assert roborev.Service.MemoryMax == "45G";
         assert roborev.Service.TasksMax == 8192;
         assert !(cfg.age.secrets ? "agents-prd.env");
+        assert cfg.systemd.user.services ? kamino7-test-postgres;
+        assert cfg.systemd.user.services.kamino7-test-postgres.Unit.X-SwitchMethod == "keep-old";
+        assert cfg.systemd.user.services.kamino7-test-postgres.Service.Type == "oneshot";
+        assert cfg.systemd.user.services.kamino7-test-postgres.Service.RemainAfterExit;
+        assert cfg.systemd.user.services.kamino7-test-postgres.Service.NoNewPrivileges;
+        assert cfg.systemd.user.services.kamino7-test-postgres.Service.UMask == "0077";
+        assert lib.elem "-/etc/kamino7-test-postgres.env"
+          cfg.systemd.user.services.kamino7-test-postgres.Service.EnvironmentFile;
+        assert cfg.systemd.user.services ? kamino7-test-postgres-reap;
+        assert cfg.systemd.user.services.kamino7-test-postgres-reap.Unit.X-SwitchMethod == "keep-old";
+        assert cfg.systemd.user.timers ? kamino7-test-postgres-reap;
+        assert cfg.systemd.user.timers.kamino7-test-postgres-reap.Timer.OnUnitActiveSec == "30min";
         mkEvalCheck "home-kamino7" kamino.activationPackage;
       eval-home-kamino4-t3-publish-only =
         let
@@ -718,6 +742,8 @@ let
         assert warmTimer.Timer.OnUnitInactiveSec == "5min";
         assert warmTimer.Timer.RandomizedDelaySec == "2min";
         assert warmTimer.Install.WantedBy == [ "timers.target" ];
+        assert !(cfg.systemd.user.services ? kamino7-test-postgres);
+        assert !(cfg.systemd.user.timers ? kamino7-test-postgres-reap);
         assert builtins.all (candidate: candidate.systemd.user.services ? ci-box-warm) otherWarmConfigs;
         assert builtins.all (
           candidate:
@@ -926,6 +952,13 @@ let
         assert cfg.systemd.user.services.cliproxyapi-backup.Service.IOAccounting;
         assert cfg.systemd.user.services.cliproxyapi-backup.Service.IOWeight == 10;
         assert !(cfg.systemd.user.services.cliproxyapi-backup.Service ? IOReadBandwidthMax);
+        assert cfg.systemd.user.services ? boundless-gate;
+        assert lib.elem "BOUNDLESS_GATE_PORT=8319"
+          cfg.systemd.user.services.boundless-gate.Service.Environment;
+        assert lib.elem "BOUNDLESS_MAX_CONCURRENT=24"
+          cfg.systemd.user.services.boundless-gate.Service.Environment;
+        assert lib.elem "boundless-gate.service" cfg.systemd.user.services.cliproxyapi.Unit.After;
+        assert lib.elem "boundless-gate.service" cfg.systemd.user.services.cliproxyapi.Unit.Wants;
         assert !(cfg.systemd.user.services.cliproxyapi-backup.Service ? IOReadIOPSMax);
         assert !(cfg.systemd.user.services ? cliproxyapi-ingress);
         assert !(cfg.systemd.user.services ? cliproxyapi-failover-proxy);

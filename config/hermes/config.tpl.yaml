@@ -12,6 +12,20 @@ providers:
 fallback_providers:
   - provider: cliproxy
     model: free
+  - provider: cliproxy
+    model: __GPT_LUNA__
+  - provider: cliproxy
+    model: __GLM_5_3__
+  - provider: cliproxy
+    model: __QWEN_3_6_27B__
+  - provider: cliproxy
+    model: __CLAUDE_HAIKU__
+  - provider: cliproxy
+    model: __GPT_SOL__
+  - provider: cliproxy
+    model: __GPT_5_6_LUNA__
+  - provider: cliproxy
+    model: __CLAUDE_SONNET__
 moa:
   default_preset: default
   presets:
@@ -309,7 +323,7 @@ security:
     shared_files: []
 cron:
   wrap_response: false
-  max_parallel_jobs: null
+  max_parallel_jobs: 3
 code_execution:
   mode: project
 logging:

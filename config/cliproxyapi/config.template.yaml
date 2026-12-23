@@ -526,7 +526,7 @@ openai-compatibility:
   # globally locking out the sole key for 40s+ when well under hourly spend.
   - name: "boundless"
     priority: 303
-    base-url: "https://api.inference.boundless.network/v1"
+    base-url: "http://127.0.0.1:8319/v1"
     support-prompt-cache-key: true
     disable-cooling: true
     request-retry: 3
@@ -807,6 +807,8 @@ openai-compatibility:
         alias: "gpt-5.6-luna"
       - name: "deepseek-v4.1-flash-1017"
         alias: "deepseek-v4.1-flash-1017"
+      - name: "deepseek-v4.1-flash-1214"
+        alias: "deepseek-v4.1-flash-1214"
       - name: "glm-5.3-flash"
         alias: "glm-5.3-flash"
       - name: "gemini-3-6-flash"
@@ -1047,6 +1049,8 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "openai-gpt-oss-120b"
         alias: "openai-gpt-oss-120b"
+      - name: "gemma-4-26b-a4b-it"
+        alias: "gemma-4-26b-a4b-it"
       - name: "gemma-4-e2b"
         alias: "gemma-4-e2b"
       - name: "openai-gpt-oss-20b"
@@ -1063,6 +1067,8 @@ openai-compatibility:
         alias: "gpt-5.6-luna"
       - name: "deepseek-v4.1-flash-1017"
         alias: "deepseek-v4.1-flash-1017"
+      - name: "deepseek-v4.1-flash-1214"
+        alias: "deepseek-v4.1-flash-1214"
       - name: "glm-5.3-flash"
         alias: "glm-5.3-flash"
       - name: "nvidia-nemotron-3-nano-30b-a3b"
@@ -1158,6 +1164,8 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "mistral-5-nano"
         alias: "surplus-bulk"
+      - name: "gemma-4-26b-a4b-it"
+        alias: "gemma-4-26b-a4b-it"
       - name: "gemma-4-e2b"
         alias: "gemma-4-e2b"
       - name: "openai-gpt-oss-20b"
@@ -1168,6 +1176,10 @@ openai-compatibility:
         alias: "gpt-6-luna"
       - name: "gpt-5.6-luna"
         alias: "gpt-5.6-luna"
+      - name: "deepseek-v4.1-flash-1214"
+        alias: "deepseek-v4.1-flash-1214"
+      - name: "glm-4.7-flash"
+        alias: "glm-4.7-flash"
   # Untrusted Surplus bulk pool (/min99/v1 -> /min98/v1 -> /min97/v1) using a
   # dedicated SURPLUS_UNTRUSTED_API_KEY* pool (trusted_only: false; omitted
   # when unset). Opt-in only via explicit untrusted/<model> aliases with
@@ -1259,6 +1271,9 @@ openai-compatibility:
         force-mapping: true
       - name: "deepseek-v4.1-flash"
         alias: "untrusted/deepseek-v4.1-flash"
+        force-mapping: true
+      - name: "deepseek-v4.1-flash-1214"
+        alias: "untrusted/deepseek-v4.1-flash-1214"
         force-mapping: true
       - name: "glm-5.3-flash"
         alias: "untrusted/glm-5.3-flash"
@@ -1492,11 +1507,17 @@ openai-compatibility:
       - name: "deepseek-v4.1-flash"
         alias: "untrusted/deepseek-v4.1-flash"
         force-mapping: true
+      - name: "deepseek-v4.1-flash-1214"
+        alias: "untrusted/deepseek-v4.1-flash-1214"
+        force-mapping: true
       - name: "glm-5.3-flash"
         alias: "untrusted/glm-5.3-flash"
         force-mapping: true
       - name: "openai-gpt-oss-120b"
         alias: "untrusted/openai-gpt-oss-120b"
+        force-mapping: true
+      - name: "gemma-4-26b-a4b-it"
+        alias: "untrusted/gemma-4-26b-a4b-it"
         force-mapping: true
       - name: "nvidia-nemotron-3-nano-30b-a3b"
         alias: "untrusted/nvidia-nemotron-3-nano-30b-a3b"
@@ -1595,11 +1616,23 @@ openai-compatibility:
         action: "continue"
     api-key-entries: __SURPLUS_UNTRUSTED_API_KEY_ENTRIES__
     models:
+      - name: "deepseek-v4.1-flash"
+        alias: "untrusted/deepseek-v4.1-flash"
+        force-mapping: true
+      - name: "deepseek-v4.1-flash-1214"
+        alias: "untrusted/deepseek-v4.1-flash-1214"
+        force-mapping: true
+      - name: "gemma-4-26b-a4b-it"
+        alias: "untrusted/gemma-4-26b-a4b-it"
+        force-mapping: true
       - name: "openai-gpt-oss-20b"
         alias: "untrusted/openai-gpt-oss-20b"
         force-mapping: true
       - name: "gemma-4-e2b"
         alias: "untrusted/gemma-4-e2b"
+        force-mapping: true
+      - name: "glm-4.7-flash"
+        alias: "untrusted/glm-4.7-flash"
         force-mapping: true
       - name: "mistral-5-nano"
         alias: "untrusted/mistral-5-nano"
@@ -3512,6 +3545,8 @@ payload:
         - name: "gpt-5.6-luna"
           protocol: "openai"
         - name: "deepseek-v4.1-flash-1017"
+          protocol: "openai"
+        - name: "deepseek-v4.1-flash-1214"
           protocol: "openai"
         - name: "glm-5.3-flash"
           protocol: "openai"

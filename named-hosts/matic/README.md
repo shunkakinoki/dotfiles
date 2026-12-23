@@ -113,8 +113,13 @@ picked up. The kernel does both by itself all the time, so a nudge is harmless
 when nothing is stuck. A freeze that ends within a second of one was a request
 the kernel had stopped working on, not a slow SSD.
 
-The host has no disk swap, so hibernate and hybrid sleep are unavailable: the
-lid suspends on battery, and a nearly empty battery shuts the host down.
+The host has no disk swap, so `hibernate.target`, `hybrid-sleep.target`, and
+`suspend-then-hibernate.target` are masked and `IdleAction` /
+`HandleHibernateKey` / `HandleLidSwitchDocked` are ignored: the lid suspends on
+battery, stays awake on AC, and a nearly empty battery shuts the host down.
+Dirty writeback is capped (`vm.dirty_background_bytes = 64 MiB`,
+`vm.dirty_bytes = 256 MiB`) and `nvme-hctm` sets volatile NVMe thermal
+management thresholds (`TMT1 = 75C`, `TMT2 = 82C`) on boot.
 
 ---
 

@@ -26,6 +26,7 @@ let
   herdr = ./herdr;
   hermes = ./hermes;
   k3s = ./k3s;
+  kamino7TestPostgres = ./kamino7-test-postgres;
   keydApplicationMapper = ./keyd-application-mapper;
   makeUpdater = ./make-updater;
   # mempalaceExporter = ./mempalace-exporter;
@@ -69,6 +70,7 @@ in
   herdr
   hermes
   k3s
+  kamino7TestPostgres
   keydApplicationMapper
   makeUpdater
   # mempalaceExporter

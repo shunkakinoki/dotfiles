@@ -218,16 +218,23 @@ End
 End
 
 Describe 'declarative model routing'
-It 'uses the Flash, free fallback convention'
-When run bash -c "sed -n '1,20p' '$PWD/config/hermes/config.template.yaml'"
+It 'uses the Flash primary with multi-hop fallback convention'
+When run bash -c "sed -n '1,35p' '$PWD/config/hermes/config.template.yaml'"
 The output should include 'default: deepseek-v4.1-flash-1017'
 The output should include 'provider: cliproxy'
 The output should include 'model: free'
+The output should include 'model: gpt-6-luna'
+The output should include 'model: glm-5.3'
+The output should include 'model: qwen3.6-27b'
+The output should include 'model: claude-haiku-5-5'
+The output should include 'model: gpt-6.2-sol'
+The output should include 'model: gpt-5.6-luna'
+The output should include 'model: claude-sonnet-5-6'
 End
 
-It 'declares exactly one Hermes fallback model'
+It 'declares a vendor-diverse eight-hop Hermes fallback chain'
 When run bash -c "sed -n '/^fallback_providers:/,/^[^ ]/p' '$PWD/config/hermes/config.template.yaml' | grep -c '^    model:'"
-The output should equal '1'
+The output should equal '8'
 End
 
 It 'opts both CLIProxy config schemas into stable prompt cache keys'
