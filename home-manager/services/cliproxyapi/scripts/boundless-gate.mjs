@@ -1,0 +1,381 @@
+import http from "node:http";
+import https from "node:https";
+import { pathToFileURL } from "node:url";
+
+class GateRejectedError extends Error {
+	constructor(code, message) {
+		super(message);
+		this.name = "GateRejectedError";
+		this.code = code;
+	}
+}
+
+class ClientAbortedError extends Error {
+	constructor() {
+		super("Client aborted while waiting for concurrency slot");
+		this.name = "ClientAbortedError";
+		this.code = "client_aborted";
+	}
+}
+
+export class ConcurrencyGate {
+	constructor({
+		maxConcurrent = 24,
+		queueTimeoutMs = 12000,
+		maxQueue = 200,
+	} = {}) {
+		if (!Number.isInteger(maxConcurrent) || maxConcurrent < 1) {
+			throw new RangeError("maxConcurrent must be a positive integer");
+		}
+		if (!Number.isFinite(queueTimeoutMs) || queueTimeoutMs < 0) {
+			throw new RangeError("queueTimeoutMs must be a non-negative number");
+		}
+		if (!Number.isInteger(maxQueue) || maxQueue < 0) {
+			throw new RangeError("maxQueue must be a non-negative integer");
+		}
+
+		this.maxConcurrent = maxConcurrent;
+		this.queueTimeoutMs = queueTimeoutMs;
+		this.maxQueue = maxQueue;
+		this.inFlight = 0;
+		this.queue = [];
+		this.totalOk = 0;
+		this.totalQueued = 0;
+		this.total429 = 0;
+	}
+
+	_makeRelease() {
+		let released = false;
+		return () => {
+			if (released) {
+				return;
+			}
+			released = true;
+
+			while (this.queue.length > 0) {
+				const next = this.queue.shift();
+				clearTimeout(next.timer);
+				if (next.signal && next.onAbort) {
+					next.signal.removeEventListener("abort", next.onAbort);
+				}
+				if (next.signal?.aborted) {
+					next.reject(new ClientAbortedError());
+					continue;
+				}
+				next.resolve(this._makeRelease());
+				return;
+			}
+
+			this.inFlight -= 1;
+		};
+	}
+
+	acquire(signal) {
+		if (signal?.aborted) {
+			return Promise.reject(new ClientAbortedError());
+		}
+
+		if (this.inFlight < this.maxConcurrent) {
+			this.inFlight += 1;
+			return Promise.resolve(this._makeRelease());
+		}
+
+		if (this.queue.length >= this.maxQueue) {
+			this.total429 += 1;
+			return Promise.reject(
+				new GateRejectedError(
+					"queue_full",
+					`Boundless concurrency gate queue is full (${this.maxQueue} queued, ${this.maxConcurrent} in-flight)`,
+				),
+			);
+		}
+
+		this.totalQueued += 1;
+
+		return new Promise((resolve, reject) => {
+			const entry = {
+				resolve,
+				reject,
+				signal,
+				timer: null,
+				onAbort: null,
+			};
+
+			const removeEntry = () => {
+				const idx = this.queue.indexOf(entry);
+				if (idx !== -1) {
+					this.queue.splice(idx, 1);
+				}
+			};
+
+			entry.timer = setTimeout(() => {
+				removeEntry();
+				if (signal && entry.onAbort) {
+					signal.removeEventListener("abort", entry.onAbort);
+				}
+				this.total429 += 1;
+				reject(
+					new GateRejectedError(
+						"queue_timeout",
+						`Timed out after ${this.queueTimeoutMs}ms waiting for a Boundless concurrency slot (${this.maxConcurrent} in-flight)`,
+					),
+				);
+			}, this.queueTimeoutMs);
+
+			if (signal) {
+				entry.onAbort = () => {
+					clearTimeout(entry.timer);
+					removeEntry();
+					reject(new ClientAbortedError());
+				};
+				signal.addEventListener("abort", entry.onAbort, { once: true });
+			}
+
+			this.queue.push(entry);
+		});
+	}
+
+	recordOk() {
+		this.totalOk += 1;
+	}
+
+	stats() {
+		return {
+			ok: true,
+			inFlight: this.inFlight,
+			queued: this.queue.length,
+			maxConcurrent: this.maxConcurrent,
+			totalOk: this.totalOk,
+			totalQueued: this.totalQueued,
+			total429: this.total429,
+		};
+	}
+}
+
+function parseIntEnv(name, fallback) {
+	const raw = process.env[name];
+	if (raw === undefined || raw === "") {
+		return fallback;
+	}
+	const parsed = Number.parseInt(raw, 10);
+	if (!Number.isFinite(parsed)) {
+		throw new RangeError(`Invalid integer for ${name}: ${raw}`);
+	}
+	return parsed;
+}
+
+function writeJson(res, statusCode, body, extraHeaders = {}) {
+	if (res.headersSent || res.writableEnded) {
+		return;
+	}
+	const payload = JSON.stringify(body);
+	res.writeHead(statusCode, {
+		"content-type": "application/json",
+		"content-length": Buffer.byteLength(payload),
+		...extraHeaders,
+	});
+	res.end(payload);
+}
+
+export function createBoundlessGateServer({
+	upstreamUrl = "https://api.inference.boundless.network",
+	maxConcurrent = 24,
+	queueTimeoutMs = 12000,
+	maxQueue = 200,
+	upstreamTimeoutMs = 300000,
+} = {}) {
+	const upstreamOrigin = new URL(upstreamUrl);
+	const isHttps = upstreamOrigin.protocol === "https:";
+	const transport = isHttps ? https : http;
+	const agent = new transport.Agent({
+		keepAlive: true,
+		maxSockets: Math.max(maxConcurrent * 2, 64),
+	});
+	const gate = new ConcurrencyGate({
+		maxConcurrent,
+		queueTimeoutMs,
+		maxQueue,
+	});
+
+	const server = http.createServer(async (req, res) => {
+		const reqUrl = req.url || "/";
+
+		if (req.method === "GET" && (reqUrl === "/healthz" || reqUrl.startsWith("/healthz?"))) {
+			writeJson(res, 200, gate.stats());
+			return;
+		}
+
+		const abortController = new AbortController();
+		const onClientAbort = () => {
+			if (!abortController.signal.aborted) {
+				abortController.abort();
+			}
+		};
+		req.once("aborted", onClientAbort);
+		res.once("close", () => {
+			if (!res.writableEnded) {
+				onClientAbort();
+			}
+		});
+
+		let release;
+		try {
+			release = await gate.acquire(abortController.signal);
+		} catch (err) {
+			if (err instanceof ClientAbortedError) {
+				return;
+			}
+			if (err instanceof GateRejectedError) {
+				writeJson(
+					res,
+					429,
+					{
+						error: {
+							message: err.message,
+							type: "rate_limit_error",
+							code: err.code,
+						},
+					},
+					{ "retry-after": "1" },
+				);
+				return;
+			}
+			writeJson(res, 500, {
+				error: {
+					message: err instanceof Error ? err.message : "Internal gate error",
+					type: "server_error",
+				},
+			});
+			return;
+		}
+
+		const targetUrl = new URL(reqUrl, upstreamOrigin);
+		const headers = { ...req.headers };
+		delete headers.connection;
+		delete headers["keep-alive"];
+		delete headers["proxy-connection"];
+		headers.host = targetUrl.host;
+
+		const upstreamReq = transport.request(
+			targetUrl,
+			{
+				method: req.method,
+				headers,
+				agent,
+			},
+			(upstreamRes) => {
+				const statusCode = upstreamRes.statusCode ?? 502;
+				let counted = false;
+				const finishSuccess = () => {
+					if (!counted && statusCode >= 200 && statusCode < 400) {
+						counted = true;
+						gate.recordOk();
+					}
+					release();
+				};
+
+				const resHeaders = { ...upstreamRes.headers };
+				delete resHeaders.connection;
+				delete resHeaders["keep-alive"];
+				res.writeHead(statusCode, resHeaders);
+				res.flushHeaders();
+
+				upstreamRes.once("end", finishSuccess);
+				upstreamRes.once("close", release);
+				upstreamRes.once("error", (err) => {
+					release();
+					if (!res.writableEnded) {
+						res.destroy(err);
+					}
+				});
+
+				upstreamRes.pipe(res);
+			},
+		);
+
+		upstreamReq.setTimeout(upstreamTimeoutMs, () => {
+			upstreamReq.destroy(new Error("Upstream request timed out"));
+		});
+
+		const onAbortAfterAcquire = () => {
+			upstreamReq.destroy();
+			release();
+		};
+
+		if (abortController.signal.aborted) {
+			onAbortAfterAcquire();
+			return;
+		}
+		abortController.signal.addEventListener("abort", onAbortAfterAcquire, {
+			once: true,
+		});
+
+		upstreamReq.once("error", (err) => {
+			release();
+			if (abortController.signal.aborted) {
+				return;
+			}
+			if (!res.headersSent) {
+				writeJson(res, 502, {
+					error: {
+						message: `Upstream request failed: ${err.message}`,
+						type: "upstream_error",
+					},
+				});
+			} else if (!res.writableEnded) {
+				res.destroy(err);
+			}
+		});
+
+		req.once("error", () => {
+			upstreamReq.destroy();
+			release();
+		});
+
+		req.pipe(upstreamReq);
+	});
+
+	server.on("close", () => {
+		agent.destroy();
+	});
+
+	return { server, gate };
+}
+
+function main() {
+	const host = process.env.BOUNDLESS_GATE_HOST || "127.0.0.1";
+	const port = parseIntEnv("BOUNDLESS_GATE_PORT", 8319);
+	const upstreamUrl =
+		process.env.BOUNDLESS_UPSTREAM_URL || "https://api.inference.boundless.network";
+	const maxConcurrent = parseIntEnv("BOUNDLESS_MAX_CONCURRENT", 24);
+	const queueTimeoutMs = parseIntEnv("BOUNDLESS_QUEUE_TIMEOUT_MS", 12000);
+	const maxQueue = parseIntEnv("BOUNDLESS_MAX_QUEUE", 200);
+	const upstreamTimeoutMs = parseIntEnv("BOUNDLESS_UPSTREAM_TIMEOUT_MS", 300000);
+
+	const { server } = createBoundlessGateServer({
+		upstreamUrl,
+		maxConcurrent,
+		queueTimeoutMs,
+		maxQueue,
+		upstreamTimeoutMs,
+	});
+
+	const shutdown = () => {
+		server.close(() => {
+			process.exit(0);
+		});
+		setTimeout(() => process.exit(0), 5000).unref();
+	};
+	process.on("SIGINT", shutdown);
+	process.on("SIGTERM", shutdown);
+
+	server.listen(port, host, () => {
+		process.stderr.write(
+			`boundless-gate listening on http://${host}:${port} -> ${upstreamUrl} (maxConcurrent=${maxConcurrent}, queueTimeoutMs=${queueTimeoutMs}, maxQueue=${maxQueue})\n`,
+		);
+	});
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+	main();
+}

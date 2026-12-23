@@ -3009,7 +3009,7 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
     by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
     provider = by_name.fetch("boundless")
-    abort "unexpected base-url" unless provider["base-url"] == "https://api.inference.boundless.network/v1"
+    abort "unexpected base-url" unless provider["base-url"] == "http://127.0.0.1:8319/v1"
     abort "expected support-prompt-cache-key: true" unless provider["support-prompt-cache-key"] == true
     abort "expected disable-cooling: true" unless provider["disable-cooling"] == true
     abort "expected request-retry: 3" unless provider["request-retry"] == 3
