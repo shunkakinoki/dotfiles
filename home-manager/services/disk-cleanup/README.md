@@ -35,10 +35,21 @@ flowchart TD
 Without a Linux native adapter, the standalone cleaner reclaims caches idle
 for one day and generated scratch idle for one hour. The user Turbo cache uses
 the one-day window, while generic CI Turbo cache directories and stale
-CI remote-base-debt probe directories use the one-hour scratch window. It
-checks process arguments and working directories, preserves dirty or unpushed
-worktrees and local environment files, and leaves Herdr worktree retirement to
-its owner.
+CI remote-base-debt probe directories use the one-hour scratch window.
+Abandoned CI run state (`tmp.*` directories holding both `candidate.patch` and
+`main.patch`, or renamed to `tmp.*.reaping.*`) goes after three idle hours;
+other `mktemp` directories are kept. The CI launcher records its PID in
+`owner.pid` inside the directory, and the state is kept while that process
+exists or when the file is missing or malformed. Only renamed directories may
+lack the file. State with a Git checkout below its root is kept too. The cleaner
+checks process arguments and working directories against both the configured
+and the symlink-resolved path, preserves dirty or unpushed worktrees and local
+environment files, and leaves Herdr worktree retirement to its owner. A
+standalone CI clone is kept while any of its branches, tags, or stashes holds a
+commit on no remote branch; a linked worktree is judged by its own `HEAD`.
+Apart from the launcher in `owner.pid`, a process that references a directory
+only through its environment is not detected, including a child that outlives
+its launcher.
 macOS refreshes its `lsof` working-directory inventory before every candidate
 and keeps a candidate when that inventory is unavailable.
 

@@ -16,17 +16,24 @@ age_days="${DISK_CLEANUP_AGE_DAYS:-1}"
 var_tmp="${DISK_CLEANUP_VAR_TMP:-/var/tmp}"
 # Orphaned scratch checkouts reach 8G each and pile up several per day.
 scratch_minutes=$((${DISK_CLEANUP_SCRATCH_HOURS:-1} * 60))
+# A live CI run can go quiet for longer than other scratch owners.
+ci_run_minutes=$((${DISK_CLEANUP_CI_RUN_HOURS:-3} * 60))
 bun_cache_dir="${BUN_INSTALL_CACHE_DIR:-$HOME/.bun/install/cache}"
 bun_cache_cap_kb=$((${DISK_CLEANUP_BUN_CACHE_CAP_MB:-4096} * 1024))
 bun_cache_max_age_days="${DISK_CLEANUP_BUN_CACHE_MAX_AGE_DAYS:-7}"
 turbo_cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/turbo"
 status=0
 
+# pgrep reads its pattern as a regex, so path characters like . and + must be literal.
+has_live_argv() {
+  pgrep -f -- "$(printf '%s' "$1" | sed 's/[][\.*^$+?(){}|]/\\&/g')" >/dev/null 2>&1
+}
+
 # macOS has no /proc; a process can use a tree without naming it in argv.
 # Refresh it per entry: a process may enter a tree during a long cleanup pass.
 
 has_live_cwd() {
-  local entry="$1" cwd process_cwds
+  local entry="$1" physical="$2" cwd process_cwds pattern
   if [ "$platform" = Darwin ]; then
     # An unreadable inventory cannot authorize deletion.
     if ! process_cwds=$(lsof -nP -a -d cwd -Fn 2>/dev/null); then
@@ -35,12 +42,14 @@ has_live_cwd() {
     fi
     while IFS= read -r cwd; do
       case "$cwd" in
-      "n$entry" | "n$entry/"*) return 0 ;;
+      "n$entry" | "n$entry/"* | "n$physical" | "n$physical/"*) return 0 ;;
       esac
     done <<<"$process_cwds"
     return 1
   fi
-  [ -n "$(find /proc -mindepth 2 -maxdepth 2 -name cwd \( -lname "$entry" -o -lname "$entry/*" \) -print -quit 2>/dev/null)" ]
+  # -lname takes a pattern, so glob characters in the path must be literal.
+  pattern=$(printf '%s' "$physical" | sed 's/[][*?\\]/\\&/g')
+  [ -n "$(find /proc -mindepth 2 -maxdepth 2 -name cwd \( -lname "$pattern" -o -lname "$pattern/*" \) -print -quit 2>/dev/null)" ]
 }
 
 # Heavy dependency, build-cache, and VCS object trees can hold hundreds of
@@ -120,30 +129,80 @@ is_plainly_kept() {
 }
 
 git_tree_is_safe_to_remove() {
-  local entry="$1"
+  local entry="$1" git_dirs missing
   [ -e "$entry/.git" ] || return 0
   [ -z "$(GIT_OPTIONAL_LOCKS=0 git -C "$entry" status --porcelain --untracked-files=all 2>/dev/null || echo dirty)" ] || return 1
   [ -z "$(git -C "$entry" ls-files --others --ignored --exclude-standard -- ':(glob)**/.env*' 2>/dev/null || echo kept)" ] || return 1
   [ -n "$(git -C "$entry" branch -r --contains HEAD 2>/dev/null)" ] || return 1
+  git_dirs=$(git -C "$entry" rev-parse --path-format=absolute --git-dir --git-common-dir 2>/dev/null) || return 1
+  # Other branches and stashes of a linked worktree live in its main repository
+  # and outlast it. A standalone clone takes them with it.
+  [ "${git_dirs%%$'\n'*}" = "${git_dirs##*$'\n'}" ] || return 0
+  missing=$(timeout 60 git -C "$entry" rev-list --max-count=1 --all --not --remotes 2>/dev/null) || return 1
+  [ -z "$missing" ]
+}
+
+# Bare mktemp names say nothing about their owner, so only the files a CI run
+# writes, or the suffix it renames to before deleting, identify its state.
+is_ci_run_state() {
+  local entry="$1"
+  [ -d "$entry" ] && [ ! -L "$entry" ] || return 1
+  case "${entry##*/}" in
+  tmp.*.reaping.*) return 0 ;;
+  esac
+  [ -f "$entry/candidate.patch" ] && [ -f "$entry/main.patch" ]
+}
+
+# A launcher can reference its state only through its environment, so it records
+# its PID in the directory. Anything short of proof that it exited means keep.
+ci_run_owner_is_gone() {
+  local entry="$1" file="$1/owner.pid" pid error
+  if [ ! -e "$file" ] && [ ! -L "$file" ]; then
+    # The launcher renames its state only while exiting.
+    case "${entry##*/}" in tmp.*.reaping.*) return 0 ;; esac
+    return 1
+  fi
+  [ -f "$file" ] && pid=$(cat -- "$file" 2>/dev/null) || return 1
+  [[ $pid =~ ^[1-9][0-9]{0,8}$ ]] || return 1
+  # A failed signal can also mean no permission to signal a live process.
+  error=$(LC_ALL=C kill -0 "$pid" 2>&1) && return 1
+  [[ $error == *"No such process"* ]]
+}
+
+# A failed search cannot prove that no checkout is nested inside.
+has_nested_checkout() {
+  local found
+  found=$(find "$1" -mindepth 2 -name .git -print -quit 2>/dev/null) || return 0
+  [ -n "$found" ]
 }
 
 prune_stale_entries() {
-  local dir="$1" name="${2:-*}" minutes="${3:-$((age_days * 1440))}" mode="${4:-}" entry recent base common
+  local dir="$1" name="${2:-*}" minutes="${3:-$((age_days * 1440))}" mode="${4:-}" entry recent base common physical_dir physical
   # Without this, git answers for an enclosing repository when an entry has no
   # usable .git of its own.
   local -x GIT_CEILING_DIRECTORIES="$dir"
   [ -d "$dir" ] || return 0
+  # Liveness cannot be checked without the path the kernel reports.
+  if ! physical_dir=$(CDPATH='' cd -P -- "$dir" 2>/dev/null && pwd -P); then
+    status=1
+    return 0
+  fi
   while IFS= read -r -d '' entry; do
+    if [ "$mode" = ci-run ]; then
+      is_ci_run_state "$entry" || continue
+      ci_run_owner_is_gone "$entry" || continue
+    fi
+    # Only the parent is resolved: an entry that is a symlink stands for itself.
+    physical="${physical_dir%/}/${entry##*/}"
     # A long-lived npx server lazily requires files from its cache directory.
-    # pgrep reads its pattern as a regex, so path characters like . and + must be literal.
-    if pgrep -f -- "$(printf '%s' "$entry" | sed 's/[][\.*^$+?(){}|]/\\&/g')" >/dev/null 2>&1; then
+    if has_live_argv "$entry" || has_live_argv "$physical"; then
       continue
     fi
     if [ "$mode" = pushed ] && is_plainly_kept "$entry" "$minutes"; then
       continue
     fi
     # A build can run inside a tree without naming it on its command line.
-    if has_live_cwd "$entry"; then
+    if has_live_cwd "$entry" "$physical"; then
       continue
     fi
     # Unpushed worktrees are never removed; skip walking their trees entirely.
@@ -152,7 +211,7 @@ prune_stale_entries() {
     fi
     # Temporary CI trees may still hold uncommitted or unpublished work. Keep
     # Git-owned entries unless their contents and remote custody are clean.
-    if [ "$mode" = custody ]; then git_tree_is_safe_to_remove "$entry" || continue; fi
+    case "$mode" in custody | ci-run) git_tree_is_safe_to_remove "$entry" || continue ;; esac
     # A tool can keep writing inside a directory whose own mtime stays old.
     # A scan that fails partway cannot prove the tree is idle, so keep it.
     if [ -d "$entry" ] && [ ! -L "$entry" ]; then
@@ -173,7 +232,22 @@ prune_stale_entries() {
       is_pushed "$entry" || continue
       common=$(git -C "$entry" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || continue
     fi
-    if [ "$mode" = custody ]; then git_tree_is_safe_to_remove "$entry" || continue; fi
+    case "$mode" in custody | ci-run) git_tree_is_safe_to_remove "$entry" || continue ;; esac
+    if [ "$mode" = ci-run ]; then
+      has_nested_checkout "$entry" && continue
+      ci_run_owner_is_gone "$entry" || continue
+      # An interrupted delete can lose the patches that identify the state.
+      case "${entry##*/}" in
+      *.reaping.*) ;;
+      *)
+        if ! mv -- "$entry" "$entry.reaping.$$"; then
+          status=1
+          continue
+        fi
+        entry="$entry.reaping.$$"
+        ;;
+      esac
+    fi
     rm -rf -- "$entry" || status=1
     # The main repository keeps the branch checked out until its stale worktree is pruned.
     # A standalone clone took its git directory with it, so there is nothing to prune.
@@ -230,6 +304,8 @@ for pattern in 'turbo-cache' 'turbo-cache-*' 'ci-remote-base-debt-probe-*'; do
   prune_stale_entries "${TMPDIR:-/tmp}" "$pattern" "$scratch_minutes" custody
   prune_stale_entries "$var_tmp" "$pattern" "$scratch_minutes" custody
 done
+# A CI run killed before its exit trap finishes leaves its indexes and patches.
+prune_stale_entries "${TMPDIR:-/tmp}" 'tmp.*' "$ci_run_minutes" ci-run
 # Codex keeps a full checkout per task and never removes it.
 prune_stale_entries "$HOME/.codex/worktrees" '*' "$scratch_minutes" pushed
 # It also nests checkouts as <id>/<repo>. The <id> directory has no .git, so it
