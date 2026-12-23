@@ -75,4 +75,47 @@ The output should include 'foreign'
 The output should include "archive refs/archive/heads/agent/idle/$OLD"
 The output should include 'branch.agent/idle.remote origin'
 End
+
+It 'skips a .git directory that holds only a leftover lock'
+run_lock_only() {
+  mkdir -p "$TEST_ROOT/stray/.git"
+  touch "$TEST_ROOT/stray/.git/config.lock"
+  bash "$SCRIPT" "$TEST_ROOT/stray" "$REPO"
+}
+When call run_lock_only
+The status should be success
+The output should include "Skipping $TEST_ROOT/stray"
+The output should include "Archived 1 branches in $REPO."
+The path "$TEST_ROOT/stray/.git/config.lock" should be exist
+End
+
+It 'fails on a real repository Git cannot read but still archives the others'
+run_unreadable() {
+  git init -q "$TEST_ROOT/unreadable"
+  git -C "$TEST_ROOT/unreadable" config core.repositoryformatversion 99
+  bash "$SCRIPT" "$TEST_ROOT/unreadable" "$REPO"
+}
+When call run_unreadable
+The status should be failure
+The stderr should include 'found 99'
+The output should not include 'Skipping'
+The output should include "Archived 1 branches in $REPO."
+End
+
+It 'leaves linked worktrees to their main checkout'
+run_linked() {
+  before=$(cat "$TEST_ROOT/wt/.git")
+  bash "$SCRIPT" "$TEST_ROOT/wt" || return 1
+  git -C "$REPO" for-each-ref --format='after-worktree %(refname)' refs/heads/agent/idle
+  bash "$SCRIPT" "$TEST_ROOT/wt" "$REPO" || return 1
+  git -C "$REPO" for-each-ref --format='archive %(refname)' refs/archive
+  [ "$before" = "$(cat "$TEST_ROOT/wt/.git")" ] && git -C "$TEST_ROOT/wt" branch --show-current
+}
+When call run_linked
+The status should be success
+The output should not include 'Skipping'
+The output should include 'after-worktree refs/heads/agent/idle'
+The output should include "archive refs/archive/heads/agent/idle/$OLD"
+The output should include 'agent/checked-out'
+End
 End

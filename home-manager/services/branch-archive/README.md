@@ -3,7 +3,9 @@
 Home Manager installs an hourly user timer on Linux and an hourly launchd agent
 on macOS. It keeps `git branch --list` and `git config --list` in each checkout
 under `~/ghq/*/*/*` and `~/dotfiles` below T3's 1,000,000-byte Git output cap,
-which otherwise fails T3 workspace preparation.
+which otherwise fails T3 workspace preparation. A `.git` directory without a
+`HEAD` is skipped; a repository Git cannot read fails the run after the others
+are archived.
 
 A local branch is archived when no worktree has it checked out, its tip commit
 is older than `BRANCH_ARCHIVE_AGE_DAYS` (default 3), and it is not `main` or
