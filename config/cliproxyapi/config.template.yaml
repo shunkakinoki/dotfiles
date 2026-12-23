@@ -526,7 +526,7 @@ openai-compatibility:
   # globally locking out the sole key for 40s+ when well under hourly spend.
   - name: "boundless"
     priority: 303
-    base-url: "https://api.inference.boundless.network/v1"
+    base-url: "http://127.0.0.1:8319/v1"
     support-prompt-cache-key: true
     disable-cooling: true
     request-retry: 3

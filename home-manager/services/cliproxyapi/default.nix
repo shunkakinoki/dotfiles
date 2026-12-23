@@ -285,6 +285,38 @@ in
           };
         };
 
+    # Exact 24-slot FIFO concurrency gate for Boundless upstream requests.
+    # Boundless enforces a hard 24 in-flight cap with instant 429s; gating
+    # locally queues short micro-bursts and preserves warm KV prefix caches.
+    systemd.user.services.boundless-gate = lib.mkIf objectstoreEnabled {
+      Unit = {
+        Description = "Boundless 24-slot FIFO concurrency gate proxy";
+        After = [ "network-online.target" ];
+        Wants = [ "network-online.target" ];
+      };
+      Service = {
+        Type = "simple";
+        ExecStart = "${pkgs.nodejs}/bin/node ${./scripts/boundless-gate.mjs}";
+        Environment = [
+          "BOUNDLESS_GATE_HOST=127.0.0.1"
+          "BOUNDLESS_GATE_PORT=8319"
+          "BOUNDLESS_MAX_CONCURRENT=24"
+          "BOUNDLESS_QUEUE_TIMEOUT_MS=12000"
+        ];
+        Restart = "always";
+        RestartSec = 2;
+        LimitNOFILE = 65536;
+        UMask = "0077";
+        NoNewPrivileges = true;
+        LimitCORE = 0;
+        LockPersonality = true;
+        RestrictRealtime = true;
+        RestrictSUIDSGID = true;
+        RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6";
+      };
+      Install.WantedBy = [ "default.target" ];
+    };
+
     # Linux systemd
     systemd.user.services.cliproxyapi = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
       Unit = {
@@ -292,8 +324,12 @@ in
         After = [
           "network.target"
           "docker.service"
-        ];
-        Wants = [ "docker.service" ];
+        ]
+        ++ lib.optional objectstoreEnabled "boundless-gate.service";
+        Wants = [
+          "docker.service"
+        ]
+        ++ lib.optional objectstoreEnabled "boundless-gate.service";
         # Config and auth changes hot-reload in the running server. Changes to
         # the start script or image apply on the next explicit restart.
         X-SwitchMethod = "reload";
