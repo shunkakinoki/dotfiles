@@ -33,7 +33,10 @@ in
       CPUQuota = "30%";
       MemoryHigh = "1G";
       MemoryMax = "2G";
-      TimeoutStartSec = "10m";
+      # The scrub needs up to 0.7 CPU-seconds per MB, so this quota clears about
+      # 0.4 MB/s and a day of traces (several GB) takes hours. The limit must also
+      # outlast the largest single file, or the resume stamp never moves past it.
+      TimeoutStartSec = "6h";
       ExecStart = "${pkgs.bash}/bin/bash ${scrubScript} --since-stamp ${lib.escapeShellArg stampFile}";
       NoNewPrivileges = true;
       UMask = "0077";

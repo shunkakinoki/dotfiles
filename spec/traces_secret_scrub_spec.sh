@@ -715,9 +715,10 @@ End
 It 'bounds Linux trace-secret-scrub memory and runtime'
 When run bash -c "sed -n '/systemd\.user\.services\.trace-secret-scrub =/,/^  };/p' '$MODULE' | sed -n '/^    Service = {/,/^    };/p'"
 The status should be success
+The output should include 'CPUQuota = "30%";'
 The output should include 'MemoryHigh = "1G";'
 The output should include 'MemoryMax = "2G";'
-The output should include 'TimeoutStartSec = "10m";'
+The output should include 'TimeoutStartSec = "6h";'
 End
 
 It 'uses OnUnitInactiveSec without Persistent on the Linux timer to prevent failure restart storms'
