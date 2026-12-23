@@ -181,6 +181,10 @@ It 'has spec file for home-manager/services/disk-cleanup/start-enabled-user-time
 The path "spec/make_switch_spec.sh" should be exist
 End
 
+It 'has spec file for home-manager/services/dotfiles-updater/adopt-previous-generation.sh'
+The path "spec/dotfiles_updater_previous_generation_spec.sh" should be exist
+End
+
 It 'has spec file for home-manager/services/dotfiles-updater/update.sh'
 The path "spec/dotfiles_updater_spec.sh" should be exist
 End
@@ -885,6 +889,7 @@ home-manager/services/docker-postgres/start-postgres-wrapper.sh
 home-manager/services/docker-postgres/start-postgres.sh
 home-manager/services/docker/docker-setup.sh
 home-manager/services/docker/setup-docker.sh
+home-manager/services/dotfiles-updater/adopt-previous-generation.sh
 home-manager/services/dotfiles-updater/update.sh
 home-manager/services/freellmapi/scripts/docker-start.sh
 home-manager/services/freellmapi/scripts/start.sh
