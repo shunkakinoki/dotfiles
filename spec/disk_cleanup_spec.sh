@@ -226,11 +226,19 @@ The output should not include 'ci-ship-reference-old'
 The output should not include 'merged-tree-old'
 End
 
+# Prints the PID of a process that has exited and been reaped.
+dead_pid() {
+  true &
+  wait "$!"
+  echo "$!"
+}
+
 seed_stale_ci_runs() {
   local run
   for run in "$@"; do
     mkdir -p "$TMPDIR/tmp.$run"
     touch "$TMPDIR/tmp.$run/candidate.patch" "$TMPDIR/tmp.$run/main.patch"
+    dead_pid >"$TMPDIR/tmp.$run/owner.pid"
     find "$TMPDIR/tmp.$run" -exec touch -h -t 202001010000 {} +
   done
 }
@@ -249,6 +257,7 @@ seed_ci_run_state() {
   for run in idleRun001 busyRun001 recentRun1; do
     mkdir -p "$TMPDIR/tmp.$run/tmp"
     touch "$TMPDIR/tmp.$run/candidate.patch" "$TMPDIR/tmp.$run/main.patch"
+    dead_pid >"$TMPDIR/tmp.$run/owner.pid"
   done
   find "$TMPDIR" -mindepth 1 -path "$TMPDIR/tmp.*" -exec touch -h -t "$old" {} +
   touch -t "$two_hours_ago" "$TMPDIR/tmp.recentRun1"
@@ -263,26 +272,150 @@ The status should be success
 The output should equal 'tmp.busyRun001 tmp.patchOnly1 tmp.recentRun1 tmp.unrelated1'
 End
 
+# Replaces the owner file of a stale run without making the run look recent.
+set_owner() {
+  printf '%b' "$2" >"$TMPDIR/tmp.$1/owner.pid"
+  touch -t 202001010000 "$TMPDIR/tmp.$1/owner.pid"
+}
+
+seed_ci_run_owners() {
+  seed_stale_ci_runs deadOwner1 liveOwner1 initOwner1 deadReap01.reaping.1 liveReap01.reaping.2
+  set_owner liveOwner1 "$$\n"
+  # Signalling PID 1 is refused unless the specs run as root.
+  set_owner initOwner1 '1\n'
+  set_owner liveReap01.reaping.2 "$$\n"
+  prune_ci_runs
+}
+
+It 'removes CI run state only once its recorded owner is gone'
+When call seed_ci_run_owners
+The status should be success
+The output should equal 'tmp.initOwner1 tmp.liveOwner1 tmp.liveReap01.reaping.2'
+End
+
+seed_unproven_owners() {
+  local dead
+  dead=$(dead_pid)
+  seed_stale_ci_runs missing001 empty00001 word000001 negative01 twoPids001 plainRun01
+  rm -f "$TMPDIR/tmp.missing001/owner.pid"
+  touch -t 202001010000 "$TMPDIR/tmp.missing001"
+  set_owner empty00001 ''
+  set_owner word000001 "pid $dead\n"
+  set_owner negative01 "-$dead\n"
+  set_owner twoPids001 "$dead\n$dead\n"
+  prune_ci_runs
+}
+
+It 'keeps CI run state whose owner file is missing or malformed'
+When call seed_unproven_owners
+The status should be success
+The output should equal 'tmp.empty00001 tmp.missing001 tmp.negative01 tmp.twoPids001 tmp.word000001'
+End
+
+seed_late_owner() {
+  seed_stale_ci_runs lateOwner1 plainRun01
+  # The argument check runs after the first owner check.
+  cat >"$MOCK_BIN/pgrep" <<EOF
+#!/usr/bin/env bash
+case "\$*" in
+*lateOwner1)
+  echo $$ >"$TMPDIR/tmp.lateOwner1/owner.pid"
+  touch -t 202001010000 "$TMPDIR/tmp.lateOwner1/owner.pid"
+  ;;
+esac
+exit 1
+EOF
+  prune_ci_runs
+}
+
+It 'checks the CI run owner again right before deleting'
+When call seed_late_owner
+The status should be success
+The output should equal 'tmp.lateOwner1'
+End
+
+seed_nested_checkouts() {
+  mkdir -p "$TMPDIR/tmp.nestedDir1/a/checkout/.git" "$TMPDIR/tmp.nestedFile/checkout"
+  touch "$TMPDIR/tmp.nestedFile/checkout/.git"
+  seed_stale_ci_runs nestedDir1 nestedFile plainRun01
+  prune_ci_runs
+}
+
+It 'keeps CI run state with a Git checkout below its root'
+When call seed_nested_checkouts
+The status should be success
+The output should equal 'tmp.nestedDir1 tmp.nestedFile'
+End
+
+seed_interrupted_delete() {
+  seed_stale_ci_runs plainRun01
+  cat >"$MOCK_BIN/rm" <<'EOF'
+#!/usr/bin/env bash
+for path; do :; done
+case "$path" in */tmp.plainRun01*) unlink "$path/main.patch" ;; esac
+exit 1
+EOF
+  chmod +x "$MOCK_BIN/rm"
+  bash "$SCRIPT" >/dev/null && return 1
+  unlink "$MOCK_BIN/rm"
+  compgen -G "$TMPDIR/tmp.plainRun01.reaping.*" >/dev/null || return 1
+  find "$TMPDIR/" -mindepth 1 -path '*/tmp.*' -exec touch -h -t 202001010000 {} +
+  prune_ci_runs
+}
+
+It 'finishes an interrupted delete of CI run state on a later pass'
+When call seed_interrupted_delete
+The status should be success
+The output should equal ''
+End
+
+unpublished_commit() {
+  git -C "$1" -c user.name=t -c user.email=t@t commit-tree -p HEAD -m local 'HEAD^{tree}'
+}
+
 seed_ci_run_checkouts() {
   local run repo
   git init -q --bare "$CLEANUP_ROOT/origin.git"
-  for run in dirtyRun01 unpushed01 pushedRun1; do
+  for run in dirtyRun01 unpushed01 branchRun1 stashRun01 pushedRun1; do
     repo="$TMPDIR/tmp.$run"
     git init -q "$repo"
-    printf 'candidate.patch\nmain.patch\n' >"$repo/.git/info/exclude"
+    printf 'candidate.patch\nmain.patch\nowner.pid\n' >"$repo/.git/info/exclude"
     git -C "$repo" -c commit.gpgSign=false -c user.name=t -c user.email=t@t commit -q --allow-empty -m "$run"
     git -C "$repo" remote add origin "$CLEANUP_ROOT/origin.git"
     [ "$run" = unpushed01 ] || git -C "$repo" push -q origin "HEAD:refs/heads/$run"
   done
   touch "$TMPDIR/tmp.dirtyRun01/uncommitted"
-  seed_stale_ci_runs dirtyRun01 unpushed01 pushedRun1 plainRun01
+  repo="$TMPDIR/tmp.branchRun1"
+  git -C "$repo" update-ref refs/heads/local "$(unpublished_commit "$repo")"
+  repo="$TMPDIR/tmp.stashRun01"
+  git -C "$repo" update-ref refs/stash "$(unpublished_commit "$repo")"
+  seed_stale_ci_runs dirtyRun01 unpushed01 branchRun1 stashRun01 pushedRun1 plainRun01
   prune_ci_runs
 }
 
 It 'keeps CI run checkouts with uncommitted or unpushed work'
 When call seed_ci_run_checkouts
 The status should be success
-The output should equal 'tmp.dirtyRun01 tmp.unpushed01'
+The output should equal 'tmp.branchRun1 tmp.dirtyRun01 tmp.stashRun01 tmp.unpushed01'
+End
+
+seed_linked_probes() {
+  local repo="$CLEANUP_ROOT/repo" probe="$TMPDIR/ci-remote-base-debt-probe"
+  git init -q "$repo"
+  git -C "$repo" -c commit.gpgSign=false -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+  git -C "$repo" update-ref refs/remotes/origin/main HEAD
+  git -C "$repo" update-ref refs/heads/local "$(unpublished_commit "$repo")"
+  git -C "$repo" worktree add -q --detach "$probe-pushed" origin/main
+  git -C "$repo" worktree add -q --detach "$probe-unpushed" local
+  find "$probe-pushed" "$probe-unpushed" "$repo/.git/worktrees" -exec touch -h -t 202001010000 {} +
+  bash "$SCRIPT" >/dev/null || return
+  find "$TMPDIR" -mindepth 1 -maxdepth 1 -name '*pushed' -exec basename {} \;
+}
+
+It 'judges a linked probe worktree by its own HEAD, not by other branches'
+When call seed_linked_probes
+The status should be success
+The output should equal 'ci-remote-base-debt-probe-unpushed'
 End
 
 # The holder signals readiness itself, once its working directory is in place.
@@ -298,6 +431,40 @@ time.sleep(900)' "$ready") >/dev/null 2>&1 &
     sleep 0.1
   done
 }
+
+# Without a real /proc, the same link is searched in a stand-in directory.
+seed_glob_cwd() {
+  local run='glob[1]*?\x' dir proc="$CLEANUP_ROOT/proc" pid
+  mkdir -p "$TMPDIR/tmp.$run/$1"
+  seed_stale_ci_runs "$run" plainRun01
+  hold_cwd "$TMPDIR/tmp.$run/$1" || return
+  if [ ! -e /proc/self/cwd ]; then
+    read -r pid <"$CLEANUP_ROOT/holder.pid"
+    dir=$(cd -P "$TMPDIR/tmp.$run/$1" && pwd -P)
+    mkdir -p "$proc/$pid"
+    ln -s "$dir" "$proc/$pid/cwd"
+    cat >"$MOCK_BIN/find" <<EOF
+#!/usr/bin/env bash
+[ "\$1" != /proc ] || set -- "$proc" "\${@:2}"
+exec "$(command -v find)" "\$@"
+EOF
+    printf '#!/usr/bin/env bash\necho Linux\n' >"$MOCK_BIN/uname"
+    chmod +x "$MOCK_BIN/find" "$MOCK_BIN/uname"
+  fi
+  prune_ci_runs
+}
+
+It 'keeps a live CI run whose path has glob characters'
+When call seed_glob_cwd .
+The status should be success
+The output should equal 'tmp.glob[1]*?\x'
+End
+
+It 'keeps a CI run with glob characters and a process in a subdirectory'
+When call seed_glob_cwd sub
+The status should be success
+The output should equal 'tmp.glob[1]*?\x'
+End
 
 seed_symlinked_tmpdir() {
   mv "$TMPDIR" "$CLEANUP_ROOT/real-tmp"

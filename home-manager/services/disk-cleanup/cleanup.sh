@@ -33,7 +33,7 @@ has_live_argv() {
 # Refresh it per entry: a process may enter a tree during a long cleanup pass.
 
 has_live_cwd() {
-  local entry="$1" physical="$2" cwd process_cwds
+  local entry="$1" physical="$2" cwd process_cwds pattern
   if [ "$platform" = Darwin ]; then
     # An unreadable inventory cannot authorize deletion.
     if ! process_cwds=$(lsof -nP -a -d cwd -Fn 2>/dev/null); then
@@ -47,7 +47,9 @@ has_live_cwd() {
     done <<<"$process_cwds"
     return 1
   fi
-  [ -n "$(find /proc -mindepth 2 -maxdepth 2 -name cwd \( -lname "$physical" -o -lname "$physical/*" \) -print -quit 2>/dev/null)" ]
+  # -lname takes a pattern, so glob characters in the path must be literal.
+  pattern=$(printf '%s' "$physical" | sed 's/[][*?\\]/\\&/g')
+  [ -n "$(find /proc -mindepth 2 -maxdepth 2 -name cwd \( -lname "$pattern" -o -lname "$pattern/*" \) -print -quit 2>/dev/null)" ]
 }
 
 # Heavy dependency, build-cache, and VCS object trees can hold hundreds of
@@ -127,11 +129,17 @@ is_plainly_kept() {
 }
 
 git_tree_is_safe_to_remove() {
-  local entry="$1"
+  local entry="$1" git_dirs missing
   [ -e "$entry/.git" ] || return 0
   [ -z "$(GIT_OPTIONAL_LOCKS=0 git -C "$entry" status --porcelain --untracked-files=all 2>/dev/null || echo dirty)" ] || return 1
   [ -z "$(git -C "$entry" ls-files --others --ignored --exclude-standard -- ':(glob)**/.env*' 2>/dev/null || echo kept)" ] || return 1
   [ -n "$(git -C "$entry" branch -r --contains HEAD 2>/dev/null)" ] || return 1
+  git_dirs=$(git -C "$entry" rev-parse --path-format=absolute --git-dir --git-common-dir 2>/dev/null) || return 1
+  # Other branches and stashes of a linked worktree live in its main repository
+  # and outlast it. A standalone clone takes them with it.
+  [ "${git_dirs%%$'\n'*}" = "${git_dirs##*$'\n'}" ] || return 0
+  missing=$(timeout 60 git -C "$entry" rev-list --max-count=1 --all --not --remotes 2>/dev/null) || return 1
+  [ -z "$missing" ]
 }
 
 # Bare mktemp names say nothing about their owner, so only the files a CI run
@@ -143,6 +151,29 @@ is_ci_run_state() {
   tmp.*.reaping.*) return 0 ;;
   esac
   [ -f "$entry/candidate.patch" ] && [ -f "$entry/main.patch" ]
+}
+
+# A launcher can reference its state only through its environment, so it records
+# its PID in the directory. Anything short of proof that it exited means keep.
+ci_run_owner_is_gone() {
+  local entry="$1" file="$1/owner.pid" pid error
+  if [ ! -e "$file" ] && [ ! -L "$file" ]; then
+    # The launcher renames its state only while exiting.
+    case "${entry##*/}" in tmp.*.reaping.*) return 0 ;; esac
+    return 1
+  fi
+  [ -f "$file" ] && pid=$(cat -- "$file" 2>/dev/null) || return 1
+  [[ $pid =~ ^[1-9][0-9]{0,8}$ ]] || return 1
+  # A failed signal can also mean no permission to signal a live process.
+  error=$(LC_ALL=C kill -0 "$pid" 2>&1) && return 1
+  [[ $error == *"No such process"* ]]
+}
+
+# A failed search cannot prove that no checkout is nested inside.
+has_nested_checkout() {
+  local found
+  found=$(find "$1" -mindepth 2 -name .git -print -quit 2>/dev/null) || return 0
+  [ -n "$found" ]
 }
 
 prune_stale_entries() {
@@ -157,7 +188,10 @@ prune_stale_entries() {
     return 0
   fi
   while IFS= read -r -d '' entry; do
-    if [ "$mode" = ci-run ]; then is_ci_run_state "$entry" || continue; fi
+    if [ "$mode" = ci-run ]; then
+      is_ci_run_state "$entry" || continue
+      ci_run_owner_is_gone "$entry" || continue
+    fi
     # Only the parent is resolved: an entry that is a symlink stands for itself.
     physical="${physical_dir%/}/${entry##*/}"
     # A long-lived npx server lazily requires files from its cache directory.
@@ -199,6 +233,21 @@ prune_stale_entries() {
       common=$(git -C "$entry" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || continue
     fi
     case "$mode" in custody | ci-run) git_tree_is_safe_to_remove "$entry" || continue ;; esac
+    if [ "$mode" = ci-run ]; then
+      has_nested_checkout "$entry" && continue
+      ci_run_owner_is_gone "$entry" || continue
+      # An interrupted delete can lose the patches that identify the state.
+      case "${entry##*/}" in
+      *.reaping.*) ;;
+      *)
+        if ! mv -- "$entry" "$entry.reaping.$$"; then
+          status=1
+          continue
+        fi
+        entry="$entry.reaping.$$"
+        ;;
+      esac
+    fi
     rm -rf -- "$entry" || status=1
     # The main repository keeps the branch checked out until its stale worktree is pruned.
     # A standalone clone took its git directory with it, so there is nothing to prune.
