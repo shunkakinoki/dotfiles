@@ -6,6 +6,12 @@ set -euo pipefail
 # This is needed because systemd doesn't inherit the shell environment
 export HOST="${HOST:-$(/usr/bin/hostname 2>/dev/null || hostname 2>/dev/null || echo '')}"
 
+# Set when this run restarts itself after the checkout moved. The restart needs
+# the caller's NIX_CONFIG, not the limits this run adds to it below.
+RESTARTED_FROM="${DOTFILES_UPDATER_STARTED_AT:-}"
+STARTED_AT="${RESTARTED_FROM:-$(date +%s)}"
+CALLER_NIX_CONFIG="${NIX_CONFIG:-}"
+
 bash "$HOME/dotfiles/home-manager/activation/check-host-identity.sh" "$HOST"
 
 cd ~/dotfiles
@@ -70,7 +76,7 @@ fi
 # model request for its restart, so only the 18:00 UTC run swaps images. A
 # systemd user session on a non-NixOS host can lack the docker group, which the
 # service's own start wrapper also handles.
-if { [ "$HOST" = "kyber" ] || [ "$HOST" = "beskar" ]; } && [ "$(date -u +%H)" = 18 ]; then
+if [ -z "$RESTARTED_FROM" ] && { [ "$HOST" = "kyber" ] || [ "$HOST" = "beskar" ]; } && [ "$(date -u +%H)" = 18 ]; then
   if docker info >/dev/null 2>&1; then
     make cliproxy-update || echo "⚠️  cliproxy-update failed" >&2
   elif [ -x /usr/bin/sg ]; then
@@ -138,29 +144,6 @@ if [ "$INSTALLED_COMMIT" = "$REMOTE_COMMIT" ]; then
   echo "No changes detected (current: ${CURRENT_COMMIT:0:8}). Skipping build and switch."
   exit 0
 fi
-
-# Other tools, such as an editor's automatic pull, can move the live checkout
-# during the install, which reads its files for up to an hour. Install from a
-# private worktree so that every step sees the verified commit.
-LIVE_CHECKOUT="$PWD"
-SNAPSHOT="$(dirname "$INSTALLED_MARKER")/checkout"
-remove_snapshot() {
-  cd "$LIVE_CHECKOUT" || return
-  # Forced twice to cover a worktree still locked by an interrupted `git worktree add`.
-  git worktree remove --force --force "$SNAPSHOT" 2>/dev/null || rm -rf "$SNAPSHOT"
-}
-finish() {
-  remove_snapshot || echo "WARNING: Could not remove $SNAPSHOT" >&2
-  start_enabled_timers
-}
-trap finish EXIT
-
-git submodule --quiet sync --recursive
-git submodule --quiet update --init --recursive
-remove_snapshot
-mkdir -p "$(dirname "$SNAPSHOT")"
-git worktree add --quiet --force --detach "$SNAPSHOT" "$REMOTE_COMMIT"
-cd "$SNAPSHOT"
 
 echo "Changes detected: ${CURRENT_COMMIT:0:8} -> ${REMOTE_COMMIT:0:8} (installed: ${INSTALLED_COMMIT:0:8})"
 
@@ -234,30 +217,31 @@ if [ "${AUTOMATED_UPDATE:-}" = true ] && [ "${HOST:-}" = "kamino7" ] && [[ ${NIX
 fi
 
 # Bootstrap's install.sh fetches again; install the revision already checked above.
-make install
+install_status=0
+make install || install_status=$?
 
 # `make install` never touches agent rules, skills, or MCP configs, so without
 # this every host keeps the dotagents output it was provisioned with.
-# It also updates this untracked file in the checkout it runs from.
-LOCAL_SETTINGS=".claude/settings.local.json"
-if [ -f "$LIVE_CHECKOUT/$LOCAL_SETTINGS" ]; then
-  mkdir -p "$(dirname "$LOCAL_SETTINGS")"
-  cp -f "$LIVE_CHECKOUT/$LOCAL_SETTINGS" "$LOCAL_SETTINGS"
-fi
-make dotagents-switch-sync
-if [ -f "$LIVE_CHECKOUT/$LOCAL_SETTINGS" ] && ! cmp -s "$LOCAL_SETTINGS" "$LIVE_CHECKOUT/$LOCAL_SETTINGS"; then
-  cp -f "$LOCAL_SETTINGS" "$LIVE_CHECKOUT/$LOCAL_SETTINGS"
+if [ "$install_status" -eq 0 ]; then
+  make dotagents-switch-sync || install_status=$?
 fi
 
+# Other tools, such as an editor's automatic pull, can move the checkout during
+# the install. What was installed is then a mix of revisions, and a failure may
+# come from that mix, so start over on the new one with every check above.
+# Restarts stop after an hour because the service is killed after two.
 if [ "$(git rev-parse HEAD)" != "$REMOTE_COMMIT" ]; then
-  echo "ERROR: Checkout changed during installation; refusing to mark it installed." >&2
-  exit 1
+  if [ "$(($(date +%s) - STARTED_AT))" -ge 3600 ]; then
+    echo "Checkout changed during installation; installed marker is unchanged and the next run installs the new revision." >&2
+    exit "$install_status"
+  fi
+  echo "Checkout changed during installation; starting over on the new revision." >&2
+  export DOTFILES_UPDATER_STARTED_AT="$STARTED_AT" NIX_CONFIG="$CALLER_NIX_CONFIG"
+  exec bash "${BASH_SOURCE[0]}"
 fi
 
-# The live link is a garbage collection root; left alone, it would keep an old
-# closure in the store.
-if [ -L result ] && [ -L "$LIVE_CHECKOUT/result" ]; then
-  ln -sfn "$(readlink result)" "$LIVE_CHECKOUT/result"
+if [ "$install_status" -ne 0 ]; then
+  exit "$install_status"
 fi
 
 mkdir -p "$(dirname "$INSTALLED_MARKER")"
