@@ -482,6 +482,67 @@ The file "$HOME/install-called" should not be exist
 The file "$XDG_STATE_HOME/dotfiles-updater/installed-commit" should not be exist
 End
 
+It 'fails when the build fails on its own just before the low-space stop'
+cat >"$WORK/stub/df" <<'DF'
+#!/usr/bin/env bash
+available=55000000
+if [ -f "$HOME/build-pid" ]; then
+  build_pid=$(cat "$HOME/build-pid")
+  while kill -0 "$build_pid" 2>/dev/null; do sleep 0.1; done
+  available=40000000
+fi
+printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 400000000 350000000 %s 88%% /\n' "$available"
+DF
+cat >"$WORK/stub/nix" <<'NIX'
+#!/usr/bin/env bash
+case "$*" in
+*path-info*) exit 1 ;;
+*)
+  echo "$$" >"$HOME/build-pid.tmp"
+  mv -f "$HOME/build-pid.tmp" "$HOME/build-pid"
+  sleep 3
+  exit 1
+  ;;
+esac
+NIX
+printf '#!/usr/bin/env bash\nif [ "$1" = install ]; then touch "$HOME/install-called"; fi\n' >"$WORK/stub/make"
+chmod +x "$WORK/stub/df" "$WORK/stub/nix" "$WORK/stub/make"
+When run env PATH="$WORK/stub:$PATH" AUTOMATED_UPDATE=true HOST=kamino4 bash "$SCRIPT"
+The status should be failure
+The output should include 'Changes detected'
+The error should include 'The activation build failed'
+The error should not include 'Deferring automated Kamino install'
+The file "$HOME/install-called" should not be exist
+The file "$XDG_STATE_HOME/dotfiles-updater/installed-commit" should not be exist
+End
+
+It 'defers when a finished build leaves free space below the executor reserve'
+cat >"$WORK/stub/df" <<'DF'
+#!/usr/bin/env bash
+available=55000000
+[ ! -f "$HOME/build-finished" ] || available=40000000
+printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 400000000 350000000 %s 88%% /\n' "$available"
+DF
+cat >"$WORK/stub/nix" <<'NIX'
+#!/usr/bin/env bash
+case "$*" in
+*path-info*) exit 1 ;;
+*)
+  sleep 1
+  touch "$HOME/build-finished"
+  ;;
+esac
+NIX
+printf '#!/usr/bin/env bash\nif [ "$1" = install ]; then touch "$HOME/install-called"; fi\n' >"$WORK/stub/make"
+chmod +x "$WORK/stub/df" "$WORK/stub/nix" "$WORK/stub/make"
+When run env PATH="$WORK/stub:$PATH" AUTOMATED_UPDATE=true HOST=kamino4 bash "$SCRIPT"
+The status should be success
+The output should include 'Changes detected'
+The error should include 'Deferring automated Kamino install: 38 GiB free'
+The file "$HOME/install-called" should not be exist
+The file "$XDG_STATE_HOME/dotfiles-updater/installed-commit" should not be exist
+End
+
 It 'allows a manual updater run to build below the automated headroom threshold'
 printf '#!/usr/bin/env bash\necho "Filesystem 1024-blocks Used Available Capacity Mounted on"\necho "/dev/sda1 400000000 350000000 50000000 89%% /"\n' >"$WORK/stub/df"
 cat >"$WORK/stub/make" <<'MAKE'

@@ -159,8 +159,9 @@ build_activation_within_limits() {
   while kill -0 "$build_pid" 2>/dev/null; do
     available=$(available_kib)
     if [[ ! $available =~ ^[0-9]+$ ]] || [ "$available" -lt "$RESERVE_KIB" ] || [ "$SECONDS" -ge "$deadline" ]; then
+      # A failed kill means the build already exited, so its own status decides.
+      kill "$build_pid" 2>/dev/null || break
       echo "Stopping the bounded activation build: it reached the ${RESERVE_LABEL} or the time limit." >&2
-      kill "$build_pid" 2>/dev/null || true
       wait "$build_pid" || true
       AVAILABLE_KIB=${available:-0}
       return 1
@@ -170,6 +171,13 @@ build_activation_within_limits() {
   if ! wait "$build_pid"; then
     echo "ERROR: The activation build failed; installed marker is unchanged." >&2
     exit 1
+  fi
+  # The build can cross the reserve between the last sample and its exit.
+  available=$(available_kib)
+  if [[ ! $available =~ ^[0-9]+$ ]] || [ "$available" -lt "$RESERVE_KIB" ]; then
+    echo "The activation build finished with free space below the ${RESERVE_LABEL}." >&2
+    AVAILABLE_KIB=${available:-0}
+    return 1
   fi
 }
 
