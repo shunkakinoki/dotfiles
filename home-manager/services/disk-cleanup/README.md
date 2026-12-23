@@ -47,8 +47,9 @@ and the symlink-resolved path, preserves dirty or unpushed worktrees and local
 environment files, and leaves Herdr worktree retirement to its owner. A
 standalone CI clone is kept while any of its branches, tags, or stashes holds a
 commit on no remote branch; a linked worktree is judged by its own `HEAD`.
-Outside CI run state, a process that references a directory only through its
-environment is not detected.
+Apart from the launcher in `owner.pid`, a process that references a directory
+only through its environment is not detected, including a child that outlives
+its launcher.
 macOS refreshes its `lsof` working-directory inventory before every candidate
 and keeps a candidate when that inventory is unavailable.
 
