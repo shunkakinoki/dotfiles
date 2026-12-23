@@ -510,6 +510,36 @@ The status should be success
 The contents of file "$MOCK_LOG" should include 'ensure-serve 443 3773'
 The stderr should not include 'Permission denied'
 End
+
+refused_start() {
+  export CHECK_STATUS="$1"
+  cat >"$MOCK_BIN/systemctl" <<'MOCK'
+#!/usr/bin/env bash
+case "${2:-}" in is-failed | start) exit 1 ;; esac
+MOCK
+  cat >"$MOCK_BIN/node" <<'MOCK'
+#!/usr/bin/env bash
+printf 'check timeout=%s\n' "$T3_SERVICE_READY_TIMEOUT_MS" >>"$MOCK_LOG"
+exit "$CHECK_STATUS"
+MOCK
+  export T3_ENSURE_SERVE="$T3_TEST_ROOT/ensure-tailscale-serve.sh"
+  export T3_SERVE_HTTPS_PORT=443 T3_SERVE_LOCAL_PORT=3773
+  printf 'printf "ensure-serve %%s\\n" "$*" >>"$MOCK_LOG"\n' >"$T3_ENSURE_SERVE"
+  bash "$SCRIPT"
+}
+
+It 'restores the route to a live unmanaged owner and still reports the conflict'
+When run refused_start 42
+The status should equal 42
+The contents of file "$MOCK_LOG" should include 'ensure-serve 443 3773'
+The contents of file "$MOCK_LOG" should include 'check timeout=0'
+End
+
+It 'does not publish a route when the start fails without a live owner'
+When run refused_start 1
+The status should equal 1
+The contents of file "$MOCK_LOG" should not include 'ensure-serve'
+End
 End
 End
 
