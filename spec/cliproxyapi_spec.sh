@@ -435,7 +435,7 @@ surplus_known_over_cap_min99() {
 # operator-approved exact-name trusted Surplus step-downs (gpt-6-luna,
 # gpt-5.6-luna, deepseek-v4.1-flash-1017).
 surplus_known_over_cap_min98() {
-  echo "openai-gpt-oss-120b nvidia-nemotron-nano-9b-v2 glm-4.7-flash nvidia-nemotron-3-nano-30b-a3b glm-5.3-flash gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1017 deepseek-v4.1-flash-1214 gemma-4-26b-a4b-it"
+  echo "openai-gpt-oss-120b nvidia-nemotron-nano-9b-v2 glm-4.7-flash nvidia-nemotron-3-nano-30b-a3b glm-5.3-flash gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1017 deepseek-v4.1-flash-1214 gemma-4-26b-a4b-it gemma-4-31b-it qwen3-235b-a22b-2507 gemma-3-27b-it openai-gpt-oss-safeguard-20b"
 }
 
 # Approved /min97 step-downs whose agent-blended cost (98% input at 50% cache
@@ -443,7 +443,7 @@ surplus_known_over_cap_min98() {
 # even though the strict 90/10 0%-cache formula exceeds $1.00 / 1B, plus
 # operator-approved exact-name trusted Luna step-downs.
 surplus_known_over_cap_min97() {
-  echo "openai-gpt-oss-20b gemma-4-e2b mistral-5-nano gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1214 glm-4.7-flash gemma-4-26b-a4b-it"
+  echo "openai-gpt-oss-20b gemma-4-e2b mistral-5-nano gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1214 glm-4.7-flash gemma-4-26b-a4b-it gemma-4-31b-it qwen3-235b-a22b-2507 gemma-3-27b-it openai-gpt-oss-safeguard-20b"
 }
 
 check_surplus_bulk_cost_cap() {
@@ -463,8 +463,8 @@ banned_pool = %w[
   magistral-small-2509 ministral-3-14b-instruct
 ]
 trusted_stepdown_exact = {
-  98 => %w[gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1017 deepseek-v4.1-flash-1214 glm-4.7-flash gemma-4-26b-a4b-it],
-  97 => %w[gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1214 glm-4.7-flash gemma-4-26b-a4b-it],
+  98 => %w[gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1017 deepseek-v4.1-flash-1214 glm-4.7-flash gemma-4-26b-a4b-it gemma-4-31b-it qwen3-235b-a22b-2507 gemma-3-27b-it openai-gpt-oss-safeguard-20b],
+  97 => %w[gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1214 glm-4.7-flash gemma-4-26b-a4b-it gemma-4-31b-it qwen3-235b-a22b-2507 gemma-3-27b-it openai-gpt-oss-safeguard-20b],
 }
 checked = 0
 warned = {}
@@ -930,7 +930,7 @@ abort "unexpected /min95 shared pool routes: #{pools["min95"]}" unless pools["mi
     expected_exact =
       if id == "deepseek-v4.1-flash-1017" && %w[min99 min98].include?(floor)
         [id]
-      elsif %w[gemma-4-26b-a4b-it glm-4.7-flash].include?(id) && %w[min99 min98 min97].include?(floor)
+      elsif %w[gemma-4-26b-a4b-it glm-4.7-flash gemma-4-31b-it qwen3-235b-a22b-2507 gemma-3-27b-it openai-gpt-oss-safeguard-20b].include?(id) && %w[min99 min98 min97].include?(floor)
         [id]
       elsif deepseek.include?(id)
         []
@@ -985,8 +985,12 @@ When run bash -c '
   grep -Fq "nvidia-nemotron-3-nano-30b-a3b" <<<"$min98" &&
   grep -Fq "gemma-3-4b-it" <<<"$min98" &&
   ! grep -Fq "nvidia-nemotron-3-super-120b" <<<"$min98" &&
-  ! grep -Fq "gemma-4-31b" <<<"$min98" &&
+  ! grep -Fq "\"gemma-4-31b\"" <<<"$min98" &&
   grep -Fq "gemma-4-26b-a4b-it" <<<"$min98" &&
+  grep -Fq "gemma-4-31b-it" <<<"$min98" &&
+  grep -Fq "qwen3-235b-a22b-2507" <<<"$min98" &&
+  grep -Fq "gemma-3-27b-it" <<<"$min98" &&
+  grep -Fq "openai-gpt-oss-safeguard-20b" <<<"$min98" &&
   grep -Fq "deepseek-v4.1-flash-1214" <<<"$min98" &&
   grep -Fq "priority: 303" <<<"$min97" &&
   ! grep -Fq "disabled: true" <<<"$min97" &&
@@ -999,6 +1003,10 @@ When run bash -c '
   grep -Fq "mistral-5-nano" <<<"$min97" &&
   ! grep -Fq "mistral-5-flash" <<<"$min97" &&
   grep -Fq "gemma-4-26b-a4b-it" <<<"$min97" &&
+  grep -Fq "gemma-4-31b-it" <<<"$min97" &&
+  grep -Fq "qwen3-235b-a22b-2507" <<<"$min97" &&
+  grep -Fq "gemma-3-27b-it" <<<"$min97" &&
+  grep -Fq "openai-gpt-oss-safeguard-20b" <<<"$min97" &&
   grep -Fq "glm-4.7-flash" <<<"$min97" &&
   grep -Fq "deepseek-v4.1-flash-1214" <<<"$min97" &&
   ! grep -Fq "openai-gpt-oss-120b" <<<"$min97" &&
@@ -2522,8 +2530,11 @@ min98_models = min98_provider.fetch("models")
 min98_core.each do |id|
   abort "missing exact #{id} in surplus-bulk-min98" unless min98_models.any? { |m| m["name"] == id && m["alias"] == id }
 end
-%w[gemma-4-31b-it gemma-4-31b gemma-3-12b-it mistral-5-flash nvidia-nemotron-3-super-120b qwen3-235b-a22b-2507 qwen3-next-80b-a3b-instruct qwen3-coder-30b-a3b-instruct openai-gpt-oss-safeguard-20b qwen-3-8-27b].each do |id|
+%w[gemma-4-31b gemma-3-12b-it mistral-5-flash nvidia-nemotron-3-super-120b qwen3-next-80b-a3b-instruct qwen3-coder-30b-a3b-instruct qwen-3-8-27b].each do |id|
   abort "cost/anti-amp guardrail violated: #{id} in surplus-bulk-min98" if min98_models.any? { |m| m["name"] == id || m["alias"] == id }
+end
+%w[gemma-4-31b-it qwen3-235b-a22b-2507 gemma-3-27b-it openai-gpt-oss-safeguard-20b].each do |id|
+  abort "missing approved step-down #{id} in surplus-bulk-min98" unless min98_models.any? { |m| m["name"] == id && m["alias"] == id }
 end
 min97_provider = by_name.fetch("surplus-bulk-min97")
 abort "surplus-bulk-min97 must stay enabled" if min97_provider["disabled"] == true
@@ -2531,8 +2542,11 @@ min97_models = min97_provider.fetch("models")
 min97_core.each do |id|
   abort "missing exact #{id} in surplus-bulk-min97" unless min97_models.any? { |m| m["name"] == id && m["alias"] == id }
 end
-%w[openai-gpt-oss-120b nvidia-nemotron-3-nano-30b-a3b gemma-3-4b-it mistral-5-flash gemma-4-31b-it gemma-4-31b openai-gpt-oss-safeguard-20b nvidia-nemotron-3-super-120b].each do |id|
+%w[openai-gpt-oss-120b nvidia-nemotron-3-nano-30b-a3b gemma-3-4b-it mistral-5-flash gemma-4-31b nvidia-nemotron-3-super-120b].each do |id|
   abort "cost/anti-amp guardrail violated: #{id} in surplus-bulk-min97" if min97_models.any? { |m| m["name"] == id || m["alias"] == id }
+end
+%w[gemma-4-31b-it qwen3-235b-a22b-2507 gemma-3-27b-it openai-gpt-oss-safeguard-20b].each do |id|
+  abort "missing approved step-down #{id} in surplus-bulk-min97" unless min97_models.any? { |m| m["name"] == id && m["alias"] == id }
 end
 %w[
   surplus-bulk-min96 surplus-bulk-min97-fallback surplus-bulk-min98-fallback-2
@@ -3112,11 +3126,11 @@ When run bash -c '
       abort "missing untrusted/#{id} in surplus-bulk-untrusted" unless min99_models["untrusted/#{id}"] == id
     end
     min98_models = by_name.fetch("surplus-bulk-untrusted-min98").fetch("models").each_with_object({}) { |m, h| h[m["alias"]] = m["name"] }
-    %w[gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1017 deepseek-v4.1-flash deepseek-v4.1-flash-1214 glm-4.7-flash gemma-4-26b-a4b-it].each do |id|
+    %w[gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1017 deepseek-v4.1-flash deepseek-v4.1-flash-1214 glm-4.7-flash gemma-4-26b-a4b-it gemma-4-31b-it qwen3-235b-a22b-2507 gemma-3-27b-it openai-gpt-oss-safeguard-20b].each do |id|
       abort "missing untrusted/#{id} in surplus-bulk-untrusted-min98" unless min98_models["untrusted/#{id}"] == id
     end
     min97_models = by_name.fetch("surplus-bulk-untrusted-min97").fetch("models").each_with_object({}) { |m, h| h[m["alias"]] = m["name"] }
-    %w[deepseek-v4.1-flash deepseek-v4.1-flash-1214 glm-4.7-flash gemma-4-26b-a4b-it].each do |id|
+    %w[deepseek-v4.1-flash deepseek-v4.1-flash-1214 glm-4.7-flash gemma-4-26b-a4b-it gemma-4-31b-it qwen3-235b-a22b-2507 gemma-3-27b-it openai-gpt-oss-safeguard-20b].each do |id|
       abort "missing untrusted/#{id} in surplus-bulk-untrusted-min97" unless min97_models["untrusted/#{id}"] == id
     end
     # Trusted surplus-bulk* stays isolated from untrusted/* aliases and untrusted keys,
@@ -3140,7 +3154,7 @@ When run bash -c '
       abort "missing trusted plain #{id} in surplus-bulk-min98" unless trusted_min98_exact.include?(id)
     end
     trusted_min97_exact = trusted_min97.fetch("models").select { |m| m["alias"] == m["name"] }.map { |m| m["name"] }.uniq
-    %w[gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1214 glm-4.7-flash gemma-4-26b-a4b-it].each do |id|
+    %w[gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1214 glm-4.7-flash gemma-4-26b-a4b-it gemma-4-31b-it qwen3-235b-a22b-2507 gemma-3-27b-it openai-gpt-oss-safeguard-20b].each do |id|
       abort "missing trusted plain #{id} in surplus-bulk-min97" unless trusted_min97_exact.include?(id)
     end
     # payload.filter strips prompt_cache_key for untrusted/*
