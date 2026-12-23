@@ -76,9 +76,8 @@ of canceling it or bypassing the concurrency limit.
 One drainer holds an OS file lock through the entire hook invocation. A single
 transient `traces-agent-upload.service` uses `ExitType=cgroup`, so the slot stays
 occupied until the upstream hook's detached uploader also exits. The
-`traces-uploads.slice` budget is 5 MB/s reads, 2 MB/s writes, 100 read IOPS, and
-50 write IOPS on the root filesystem, plus one CPU, 2 GiB memory high, 4 GiB
-memory maximum, and 128 tasks. It is separate from agent and coordinator services.
+`traces-uploads.slice` budget is one CPU, 2 GiB memory high, 4 GiB memory maximum,
+and 128 tasks. It is separate from agent and coordinator services.
 
 Each upload has a 15-minute deadline. Failed launches and timeouts retain the
 request with a bounded retry delay; a one-minute timer recovers missed wakeups

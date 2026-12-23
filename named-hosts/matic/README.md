@@ -80,8 +80,7 @@ sudo sh -c 'ls /var/log/power-recorder/stall-*.log'
 
 Each saved capture also adds a line to `samples-*.log`, which needs no root. It
 gives the freeze's length, the most requests seen at once in each place, the
-least free memory, where the kernel's disk threads waited most often, and how
-long after the last nudge the disk recovered:
+least free memory, and where the kernel's disk threads waited most often:
 
 ```bash
 grep -h event=stall-capture /var/log/power-recorder/samples-*.log
@@ -104,14 +103,18 @@ because reads can keep completing while a flush waits.
 | `busy` lists it with `.state=in_flight` | Started by the driver: in the SSD, or its completion was lost |
 | Listed in `requeue_list`, `dispatch` or `*_rq_list` | Kernel block layer, waiting to be dispatched |
 | Partition field 9 above 0, but no list shows a request | Block layer: a flush still waiting to be issued is on a list debugfs does not show |
-| `dm-*` in flight, the partition's field 9 at 0 | Encryption layer, above the disk; the `thread` lines show what its threads wait for |
+| `dm-*` in flight, the partition's field 9 at 0, `dmcrypt_write=S` | Held back by a disk-speed cap on the program that sent it, so the SSD never sees it |
+| `dm-*` in flight, the partition's field 9 at 0, `dmcrypt_write=D` | Encryption layer, above the disk; the `thread` lines show what its threads wait for |
 
-Two seconds into a freeze, and every ten after that, the sampler nudges the
-SSD's queue through debugfs. It alternates `kick`, which restarts the kernel work
-that issues waiting flushes, with `run`, which dispatches requests no queue run
-picked up. The kernel does both by itself all the time, so a nudge is harmless
-when nothing is stuck. A freeze that ends within a second of one was a request
-the kernel had stopped working on, not a slow SSD.
+**Never set `IOReadBandwidthMax`, `IOWriteBandwidthMax`, `IOReadIOPSMax` or
+`IOWriteIOPSMax` on this host.** A capped program can hold the ext4 journal lock
+while the kernel holds its requests back, and then every writer on `/` waits
+while the SSD is idle. `eval-nixos-matic` refuses them in every system and user
+unit. A cap set at runtime shows up here:
+
+```bash
+find /sys/fs/cgroup -name io.max -exec grep -H . {} +
+```
 
 The host has no disk swap, so `hibernate.target`, `hybrid-sleep.target`, and
 `suspend-then-hibernate.target` are masked and `IdleAction` /

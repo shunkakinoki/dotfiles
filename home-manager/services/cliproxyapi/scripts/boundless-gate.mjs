@@ -21,8 +21,8 @@ class ClientAbortedError extends Error {
 export class ConcurrencyGate {
 	constructor({
 		maxConcurrent = 24,
-		queueTimeoutMs = 12000,
-		maxQueue = 200,
+		queueTimeoutMs = 20000,
+		maxQueue = 300,
 	} = {}) {
 		if (!Number.isInteger(maxConcurrent) || maxConcurrent < 1) {
 			throw new RangeError("maxConcurrent must be a positive integer");
@@ -180,8 +180,8 @@ function writeJson(res, statusCode, body, extraHeaders = {}) {
 export function createBoundlessGateServer({
 	upstreamUrl = "https://api.inference.boundless.network",
 	maxConcurrent = 24,
-	queueTimeoutMs = 12000,
-	maxQueue = 200,
+	queueTimeoutMs = 20000,
+	maxQueue = 300,
 	upstreamTimeoutMs = 300000,
 } = {}) {
 	const upstreamOrigin = new URL(upstreamUrl);
@@ -348,8 +348,8 @@ function main() {
 	const upstreamUrl =
 		process.env.BOUNDLESS_UPSTREAM_URL || "https://api.inference.boundless.network";
 	const maxConcurrent = parseIntEnv("BOUNDLESS_MAX_CONCURRENT", 24);
-	const queueTimeoutMs = parseIntEnv("BOUNDLESS_QUEUE_TIMEOUT_MS", 12000);
-	const maxQueue = parseIntEnv("BOUNDLESS_MAX_QUEUE", 200);
+	const queueTimeoutMs = parseIntEnv("BOUNDLESS_QUEUE_TIMEOUT_MS", 20000);
+	const maxQueue = parseIntEnv("BOUNDLESS_MAX_QUEUE", 300);
 	const upstreamTimeoutMs = parseIntEnv("BOUNDLESS_UPSTREAM_TIMEOUT_MS", 300000);
 
 	const { server } = createBoundlessGateServer({

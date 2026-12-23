@@ -223,6 +223,18 @@ let
         ];
       assert lib.hasInfix "tailscale set" cfg.system.activationScripts.tailscalePreferences.text;
       assert cfg.systemd.slices.user.sliceConfig.MemoryMax == "80%";
+      # A capped task can hold the ext4 journal lock while its requests are held
+      # back, which stalls every writer on `/` while the SSD is idle.
+      assert lib.all hasNoHardIoCaps (
+        map (unit: unit.serviceConfig) (
+          lib.attrValues cfg.systemd.services ++ lib.attrValues cfg.systemd.user.services
+        )
+        ++ map (unit: unit.sliceConfig) (
+          lib.attrValues cfg.systemd.slices ++ lib.attrValues cfg.systemd.user.slices
+        )
+        ++ map (unit: unit.Service or { }) (lib.attrValues hm.systemd.user.services)
+        ++ map (unit: unit.Slice or { }) (lib.attrValues hm.systemd.user.slices)
+      );
       # An abrupt stop is only explainable if earlier boots stay in the journal.
       assert !cfg.systemd.sockets.systemd-journald-audit.enable;
       assert cfg.services.journald.settings.Journal.Storage == "persistent";
@@ -956,6 +968,10 @@ let
         assert lib.elem "BOUNDLESS_GATE_PORT=8319"
           cfg.systemd.user.services.boundless-gate.Service.Environment;
         assert lib.elem "BOUNDLESS_MAX_CONCURRENT=24"
+          cfg.systemd.user.services.boundless-gate.Service.Environment;
+        assert lib.elem "BOUNDLESS_QUEUE_TIMEOUT_MS=20000"
+          cfg.systemd.user.services.boundless-gate.Service.Environment;
+        assert lib.elem "BOUNDLESS_MAX_QUEUE=300"
           cfg.systemd.user.services.boundless-gate.Service.Environment;
         assert lib.elem "boundless-gate.service" cfg.systemd.user.services.cliproxyapi.Unit.After;
         assert lib.elem "boundless-gate.service" cfg.systemd.user.services.cliproxyapi.Unit.Wants;

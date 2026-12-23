@@ -7,16 +7,22 @@ SCRIPT="$PWD/config/openclaw/hydrate.sh"
 template_uses_cliproxy_flash_default() {
   jq -e '
     .agents.defaults.model == {
-      "primary": "openai/gpt-6-luna",
+      "primary": "cliproxy/gpt-6-luna",
       "fallbacks": [
         "cliproxy/deepseek-v4.1-flash-1017",
-        "cliproxy/free"
+        "cliproxy/free",
+        "cliproxy/claude-haiku-5-5",
+        "cliproxy/gpt-6.2-sol",
+        "cliproxy/claude-sonnet-5-6"
       ]
     } and
     (.models.providers.cliproxy.models | any(.id == "deepseek-v4.1-flash-1017")) and
     (.models.providers.cliproxy.models | any(.id == "deepseek-v4.1-flash-uncensored")) and
     (.models.providers.cliproxy.models | any(.id == "free")) and
-    (.agents.defaults.model.fallbacks[-1] == "cliproxy/free") and
+    (.models.providers.cliproxy.models | any(.id == "gpt-6-luna")) and
+    (.models.providers.cliproxy.models | any(.id == "claude-haiku-5-5")) and
+    (.models.providers.cliproxy.models | any(.id == "gpt-6.2-sol")) and
+    (.models.providers.cliproxy.models | any(.id == "claude-sonnet-5-6")) and
     (.models.providers.cliproxy.models | all(
       if (.id == "deepseek-v4.1-flash-1017" or .id == "deepseek-v4.1-flash-uncensored" or .id == "gpt-6-luna")
       then .compat.supportsPromptCacheKey == true
