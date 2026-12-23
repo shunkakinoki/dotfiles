@@ -816,6 +816,8 @@ let
         assert cfg.systemd.user.timers.kamino-nix-gc.Unit.X-SwitchMethod == "keep-old";
         assert activationPosition "checkKaminoIdentity" < activationPosition "writeBoundary";
         assert activationPosition "startKaminoUserManager" < activationPosition "reloadSystemd";
+        assert activationPosition "writeBoundary" < activationPosition "setKaminoVmCompaction";
+        assert activationPosition "setKaminoVmCompaction" < activationPosition "reloadSystemd";
         assert
           activationPosition "prepareKaminoServiceDirectories" < activationPosition "installTailscaleService";
         assert activationPosition "installTailscaleService" < activationPosition "configureKaminoTailscale";
