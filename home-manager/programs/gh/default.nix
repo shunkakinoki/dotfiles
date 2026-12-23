@@ -4,6 +4,7 @@
     enable = true;
     extensions = with pkgs; [
       gh-markdown-preview
+      gh-pr-artifact
       gh-signoff
       gh-stack
     ];
