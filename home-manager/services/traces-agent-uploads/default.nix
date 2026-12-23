@@ -33,10 +33,6 @@ in
     systemd.user = lib.mkIf enabled {
       slices.traces-uploads.Slice = {
         IOAccounting = true;
-        IOReadBandwidthMax = "/ 5M";
-        IOWriteBandwidthMax = "/ 2M";
-        IOReadIOPSMax = "/ 100";
-        IOWriteIOPSMax = "/ 50";
         CPUQuota = "100%";
         MemoryHigh = "2G";
         MemoryMax = "4G";

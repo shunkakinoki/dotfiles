@@ -426,4 +426,9 @@ It 'keeps the traces installer marker so hook install stays idempotent'
 When run bash -c "jq -r '.. | objects | .command? // empty' config/claude/settings.json | grep -F 'traces-agent-hook.sh' | grep -vFq '# traces hook agent' && exit 1 || exit 0"
 The status should be success
 End
+
+It 'sets no hard IO caps on the upload slice'
+When run grep -E 'IO(Read|Write)(Bandwidth|IOPS)Max' "$PWD/home-manager/services/traces-agent-uploads/default.nix"
+The status should eq 1
+End
 End

@@ -69,8 +69,8 @@ End
 Describe 'cass daily service'
 MODULE="$PWD/home-manager/services/cass/default.nix"
 
-It 'bounds root-disk reads and writes on Linux'
-When run bash -c "grep -q 'IOAccounting = true' '$MODULE' && grep -q 'IOReadBandwidthMax = \"/ 10M\"' '$MODULE' && grep -q 'IOWriteBandwidthMax = \"/ 10M\"' '$MODULE' && grep -q 'IOReadIOPSMax = \"/ 50\"' '$MODULE' && grep -q 'IOWriteIOPSMax = \"/ 25\"' '$MODULE'"
+It 'accounts for IO without hard caps on Linux'
+When run bash -c "grep -q 'IOAccounting = true' '$MODULE' && ! grep -qE 'IO(Read|Write)(Bandwidth|IOPS)Max' '$MODULE'"
 The status should be success
 End
 

@@ -195,17 +195,17 @@ pane processes inherit `herdr.slice`, which the circuit breaker never
 freezes, so coordinators can keep inspecting and recovering the fleet.
 RoboRev and its child processes remain in the separate `orchestration.slice`,
 which caps aggregate tasks to 2,048 and bounds root-filesystem I/O. RoboRev's
-single worker serializes review jobs, including panel members. Its service
-cgroup bounds the active review, child tools, and daemon housekeeping together:
+single worker serializes review jobs, including panel members. The service sets
+no hard I/O caps of its own; the slice limits are:
 
-| Root-filesystem limit | RoboRev service | Orchestration slice aggregate |
-| --- | --- | --- |
-| Read bandwidth | 20 MB/s | 40 MB/s |
-| Write bandwidth | 10 MB/s | 20 MB/s |
-| Read operations | 200 IOPS | 400 IOPS |
-| Write operations | 100 IOPS | 200 IOPS |
+| Root-filesystem limit | Orchestration slice aggregate |
+| --- | --- |
+| Read bandwidth | 40 MB/s |
+| Write bandwidth | 20 MB/s |
+| Read operations | 400 IOPS |
+| Write operations | 200 IOPS |
 
-The service and parent limits both apply. IOPS limits bound small random
+IOPS limits bound small random
 operations that can saturate a disk below its bandwidth ceiling. These are
 initial containment budgets, not latency guarantees; evaluate review completion
 time and disk pressure before tuning them. Desktop review concurrency and limits
@@ -260,7 +260,7 @@ service and timer are not declared; existing queued requests and source traces
 remain on disk. Other hosts and manually invoked Traces commands are unchanged.
 
 When re-enabled, the queue serializes uploads in `traces-uploads.slice`, retaining
-final events and enforcing its bandwidth, IOPS, CPU, and memory limits (see
+final events and enforcing its CPU, memory, and task limits (see
 [shared hooks](../../config/shared/hooks/README.md)).
 
 This containment does not isolate ext4 journals. Kyber has two physical SSDs:

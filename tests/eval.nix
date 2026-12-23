@@ -34,6 +34,15 @@ let
   allPublicKeys = fleetPublicKeys ++ ciWorkerPublicKeys;
   allPeerKeysOf = host: builtins.filter (key: key != publicKeys.${host}) allPublicKeys;
 
+  hasNoHardIoCaps =
+    unit:
+    !(lib.any (name: unit ? ${name}) [
+      "IOReadBandwidthMax"
+      "IOWriteBandwidthMax"
+      "IOReadIOPSMax"
+      "IOWriteIOPSMax"
+    ]);
+
   # Helper: reconstruct a darwin configuration from hosts/darwin
   mkDarwinConfig =
     args:
@@ -254,6 +263,7 @@ let
       assert hm.systemd.user.services.roborev.Service.CPUQuota == "250%";
       assert hm.systemd.user.services.roborev.Service.CPUWeight == 20;
       assert hm.systemd.user.services.roborev.Service.IOWeight == 20;
+      assert hasNoHardIoCaps hm.systemd.user.services.roborev.Service;
       assert hm.systemd.user.services.roborev.Service.Nice == 10;
       assert hm.home.file.".bun/bin/bun".force;
       assert lib.hasSuffix "-bun-1.5.0/bin/bun" (toString hm.home.file.".bun/bin/bun".source);
@@ -911,6 +921,7 @@ let
         assert lib.hasInfix "-start.sh " (lib.head herdr.Service.ExecStart);
         assert lib.hasSuffix "/bin/herdr" (lib.head herdr.Service.ExecStart);
         assert herdr.Install.WantedBy == [ "default.target" ];
+        assert hasNoHardIoCaps cfg.systemd.user.services.roborev.Service;
         assert cfg.systemd.user.services ? cliproxyapi-backup-auth;
         assert cfg.systemd.user.services.cliproxyapi-backup.Service.IOAccounting;
         assert cfg.systemd.user.services.cliproxyapi-backup.Service.IOWeight == 10;
@@ -1092,10 +1103,7 @@ let
         assert cfg.systemd.user.services.cass-daily.Service.MemoryHigh == "2G";
         assert cfg.systemd.user.services.cass-daily.Service.MemoryMax == "4G";
         assert cfg.systemd.user.services.cass-daily.Service.IOAccounting;
-        assert cfg.systemd.user.services.cass-daily.Service.IOReadBandwidthMax == "/ 10M";
-        assert cfg.systemd.user.services.cass-daily.Service.IOWriteBandwidthMax == "/ 10M";
-        assert cfg.systemd.user.services.cass-daily.Service.IOReadIOPSMax == "/ 50";
-        assert cfg.systemd.user.services.cass-daily.Service.IOWriteIOPSMax == "/ 25";
+        assert hasNoHardIoCaps cfg.systemd.user.services.cass-daily.Service;
         assert cfg.systemd.user.timers.cass-daily.Timer.OnCalendar == "*-*-* 04:23:00";
         assert cfg.systemd.user.timers.cass-daily.Timer.RandomizedDelaySec == "10m";
         assert !(cfg.systemd.user.services ? cliproxyapi-backup);
