@@ -45,6 +45,15 @@ repo 'rm -rf dist ../repo'
 repo 'rm -rf ~/dotfiles'
 repo 'FOO=1 timeout 60 rm -rf ../repo'
 repo 'env -i nohup rm -rf ../repo'
+repo '(cd dist); rm -rf ../repo'
+repo 'if false; then cd dist; fi; rm -rf ../repo'
+repo 'cd dist; cd -; rm -rf ../repo'
+repo 'cd missing || rm -rf ../repo'
+repo 'cd missing; rm -rf *'
+repo 'env -u UNUSED rm -rf ../repo'
+repo 'rm -rf .git/objects/pack'
+repo 'rm -rf ~/li?k/.git'
+repo 'rm -rf .'
 End
 
 It "refuses: $2"
@@ -69,6 +78,8 @@ repo 'rm -rf ~/scratch/clone'
 repo 'rm -rf ../missing'
 repo 'rm -rf dist 2>/dev/null'
 repo 'ls ../repo'
+repo 'cd ~/scratch/clone && rm -rf .git'
+repo 'mkdir -p out && cd out && rm -rf *'
 End
 
 It "permits: $2"
@@ -82,6 +93,14 @@ SCRIPT="$PWD/config/shared/hooks/security.sh"
 When call check_in repo 'cd .. && rm -rf repo'
 The status should eq 2
 The stderr should include 'checkout-guard.sh'
+End
+
+It 'protects checkouts when ghq is a symlink to another volume'
+move_ghq() { mv "$FAKE_HOME/ghq" "$FAKE_HOME/volume" && ln -s "$FAKE_HOME/volume" "$FAKE_HOME/ghq"; }
+BeforeCall 'move_ghq'
+When call check_in repo 'rm -rf ../repo'
+The status should eq 2
+The stderr should include 'BLOCKED'
 End
 
 It 'is registered for Claude Code shell commands'

@@ -30,8 +30,8 @@ command=$(echo "$input" | jq -r '
 # Directories that hold canonical checkouts. Linked worktrees keep a `.git` file
 # instead of a directory, so they stay deletable.
 checkout_home="$(cd -P "$HOME" 2>/dev/null && pwd -P || printf '%s' "$HOME")"
-checkout_parent="$checkout_home/ghq"
-checkout_single="$checkout_home/dotfiles"
+checkout_parent="$(cd -P "$checkout_home/ghq" 2>/dev/null && pwd -P || printf '%s' "$checkout_home/ghq")"
+checkout_single="$(cd -P "$checkout_home/dotfiles" 2>/dev/null && pwd -P || printf '%s' "$checkout_home/dotfiles")"
 
 # Resolve a shell word against a directory. Existing directories resolve through symlinks.
 resolve_shell_path() {
@@ -58,36 +58,40 @@ resolve_shell_path() {
   printf '%s\n' "${out:-/}"
 }
 
-# True when deleting the path would take a canonical checkout or its history with it.
+# True when deleting the path would take a canonical checkout with it. The `history`
+# scope also covers the checkout's git objects, refs, and worktree registrations.
 holds_canonical_checkout() {
-  local target="${1%/}" dir rest nested
+  local target="${1%/}" scope="$2" dir rest nested
   [[ -z $target || $checkout_parent == "$target" || $checkout_parent == "$target"/* ]] && return 0
   [[ $target == "$checkout_single" || $target == "$checkout_single"/* || $target == "$checkout_parent"/* ]] || return 1
 
   # The outermost repository on the way down decides, so clones nested inside a
   # checkout or a linked worktree stay deletable.
-  dir="$checkout_home"
-  rest="${target#"$checkout_home"/}"
+  dir="${checkout_single%/*}"
+  [[ $target == "$checkout_parent"/* ]] && dir="$checkout_parent"
+  rest="${target#"$dir"/}"
   while [[ -n $rest ]]; do
     dir="$dir/${rest%%/*}"
     if [[ $rest == */* ]]; then rest="${rest#*/}"; else rest=""; fi
     [[ -f $dir/.git ]] && return 1
     [[ -d $dir/.git ]] || continue
+    [[ -z $rest ]] && return 0
+    [[ $scope == history ]] || return 1
     case "$rest" in
-    '' | .git | .git/objects | .git/refs | .git/worktrees) return 0 ;;
+    .git | .git/objects | .git/objects/* | .git/refs | .git/refs/* | .git/worktrees) return 0 ;;
     *) return 1 ;;
     esac
   done
-  for nested in "$target"/*/.git "$target"/*/*/.git; do
+  for nested in "$target"/*/.git "$target"/*/*/.git "$target"/*/*/*/.git; do
     [[ -d $nested ]] && return 0
   done
   return 1
 }
 
 # Follow `cd` across segments and report whether a recursive rm hits a canonical checkout.
-# Reads and updates shell_cwd.
+# Reads and updates shell_cwd, and records every directory the command names in shell_dirs.
 deletes_canonical_checkout() {
-  local seg="$1" word name target match recursive=0 options=1 wrapped=0
+  local seg="$1" word name target match recursive=0 options=1 wrapped=0 dir
   local -a words=() operands=()
   seg="${seg//[()]/ }"
   local old_noglob=0
@@ -105,6 +109,10 @@ deletes_canonical_checkout() {
       words=("${words[@]:1}")
       ;;
     *)
+      if [[ $wrapped -eq 1 && $word =~ ^(-u|--unset|-C|--chdir|-k|--kill-after|-s|--signal)$ && ${#words[@]} -gt 2 ]]; then
+        words=("${words[@]:2}")
+        continue
+      fi
       # Assignments, and the options and durations that wrappers take.
       [[ $word =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || { [[ $wrapped -eq 1 ]] && [[ $word =~ ^(-.*|[0-9.]+[smhd]?)$ ]]; } || break
       ;;
@@ -117,12 +125,17 @@ deletes_canonical_checkout() {
   name="${words[0]//[\'\"\\]/}"
   case "${name##*/}" in
   cd | pushd)
+    target="$checkout_home"
     for word in "${words[@]:1}"; do
+      [[ $word == - ]] && return 1
       [[ $word == -* ]] && continue
-      shell_cwd="$(resolve_shell_path "$word" "$shell_cwd")"
-      return 1
+      target="$(resolve_shell_path "$word" "$shell_cwd")"
+      break
     done
-    [[ ${#words[@]} -eq 1 ]] && shell_cwd="$checkout_home"
+    # A `cd` to a missing directory fails and stays put, unless the command creates it.
+    [[ -d $target || $command =~ (mkdir|clone|worktree) ]] || return 1
+    shell_cwd="$target"
+    shell_dirs+=("$target")
     return 1
     ;;
   rm) ;;
@@ -148,18 +161,25 @@ deletes_canonical_checkout() {
     target="$(resolve_shell_path "$word" "$shell_cwd")"
     # Deleting everything inside a directory loses the same data as deleting it.
     [[ ${target##*/} == '*' || ${target##*/} == '.*' || ${target##*/} == '{,.}*' ]] && target="${target%/*}"
-    holds_canonical_checkout "$target" && return 0
+    holds_canonical_checkout "$target" history && return 0
     if [[ $target == *[*?[]* ]]; then
       while IFS= read -r match; do
-        holds_canonical_checkout "$match" && return 0
+        holds_canonical_checkout "$(resolve_shell_path "$match" /)" history && return 0
       done < <(compgen -G "$target")
     fi
+    # Subshells, skipped branches, `cd -`, and `popd` can leave the shell in an earlier
+    # directory, so a named operand must not reach a checkout from any of them.
+    [[ ${word//[\'\"\\]/} =~ ^[./]*$ || $word == *[*?[]* ]] && continue
+    for dir in "${shell_dirs[@]}"; do
+      holds_canonical_checkout "$(resolve_shell_path "$word" "$dir")" checkout && return 0
+    done
   done
   return 1
 }
 
 shell_cwd="$(echo "$input" | jq -r '[.cwd?, (.tool_input? | objects | .workdir?, .cwd?)] | map(select(type == "string" and startswith("/"))) | last // empty' 2>/dev/null || true)"
 shell_cwd="${shell_cwd:-$PWD}"
+shell_dirs=("$shell_cwd")
 
 IFS=$'\n' read -r -d '' -a segments < <(printf '%s\n\0' "${command//[;&|]/$'\n'}") || true
 
