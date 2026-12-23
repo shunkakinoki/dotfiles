@@ -58,6 +58,13 @@ no remote branch, then with cheap local checks. Trees that pass still go through
 every check, and a failed or timed-out git query keeps the tree. Codex checkouts
 are covered both directly under the root and one directory deeper.
 
+The Bun install cache is measured at most once every six hours, and when it is
+over 4 GiB `bun pm cache prune` removes entries older than seven days. The
+attempt is recorded before it starts, as the modification time of
+`~/.local/state/disk-cleanup/bun-cache-check` (or under `XDG_STATE_HOME`), so a
+failed or interrupted attempt is also retried after six hours. A missing or
+future-dated marker makes the check due at once; delete the marker to force it.
+
 Session databases, transcripts, and shell-history backups are never deleted
 based on age. Docker cleanup uses Docker's own unused-state pruning; it never
 removes volumes or runtime containerd/CRI objects.
