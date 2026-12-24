@@ -712,7 +712,7 @@ The output should include 'third.jsonl'
 The contents of file "$SESSIONS/first.jsonl" should include '[REDACTED:openrouter-key]'
 The contents of file "$SESSIONS/second.jsonl" should include '[REDACTED:openrouter-key]'
 The contents of file "$SESSIONS/third.jsonl" should include '[REDACTED:openrouter-key]'
-The value "$(($(stamp_epoch "$STAMP") >= $FIRST_EPOCH + 7199))" should equal 1
+The value "$(($(stamp_epoch "$STAMP") >= FIRST_EPOCH + 7199))" should equal 1
 End
 
 It 'scans a file again when it changes after a sweep'
@@ -896,7 +896,7 @@ The status should be success
 The output should equal 'scrub-trace-secrets: redaction rules changed, backfilling history after recent files'
 The contents of file "$OLD" should include '{"refresh_token":"[REDACTED:json-secret]"}'
 The contents of file "$NEW" should include '[REDACTED:openrouter-key]'
-The value "$(($(perl -e 'print((stat($ARGV[0]))[9])' "$STAMP") > $STAMP_BEFORE))" should equal 1
+The value "$(($(perl -e 'print((stat($ARGV[0]))[9])' "$STAMP") > STAMP_BEFORE))" should equal 1
 The value "$([ -e "$(dirname "$STAMP")/.last-sweep.stamp.backfill" ] && echo 1 || echo 0)" should equal 0
 End
 
