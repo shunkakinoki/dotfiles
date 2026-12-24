@@ -924,8 +924,22 @@ let
         assert cfg.systemd.user.services.herdr-server.Service.OOMPolicy == "continue";
         assert cfg.systemd.user.services.herdr-server.Service.LimitNOFILE == 65536;
         assert lib.hasInfix "MemoryHigh=48G"
+          cfg.xdg.configFile."systemd/user/app-t3code.slice.d/10-memory.conf".text;
+        assert lib.hasInfix "MemoryMax=56G"
+          cfg.xdg.configFile."systemd/user/app-t3code.slice.d/10-memory.conf".text;
+        assert lib.hasInfix "MemorySwapMax=0"
+          cfg.xdg.configFile."systemd/user/app-t3code.slice.d/10-memory.conf".text;
+        assert lib.hasInfix "MemoryHigh=48G"
+          cfg.xdg.configFile."systemd/user/app-t3code-agents.slice.d/90-memory.conf".text;
+        assert lib.hasInfix "MemoryMax=56G"
+          cfg.xdg.configFile."systemd/user/app-t3code-agents.slice.d/90-memory.conf".text;
+        assert lib.hasInfix "MemorySwapMax=0"
+          cfg.xdg.configFile."systemd/user/app-t3code-agents.slice.d/90-memory.conf".text;
+        assert lib.hasInfix "MemoryHigh=36G"
           cfg.xdg.configFile."systemd/user/app-t3code-agents-.slice.d/10-memory.conf".text;
-        assert lib.hasInfix "MemoryMax=64G"
+        assert lib.hasInfix "MemoryMax=48G"
+          cfg.xdg.configFile."systemd/user/app-t3code-agents-.slice.d/10-memory.conf".text;
+        assert lib.hasInfix "MemorySwapMax=0"
           cfg.xdg.configFile."systemd/user/app-t3code-agents-.slice.d/10-memory.conf".text;
         assert lib.hasInfix "MemoryHigh=70%"
           cfg.xdg.configFile."systemd/user/openclaw.slice.d/10-memory.conf".text;
