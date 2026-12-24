@@ -4,6 +4,9 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 
 const UNMANAGED_OWNER_EXIT_STATUS = 42;
+// Before a start, only an unmanaged owner is a reason to refuse. A missing or
+// stale record means nothing owns the home yet.
+const canStart = process.argv.includes("--can-start");
 
 async function main() {
   const base = process.env.T3CODE_HOME || path.join(process.env.HOME, ".t3");
@@ -44,6 +47,7 @@ async function main() {
       console.log("T3 serving process belongs to the managed launcher.");
       return;
     } catch (error) {
+      if (canStart && error.code !== "T3_UNMANAGED_OWNER") return;
       // Missing/stale runtime records are expected while the service starts.
       if (!["ENOENT", "ESRCH"].includes(error.code) || Date.now() >= deadline)
         throw error;

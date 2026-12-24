@@ -11,6 +11,8 @@ launcher IPC context must be present. An active launcher alone is insufficient:
 it can remain alive after another process wins the ownership lock, leaving the
 client unable to update that server. Missing or stale runtime records are retried
 for up to 30 seconds during startup; a live unmanaged owner fails immediately.
+The unit also checks for an unmanaged owner before launching. It then skips the
+start and stays inactive instead of failing and restarting.
 
 Checks never kill a conflicting owner or remove its ownership database. An
 existing conflict needs a deliberate handoff after preserving active work.
