@@ -12,10 +12,23 @@ lock_wait_seconds="${BRANCH_ARCHIVE_LOCK_WAIT_SECONDS:-60}"
 cutoff=$(($(date +%s) - max_age_days * 86400))
 status=0
 
+# A partial clone answers a read of a missing commit by downloading history from
+# its remote, and one lost commit fails a listing that prints commit dates.
+export GIT_NO_LAZY_FETCH=1
+
 archive_repo() {
-  local repo="$1" name sha date worktree common transaction="" archived=()
+  local repo="$1" refs dates name sha date worktree common transaction="" archived=() missing=0
+  refs=$(git -C "$repo" for-each-ref refs/heads \
+    --format='%(objectname):%(refname:strip=2):%(worktreepath)') || return 1
+  dates=$(printf '%s\n' "$refs" | cut -d: -f1 | sort -u |
+    git -C "$repo" rev-list --ignore-missing --no-walk --no-commit-header --format='%H:%ct' --stdin) || return 1
   # Ref names cannot contain ':', and the path takes the remainder of the line.
   while IFS=: read -r sha date name worktree; do
+    [ -n "$sha" ] || continue
+    if [ -z "$date" ]; then
+      missing=$((missing + 1))
+      continue
+    fi
     # A checked-out branch belongs to a live or paused task.
     [ -z "$worktree" ] || continue
     [ "$date" -lt "$cutoff" ] || continue
@@ -25,8 +38,13 @@ archive_repo() {
     # The observed tip guards the delete, so a branch that moves mid-run is kept.
     transaction+="delete refs/heads/$name $sha"$'\n'
     archived+=("$name")
-  done < <(git -C "$repo" for-each-ref refs/heads \
-    --format='%(objectname):%(committerdate:unix):%(refname:strip=2):%(worktreepath)')
+  done < <(awk '
+    FNR == NR { split($0, at, ":"); date[at[1]] = at[2]; next }
+    { sha = $0; sub(/:.*/, "", sha); print sha ":" date[sha] substr($0, length(sha) + 1) }
+  ' <(printf '%s\n' "$dates") <(printf '%s\n' "$refs"))
+  if [ "$missing" -gt 0 ]; then
+    echo "Kept $missing branches in $repo whose commit is missing."
+  fi
   if [ "${#archived[@]}" -gt 0 ]; then
     printf '%s' "$transaction" | git -C "$repo" update-ref --stdin || return 1
     echo "Archived ${#archived[@]} branches in $repo."
