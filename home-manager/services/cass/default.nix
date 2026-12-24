@@ -6,15 +6,16 @@
 let
   inherit (pkgs) lib;
   timeoutBin = "${pkgs.coreutils}/bin/timeout";
-  syncTimeout = "10m";
-  analyticsTimeout = "15m";
+  # Copied sessions are a cache that disk-cleanup deletes, so every run copies
+  # all of them again.
+  syncTimeout = "60m";
 in
 {
   # Do not run `cass index --watch` persistently. On large archives it can
   # wedge during startup, and launchd/systemd restart it indefinitely, which
   # blocks the TUI's otherwise usable lexical search path.
 
-  # Daily remote sync + analytics rebuild (staggered past 04:00 top-of-hour bursts)
+  # Daily remote sync (staggered past 04:00 top-of-hour bursts)
   launchd.agents.cass-daily = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
     enable = true;
     config = {
@@ -25,7 +26,9 @@ in
       EnvironmentVariables = {
         CASS_DAILY_TIMEOUT_BIN = timeoutBin;
         CASS_DAILY_SYNC_TIMEOUT = syncTimeout;
-        CASS_DAILY_ANALYTICS_TIMEOUT = analyticsTimeout;
+        # cass indexes only after counting new files in GNU rsync's --stats
+        # output, which the rsync that ships with macOS words differently.
+        PATH = "${lib.makeBinPath [ pkgs.rsync ]}:/usr/bin:/bin:/usr/sbin:/sbin";
       };
       StartCalendarInterval = [
         {
@@ -42,7 +45,7 @@ in
 
   systemd.user.services.cass-daily = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
     Unit = {
-      Description = "cass daily remote sync and analytics rebuild";
+      Description = "cass daily remote sync";
       X-SwitchMethod = "keep-old";
     };
     Service = {
@@ -60,7 +63,6 @@ in
       Environment = [
         "CASS_DAILY_TIMEOUT_BIN=${timeoutBin}"
         "CASS_DAILY_SYNC_TIMEOUT=${syncTimeout}"
-        "CASS_DAILY_ANALYTICS_TIMEOUT=${analyticsTimeout}"
       ];
       NoNewPrivileges = true;
       UMask = "0077";

@@ -27,11 +27,6 @@ When run bash -c "cat '$SCRIPT'"
 The output should include 'sources sync'
 End
 
-It 'runs analytics rebuild'
-When run bash -c "cat '$SCRIPT'"
-The output should include 'analytics rebuild'
-End
-
 It 'uses ~/.local/bin/cass path'
 When run bash -c "cat '$SCRIPT'"
 The output should include '.local/bin/cass'
@@ -52,6 +47,44 @@ It 'fails when cass exists but is not executable'
 When run bash -c "h=\$(mktemp -d); mkdir -p \"\$h/.local/bin\"; touch \"\$h/.local/bin/cass\"; HOME=\"\$h\" bash '$SCRIPT'"
 The status should be failure
 The error should include 'not executable'
+End
+End
+
+Describe 'sync result'
+run_with_cass() {
+  local home
+  home="$(mktemp -d)"
+  mkdir -p "$home/.local/bin"
+  printf '#!/bin/sh\n%s\n' "$1" >"$home/.local/bin/cass"
+  chmod +x "$home/.local/bin/cass"
+  HOME="$home" CASS_DAILY_SYNC_TIMEOUT="${2:-10s}" bash "$SCRIPT"
+}
+
+It 'succeeds when the sync succeeds'
+When call run_with_cass 'test "$*" = "sources sync"'
+The status should be success
+The output should include 'sync complete'
+End
+
+It 'succeeds with a warning when only some directories failed'
+When call run_with_cass 'exit 8'
+The status should be success
+The output should include 'starting cass daily sync'
+The error should include 'some directories were missing or failed'
+End
+
+It 'fails when no source could be synced'
+When call run_with_cass 'exit 12'
+The status should equal 12
+The output should include 'starting cass daily sync'
+The error should include 'failed with exit code 12'
+End
+
+It 'fails and names the limit when the sync is cut off'
+When call run_with_cass 'exec sleep 20' 1s
+The status should equal 124
+The output should include 'starting cass daily sync'
+The error should include 'cut off after 1s'
 End
 End
 
@@ -109,6 +142,14 @@ Describe 'script properties'
 It 'uses strict mode'
 When run bash -c "head -5 '$HYDRATE'"
 The output should include 'set -euo pipefail'
+End
+End
+
+Describe 'source paths'
+It 'leaves out the directory that automated runs fill'
+When call render galactica
+The output should include '.claude/projects'
+The output should not include '.pi/agent/sessions'
 End
 End
 

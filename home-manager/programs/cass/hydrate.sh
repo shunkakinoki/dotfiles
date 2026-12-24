@@ -12,6 +12,9 @@ PEERS=(
 
 # Session directories every Linux peer exposes over SSH. The tildes are
 # expanded by cass on the remote, not by this shell.
+# ~/.pi/agent/sessions is left out: automated runs fill it with tens of
+# thousands of files that outweigh every other directory, and cass cannot skip
+# files inside a source path.
 # shellcheck disable=SC2088
 PATHS=(
   "~/.claude/projects"
@@ -21,7 +24,6 @@ PATHS=(
   "~/.config/Cursor/User/globalStorage/saoudrizwan.claude-dev"
   "~/.config/Cursor/User/globalStorage/rooveterinaryinc.roo-cline"
   "~/.gemini/tmp"
-  "~/.pi/agent/sessions"
   "~/.local/share/opencode/storage"
   "~/.continue/sessions"
   "~/.aider.chat.history.md"

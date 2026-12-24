@@ -169,6 +169,9 @@ let
       assert (builtins.head hm.launchd.agents.cass-daily.config.StartCalendarInterval).Minute == 23;
       assert hm.launchd.agents.cass-daily.config.LowPriorityIO;
       assert hm.launchd.agents.cass-daily.config.Nice == 19;
+      assert lib.hasInfix "-rsync-" (
+        builtins.head (lib.splitString ":" hm.launchd.agents.cass-daily.config.EnvironmentVariables.PATH)
+      );
       mkEvalCheck "darwin-galactica" galactica.system;
   };
 
