@@ -222,7 +222,7 @@ snapshot_and_compress_sqlite() {
 
 maintain_main_databases() {
   [ -d "$OPENCODE_DATA_DIR" ] || return 0
-  local name db have_stats analyzed started elapsed
+  local name db have_stats analyzed started elapsed checkpoint busy wal_pages moved_pages
   for name in opencode.db opencode-v2.db opencode-stable.db; do
     db="${OPENCODE_DATA_DIR}/${name}"
     [ -s "$db" ] || continue
@@ -240,10 +240,14 @@ maintain_main_databases() {
       fi
     fi
     started="$(date -u '+%s')"
-    if sqlite3 "$db" ".timeout 20000" "PRAGMA optimize;" \
-      "PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null 2>&1; then
+    # sqlite3 exits 0 even when the checkpoint is blocked; only the
+    # busy|wal_pages|checkpointed_pages row tells. The output flags override
+    # the user's sqliterc, which could otherwise reformat that row.
+    if checkpoint="$(sqlite3 -list -noheader -separator '|' "$db" ".timeout 20000" \
+      "PRAGMA optimize;" "PRAGMA wal_checkpoint(TRUNCATE);" 2>/dev/null)"; then
       elapsed=$(($(date -u '+%s') - started))
-      echo "maintenance ${name}: analyzed=${analyzed} checkpointed=yes seconds=${elapsed}" >&2
+      IFS='|' read -r busy wal_pages moved_pages <<<"${checkpoint##*$'\n'}"
+      echo "maintenance ${name}: analyzed=${analyzed} busy=${busy} pages_left=$((wal_pages - moved_pages)) seconds=${elapsed}" >&2
     else
       echo "warn: database maintenance skipped for ${name}" >&2
     fi
