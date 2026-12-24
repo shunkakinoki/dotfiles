@@ -7,7 +7,7 @@
           {
             "type": "command",
             "command": "$HOME/dotfiles/config/shared/hooks/dcg-guard.sh",
-            "timeout": 5000
+            "timeout": 15000
           },
           {
             "type": "command",

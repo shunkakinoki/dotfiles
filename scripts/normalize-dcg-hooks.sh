@@ -5,7 +5,11 @@
 #
 # dcg's installer may emit a resolved path, a bare invocation, or a conditional
 # lookup. None of them fail closed when dcg runs but cannot complete normally;
-# the wrapper does.
+# the wrapper does (DCG_FAIL_CLOSED=1, abnormal exits mapped to hard refusal).
+#
+# Agent hook runners typically fail open on their own timeout. Keep every
+# dcg-guard.sh registration at >=15s / 15000ms so DCG's hook_timeout_ms
+# (10000) always expires first.
 #
 # Usage: normalize-dcg-hooks.sh <hook_config> [hook_config ...]
 set -euo pipefail

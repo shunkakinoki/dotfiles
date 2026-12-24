@@ -11,7 +11,7 @@
       {
         "type": "command",
         "command": "! command -v dcg >/dev/null 2>&1 || $HOME/dotfiles/config/shared/hooks/dcg-guard.sh",
-        "timeout": 5
+        "timeout": 15
       },
       {
         "type": "command",
