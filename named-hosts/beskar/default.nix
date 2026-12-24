@@ -128,16 +128,37 @@ home-manager.lib.homeManagerConfiguration {
         # ensureT3Service and reloadSystemd.
         systemd.user.systemctlPath = "/usr/bin/systemctl";
 
+        # Cap the aggregate t3code slice tree below user@0.service (80%) so
+        # co-located interactive agent sessions cannot exhaust host RAM or swap
+        # and starve sibling services. Setting the ceiling on both parent
+        # app-t3code.slice and app-t3code-agents.slice (90- sorts after
+        # user.control's runtime 50-Memory*.conf drop-ins) guarantees the cap
+        # holds even if the launcher updates app-t3code-agents.slice at runtime.
+        xdg.configFile."systemd/user/app-t3code.slice.d/10-memory.conf".text = ''
+          [Slice]
+          MemoryHigh=48G
+          MemoryMax=56G
+          MemorySwapMax=0
+        '';
+
+        xdg.configFile."systemd/user/app-t3code-agents.slice.d/90-memory.conf".text = ''
+          [Slice]
+          MemoryHigh=48G
+          MemoryMax=56G
+          MemorySwapMax=0
+        '';
+
         # Each t3code agent runs in its own transient app-t3code-agents-<id>.slice;
-        # this prefix drop-in caps every one so a runaway test suite is OOM-killed
-        # inside its lane instead of dragging all of user.slice into reclaim.
+        # this prefix drop-in caps every one below the aggregate slice ceiling so a
+        # runaway test suite is OOM-killed inside its lane instead of saturating
+        # sibling lanes or dragging all of user.slice into reclaim.
         # Keep MemoryMax above /tmp's 32G tmpfs ceiling so tmpfs shmem charged to
         # the slice cannot starve anonymous process memory into an OOM loop.
         # Swap is off so the kill lands in seconds rather than after a swap storm.
         xdg.configFile."systemd/user/app-t3code-agents-.slice.d/10-memory.conf".text = ''
           [Slice]
-          MemoryHigh=48G
-          MemoryMax=64G
+          MemoryHigh=36G
+          MemoryMax=48G
           MemorySwapMax=0
         '';
 
