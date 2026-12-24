@@ -743,7 +743,6 @@ config/dsh/hydrate.sh
 config/reasonix/hydrate.sh
 home-manager/programs/atuin/hook-client.sh
 home-manager/programs/atuin/prune-foreign.sh
-home-manager/services/reasonix/start.sh
 config/codex/hooks/notify.sh
 config/codex/hooks/pushover.sh
 config/openfactor/install.sh
@@ -849,7 +848,6 @@ home-manager/programs/neovim/activate-copy-pack-lock.sh
 home-manager/programs/neovim/run_tests.sh
 home-manager/programs/ssh/pin-known-hosts.sh
 home-manager/programs/starship/starship-prompt.sh
-home-manager/programs/tmux/session-logger.sh
 home-manager/services/audio-priority/enforce.sh
 home-manager/services/branch-archive/archive.sh
 home-manager/services/brew-upgrader/upgrade.sh
@@ -886,8 +884,6 @@ home-manager/services/docker-postgres/start-postgres.sh
 home-manager/services/docker/docker-setup.sh
 home-manager/services/docker/setup-docker.sh
 home-manager/services/dotfiles-updater/update.sh
-home-manager/services/freellmapi/scripts/docker-start.sh
-home-manager/services/freellmapi/scripts/start.sh
 home-manager/services/k3s/activate.sh
 home-manager/services/make-updater/update.sh
 home-manager/services/mempalace-exporter/export.sh

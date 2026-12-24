@@ -1231,7 +1231,7 @@ lua-check-hammerspoon-dev: ## Run the Hammerspoon Lua check inside the Nix dev s
 ##@ Launchd Services
 
 .PHONY: launchctl
-launchctl: launchctl-screenshot-clipboard launchctl-brew-upgrader launchctl-openclaw launchctl-cliproxyapi launchctl-code-syncer launchctl-docker-postgres launchctl-dotfiles-updater launchctl-neverssl-keepalive launchctl-ollama launchctl-roborev launchctl-tmux-session-logger ## Restart all launchd agents.
+launchctl: launchctl-screenshot-clipboard launchctl-brew-upgrader launchctl-openclaw launchctl-cliproxyapi launchctl-code-syncer launchctl-docker-postgres launchctl-dotfiles-updater launchctl-neverssl-keepalive launchctl-roborev ## Restart all launchd agents.
 
 .PHONY: launchctl-screenshot-clipboard
 launchctl-screenshot-clipboard: ## Restore and verify screenshot clipboard auto-copy.
@@ -1297,14 +1297,6 @@ launchctl-docker-postgres: ## Restart docker-postgres launchd agent.
 	@launchctl load ~/Library/LaunchAgents/org.nix-community.home.docker-postgres.plist
 	@echo "✅ docker-postgres restarted"
 
-.PHONY: launchctl-ollama
-launchctl-ollama: ## Restart ollama launchd agent.
-	@echo "🔄 Restarting ollama..."
-	@launchctl unload ~/Library/LaunchAgents/org.nix-community.home.ollama.plist 2>/dev/null || true
-	@sleep 3
-	@launchctl load ~/Library/LaunchAgents/org.nix-community.home.ollama.plist
-	@echo "✅ ollama restarted"
-
 .PHONY: launchctl-roborev
 launchctl-roborev: ## Restart roborev launchd agent.
 	@echo "🔄 Restarting roborev..."
@@ -1317,18 +1309,10 @@ launchctl-roborev: ## Restart roborev launchd agent.
 	fi
 	@echo "✅ roborev restarted"
 
-.PHONY: launchctl-tmux-session-logger
-launchctl-tmux-session-logger: ## Restart tmux-session-logger launchd agent.
-	@echo "🔄 Restarting tmux-session-logger..."
-	@launchctl unload ~/Library/LaunchAgents/org.nix-community.home.tmux-session-logger.plist 2>/dev/null || true
-	@sleep 3
-	@launchctl load ~/Library/LaunchAgents/org.nix-community.home.tmux-session-logger.plist
-	@echo "✅ tmux-session-logger restarted"
-
 ##@ Systemd Services (Linux)
 
 .PHONY: systemctl
-systemctl: systemctl-docker systemctl-cliproxyapi systemctl-cpa-manager-plus systemctl-crabbox systemctl-code-syncer systemctl-docker-postgres systemctl-dotfiles-updater systemctl-hermes systemctl-make-updater systemctl-neverssl-keepalive systemctl-noctalia-shell systemctl-obsidian systemctl-ollama systemctl-openclaw systemctl-roborev systemctl-t3-connect systemctl-tmux-session-logger ## Restart all systemd user services.
+systemctl: systemctl-docker systemctl-cliproxyapi systemctl-cpa-manager-plus systemctl-crabbox systemctl-code-syncer systemctl-docker-postgres systemctl-dotfiles-updater systemctl-hermes systemctl-make-updater systemctl-neverssl-keepalive systemctl-noctalia-shell systemctl-obsidian systemctl-openclaw systemctl-roborev systemctl-t3-connect ## Restart all systemd user services.
 
 .PHONY: systemctl-t3-connect
 systemctl-t3-connect: t3-linger ## Restart the t3-connect timer and run it once.
@@ -1547,14 +1531,6 @@ systemctl-obsidian: ## Restart Obsidian headless systemd user service.
 	fi
 	@echo "✅ obsidian restarted"
 
-.PHONY: systemctl-ollama
-systemctl-ollama: ## Restart ollama systemd user service.
-	@if [ "$$(systemctl --user show --property=LoadState --value ollama.service)" = "not-found" ]; then \
-		echo "Skipping ollama.service (not installed)"; \
-	else \
-		systemctl --user restart ollama.service && echo "✅ ollama restarted"; \
-	fi
-
 .PHONY: systemctl-openclaw
 systemctl-openclaw: ## Restart OpenClaw gateway systemd user service.
 	@echo "🔄 Restarting openclaw..."
@@ -1575,12 +1551,6 @@ systemctl-roborev: ## Restart roborev systemd user service.
 		echo "Skipping roborev.service (host not matic, beskar, or kamino7)"; \
 	fi
 	@echo "✅ roborev restarted"
-
-.PHONY: systemctl-tmux-session-logger
-systemctl-tmux-session-logger: ## Restart tmux-session-logger systemd timer and service.
-	@echo "🔄 Restarting tmux-session-logger..."
-	@systemctl --user restart tmux-session-logger.timer || true
-	@echo "✅ tmux-session-logger restarted"
 
 .PHONY: git-submodule-sync
 git-submodule-sync: ## Sync and update git submodules.

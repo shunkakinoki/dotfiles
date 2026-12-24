@@ -830,10 +830,8 @@ free_tiers = {
   "openrouter-free-2" => "nvidia/nemotron-3.5-super-vl:free",
   "openrouter-free-3" => "nvidia/nemotron-3.5-lightning:free",
   "openrouter-free-4" => "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
-  "freellmapi" => "auto:smart",
-  "freellmapi-fallback" => "auto:balanced",
 }
-bulk_spillover_tiers = %w[openrouter-free freellmapi freellmapi-fallback]
+bulk_spillover_tiers = %w[openrouter-free]
 free_only_tiers = %w[openrouter-free-2 openrouter-free-3 openrouter-free-4]
 disabled_by_name = {}
 free_by_tier = Hash.new { |h, key| h[key] = [] }
@@ -1458,8 +1456,6 @@ openrouter-free-2
 openrouter-free-3
 openrouter-free-4
 openrouter
-freellmapi
-freellmapi-fallback
 nvidia-free-3
 nvidia-free-4
 nvidia-free-2
@@ -2322,11 +2318,11 @@ check_no_matcherless_request_scoped_errors_and_free_spillover() {
     abort "#{file} #{name}: expected matcher-backed 429 continue/continue-and-cooldown rule" unless ok_429
   end
 
-  # Verify openrouter-free-fallback stays scoped strictly to `free` (no Surplus bulk spillover) below Surplus primary/step-down, FreeLLMAPI, and the 4 primary NIM pools, and strictly above tail nvidia-free.
+  # Verify openrouter-free-fallback stays scoped strictly to `free` (no Surplus bulk spillover) below Surplus primary/step-down and the 4 primary NIM pools, and strictly above tail nvidia-free.
   fb = by_name.fetch("openrouter-free-fallback")
   abort "#{file}: openrouter-free-fallback must stay enabled" if fb["disabled"] == true
   fb_prio = fb.fetch("priority")
-  %w[surplus-bulk surplus-bulk-cooled surplus-bulk-min98 surplus-bulk-min97 freellmapi freellmapi-fallback nvidia-free-3 nvidia-free-4 nvidia-free-2 nvidia-free-5].each do |higher|
+  %w[surplus-bulk surplus-bulk-cooled surplus-bulk-min98 surplus-bulk-min97 nvidia-free-3 nvidia-free-4 nvidia-free-2 nvidia-free-5].each do |higher|
     higher_prio = by_name.fetch(higher).fetch("priority")
     abort "#{file}: openrouter-free-fallback priority #{fb_prio} must be strictly below #{higher} (#{higher_prio})" unless fb_prio < higher_prio
   end
@@ -2980,44 +2976,6 @@ The stderr should include 'step-down tier must cool down on 503 supply/seller sh
 The stderr should include 'step-down tier must enable cooling (disable-cooling: false)'
 The stderr should include 'step-down tier must continue without cooldown on dry 404 errors (avoiding 12h lockout)'
 The stderr should include 'bulk tier must enable cooling (disable-cooling: false)'
-End
-
-It 'renders FreeLLMAPI credentials with default loopback base URL and direct proxy when configured'
-printf '%s\n' 'FREELLMAPI_API_KEY=freellmapi-test-key' 'FREELLMAPI_BASE_URL=' 'CLIPROXY_PROXY_URL=socks5://127.0.0.1:1080' >"$TEMP_HOME/dotfiles/.env"
-When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
-  cp -f "$2/$file" "$1/.cli-proxy-api/config.template.yaml"
-  HOME="$1" bash "$1/start.sh" render || exit 1
-  ruby -ryaml -e '\''
-    doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
-    abort "expected global socks5 proxy-url" unless doc["proxy-url"] == "socks5://127.0.0.1:1080"
-    by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
-    %w[freellmapi freellmapi-fallback].each do |name|
-      provider = by_name.fetch(name)
-      abort "unexpected base-url for #{name}" unless provider["base-url"] == "http://127.0.0.1:3001/v1"
-      entries = provider.fetch("api-key-entries")
-      expected = [{"api-key" => "freellmapi-test-key", "proxy-url" => "direct"}]
-      abort "unexpected api-key-entries for #{name}: #{entries.inspect}" unless entries == expected
-    end
-  '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
-  if grep -Fq "__FREELLMAPI_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml" || grep -Fq "__FREELLMAPI_BASE_URL__" "$1/.cli-proxy-api/config.yaml"; then exit 1; fi
-done' _ "$TEMP_HOME" "$PWD"
-The status should be success
-End
-
-It 'omits FreeLLMAPI provider blocks when credentials are unset'
-printf '%s\n' 'FREELLMAPI_API_KEY=' 'FREELLMAPI_API_KEYS=' >"$TEMP_HOME/dotfiles/.env"
-When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
-  cp -f "$2/$file" "$1/.cli-proxy-api/config.template.yaml"
-  HOME="$1" bash "$1/start.sh" render || exit 1
-  ruby -ryaml -e '\''
-    doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
-    names = doc.fetch("openai-compatibility").map { |p| p.fetch("name") }
-    abort "freellmapi should be omitted" if names.include?("freellmapi") || names.include?("freellmapi-fallback")
-    abort "neighboring providers should remain" unless names.include?("openrouter") && names.include?("openrouter-free-fallback")
-  '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
-  if grep -Fq "__FREELLMAPI_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml" || grep -Fq "__FREELLMAPI_BASE_URL__" "$1/.cli-proxy-api/config.yaml"; then exit 1; fi
-done' _ "$TEMP_HOME" "$PWD"
-The status should be success
 End
 
 It 'renders Boundless provider with prompt cache key enabled and generic canonical aliases when configured'

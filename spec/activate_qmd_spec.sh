@@ -21,14 +21,14 @@ End
 End
 
 Describe 'home-manager/services/qmd/default.nix'
-It 'enables on beskar and galactica only'
-When run bash -c "grep 'isBeskar || isGalactica' '$PWD/home-manager/services/qmd/default.nix'"
-The output should include 'isBeskar || isGalactica'
+It 'enables on beskar only'
+When run bash -c "grep 'lib.mkIf isBeskar' '$PWD/home-manager/services/qmd/default.nix'"
+The output should include 'lib.mkIf isBeskar'
 End
 
 It 'runs qmd mcp --http'
-When run bash -c "grep 'mcp' '$PWD/home-manager/services/qmd/default.nix'"
-The output should include '"mcp"'
+When run bash -c "grep 'ExecStart' '$PWD/home-manager/services/qmd/default.nix'"
+The output should include 'mcp --http'
 End
 
 It 'quotes the activate script arguments'

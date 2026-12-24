@@ -564,7 +564,6 @@ render_secret_placeholders() {
   OPENROUTER_API_KEY="${OPENROUTER_API_KEY:-}" \
     OPENROUTER_BYOK_API_KEY="${OPENROUTER_BYOK_API_KEY:-}" \
     OPENROUTER_BASE_URL="${OPENROUTER_BASE_URL:-}" \
-    FREELLMAPI_BASE_URL="${FREELLMAPI_BASE_URL:-}" \
     CLOUDFLARE_AI_GATEWAY_TOKEN="${CLOUDFLARE_AI_GATEWAY_TOKEN:-}" \
     OPENAI_API_KEY="${OPENAI_API_KEY:-}" \
     CLIPROXY_MANAGEMENT_PASSWORD="${CLIPROXY_MANAGEMENT_PASSWORD:-}" \
@@ -645,7 +644,6 @@ render_secret_placeholders() {
       BEGIN {
         n = 0
         openrouter_base_url = clean_base_url(ENVIRON["OPENROUTER_BASE_URL"], "https://openrouter.ai/api/v1")
-        freellmapi_base_url = clean_base_url(ENVIRON["FREELLMAPI_BASE_URL"], "http://127.0.0.1:3001/v1")
         cf_aig_token = clean(ENVIRON["CLOUDFLARE_AI_GATEWAY_TOKEN"])
         inject_cf_aig = (cf_aig_token != "" && index(openrouter_base_url, "https://gateway.ai.cloudflare.com/") == 1)
         cf_aig_header_line = "      cf-aig-authorization: \"Bearer " yaml_escape(cf_aig_token) "\""
@@ -659,7 +657,6 @@ render_secret_placeholders() {
         keys[++n] = "__OPENROUTER_API_KEY__";           vals[n] = clean(ENVIRON["OPENROUTER_API_KEY"])
         keys[++n] = "__OPENROUTER_BYOK_API_KEY__";      vals[n] = clean(ENVIRON["OPENROUTER_BYOK_API_KEY"])
         keys[++n] = "__OPENROUTER_BASE_URL__";          vals[n] = yaml_escape(openrouter_base_url)
-        keys[++n] = "__FREELLMAPI_BASE_URL__";          vals[n] = yaml_escape(freellmapi_base_url)
         keys[++n] = "__OPENAI_API_KEY__";               vals[n] = clean(ENVIRON["OPENAI_API_KEY"])
         keys[++n] = "__CLIPROXY_MANAGEMENT_PASSWORD__"; vals[n] = clean(ENVIRON["CLIPROXY_MANAGEMENT_PASSWORD"])
         keys[++n] = "__ZAI_API_KEY__";                  vals[n] = clean(ENVIRON["ZAI_API_KEY"])
@@ -888,7 +885,6 @@ if [ -f "$TEMPLATE" ]; then
     render_api_key_entries __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__ "$surplus_bulk_primary_source" "" "$surplus_bulk_primary_prefixes" "" "$surplus_bulk_primary_max_keys" |
     render_api_key_entries __SURPLUS_DEEPSEEK_API_KEY_ENTRIES__ "${SURPLUS_DEEPSEEK_API_KEYS:-${SURPLUS_DEEPSEEK_API_KEY:-${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}}}" "" "SURPLUS_DEEPSEEK_API_KEY:SURPLUS_BULK_API_KEY" |
     render_api_key_entries __SURPLUS_UNTRUSTED_API_KEY_ENTRIES__ "${SURPLUS_UNTRUSTED_API_KEYS:-${SURPLUS_UNTRUSTED_API_KEY:-}}" "" "SURPLUS_UNTRUSTED_API_KEY" "omit-provider" |
-    render_api_key_entries __FREELLMAPI_API_KEY_ENTRIES__ "${FREELLMAPI_API_KEYS:-${FREELLMAPI_API_KEY:-}}" "" "FREELLMAPI_API_KEY" "omit-provider" |
     render_api_key_entries __BOUNDLESS_API_KEY_ENTRIES__ "${BOUNDLESS_API_KEYS:-${BOUNDLESS_API_KEY:-}}" "" "BOUNDLESS_API_KEY" "omit-provider" |
     render_secret_placeholders |
     render_bind_settings |
