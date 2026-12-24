@@ -3,6 +3,19 @@
 Home Manager runs `submit.sh` every three hours on Linux and macOS. The
 installation of Tokscale remains unchanged.
 
+On Linux the unit limits what a scan can take from the host:
+
+- `RAYON_NUM_THREADS=4` caps Tokscale's parallel file readers, which otherwise
+  match the CPU count.
+- `IOWeight=10` ranks the unit below other cgroups. It needs the `io`
+  controller delegated to the user manager and a disk scheduler that honours
+  cgroup weights, such as BFQ; otherwise it has no effect.
+- `MemoryHigh=8G` and `MemoryMax=12G` bound memory, including page cache.
+- `TimeoutStartSec=2h` ends a stuck run before the next slot.
+
+Tokscale caches parsed sessions only when they contain usage. Session files
+without any recorded usage are read in full on every run.
+
 Before uploading, `sync-cursor.py` checks each saved Cursor account's cache.
 Missing or unverified caches are rebuilt from disjoint date ranges of at most
 25,000 events. Each range is paginated to its advertised total, and the complete
