@@ -30,6 +30,12 @@ in
       Environment = [
         "PATH=${servicePath}"
         "TRACES_SCRUB_TIME_BUDGET_SECONDS=480"
+        # Leave files written in the last two minutes; a live session may still append.
+        "TRACES_SCRUB_BUSY_SECONDS=120"
+        # Force-scrub a file deferred as busy for this long so long sessions still scrub.
+        "TRACES_SCRUB_BUSY_MAX_SECONDS=900"
+        # On rule changes, backfill history behind a separate cursor after recent files.
+        "TRACES_SCRUB_RESCAN_ON_RULES_CHANGE=1"
       ];
       Nice = 19;
       IOSchedulingClass = "idle";
@@ -64,7 +70,12 @@ in
         "--since-stamp"
         stampFile
       ];
-      EnvironmentVariables.PATH = servicePath;
+      EnvironmentVariables = {
+        PATH = servicePath;
+        TRACES_SCRUB_BUSY_SECONDS = "120";
+        TRACES_SCRUB_BUSY_MAX_SECONDS = "900";
+        TRACES_SCRUB_RESCAN_ON_RULES_CHANGE = "1";
+      };
       RunAtLoad = true;
       StartInterval = 1800;
       LowPriorityIO = true;
