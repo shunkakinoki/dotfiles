@@ -23,11 +23,19 @@ agent = 'pi'
 provider = 'cliproxyapi'
 model = 'deepseek-v4.1-flash'
 review_type = 'default'
+allow_failure = true
 
 [review.subagents.pi-glm]
 agent = 'pi'
 provider = 'cliproxyapi'
 model = 'glm-5.3-flash'
+review_type = 'default'
+allow_failure = true
+
+[review.subagents.pi-qwen]
+agent = 'pi'
+provider = 'cliproxyapi'
+model = 'qwen3-235b-a22b-2507'
 review_type = 'default'
 allow_failure = true
 
@@ -39,7 +47,7 @@ review_type = 'security'
 allow_failure = true
 
 [review.panels.full]
-members = ['pi-deepseek', 'pi-glm', 'pi-security']
+members = ['pi-deepseek', 'pi-glm', 'pi-qwen', 'pi-security']
 synthesis_agent = 'pi'
 synthesis_model = 'cliproxyapi/gpt-6-luna'
 synthesis_backup_agent = 'opencode'
