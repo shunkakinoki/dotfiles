@@ -128,8 +128,16 @@ management() {
 }
 
 fetch_markets() {
-  "$CURL" -sS --fail --max-time 15 "$SURPLUS_MARKETS_URL" ||
-    die "failed to fetch Surplus markets from $SURPLUS_MARKETS_URL"
+  local attempt markets
+  for attempt in 1 2 3; do
+    # Buffered so a dropped transfer never leaks a partial body into the result.
+    if markets="$("$CURL" -sS --fail --compressed --max-time 15 "$SURPLUS_MARKETS_URL")"; then
+      printf '%s\n' "$markets"
+      return 0
+    fi
+    [ "$attempt" -eq 3 ] || sleep 2
+  done
+  die "failed to fetch Surplus markets from $SURPLUS_MARKETS_URL after $attempt attempts"
 }
 
 fetch_market_detail() {
