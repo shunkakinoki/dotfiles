@@ -159,7 +159,39 @@ EOF
 When run bash "${TEST_ROOT}/maintain-check.sh" "$SCRIPT" "${OPENCODE_DATA_DIR}/opencode-v2.db"
 The status should be success
 The output should equal 1
-The stderr should include 'maintenance opencode-v2.db: analyzed=yes checkpointed=yes'
+The stderr should include 'maintenance opencode-v2.db: analyzed=yes busy=0 pages_left=0'
+End
+
+It 'reports the busy flag and the pages left when an open reader blocks the checkpoint'
+: >"$ENV_FILE"
+db="${OPENCODE_DATA_DIR}/opencode-v2.db"
+real_sqlite3="$(command -v sqlite3)"
+make_sqlite_db "$db"
+
+# The job waits 20s for a blocked checkpoint; the reader here never lets go.
+cat >"$MOCK_BIN/sqlite3" <<EOF
+#!/usr/bin/env bash
+exec "$real_sqlite3" "\${@/#.timeout 20000/.timeout 100}"
+EOF
+chmod +x "$MOCK_BIN/sqlite3"
+
+# Opened read-write so the reader never sees EOF and keeps its snapshot.
+mkfifo "${TEST_ROOT}/reader"
+"$real_sqlite3" "$db" <>"${TEST_ROOT}/reader" >/dev/null 2>&1 &
+HOLDER_PID=$!
+printf '%s\n' "BEGIN;" "SELECT count(*) FROM session;" \
+  ".shell touch '${TEST_ROOT}/reading'" >"${TEST_ROOT}/reader"
+for _ in $(seq 100); do
+  [ ! -e "${TEST_ROOT}/reading" ] || break
+  sleep 0.05
+done
+"$real_sqlite3" "$db" "INSERT INTO session VALUES ('s2', 'after the reader');"
+
+When run bash "$SCRIPT"
+The status should be success
+The path "${TEST_ROOT}/reading" should be exist
+The stderr should match pattern '*maintenance opencode-v2.db: analyzed=yes busy=1 pages_left=[1-9]*'
+The stderr should not include 'checkpointed=yes'
 End
 
 It 'still maintains the main DBs when TRACES_R2 credentials are absent'
