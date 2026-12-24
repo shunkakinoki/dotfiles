@@ -25,6 +25,20 @@ model = 'deepseek-v4.1-flash'
 review_type = 'default'
 allow_failure = true
 
+[[review.subagents.pi-deepseek.fallbacks]]
+agent = 'pi'
+provider = 'cliproxyapi'
+model = 'qwen3-235b-a22b-2507'
+
+[[review.subagents.pi-deepseek.fallbacks]]
+agent = 'pi'
+provider = 'cliproxyapi'
+model = 'free'
+
+[[review.subagents.pi-deepseek.fallbacks]]
+agent = 'opencode'
+model = 'shunkakinoki/free'
+
 [review.subagents.pi-glm]
 agent = 'pi'
 provider = 'cliproxyapi'
@@ -32,12 +46,19 @@ model = 'glm-5.3-flash'
 review_type = 'default'
 allow_failure = true
 
-[review.subagents.pi-qwen]
+[[review.subagents.pi-glm.fallbacks]]
 agent = 'pi'
 provider = 'cliproxyapi'
 model = 'qwen3-235b-a22b-2507'
-review_type = 'default'
-allow_failure = true
+
+[[review.subagents.pi-glm.fallbacks]]
+agent = 'pi'
+provider = 'cliproxyapi'
+model = 'free'
+
+[[review.subagents.pi-glm.fallbacks]]
+agent = 'opencode'
+model = 'shunkakinoki/free'
 
 [review.subagents.pi-security]
 agent = 'pi'
@@ -46,19 +67,40 @@ model = 'nvidia-nemotron-3-super-120b'
 review_type = 'security'
 allow_failure = true
 
-[review.subagents.pi-free]
+[[review.subagents.pi-security.fallbacks]]
+agent = 'pi'
+provider = 'cliproxyapi'
+model = 'deepseek-v4.1-flash'
+
+[[review.subagents.pi-security.fallbacks]]
 agent = 'pi'
 provider = 'cliproxyapi'
 model = 'free'
-review_type = 'default'
-allow_failure = true
+
+[[review.subagents.pi-security.fallbacks]]
+agent = 'opencode'
+model = 'shunkakinoki/free'
 
 [review.panels.full]
-members = ['pi-deepseek', 'pi-glm', 'pi-qwen', 'pi-security', 'pi-free']
+members = ['pi-deepseek', 'pi-glm', 'pi-security']
 synthesis_agent = 'pi'
 synthesis_model = 'cliproxyapi/gpt-6-luna'
 synthesis_backup_agent = 'opencode'
 synthesis_backup_model = 'shunkakinoki/free'
+
+[[review.panels.full.synthesis_fallbacks]]
+agent = 'pi'
+provider = 'cliproxyapi'
+model = 'deepseek-v4.1-flash'
+
+[[review.panels.full.synthesis_fallbacks]]
+agent = 'pi'
+provider = 'cliproxyapi'
+model = 'free'
+
+[[review.panels.full.synthesis_fallbacks]]
+agent = 'opencode'
+model = 'shunkakinoki/free'
 
 [ci]
 enabled = true
