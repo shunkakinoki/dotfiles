@@ -496,6 +496,11 @@ It 'copies config.toml'
 When run bash -c "grep 'CONFIG_TOML' '$SCRIPT'"
 The output should include 'CONFIG_TOML'
 End
+
+It 'sets hook_timeout_ms to 10000'
+When run bash -c "grep -E '^hook_timeout_ms[[:space:]]*=' config/dcg/config.toml"
+The output should eq 'hook_timeout_ms = 10000'
+End
 End
 
 Describe 'config/cursor/activate.sh'
