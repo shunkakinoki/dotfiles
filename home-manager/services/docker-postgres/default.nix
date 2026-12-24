@@ -56,6 +56,9 @@ lib.mkIf enabled {
       RemainAfterExit = true;
       Restart = "on-failure";
       RestartSec = 30;
+      # start-postgres.sh exits 78 when an existing container needs the manual
+      # migration in README.md, which no retry can resolve.
+      RestartPreventExitStatus = 78;
       Environment = "PATH=${
         lib.makeBinPath [
           pkgs.bash

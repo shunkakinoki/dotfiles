@@ -13,6 +13,9 @@ missing container hardening (`--cap-drop=ALL`, positive `--pids-limit`, and
 never deletes, recreates, or migrates an existing database. Health checks also
 reject live network trust rules and authentication-rule inspection failures.
 
+On Linux, a container that needs migration leaves the service failed without
+retries (exit status 78) until it is started again; other failures retry.
+
 If your container is already loopback-bound with SCRAM authentication and only
 needs the updated capability drop, PID limit, or `core=0:0` ulimit, follow
 steps 1, 2, 5, 6, and 7 below (no role or HBA changes required).

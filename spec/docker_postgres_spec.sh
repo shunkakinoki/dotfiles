@@ -74,7 +74,7 @@ End
 It 'refuses an existing wildcard publication without changing the container'
 export SCENARIO=existing BINDING=0.0.0.0:5432
 When run bash "$SCRIPT"
-The status should be failure
+The status should equal 78
 The output should include 'storage-preserving security migration'
 The contents of file "$DOCKER_LOG" should not include 'run -d'
 The contents of file "$DOCKER_LOG" should not include 'start postgres'
@@ -84,7 +84,7 @@ End
 It 'refuses a stopped container initialized with trust authentication'
 export SCENARIO=trust-env CONTAINER_STATE=exited
 When run bash "$SCRIPT"
-The status should be failure
+The status should equal 78
 The output should include 'storage-preserving security migration'
 The contents of file "$DOCKER_LOG" should not include 'start postgres'
 End
@@ -92,21 +92,21 @@ End
 It 'rejects trust rules in an otherwise correctly bound running database'
 export SCENARIO=trust-hba
 When run bash "$SCRIPT"
-The status should be failure
+The status should equal 1
 The output should include 'unsafe or invalid network authentication'
 End
 
 It 'reports authentication inspection failure instead of success'
 export SCENARIO=query-error
 When run bash "$SCRIPT"
-The status should be failure
+The status should equal 1
 The output should not include 'Done'
 End
 
 It 'fails when the database never becomes ready'
 export SCENARIO=unhealthy
 When run bash "$SCRIPT"
-The status should be failure
+The status should equal 1
 The output should include 'did not become ready'
 End
 
@@ -121,7 +121,7 @@ End
 It 'refuses an existing container missing capability drop, PID limit, or core ulimit'
 export SCENARIO=existing CAP_DROP='' PIDS_LIMIT=0 CORE_ULIMIT=''
 When run bash "$SCRIPT"
-The status should be failure
+The status should equal 78
 The output should include 'storage-preserving security migration'
 The contents of file "$DOCKER_LOG" should not include 'run -d'
 The contents of file "$DOCKER_LOG" should not include 'start postgres'
@@ -130,9 +130,17 @@ End
 It 'refuses an existing container with disallowed added capabilities'
 export SCENARIO=existing CAP_DROP=ALL CAP_ADD=SYS_ADMIN PIDS_LIMIT=512 CORE_ULIMIT=0:0
 When run bash "$SCRIPT"
-The status should be failure
+The status should equal 78
 The output should include 'storage-preserving security migration'
 The contents of file "$DOCKER_LOG" should not include 'run -d'
 The contents of file "$DOCKER_LOG" should not include 'start postgres'
+End
+
+It 'stops systemd retries only for the migration refusal'
+NIX="$PWD/home-manager/services/docker-postgres/default.nix"
+When run grep -E '^ +Restart' "$NIX"
+The status should be success
+The output should include 'Restart = "on-failure";'
+The output should include 'RestartPreventExitStatus = 78;'
 End
 End
