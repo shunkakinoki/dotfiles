@@ -30,6 +30,10 @@ in
       Environment = [
         "PATH=${servicePath}"
         "TRACES_SCRUB_TIME_BUDGET_SECONDS=480"
+        # Leave files written in the last two minutes; a live session may still append.
+        "TRACES_SCRUB_BUSY_SECONDS=120"
+        # Rescan all history once whenever the redaction rules change.
+        "TRACES_SCRUB_RESCAN_ON_RULES_CHANGE=1"
       ];
       Nice = 19;
       IOSchedulingClass = "idle";
@@ -64,7 +68,11 @@ in
         "--since-stamp"
         stampFile
       ];
-      EnvironmentVariables.PATH = servicePath;
+      EnvironmentVariables = {
+        PATH = servicePath;
+        TRACES_SCRUB_BUSY_SECONDS = "120";
+        TRACES_SCRUB_RESCAN_ON_RULES_CHANGE = "1";
+      };
       RunAtLoad = true;
       StartInterval = 1800;
       LowPriorityIO = true;

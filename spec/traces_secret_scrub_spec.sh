@@ -835,6 +835,55 @@ The contents of file "$TARGET" should include '{"later":"kept"}'
 The contents of file "$TARGET" should not include 'sk-or-v1-secretkey1234567890abcdef'
 End
 
+It 'hands files whose only secret sits under a camelCase JSON field to the scrubber'
+TARGET="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-24_camel.jsonl"
+{
+  printf '{"apiKey":"%s"}\n' 'abcdefghijklmnopqrstuvwx'
+  printf '{"accessToken":"%s"}\n' 'abcdefghijklmnopqrstuvwx'
+  printf '{"privateKey":"%s"}\n' 'abcdefghijklmnopqrstuvwx'
+} >"$TARGET"
+When run env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" --pi-session camel
+The status should be success
+The output should equal ''
+The contents of file "$TARGET" should include '{"apiKey":"[REDACTED:json-secret]"}'
+The contents of file "$TARGET" should include '{"accessToken":"[REDACTED:json-secret]"}'
+The contents of file "$TARGET" should not include 'abcdefghijklmnopqrstuvwx'
+End
+
+It 'leaves a file a sweep finds still in use and scrubs it once it goes quiet'
+STAMP="$TEMP_HOME/state/trace-secret-scrub/last-sweep.stamp"
+TRACE="$TEMP_HOME/.pi/agent/sessions/proj/busy.jsonl"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'busysessionsecret1234567890abc' >"$TRACE"
+perl -e 'my $t = time() - 90; utime($t, $t, $ARGV[0]) or exit 1' "$TRACE"
+busy_then_quiet() {
+  env HOME="$TEMP_HOME" TRACES_SCRUB_BUSY_SECONDS=120 bash "$SCRUB_SCRIPT" --since-stamp "$STAMP" || return 1
+  grep -q 'busysessionsecret1234567890abc' "$TRACE" || return 2
+  # The file has since gone quiet; the stamp must not have passed it.
+  env HOME="$TEMP_HOME" TRACES_SCRUB_BUSY_SECONDS=0 bash "$SCRUB_SCRIPT" --since-stamp "$STAMP" || return 3
+}
+When call busy_then_quiet
+The status should be success
+The contents of file "$TRACE" should include '[REDACTED:openrouter-key]'
+The contents of file "$TRACE" should not include 'busysessionsecret1234567890abc'
+End
+
+It 'rescans files behind the stamp once when the redaction rules change'
+STAMP="$TEMP_HOME/state/trace-secret-scrub/last-sweep.stamp"
+mkdir -p "$(dirname "$STAMP")"
+: >"$STAMP"
+OLD="$TEMP_HOME/.pi/agent/sessions/proj/old-format.jsonl"
+printf '{"refresh_token":"%s"}\n' 'abcdefghijklmnopqrstuvwx' >"$OLD"
+perl -e 'my $now = time(); utime($now - 7200, $now - 7200, $ARGV[0]) or exit 1; utime($now - 3600, $now - 3600, $ARGV[1]) or exit 1' "$OLD" "$STAMP"
+rescan_twice() {
+  env HOME="$TEMP_HOME" TRACES_SCRUB_RESCAN_ON_RULES_CHANGE=1 bash "$SCRUB_SCRIPT" --since-stamp "$STAMP" || return 1
+  env HOME="$TEMP_HOME" TRACES_SCRUB_RESCAN_ON_RULES_CHANGE=1 bash "$SCRUB_SCRIPT" --since-stamp "$STAMP" || return 2
+}
+When call rescan_twice
+The status should be success
+The output should equal 'scrub-trace-secrets: redaction rules changed, rescanning all history'
+The contents of file "$OLD" should include '{"refresh_token":"[REDACTED:json-secret]"}'
+End
+
 It 'hands files that hold only lowercase or newer secret formats to the scrubber'
 TARGET="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-23_formats.jsonl"
 {

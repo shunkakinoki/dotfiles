@@ -15,8 +15,9 @@ SECRET_TRIGGER_REGEX='(sk-or-v1-[A-Za-z0-9]{16,}|sk-ant-(api|admin)[A-Za-z0-9_-]
 SECRET_TRIGGER_REGEX="${SECRET_TRIGGER_REGEX}|"'(ya29\.[A-Za-z0-9._-]{30,}|GOCSPX-[A-Za-z0-9_-]{20,}|(vck|vercel)_[A-Za-z0-9_-]{20,}|sb_secret_[A-Za-z0-9_-]{20,}|sntry[su]_[A-Za-z0-9_-]{20,}|hooks\.slack\.com/services/T|discord(app)?\.com/api/webhooks/[0-9]|tskey-ephemeral-|PASSWD|CREDENTIAL|ACCESS_KEY|USER_KEY|PAT[^A-Za-z0-9_:=]{0,8}[:=])'
 
 # Rules in SCRUB_PROGRAM that ignore case need a pre-filter that ignores case
-# too. Kept apart so the list above keeps its case-sensitive anchors.
-SECRET_TRIGGER_REGEX_CI='(([A-Za-z0-9_.-]*(refresh|id|auth|service)[_-]?token|[A-Za-z0-9_.-]*(client|webhook|signing|session)[_-]?secret|[A-Za-z0-9_.-]*(encryption|master)[_-]?key|passw(or)?d|x-auth-token|x-goog-api-key)\\?"[[:space:]]*:|[?&](key|token|api_key|apikey|access_token|refresh_token|sig|signature|secret|client_secret|auth|password|x-amz-signature|x-amz-security-token|x-goog-signature)=|(backup|wallet)[[:space:]_-]?(phrase|seed)|((private|priv|wallet|signer|eth|evm|deployer|secret)[[:space:]_-]?key|wif)[^A-Za-z0-9]{0,4}[:=])'
+# too. Kept apart so the list above keeps its case-sensitive anchors. The JSON
+# field names here must match the json-secret rule's list one for one.
+SECRET_TRIGGER_REGEX_CI='((api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|service[_-]?token|client[_-]?secret|webhook[_-]?secret|signing[_-]?secret|session[_-]?secret|private[_-]?key|secret[_-]?key|encryption[_-]?key|master[_-]?key|password|passwd|x-api-key|x-auth-token|x-goog-api-key|authorization)\\?"[[:space:]]*:|[?&](key|token|api_key|apikey|access_token|refresh_token|sig|signature|secret|client_secret|auth|password|x-amz-signature|x-amz-security-token|x-goog-signature)=|(backup|wallet)[[:space:]_-]?(phrase|seed)|((private|priv|wallet|signer|eth|evm|deployer|secret)[[:space:]_-]?key|wif)[^A-Za-z0-9]{0,4}[:=])'
 
 HAS_RG=0
 if command -v rg >/dev/null 2>&1; then
@@ -235,11 +236,18 @@ scrub_file() {
 
   # Write back into the same file rather than renaming over it. A writer that
   # still holds the file open keeps appending to it; after a rename its writes
-  # would go to the replaced copy and be lost. Signals are held off for the few
-  # milliseconds of the write, so a stopped sweep cannot leave half a file.
+  # would go to the replaced copy and be lost.
+  #
+  # The new text goes out in one write, padded with spaces before its last
+  # newline to the old length when it is shorter, so even a process killed
+  # before the truncate leaves only whitespace behind, never old bytes. Lines a
+  # writer appends meanwhile land past the old end; they are moved down to
+  # follow the new text before the file is cut to length. Signals are held
+  # off for the few milliseconds this takes.
   local write_rc=0
   perl -e '
-    my ($src, $dst, $want) = @ARGV;
+    use Fcntl qw(SEEK_SET);
+    my ($src, $dst, $want, $busy) = @ARGV;
     local $SIG{TERM} = "IGNORE";
     local $SIG{INT} = "IGNORE";
     local $SIG{HUP} = "IGNORE";
@@ -249,16 +257,59 @@ scrub_file() {
     open(my $out, "+<:raw", $dst) or exit 1;
     my @s = stat($out) or exit 1;
     exit 43 if "$s[0]:$s[1]:$s[7]:$s[9]" ne $want;
-    seek($out, 0, 0) or exit 1;
-    print {$out} $data or exit 1;
-    truncate($out, length $data) or exit 1;
+    exit 44 if $busy > 0 && time() - $s[9] < $busy;
+    my $old = $s[7];
+    my $len = length $data;
+    my $out_data = $data;
+    if ($len < $old) {
+      my $pad = " " x ($old - $len);
+      $out_data =~ s/(\n?)\z/$pad$1/;
+    }
+    sysseek($out, 0, SEEK_SET) or exit 1;
+    my $off = 0;
+    while ($off < length $out_data) {
+      my $n = syswrite($out, $out_data, length($out_data) - $off, $off);
+      exit 1 unless defined $n;
+      $off += $n;
+    }
+    my $end = $len;
+    if ($len < $old) {
+      # The padded copy is safe to be stopped in; now lay down the exact text.
+      sysseek($out, 0, SEEK_SET) or exit 1;
+      my $w = 0;
+      while ($w < $len) {
+        my $n = syswrite($out, $data, $len - $w, $w);
+        exit 1 unless defined $n;
+        $w += $n;
+      }
+      my $from = $old;
+      for (1 .. 1000) {
+        my $size = (stat($out))[7];
+        last if $size <= $from;
+        my $tail = "";
+        sysseek($out, $from, SEEK_SET) or exit 1;
+        my $got = sysread($out, $tail, $size - $from);
+        exit 1 unless defined $got;
+        sysseek($out, $end, SEEK_SET) or exit 1;
+        my $o = 0;
+        while ($o < $got) {
+          my $n = syswrite($out, $tail, $got - $o, $o);
+          exit 1 unless defined $n;
+          $o += $n;
+        }
+        $end += $got;
+        $from += $got;
+      }
+      truncate($out, $end) or exit 1;
+    }
     close $out or exit 1;
-  ' "$tmp" "$target" "$before" || write_rc=$?
+  ' "$tmp" "$target" "$before" "${SCRUB_BUSY_SECONDS:-0}" || write_rc=$?
   cleanup_tmp
 
-  # The file changed while it was read. It now has a newer mtime, so the next
-  # sweep scans it again.
+  # The file changed while it was read, or a sweep found it still in use. It
+  # stays ahead of the stamp, so a later sweep scans it again.
   [ "$write_rc" -ne 43 ] || return 0
+  [ "$write_rc" -ne 44 ] || return 0
   [ "$write_rc" -eq 0 ] || return 1
   chmod 600 "$target" || return 1
 }
@@ -453,7 +504,11 @@ sweep_since_stamp() {
   local rc=0 limit entry rest mtime=0 size f started_at left=0
   local batch_bytes=0
   local -a batch=()
-  limit="$(($(date +%s) - 10#$STAMP_OVERLAP_SECONDS))"
+  # Files written in the last SCRUB_BUSY_SECONDS may belong to a live session;
+  # the sweep leaves them and keeps the stamp behind them.
+  local hold="$((10#$STAMP_OVERLAP_SECONDS))"
+  [ "$hold" -ge "$((10#$SWEEP_BUSY_SECONDS))" ] || hold="$((10#$SWEEP_BUSY_SECONDS))"
+  limit="$(($(date +%s) - hold))"
   SWEEP_LIST="$(mktemp "${stamp_dir}/.${stamp_base}.list-XXXXXX")" || return 1
   scrub_all_traces "$MAX_AGE_MINUTES" "$EFFECTIVE_STAMP" || rc=1
   [ -s "$SWEEP_LIST" ] || return "$rc"
@@ -524,6 +579,15 @@ if ! validate_non_negative_int "$STAMP_OVERLAP_SECONDS"; then
   printf 'scrub-trace-secrets: invalid TRACES_SCRUB_STAMP_OVERLAP_SECONDS: %s\n' "$STAMP_OVERLAP_SECONDS" >&2
   exit 1
 fi
+
+# Sweeps leave files written in the last this-many seconds for a later sweep,
+# because a live session may still be appending to them. 0 scrubs them now.
+SWEEP_BUSY_SECONDS="${TRACES_SCRUB_BUSY_SECONDS:-0}"
+if ! validate_non_negative_int "$SWEEP_BUSY_SECONDS"; then
+  printf 'scrub-trace-secrets: invalid TRACES_SCRUB_BUSY_SECONDS: %s\n' "$SWEEP_BUSY_SECONDS" >&2
+  exit 1
+fi
+SCRUB_BUSY_SECONDS=0
 
 INITIAL_WINDOW_HOURS="${TRACES_SCRUB_INITIAL_WINDOW_HOURS:-24}"
 if ! validate_positive_int "$INITIAL_WINDOW_HOURS"; then
@@ -673,7 +737,24 @@ if [ -n "$STAMP_FILE" ]; then
   # A killed sweep cannot remove its own temporary files.
   find "$stamp_dir" -maxdepth 1 -type f \( -name ".${stamp_base}.tmp-*" -o -name ".${stamp_base}.list-*" \) -mmin +1440 -exec rm -f {} + 2>/dev/null || true
   STAMP_TMP="$(mktemp "${stamp_dir}/.${stamp_base}.tmp-XXXXXX")"
-  set_file_mtime_offset "$STAMP_TMP" "$STAMP_OVERLAP_SECONDS"
+  # A sweep leaves busy files alone, so its stamp must stay behind them too.
+  stamp_hold="$((10#$STAMP_OVERLAP_SECONDS))"
+  [ "$stamp_hold" -ge "$((10#$SWEEP_BUSY_SECONDS))" ] || stamp_hold="$((10#$SWEEP_BUSY_SECONDS))"
+  set_file_mtime_offset "$STAMP_TMP" "$stamp_hold"
+  # The rules this script redacts with. When they change, files the stamp has
+  # already passed may hold a newly covered kind of secret, so the stamp goes
+  # back to the start and later sweeps work through all of history, oldest
+  # first, a time budget at a time.
+  # The timer units turn this on with TRACES_SCRUB_RESCAN_ON_RULES_CHANGE=1.
+  if [ "${TRACES_SCRUB_RESCAN_ON_RULES_CHANGE:-0}" = 1 ] && command -v perl >/dev/null 2>&1; then
+    rules_id="$(printf '%s\n%s\n%s\n' "$SCRUB_PROGRAM" "$SECRET_TRIGGER_REGEX" "$SECRET_TRIGGER_REGEX_CI" | cksum | cut -d ' ' -f 1)"
+    rules_file="${stamp_dir}/.${stamp_base}.rules"
+    if [ -f "$STAMP_FILE" ] && [ "$(cat "$rules_file" 2>/dev/null || true)" != "$rules_id" ]; then
+      perl -e 'utime(0, 0, $ARGV[0]) or exit 1' "$STAMP_FILE"
+      printf 'scrub-trace-secrets: redaction rules changed, rescanning all history\n'
+    fi
+    printf '%s\n' "$rules_id" >"$rules_file"
+  fi
   if [ -f "$STAMP_FILE" ]; then
     EFFECTIVE_STAMP="$STAMP_FILE"
   else
@@ -694,6 +775,7 @@ for ((i = 0; i < ${#ACTION_KINDS[@]}; i++)); do
   case "${ACTION_KINDS[$i]}" in
   all)
     STAMP_SWEEP_RAN=1
+    SCRUB_BUSY_SECONDS="$SWEEP_BUSY_SECONDS"
     if [ -n "$STAMP_FILE" ]; then
       sweep_since_stamp || rc=1
     else
