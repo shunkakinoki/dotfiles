@@ -81,18 +81,24 @@ fi
 # Warming a CLI cache is not service readiness. Start an installed service even
 # when it is inactive (not failed), then verify the actual server is managed.
 # Never stop a conflicting owner or remove the ownership database here.
+service_status=0
 if "${T3_SYSTEMCTL:-systemctl}" --user cat t3code.service >/dev/null 2>&1; then
-  "${T3_SYSTEMCTL:-systemctl}" --user start t3code.service
-  T3_SERVICE_READY_TIMEOUT_MS="${T3_SERVICE_READY_TIMEOUT_MS:-300000}" \
-    node "${T3_CHECK_SERVICE:?}"
+  {
+    "${T3_SYSTEMCTL:-systemctl}" --user start t3code.service &&
+      T3_SERVICE_READY_TIMEOUT_MS="${T3_SERVICE_READY_TIMEOUT_MS:-300000}" \
+        node "${T3_CHECK_SERVICE:?}"
+  } || service_status=$?
 fi
 
 # T3 owns its Serve route, but during an update handoff the outgoing server
 # removes it and the incoming one leaves it off when `tailscale serve status`
-# times out under load. Nothing retries, so the host stays unreachable.
+# times out under load. Nothing retries, so the host stays unreachable. An
+# unmanaged owner still answers on the local port, so a failed managed start
+# must not cost the host its route.
 if [ -n "${T3_ENSURE_SERVE:-}" ]; then
   bash "${T3_ENSURE_SERVE}" "${T3_SERVE_HTTPS_PORT:?}" "${T3_SERVE_LOCAL_PORT:?}" || true
 fi
+[ "$service_status" -eq 0 ] || exit "$service_status"
 
 # Register projects only after the managed server is ready; CLI discovery must
 # not race the background launcher during provisioning.

@@ -510,6 +510,22 @@ The status should be success
 The contents of file "$MOCK_LOG" should include 'ensure-serve 443 3773'
 The stderr should not include 'Permission denied'
 End
+
+It 'restores the route but still fails when an unmanaged owner blocks the managed start'
+cat >"$MOCK_BIN/systemctl" <<'MOCK'
+#!/usr/bin/env bash
+case "${2:-}" in is-failed | start) exit 1 ;; esac
+MOCK
+ensure_serve="$T3_TEST_ROOT/ensure-tailscale-serve.sh"
+printf 'printf "ensure-serve %%s\\n" "$*" >>"$MOCK_LOG"\n' >"$ensure_serve"
+export T3_ENSURE_SERVE="$ensure_serve"
+export T3_SERVE_HTTPS_PORT=443
+export T3_SERVE_LOCAL_PORT=3773
+When run bash "$SCRIPT"
+The status should equal 1
+The contents of file "$MOCK_LOG" should include 'ensure-serve 443 3773'
+The contents of file "$MOCK_LOG" should not include 'project add'
+End
 End
 End
 
