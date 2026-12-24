@@ -123,6 +123,15 @@ The output should include 'EnvironmentVariables = {'
 End
 End
 
+Describe 'Darwin self-update'
+It 'survives the switch that reloads its own agent'
+When run bash -c "sed -n '/launchd.agents.dotfiles-updater/,/EnvironmentVariables/p' '$MODULE'"
+The output should include 'AbandonProcessGroup = true;'
+The output should include '"$@" & wait "$!"'
+The output should include 'dotfiles-updater.lock'
+End
+End
+
 Describe 'failed install retry'
 setup() {
   WORK=$(mktemp -d)

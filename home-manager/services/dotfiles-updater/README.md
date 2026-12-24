@@ -40,6 +40,11 @@ and untracked files in their owning worktree or backup before restoring a clean
 deployment checkout. Do not reset or clean somebody else's work. Run deployment
 again after resolving the ownership issue, and verify the marker and services.
 
+On macOS, a switch can reload the updater's own launch agent. The updater runs as
+a child that outlives that reload and holds
+`~/Library/Caches/dotfiles-updater.lock`, so it finishes the install and a second
+run cannot overlap it.
+
 On Linux, inspect the user service's `Result` and `ExecMainStatus`, not just the
 timer's active state. On macOS, inspect only the launch agent's state and exit-code
 fields; avoid dumping inherited environment values. CLIProxy image refresh remains

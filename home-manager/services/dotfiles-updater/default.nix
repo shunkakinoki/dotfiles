@@ -22,7 +22,23 @@ in
   launchd.agents.dotfiles-updater = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
     enable = true;
     config = {
+      # A switch that changes this agent boots it out while the updater is still
+      # running that switch. launchd then kills the main process and, by default,
+      # its process group, leaving the agent unloaded for good. Run the updater
+      # as an abandoned child so it can finish and load the agent again. The lock
+      # keeps the reloaded agent from starting a second run beside it.
+      AbandonProcessGroup = true;
       ProgramArguments = [
+        "${pkgs.bash}/bin/bash"
+        "-c"
+        ''"$@" & wait "$!"''
+        "dotfiles-updater"
+        "${pkgs.flock}/bin/flock"
+        "-n"
+        "-o"
+        "-E"
+        "0"
+        "${config.home.homeDirectory}/Library/Caches/dotfiles-updater.lock"
         "${pkgs.bash}/bin/bash"
         "${./update.sh}"
       ];
