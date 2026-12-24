@@ -14,6 +14,8 @@ for up to 30 seconds during startup; a live unmanaged owner fails immediately.
 
 Checks never kill a conflicting owner or remove its ownership database. An
 existing conflict needs a deliberate handoff after preserving active work.
+Until then the periodic connect check keeps failing, but it still restores the
+declared Tailscale Serve route when the conflicting server answers locally.
 Direct invocations of downloaded binaries or `npx t3 ...` bypass the managed CLI
 wrapper; use the wrapper for routine starts. The service still detects such
 conflicts instead of reporting a healthy launcher.

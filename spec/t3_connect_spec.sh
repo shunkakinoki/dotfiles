@@ -510,6 +510,76 @@ The status should be success
 The contents of file "$MOCK_LOG" should include 'ensure-serve 443 3773'
 The stderr should not include 'Permission denied'
 End
+
+Describe 'with an unmanaged owner'
+# Runs the real ownership check against a live process outside the unit.
+unmanaged_owner() {
+  rm -f "$MOCK_BIN/node"
+  cat >"$MOCK_BIN/systemctl" <<'MOCK'
+#!/usr/bin/env bash
+printf '%s\n' "systemctl $*" >>"$MOCK_LOG"
+case "${2:-}" in is-failed | start) exit 1 ;; esac
+MOCK
+  cat >"$T3_TEST_ROOT/server.cjs" <<'MOCK'
+const fs = require("node:fs");
+const server = require("node:http").createServer((_, res) => res.end("ok"));
+server.listen(0, "127.0.0.1", () => {
+  fs.writeFileSync(`${process.argv[2]}.tmp`, String(server.address().port));
+  fs.renameSync(`${process.argv[2]}.tmp`, process.argv[2]);
+});
+MOCK
+  node "$T3_TEST_ROOT/server.cjs" "$T3_TEST_ROOT/port" >/dev/null 2>&1 &
+  OWNER_PID=$!
+  for _ in $(seq 100); do
+    [ -s "$T3_TEST_ROOT/port" ] && break
+    sleep 0.1
+  done
+  T3_SERVE_LOCAL_PORT="$(cat "$T3_TEST_ROOT/port")"
+  export T3_SERVE_LOCAL_PORT T3_SERVE_HTTPS_PORT=443
+  export T3_CHECK_SERVICE="$PWD/home-manager/services/t3-connect/check-service.cjs"
+  export T3_PROC_ROOT="$T3_TEST_ROOT/proc"
+  mkdir -p "$T3_PROC_ROOT/$OWNER_PID" "$T3CODE_HOME/userdata" "$T3_CONNECT_PROJECT/.git"
+  printf '0::/user.slice/session.scope\n' >"$T3_PROC_ROOT/$OWNER_PID/cgroup"
+  printf 'HOME=/tmp\0' >"$T3_PROC_ROOT/$OWNER_PID/environ"
+  printf '{"pid":%s}\n' "$OWNER_PID" >"$T3CODE_HOME/userdata/server-runtime.json"
+  export T3_ENSURE_SERVE="$T3_TEST_ROOT/ensure-serve.sh"
+  printf 'printf "ensure-serve %%s\\n" "$*" >>"$MOCK_LOG"\n' >"$T3_ENSURE_SERVE"
+}
+
+stop_owner() {
+  kill "$OWNER_PID" 2>/dev/null || true
+  unset OWNER_PID T3_PROC_ROOT
+}
+
+Before 'unmanaged_owner'
+After 'stop_owner'
+
+It 'restores the declared route, reports the owner and still fails'
+When run bash "$SCRIPT"
+The status should equal 42
+The stderr should include 'A server outside the managed launcher owns this T3 home'
+The contents of file "$MOCK_LOG" should include "ensure-serve 443 $T3_SERVE_LOCAL_PORT"
+The contents of file "$MOCK_LOG" should not include 'project add'
+The contents of file "$MOCK_LOG" should not include 'systemctl --user stop'
+Assert kill -0 "$OWNER_PID"
+End
+
+It 'leaves the route alone when nothing answers on the declared port'
+export T3_SERVE_LOCAL_PORT=1
+When run bash "$SCRIPT"
+The status should equal 42
+The stderr should include 'A server outside the managed launcher owns this T3 home'
+The contents of file "$MOCK_LOG" should not include 'ensure-serve'
+End
+
+It 'leaves the route alone when no live T3 server is recorded'
+rm -f "$T3CODE_HOME/userdata/server-runtime.json"
+When run bash "$SCRIPT"
+The status should equal 1
+The stderr should include 'T3 service readiness failed'
+The contents of file "$MOCK_LOG" should not include 'ensure-serve'
+End
+End
 End
 End
 
