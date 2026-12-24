@@ -8,15 +8,15 @@ max_workers = 2
 default_agent = 'pi'
 default_model = 'cliproxyapi/deepseek-v4.1-flash'
 default_backup_agent = 'opencode'
-default_backup_model = 'shunkakinoki/glm-5.3-flash'
+default_backup_model = 'shunkakinoki/free'
 review_backup_agent = 'opencode'
-review_backup_model = 'shunkakinoki/glm-5.3-flash'
+review_backup_model = 'shunkakinoki/free'
 security_backup_agent = 'opencode'
-security_backup_model = 'shunkakinoki/deepseek-v4.1-flash'
+security_backup_model = 'shunkakinoki/free'
 design_backup_agent = 'opencode'
-design_backup_model = 'shunkakinoki/gpt-6-luna'
+design_backup_model = 'shunkakinoki/free'
 classify_backup_agent = 'opencode'
-classify_backup_model = 'shunkakinoki/glm-5.3-flash'
+classify_backup_model = 'shunkakinoki/free'
 
 [review.subagents.pi-deepseek]
 agent = 'pi'
@@ -46,12 +46,19 @@ model = 'nvidia-nemotron-3-super-120b'
 review_type = 'security'
 allow_failure = true
 
+[review.subagents.pi-free]
+agent = 'pi'
+provider = 'cliproxyapi'
+model = 'free'
+review_type = 'default'
+allow_failure = true
+
 [review.panels.full]
-members = ['pi-deepseek', 'pi-glm', 'pi-qwen', 'pi-security']
+members = ['pi-deepseek', 'pi-glm', 'pi-qwen', 'pi-security', 'pi-free']
 synthesis_agent = 'pi'
 synthesis_model = 'cliproxyapi/gpt-6-luna'
 synthesis_backup_agent = 'opencode'
-synthesis_backup_model = 'shunkakinoki/deepseek-v4.1-flash'
+synthesis_backup_model = 'shunkakinoki/free'
 
 [ci]
 enabled = true
