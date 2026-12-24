@@ -4,7 +4,8 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-const HOOK_TIMEOUT_MS = 5000;
+// Must exceed DCG hook_timeout_ms (10000) so DCG's own budget fires first.
+const HOOK_TIMEOUT_MS = 15000;
 
 const SHELL_TOOLS = new Set([
   "bash",
