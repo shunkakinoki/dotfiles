@@ -9,6 +9,8 @@ DATA_VOLUME="${POSTGRES_DATA_VOLUME:-postgres-data}"
 PASSWORD_FILE="${POSTGRES_PASSWORD_FILE:-${XDG_STATE_HOME:-$HOME/.local/state}/docker-postgres/password}"
 MAX_RETRIES=60
 RETRY_INTERVAL=5
+# Keep in sync with RestartPreventExitStatus in default.nix.
+MIGRATION_REQUIRED_STATUS=78
 
 log() {
   echo "$(date '+%Y-%m-%d %H:%M:%S') [docker-postgres] $*"
@@ -57,7 +59,7 @@ ensure_container() {
       ! [[ $pids_limit =~ ^[1-9][0-9]*$ ]] ||
       [ "$core_ulimit" != "0:0" ]; then
       log "ERROR: Existing container requires a storage-preserving security migration; see docker-postgres/README.md"
-      return 1
+      return "$MIGRATION_REQUIRED_STATUS"
     fi
     state=$(docker container inspect --format '{{.State.Status}}' "$CONTAINER_NAME")
     if [ "$state" = "running" ]; then
