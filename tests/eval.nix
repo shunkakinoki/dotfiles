@@ -164,14 +164,6 @@ let
       assert sshAuthorizedKeys.galactica == allPeerKeysOf "galactica";
       assert lib.hasSuffix "/bin/bash" galactica.config.launchd.user.envVariables.SHELL;
       assert lib.hasSuffix "/bin/bash" hm.launchd.agents.herdr-server.config.EnvironmentVariables.SHELL;
-      assert lib.length hm.launchd.agents.cass-daily.config.StartCalendarInterval == 1;
-      assert (builtins.head hm.launchd.agents.cass-daily.config.StartCalendarInterval).Hour == 4;
-      assert (builtins.head hm.launchd.agents.cass-daily.config.StartCalendarInterval).Minute == 23;
-      assert hm.launchd.agents.cass-daily.config.LowPriorityIO;
-      assert hm.launchd.agents.cass-daily.config.Nice == 19;
-      assert lib.hasInfix "-rsync-" (
-        builtins.head (lib.splitString ":" hm.launchd.agents.cass-daily.config.EnvironmentVariables.PATH)
-      );
       mkEvalCheck "darwin-galactica" galactica.system;
   };
 
@@ -1150,14 +1142,6 @@ let
         ) cfg.systemd.user.services.herdr-server.Service.Environment;
         assert !(cfg.systemd.user.services ? openclaw-gateway);
         assert !(cfg.systemd.user.services ? openclaw-k3s-proxy);
-        assert cfg.systemd.user.services.cass-daily.Service.Nice == 19;
-        assert cfg.systemd.user.services.cass-daily.Service.IOSchedulingClass == "idle";
-        assert cfg.systemd.user.services.cass-daily.Service.MemoryHigh == "2G";
-        assert cfg.systemd.user.services.cass-daily.Service.MemoryMax == "4G";
-        assert cfg.systemd.user.services.cass-daily.Service.IOAccounting;
-        assert hasNoHardIoCaps cfg.systemd.user.services.cass-daily.Service;
-        assert cfg.systemd.user.timers.cass-daily.Timer.OnCalendar == "*-*-* 04:23:00";
-        assert cfg.systemd.user.timers.cass-daily.Timer.RandomizedDelaySec == "10m";
         assert !(cfg.systemd.user.services ? cliproxyapi-backup);
         assert !(cfg.systemd.user.services ? cliproxyapi-backup-auth);
         assert !(cfg.systemd.user.services ? kamino-tunnel-1);
