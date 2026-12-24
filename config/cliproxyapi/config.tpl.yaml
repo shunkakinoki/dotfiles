@@ -278,6 +278,10 @@ xai:
 ws-auth: true
 # When > 0, emit blank lines every N seconds for non-streaming responses to prevent idle timeouts.
 nonstream-keepalive-interval: 15
+# Send responses uncompressed. The default (enabled) compresses event streams, and a CDN in
+# front of the proxy can then hold a whole reply until its last token.
+response-compression:
+  enabled: false
 # Streaming behavior (SSE keep-alives + safe bootstrap retries).
 streaming:
   keepalive-seconds: 15 # Default: 0 (disabled). <= 0 disables keep-alives.
