@@ -1151,6 +1151,12 @@ let
         assert cfg.systemd.user.services.cliproxyapi-failover-proxy.Service.RestartSec == "1s";
         assert
           cfg.systemd.user.services.cliproxyapi-failover-proxy.Install.WantedBy == [ "default.target" ];
+        assert cfg.home.activation ? setupK3s;
+        assert activationPosition "linkGeneration" < activationPosition "setupK3s";
+        assert !(cfg.home.file ? ".config/k3s/k3s.service");
+        assert lib.hasInfix "KYBER_K3S_ENABLED=0" (
+          builtins.readFile cfg.home.file.".config/k3s/kyber-host-health.service".source
+        );
         assert cfg.home.activation ? maskPoweroffTargets;
         assert
           cfg.systemd.user.paths.cliproxyapi-env-reload.Path.PathChanged == [

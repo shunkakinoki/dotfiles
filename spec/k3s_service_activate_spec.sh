@@ -315,6 +315,18 @@ The output should equal "$(printf 'alert:cri-health\ncontrol:thaw')"
 The status should be success
 End
 
+It 'clears the CRI alert without probing when k3s is not declared'
+When run env KYBER_K3S_ENABLED=0 HEALTH_CHECK="$HEALTH_CHECK" bash -c '
+  source "$HEALTH_CHECK"
+  timeout() { printf "unexpected-probe\n"; }
+  set_alert() { printf "alert:%s\n" "$1"; }
+  clear_alert() { printf "clear:%s\n" "$1"; }
+  check_cri
+'
+The output should equal 'clear:cri-health'
+The status should be success
+End
+
 It 'does not freeze from stale host PSI after current stalls have cleared'
 When run env HEALTH_CHECK="$HEALTH_CHECK" bash -c '
   state="$(mktemp -d)"
@@ -846,6 +858,55 @@ End
 It 'reloads and enables k3s'
 When run bash -c "grep 'enable --now k3s' '$SCRIPT'"
 The output should include 'enable --now k3s'
+End
+
+Describe 'activation behavior'
+run_activation() {
+  root="$(readlink -f "$(mktemp -d "$SHELLSPEC_TMPBASE/activation.XXXXXX")")"
+  store="$root/nix/store"
+  src="$root/src"
+  mkdir -p "$root/bin" "$src" "$store" "$root/etc/systemd/system"
+  printf '#!/bin/sh\nexec "$@"\n' >"$root/bin/sudo"
+  printf '#!/bin/sh\necho "systemctl $*"\n' >"$root/bin/systemctl"
+  printf '#!/bin/sh\ncase "$*" in *--mountpoint*) exit 1 ;; *) echo none ;; esac\n' >"$root/bin/findmnt"
+  chmod +x "$root/bin/"*
+  for unit in kyber-host-health.service kyber-host-health.timer "$@"; do
+    printf '%s\n' "$unit" >"$store/new-$unit"
+    ln -s "$store/new-$unit" "$src/$unit"
+  done
+  printf 'stale\n' >"$root/etc/systemd/system/kyber-host-health.service"
+  sed -e "s|@systemctl@|$root/bin/systemctl|g" \
+    -e "s|@findmnt@|$root/bin/findmnt|g" \
+    -e "s|@diff@|diff|g" \
+    -e "s|@smartctl@|$root/bin/smartctl|g" \
+    -e "s|/etc/|$root/etc/|g" \
+    -e "s|/usr/local/bin/|$root/usr/local/bin/|g" \
+    -e "s|/nix/store/|$root/nix/store/|g" \
+    -e "s|/nix/var/|$root/nix/var/|g" \
+    "$SCRIPT" >"$root/activate.sh"
+  PATH="$root/bin:$PATH" bash "$root/activate.sh" \
+    "$src/k3s.service" "$root/kube" "$src/none.mount" "$src/none.conf" \
+    "$src/kyber-host-health.service" "$src/kyber-host-health.timer" \
+    "$src/none-smartd" "$src/none-tmp" "$src/none-io" "$src/none-pods" \
+    "$src/none-openclaw" "$src/none-atuin" || return 1
+  echo "installed: $(cat "$root/etc/systemd/system/kyber-host-health.service")"
+  echo "pinned: $(basename "$(readlink "$root/nix/var/nix/gcroots/kyber-system-units/kyber-host-health.service")")"
+}
+
+It 'refreshes and pins host monitors without starting an undeclared k3s'
+When call run_activation
+The status should be success
+The output should include 'systemctl restart kyber-host-health.timer'
+The output should include 'installed: kyber-host-health.service'
+The output should include 'pinned: new-kyber-host-health.service'
+The output should not include 'enable --now k3s'
+End
+
+It 'starts k3s when the service is declared'
+When call run_activation k3s.service
+The status should be success
+The output should include 'systemctl enable --now k3s'
+End
 End
 
 It 'syncs kubeconfig into the user kube directory'

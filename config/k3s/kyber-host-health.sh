@@ -3,6 +3,7 @@ set -euo pipefail
 
 readonly EXPECTED_CONTAINERD_UUID="90f29a7b-38ff-460b-b534-92a02f1412ec"
 readonly CONTAINERD_MOUNT="/var/lib/rancher/k3s/agent/containerd"
+readonly K3S_ENABLED="${KYBER_K3S_ENABLED:-1}"
 readonly STATE_DIR="${KYBER_HOST_HEALTH_STATE_DIR:-/run/kyber-host-health}"
 readonly ORCHESTRATION_USER="${KYBER_ORCHESTRATION_USER:-ubuntu}"
 readonly ORCHESTRATION_SLICE="orchestration.slice"
@@ -228,6 +229,11 @@ check_dns() {
 
 check_cri() {
   local started_at finished_at latency_seconds error_count
+
+  if [ "$K3S_ENABLED" != 1 ]; then
+    clear_alert "cri-health"
+    return
+  fi
 
   started_at="$(date +%s)"
   if ! timeout 15 k3s crictl info >/dev/null 2>&1; then
