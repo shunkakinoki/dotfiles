@@ -19,7 +19,6 @@ let
   docker = ./docker;
   bwrapApparmor = ./bwrap-apparmor;
   firewall = ./firewall;
-  freellmapi = ./freellmapi;
   dockerPostgres = ./docker-postgres;
   dotfilesUpdater = ./dotfiles-updater;
   herdr = ./herdr;
@@ -33,17 +32,14 @@ let
   neversslKeepalive = ./neverssl-keepalive;
   nightShift = ./night-shift;
   obsidian = import ./obsidian { inherit config pkgs inputs; };
-  ollama = ./ollama;
   qmd = ./qmd;
   openclaw = ./openclaw;
   opencodeHistoryArchive = ./opencode-history-archive;
   photoBoothExport = import ./photo-booth-export { inherit pkgs; };
-  reasonix = ./reasonix;
   roborev = ./roborev;
   screenshotClipboard = ./screenshot-clipboard;
   sshAgent = ./ssh-agent;
   t3Connect = import ./t3-connect { inherit config inputs pkgs; };
-  tmuxSessionLogger = ./tmux-session-logger;
   tokscale = ./tokscale;
   traceSecretScrub = ./trace-secret-scrub;
   tracesAgentUploads = ./traces-agent-uploads;
@@ -63,7 +59,6 @@ in
   dockerPostgres
   bwrapApparmor
   firewall
-  freellmapi
   dotfilesUpdater
   herdr
   hermes
@@ -76,17 +71,14 @@ in
   neversslKeepalive
   nightShift
   obsidian
-  ollama
   qmd
   openclaw
   opencodeHistoryArchive
   photoBoothExport
-  reasonix
   roborev
   screenshotClipboard
   sshAgent
   t3Connect
-  tmuxSessionLogger
   tokscale
   traceSecretScrub
   tracesAgentUploads

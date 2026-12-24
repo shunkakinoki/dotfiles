@@ -6,39 +6,18 @@
   ...
 }:
 let
-  inherit (inputs.host) isBeskar isGalactica;
+  inherit (inputs.host) isBeskar;
   homeDir = config.home.homeDirectory;
   wikiDir = "${homeDir}/ghq/github.com/shunkakinoki/wiki";
   qmdBin = "${homeDir}/.bun/bin/qmd";
-  enabled = isBeskar || isGalactica;
 in
-lib.mkIf enabled {
+lib.mkIf isBeskar {
   home.activation.qmdSetup = config.lib.dag.entryAfter [ "writeBoundary" ] ''
     export PATH="${pkgs.nodejs}/bin:${homeDir}/.bun/bin:$PATH"
     $DRY_RUN_CMD ${pkgs.bash}/bin/bash "${./activate.sh}" "${qmdBin}" "${wikiDir}"
   '';
 
-  launchd.agents.qmd = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
-    enable = true;
-    config = {
-      ProgramArguments = [
-        qmdBin
-        "mcp"
-        "--http"
-      ];
-      # qmd's shebang is `env node`; without an explicit PATH it crash-loops at
-      # login until another agent's `launchctl setenv PATH` happens to land.
-      EnvironmentVariables = {
-        PATH = "${pkgs.nodejs}/bin:${homeDir}/.bun/bin:/usr/bin:/bin";
-      };
-      KeepAlive = true;
-      RunAtLoad = true;
-      StandardOutPath = "${config.home.homeDirectory}/Library/Logs/qmd.log";
-      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/qmd.error.log";
-    };
-  };
-
-  systemd.user.services.qmd = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
+  systemd.user.services.qmd = {
     Unit = {
       Description = "QMD hybrid search engine";
       After = [

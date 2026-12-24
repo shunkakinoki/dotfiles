@@ -129,11 +129,6 @@ let
       assert galactica.config.networking.applicationFirewall.enable;
       assert galactica.config.networking.applicationFirewall.enableStealthMode;
       assert galactica.config.homebrew.onActivation.cleanup == "uninstall";
-      assert lib.elem "ollama" packageNames;
-      assert !(lib.elem "ollama" (map (brew: brew.name) galactica.config.homebrew.brews));
-      assert !(lib.elem "ollama-app" (map (cask: cask.name) galactica.config.homebrew.casks));
-      assert hm.launchd.agents.ollama.config.EnvironmentVariables.OLLAMA_HOST == "127.0.0.1";
-      assert lib.hasPrefix "/nix/store/" (builtins.head hm.launchd.agents.ollama.config.ProgramArguments);
       assert hm.launchd.agents.dotenv-gui-environment.config.RunAtLoad;
       assert !(hm.home.activation ? exportGuiDotenv);
       assert lib.elem "herdr" packageNames;

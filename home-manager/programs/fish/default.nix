@@ -198,15 +198,12 @@
       pixeh = "_pixeh_function";
       sag = "_ssh_add_github";
       ssxe = "_ssxe_function";
-      rxgoal = "_rxgoal_function";
-      rxthreads = "_rxthreads_function";
       lmu = "_llm_update_function";
       slb = "_sync_local_binaries_function";
       shortcuts = "_fish_shortcuts";
       tdo = "_tdo_function";
       tmo = "_tmo_function";
       tpo = "_tpo_function";
-      tsh = "_tsh_function";
       tsk = "_tsk_function";
       tss = "_tss_function";
       tsw = "_tsw_function";
@@ -322,8 +319,6 @@
         "_kyberm_function"
         "_kyberz_function"
         "_llm_update_function"
-        "_rxgoal_function"
-        "_rxthreads_function"
         "_matic_function"
         "_maticd_function"
         "_matich_function"
@@ -346,7 +341,6 @@
         "_tdo_function"
         "_tmo_function"
         "_tpo_function"
-        "_tsh_function"
         "_tsk_function"
         "_tss_function"
         "_tsw_function"

@@ -2091,14 +2091,6 @@
         }
       }
     },
-    "ollama": {
-      "name": "Ollama (local)",
-      "package": "aisdk:@ai-sdk/openai-compatible",
-      "settings": {
-        "baseURL": "http://localhost:11434/v1"
-      },
-      "models": {}
-    },
     "ollama-cloud": {
       "name": "Ollama Cloud",
       "package": "aisdk:@ai-sdk/openai-compatible",

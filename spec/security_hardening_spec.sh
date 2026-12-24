@@ -519,7 +519,7 @@ End
 
 It 'enforces NoNewPrivileges and UMask 0077 across hardened background systemd user services'
 When run bash -c '
-      for s in caam code-syncer cpa-manager-plus crabbox disk-cleanup docker-postgres mempalace-exporter moshi-hook neverssl-keepalive obsidian ollama qmd reasonix roborev screenshot-clipboard tmux-session-logger tokscale; do
+      for s in caam code-syncer cpa-manager-plus crabbox disk-cleanup docker-postgres mempalace-exporter moshi-hook neverssl-keepalive obsidian qmd roborev screenshot-clipboard tokscale; do
         f="'"$PWD"'/home-manager/services/$s/default.nix"
         grep -Fq "NoNewPrivileges = true;" "$f" || { echo "missing NoNewPrivileges in $s"; exit 1; }
         grep -Fq "UMask = \"0077\";" "$f" || { echo "missing UMask in $s"; exit 2; }
