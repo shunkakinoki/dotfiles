@@ -40,6 +40,11 @@ printf '%s %s\n' "$method" "$url" >>"$CURL_LOG"
 [ -z "$body" ] || printf 'BODY %s\n' "$body" >>"$CURL_LOG"
 case "$url" in
 */api/markets)
+  if [ "$(grep -c '/api/markets$' "$CURL_LOG")" -le "${FAKE_MARKETS_DROPS:-0}" ]; then
+    printf '{"markets":[{"model":"trunc'
+    echo 'curl: (56) Recv failure: Connection reset by peer' >&2
+    exit 56
+  fi
   if [ "${FAKE_COOLED_SCENARIO:-0}" = "1" ]; then
     cat <<'JSON'
 {"markets":[
@@ -265,7 +270,8 @@ JSON
   ;;
 esac
 STUB
-  chmod +x "$TEMP_SYNC/bin/curl"
+  printf '#!/usr/bin/env bash\n' >"$TEMP_SYNC/bin/sleep"
+  chmod +x "$TEMP_SYNC/bin/curl" "$TEMP_SYNC/bin/sleep"
   CURL_LOG="$TEMP_SYNC/curl.log"
   export CURL_LOG
 }
@@ -297,6 +303,30 @@ The contents of file "$CURL_LOG" should not include 'qwen3-embedding-8b'
 The contents of file "$CURL_LOG" should not include 'deepseek-v3.2'
 The contents of file "$CURL_LOG" should not include 'kimi-k2.5'
 The contents of file "$CURL_LOG" should not include 'devstral-2-123b'
+End
+
+It 'recovers when one markets download drops mid-body'
+When run bash -c '
+  FAKE_MARKETS_DROPS=1 PATH="$1/bin:$PATH" HOME="$1" bash "$1/sync-surplus-models.sh" || exit 1
+  echo "markets_fetches=$(grep -c "/api/markets$" "$CURL_LOG")"
+' _ "$TEMP_SYNC"
+The status should be success
+The output should include 'Added 3 Surplus model(s) to surplus-bulk: palmyra-vision-7b, qwen-3-8-27b, qwen3.6-27b'
+The output should include 'markets_fetches=2'
+The stderr should include 'Connection reset by peer'
+End
+
+It 'fails after three attempts without touching the management API when markets stay unreachable'
+When run bash -c '
+  FAKE_MARKETS_DROPS=99 PATH="$1/bin:$PATH" HOME="$1" bash "$1/sync-surplus-models.sh"
+  status=$?
+  echo "markets_fetches=$(grep -c "/api/markets$" "$CURL_LOG")"
+  exit "$status"
+' _ "$TEMP_SYNC"
+The status should equal 1
+The output should equal 'markets_fetches=3'
+The stderr should include 'failed to fetch Surplus markets from https://api.surplusintelligence.ai/api/markets after 3 attempts'
+The contents of file "$CURL_LOG" should not include 'openai-compatibility'
 End
 
 It 'is an idempotent no-op that keeps already-advertised over-cap models'
