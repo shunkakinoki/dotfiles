@@ -841,7 +841,9 @@ if [ -f "$TEMPLATE" ]; then
     ;;
   esac
 
-  surplus_bulk_primary_max_keys="${SURPLUS_BULK_PRIMARY_MAX_KEYS:-3}"
+  # Surplus refuses a discount floor for every key alike, so another key only
+  # repeats the refusal.
+  surplus_bulk_primary_max_keys="${SURPLUS_BULK_PRIMARY_MAX_KEYS:-1}"
   if [[ ! $surplus_bulk_primary_max_keys =~ ^[1-9][0-9]{0,2}$ ]]; then
     echo "ERROR: SURPLUS_BULK_PRIMARY_MAX_KEYS must be a positive integer between 1 and 999, got: ${surplus_bulk_primary_max_keys}" >&2
     exit 1

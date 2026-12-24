@@ -285,12 +285,13 @@ in
           };
         };
 
-    # Exact 24-slot FIFO concurrency gate for Boundless upstream requests.
+    # Exact 24-slot concurrency gate for Boundless upstream requests. Requests
+    # marked "interactive" start first; each class is FIFO.
     # Boundless enforces a hard 24 in-flight cap with instant 429s; gating
     # locally queues short micro-bursts and preserves warm KV prefix caches.
     systemd.user.services.boundless-gate = lib.mkIf objectstoreEnabled {
       Unit = {
-        Description = "Boundless 24-slot FIFO concurrency gate proxy";
+        Description = "Boundless 24-slot concurrency gate proxy";
         After = [ "network-online.target" ];
         Wants = [ "network-online.target" ];
       };
@@ -301,6 +302,7 @@ in
           "BOUNDLESS_GATE_HOST=127.0.0.1"
           "BOUNDLESS_GATE_PORT=8319"
           "BOUNDLESS_MAX_CONCURRENT=24"
+          "BOUNDLESS_MAX_STARTS_PER_SECOND=5"
           "BOUNDLESS_QUEUE_TIMEOUT_MS=20000"
           "BOUNDLESS_MAX_QUEUE=300"
         ];

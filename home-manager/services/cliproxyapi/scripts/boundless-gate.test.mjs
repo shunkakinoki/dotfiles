@@ -304,3 +304,89 @@ test("HTTP proxy releases slot on client abort and upstream error without leakin
 		await close(upstream);
 	}
 });
+
+test("interactive waiters start before background waiters, in order", async () => {
+	const gate = new ConcurrencyGate({ maxConcurrent: 1, queueTimeoutMs: 5000 });
+	let release = await gate.acquire();
+	const order = [];
+	const wait = (id, interactive) =>
+		gate.acquire(undefined, { interactive }).then((rel) => {
+			order.push(id);
+			release = rel;
+		});
+	const waiters = [
+		wait("background-1", false),
+		wait("chat-1", true),
+		wait("background-2", false),
+		wait("chat-2", true),
+	];
+	assert.equal(gate.stats().queuedInteractive, 2);
+
+	for (let i = 0; i < waiters.length; i += 1) {
+		release();
+		await new Promise((resolve) => setImmediate(resolve));
+	}
+	await Promise.all(waiters);
+	release();
+	assert.deepEqual(order, ["chat-1", "chat-2", "background-1", "background-2"]);
+	assert.equal(gate.stats().inFlight, 0);
+});
+
+test("starts stay within maxStartsPerSecond while slots are free", async () => {
+	const gate = new ConcurrencyGate({ maxConcurrent: 24, maxStartsPerSecond: 5 });
+	const startedAt = performance.now();
+	const starts = await Promise.all(
+		Array.from({ length: 7 }, () =>
+			gate.acquire().then((release) => {
+				release();
+				return performance.now() - startedAt;
+			}),
+		),
+	);
+	assert.ok(starts[4] < 500, `fifth start waited ${starts[4]}ms`);
+	assert.ok(starts[5] >= 990, `sixth start waited only ${starts[5]}ms`);
+	assert.equal(gate.stats().total429, 0);
+});
+
+test("HTTP proxy reads the priority header and keeps it from the upstream", async () => {
+	const seen = [];
+	const held = [];
+	const upstream = http.createServer((req, res) => {
+		seen.push({ priority: req.headers["x-request-priority"], url: req.url });
+		req.resume();
+		held.push(() => res.end("{}"));
+	});
+	const upstreamUrl = await listen(upstream);
+	const { server, gate } = createBoundlessGateServer({ upstreamUrl, maxConcurrent: 1 });
+	const gateUrl = await listen(server);
+	const until = async (ready) => {
+		for (let i = 0; i < 200 && !ready(); i += 1) {
+			await new Promise((resolve) => setTimeout(resolve, 5));
+		}
+		assert.ok(ready());
+	};
+	const send = (path, headers = {}) =>
+		fetch(`${gateUrl}${path}`, { method: "POST", body: "{}", headers }).then((r) => r.text());
+
+	try {
+		const requests = [send("/holder")];
+		await until(() => held.length === 1);
+		requests.push(send("/background"));
+		await until(() => gate.stats().queued === 1);
+		requests.push(send("/chat", { "x-request-priority": "interactive" }));
+		await until(() => gate.stats().queued === 2);
+		for (let i = 0; i < 3; i += 1) {
+			await until(() => held.length === i + 1);
+			held[i]();
+		}
+		await Promise.all(requests);
+		assert.deepEqual(seen, [
+			{ priority: undefined, url: "/holder" },
+			{ priority: undefined, url: "/chat" },
+			{ priority: undefined, url: "/background" },
+		]);
+	} finally {
+		await close(server);
+		await close(upstream);
+	}
+});

@@ -1928,7 +1928,7 @@ When run bash -c '
     by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
     %w[surplus-bulk surplus-bulk-cooled surplus-bulk-min98 surplus-bulk-min97 surplus-bulk-fallback surplus-deepseek-bulk-fallback].each do |name|
       keys = by_name.fetch(name).fetch("api-key-entries").map { |e| e.fetch("api-key") }
-      abort "#{name} expected [BULK_1, BULK_2, BULK_3], got #{keys.inspect}" unless keys == %w[BULK_1 BULK_2 BULK_3]
+      abort "#{name} expected [BULK_1], got #{keys.inspect}" unless keys == %w[BULK_1]
     end
   '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
   ! grep -Fq "__SURPLUS_BULK_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml" &&
@@ -1943,7 +1943,7 @@ When run bash -c '
     abort "expected [BULK_1, BULK_2], got #{keys.inspect}" unless keys == %w[BULK_1 BULK_2]
   '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
 
-  printf "%s\n" "SURPLUS_BULK_API_KEYS=BULK_1,BULK_2,BULK_3" "SURPLUS_BULK_PRIMARY_API_KEYS=ACCT1_KEY,ACCT2_KEY" >"$1/dotfiles/.env"
+  printf "%s\n" "SURPLUS_BULK_API_KEYS=BULK_1,BULK_2,BULK_3" "SURPLUS_BULK_PRIMARY_API_KEYS=ACCT1_KEY,ACCT2_KEY" "SURPLUS_BULK_PRIMARY_MAX_KEYS=2" >"$1/dotfiles/.env"
   env -u SURPLUS_BULK_PRIMARY_MAX_KEYS -u SURPLUS_BULK_PRIMARY_API_KEYS -u SURPLUS_BULK_PRIMARY_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_API_KEY HOME="$1" bash "$1/start.sh" render || exit 1
   ruby -ryaml -e '\''
     doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
@@ -1958,7 +1958,7 @@ When run bash -c '
     doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
     by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
     keys = by_name.fetch("surplus-bulk").fetch("api-key-entries").map { |e| e.fetch("api-key") }
-    abort "expected whitespace-only primary override to fall back to [BULK_1, BULK_2, BULK_3], got #{keys.inspect}" unless keys == %w[BULK_1 BULK_2 BULK_3]
+    abort "expected whitespace-only primary override to fall back to [BULK_1], got #{keys.inspect}" unless keys == %w[BULK_1]
   '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
 
   printf "%s\n" "SURPLUS_BULK_API_KEYS=BULK_1,BULK_2,BULK_3" "SURPLUS_BULK_PRIMARY_API_KEYS=\" , \"" "SURPLUS_BULK_PRIMARY_API_KEY_1=ACCT1_KEY" >"$1/dotfiles/.env"
@@ -1976,7 +1976,7 @@ When run bash -c '
     doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
     by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
     keys = by_name.fetch("surplus-bulk").fetch("api-key-entries").map { |e| e.fetch("api-key") }
-    abort "expected comma-only SURPLUS_BULK_API_KEYS to fall back to [SHARED_1, SHARED_2], got #{keys.inspect}" unless keys == %w[SHARED_1 SHARED_2]
+    abort "expected comma-only SURPLUS_BULK_API_KEYS to fall back to [SHARED_1], got #{keys.inspect}" unless keys == %w[SHARED_1]
   '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
 
   printf "%s\n" "SURPLUS_BULK_API_KEYS=\" , \"" "SURPLUS_API_KEY_1=SHARED_SUFFIX_1" >"$1/dotfiles/.env"

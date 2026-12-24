@@ -531,6 +531,9 @@ openai-compatibility:
   - name: "boundless"
     priority: 303
     base-url: "http://127.0.0.1:8319/v1"
+    # The gate starts requests marked "interactive" before the rest of its queue.
+    headers:
+      X-Request-Priority: "$X-Request-Priority"
     support-prompt-cache-key: true
     disable-cooling: true
     request-retry: 3
