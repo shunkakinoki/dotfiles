@@ -325,6 +325,7 @@ let
       assert lib.hasInfix " 443 3773" hm.home.activation.tailscaleServeRoutes.data;
       assert !hm.programs.atuin.settings.auto_sync;
       assert hm.programs.atuin.settings.sync.mode == "upload";
+      assert hm.programs.atuin.settings.threads.capture;
       assert hm.systemd.user.timers ? atuin-push;
       assert hm.systemd.user.timers ? atuin-prune-foreign;
       assert !(hm.home.sessionVariables ? CLIPROXY_BASE_URL);
@@ -1133,6 +1134,7 @@ let
         assert cfg.home.file.".config/k3s/atuin-storage-guard.sh".executable;
         assert !cfg.programs.atuin.settings.auto_sync;
         assert cfg.programs.atuin.settings.sync.mode == "upload";
+        assert !cfg.programs.atuin.settings.threads.capture;
         assert cfg.systemd.user.timers.atuin-push.Timer.OnCalendar == "*:0/3";
         assert cfg.systemd.user.timers ? atuin-prune-foreign;
         assert activationPosition "linkGeneration" < activationPosition "authorizeFleetSsh";

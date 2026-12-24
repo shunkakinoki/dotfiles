@@ -131,7 +131,10 @@ lib.mkIf enabled {
         mode = lib.mkIf uploadOnly "upload";
       };
       threads = {
-        capture = true;
+        # With tens of thousands of OpenCode sessions, capture that stalls on its
+        # sidecar pool (atuinsh/atuin#4917) leaves a half-read query open on
+        # OpenCode's database, so its write-ahead log can never be checkpointed.
+        capture = !inputs.host.isKyber;
         capture_tools = true;
       };
     };
