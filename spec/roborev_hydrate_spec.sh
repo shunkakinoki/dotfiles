@@ -53,8 +53,8 @@ The output should include "default_agent = 'pi'"
 End
 
 It 'polls promptly without canceling running reviews'
-When run bash -c "grep -E 'poll_interval = \"1m\"|batch_timeout = \"0\"' '$PWD/config/roborev/config.template.toml'"
-The output should include 'poll_interval = "1m"'
+When run bash -c "grep -E 'poll_interval = \"30s\"|batch_timeout = \"0\"' '$PWD/config/roborev/config.template.toml'"
+The output should include 'poll_interval = "30s"'
 The output should include 'batch_timeout = "0"'
 End
 
