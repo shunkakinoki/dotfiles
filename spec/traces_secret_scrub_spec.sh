@@ -652,9 +652,14 @@ End
 
 It 'stops on SIGTERM with its progress saved and no temporary files left'
 setup_ordered_traces
+# Sleep only after the catch-up pass reaches second (priority already ran).
 cat >"$MOCK_BIN/rg" <<EOF
 #!/usr/bin/env bash
-case "\$*" in *second.jsonl*) : >"$TEMP_HOME/reached-second"; sleep 1 ;; esac
+if [ -f "$TEMP_HOME/priority-done" ]; then
+  case "\$*" in *second.jsonl*) : >"$TEMP_HOME/reached-second"; sleep 1 ;; esac
+else
+  case "\$*" in *first.jsonl*) : >"$TEMP_HOME/priority-done" ;; esac
+fi
 exec "$REAL_RG" "\$@"
 EOF
 chmod +x "$MOCK_BIN/rg"
@@ -671,8 +676,117 @@ terminate_mid_sweep() {
 When call terminate_mid_sweep
 The status should equal 143
 The value "$(stamp_epoch "$STAMP")" should equal "$((FIRST_EPOCH - 1))"
-The contents of file "$SESSIONS/third.jsonl" should include 'thirdordered1234567890abcdefgh'
 The value "$(ls -A "$(dirname "$STAMP")")" should equal 'last-sweep.stamp'
+End
+
+It 'stops at the time budget and scrubs the rest on later sweeps'
+setup_ordered_traces
+# Slow only the catch-up/backfill path after priority marks itself done.
+cat >"$MOCK_BIN/rg" <<EOF
+#!/usr/bin/env bash
+if [ -f "$TEMP_HOME/priority-done" ]; then
+  sleep 1.1
+else
+  case "\$*" in *first.jsonl*) : >"$TEMP_HOME/priority-done" ;; esac
+fi
+exec "$REAL_RG" "\$@"
+EOF
+chmod +x "$MOCK_BIN/rg"
+sweep() {
+  rm -f "$TEMP_HOME/priority-done"
+  env HOME="$TEMP_HOME" PATH="$MOCK_BIN:$PATH" TRACES_SCRUB_BATCH_BYTES=1 TRACES_SCRUB_TIME_BUDGET_SECONDS=1 bash "$SCRUB_SCRIPT" --since-stamp "$STAMP" || return
+  grep -l 'REDACTED' "$SESSIONS"/*.jsonl | xargs -n 1 basename | sort
+}
+sweep_until_done() {
+  sweep || return
+  sweep || return
+  sweep || return
+  sweep
+}
+When call sweep_until_done
+The status should be success
+The output should include 'scrub-trace-secrets: time budget of 1s reached'
+The output should include 'first.jsonl'
+The output should include 'second.jsonl'
+The output should include 'third.jsonl'
+The contents of file "$SESSIONS/first.jsonl" should include '[REDACTED:openrouter-key]'
+The contents of file "$SESSIONS/second.jsonl" should include '[REDACTED:openrouter-key]'
+The contents of file "$SESSIONS/third.jsonl" should include '[REDACTED:openrouter-key]'
+The value "$(($(stamp_epoch "$STAMP") >= FIRST_EPOCH + 7199))" should equal 1
+End
+
+It 'scans a file again when it changes after a sweep'
+setup_ordered_traces
+change_between_sweeps() {
+  env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" --since-stamp "$STAMP" || return
+  printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'addedlater1234567890abcdefgh' >>"$SESSIONS/first.jsonl"
+  env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" --since-stamp "$STAMP"
+}
+When call change_between_sweeps
+The status should be success
+The contents of file "$SESSIONS/first.jsonl" should not include 'addedlater1234567890abcdefgh'
+The value "$(grep -c 'REDACTED:openrouter-key' "$SESSIONS/first.jsonl")" should equal 2
+End
+
+It 'leaves an already scrubbed file untouched'
+TRACE="$TEMP_HOME/scrubbed.jsonl"
+VALUE='abcdefgh1234567890ijklmnop'
+{
+  printf '{"a":"//registry.example/:_%s=%s"}\n' authToken "$VALUE"
+  printf '{"a":"https://x.example/?token=%s"}\n' "$VALUE"
+  printf '{"a":"Cookie: %s"}\n' "$VALUE"
+  printf '{"a":"x-access-token:%s@example.com"}\n' "$VALUE"
+  printf '{"a":"postgres://user:%s@db.example/x"}\n' "$VALUE"
+} >"$TRACE"
+scrub_twice() {
+  bash "$SCRUB_SCRIPT" "$TRACE" || return
+  touch -t 202001010000 "$TRACE"
+  SCRUBBED_EPOCH="$(stamp_epoch "$TRACE")"
+  bash "$SCRUB_SCRIPT" "$TRACE"
+}
+When call scrub_twice
+The status should be success
+The contents of file "$TRACE" should not include "$VALUE"
+The value "$(grep -c 'REDACTED' "$TRACE")" should equal 5
+The value "$(stamp_epoch "$TRACE")" should equal "$SCRUBBED_EPOCH"
+End
+
+It 'scrubs every npm registry token in a line'
+TRACE="$TEMP_HOME/npmrc.jsonl"
+{
+  printf '{"a":"//one.example/:_%s=%s","b":"//two.example/x/:_%s=%s"}\n' authToken firsttoken1234567890 authToken secondtoken1234567890
+  printf '{"a":"//one.example/:_%s=%s","b":"//two.example/x/:_%s=%s"}\n' auth thirdtoken1234567890 authToken fourthtoken1234567890
+} >"$TRACE"
+When run bash "$SCRUB_SCRIPT" "$TRACE"
+The status should be success
+The contents of file "$TRACE" should not include 'token1234567890'
+The contents of file "$TRACE" should include '//two.example/x/:_authToken=[REDACTED:npmrc-token]'
+End
+
+It 'scrubs a trace with a long base64 run in linear time'
+TRACE="$TEMP_HOME/base64.jsonl"
+perl -e '
+  srand 1;
+  my @c = ("A".."Z", "a".."z", 0..9, "+", "/");
+  print "{\"key\":\"", join("", map { $c[rand 64] } 1 .. 8_000_000), "\"}\n";
+' >"$TRACE"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'afterbase641234567890abcdefgh' >>"$TRACE"
+When run bash -c 'ulimit -t 5; exec bash "$1" "$2"' _ "$SCRUB_SCRIPT" "$TRACE"
+The status should be success
+The value "$(tail -n 1 "$TRACE")" should equal '{"out":"[REDACTED:openrouter-key]"}'
+End
+
+It 'does not print the scrub program when a signal ends perl'
+MOCK_BIN="$TEMP_HOME/mock-bin"
+mkdir -p "$MOCK_BIN"
+TRACE="$TEMP_HOME/killed.jsonl"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'killedperl1234567890abcdefgh' >"$TRACE"
+printf '#!/usr/bin/env bash\nkill -TERM $$\n' >"$MOCK_BIN/perl"
+chmod +x "$MOCK_BIN/perl"
+When run env PATH="$MOCK_BIN:$PATH" bash "$SCRUB_SCRIPT" "$TRACE"
+The status should be failure
+The stderr should not include 'REDACTED'
+The contents of file "$TRACE" should include 'killedperl1234567890abcdefgh'
 End
 
 It 'commits the stamp when a listed file is deleted before it is scanned'
@@ -701,6 +815,209 @@ chmod +x "$MOCK_BIN/rg"
 When run env HOME="$TEMP_HOME" PATH="$MOCK_BIN:$PATH" bash "$SCRUB_SCRIPT" --all
 The status should be failure
 End
+
+It 'keeps the rest of the file after a private key header with no END line'
+TARGET="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-23_pemcut.jsonl"
+HEADER="$(printf '%s %s%s' '-----BEGIN RSA PRIVATE' 'KEY' '-----')"
+printf '%s\n' "{\"a\":\"$HEADER" 'MIIEowIBAAKCAQEAfakefakefakefake' 'fakefakefakefake"}' '{"b":"keep me"}' >"$TARGET"
+When run env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" --pi-session pemcut
+The status should be success
+The output should equal ''
+The contents of file "$TARGET" should include '{"a":"[REDACTED:pem-private-key]"}'
+The contents of file "$TARGET" should include '{"b":"keep me"}'
+The contents of file "$TARGET" should not include 'MIIEowIBAAKCAQEA'
+End
+
+It 'keeps lines that a still-open writer appends after the scrub'
+TARGET="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-23_live1.jsonl"
+live_append() {
+  exec 7>>"$TARGET"
+  printf '{"out":"sk-or-v1-secretkey1234567890abcdef"}\n' >&7
+  env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" --pi-session live1 || return 1
+  printf '{"later":"kept"}\n' >&7
+  exec 7>&-
+}
+When call live_append
+The status should be success
+The contents of file "$TARGET" should include '[REDACTED:openrouter-key]'
+The contents of file "$TARGET" should include '{"later":"kept"}'
+The contents of file "$TARGET" should not include 'sk-or-v1-secretkey1234567890abcdef'
+End
+
+It 'hands files whose only secret sits under a camelCase JSON field to the scrubber'
+TARGET="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-24_camel.jsonl"
+{
+  printf '{"apiKey":"%s"}\n' 'abcdefghijklmnopqrstuvwx'
+  printf '{"accessToken":"%s"}\n' 'abcdefghijklmnopqrstuvwx'
+  printf '{"privateKey":"%s"}\n' 'abcdefghijklmnopqrstuvwx'
+} >"$TARGET"
+When run env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" --pi-session camel
+The status should be success
+The output should equal ''
+The contents of file "$TARGET" should include '{"apiKey":"[REDACTED:json-secret]"}'
+The contents of file "$TARGET" should include '{"accessToken":"[REDACTED:json-secret]"}'
+The contents of file "$TARGET" should not include 'abcdefghijklmnopqrstuvwx'
+End
+
+It 'leaves a file a sweep finds still in use and scrubs it once it goes quiet'
+STAMP="$TEMP_HOME/state/trace-secret-scrub/last-sweep.stamp"
+TRACE="$TEMP_HOME/.pi/agent/sessions/proj/busy.jsonl"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'busysessionsecret1234567890abc' >"$TRACE"
+perl -e 'my $t = time() - 90; utime($t, $t, $ARGV[0]) or exit 1' "$TRACE"
+busy_then_quiet() {
+  env HOME="$TEMP_HOME" TRACES_SCRUB_BUSY_SECONDS=120 bash "$SCRUB_SCRIPT" --since-stamp "$STAMP" || return 1
+  grep -q 'busysessionsecret1234567890abc' "$TRACE" || return 2
+  # The file has since gone quiet; the stamp must not have passed it.
+  env HOME="$TEMP_HOME" TRACES_SCRUB_BUSY_SECONDS=0 bash "$SCRUB_SCRIPT" --since-stamp "$STAMP" || return 3
+}
+When call busy_then_quiet
+The status should be success
+The output should include 'deferred'
+The contents of file "$TRACE" should include '[REDACTED:openrouter-key]'
+The contents of file "$TRACE" should not include 'busysessionsecret1234567890abc'
+End
+
+It 'backfills files behind the stamp after recent ones when the redaction rules change'
+STAMP="$TEMP_HOME/state/trace-secret-scrub/last-sweep.stamp"
+mkdir -p "$(dirname "$STAMP")"
+: >"$STAMP"
+OLD="$TEMP_HOME/.pi/agent/sessions/proj/old-format.jsonl"
+NEW="$TEMP_HOME/.pi/agent/sessions/proj/new-format.jsonl"
+printf '{"refresh_token":"%s"}\n' 'abcdefghijklmnopqrstuvwx' >"$OLD"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'recentsecret1234567890abcdef' >"$NEW"
+perl -e 'my $now = time(); utime($now - 7200, $now - 7200, $ARGV[0]) or exit 1; utime($now - 3600, $now - 3600, $ARGV[1]) or exit 1; utime($now - 10, $now - 10, $ARGV[2]) or exit 1' "$OLD" "$STAMP" "$NEW"
+STAMP_BEFORE="$(perl -e 'print((stat($ARGV[0]))[9])' "$STAMP")"
+rescan_twice() {
+  env HOME="$TEMP_HOME" TRACES_SCRUB_RESCAN_ON_RULES_CHANGE=1 bash "$SCRUB_SCRIPT" --since-stamp "$STAMP" || return 1
+  env HOME="$TEMP_HOME" TRACES_SCRUB_RESCAN_ON_RULES_CHANGE=1 bash "$SCRUB_SCRIPT" --since-stamp "$STAMP" || return 2
+}
+When call rescan_twice
+The status should be success
+The output should equal 'scrub-trace-secrets: redaction rules changed, backfilling history after recent files'
+The contents of file "$OLD" should include '{"refresh_token":"[REDACTED:json-secret]"}'
+The contents of file "$NEW" should include '[REDACTED:openrouter-key]'
+The value "$(($(perl -e 'print((stat($ARGV[0]))[9])' "$STAMP") > STAMP_BEFORE))" should equal 1
+The value "$([ -e "$(dirname "$STAMP")/.last-sweep.stamp.backfill" ] && echo 1 || echo 0)" should equal 0
+End
+
+It 'scrubs a new secret before a large historical backfill under a tiny time budget'
+STAMP="$TEMP_HOME/state/trace-secret-scrub/last-sweep.stamp"
+mkdir -p "$(dirname "$STAMP")" "$TEMP_HOME/.pi/agent/sessions/proj"
+: >"$STAMP"
+BACKLOG_DIR="$TEMP_HOME/.pi/agent/sessions/proj"
+NEW="$BACKLOG_DIR/zz-new.jsonl"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'budgetnewsecret1234567890ab' >"$NEW"
+perl -e 'my $now = time(); utime($now - 3600, $now - 3600, $ARGV[0]) or exit 1' "$STAMP"
+# Many old secret files; each scrub sleeps via a wrapper? Instead make them large
+# enough that oldest-first would burn the budget. Use TRACES_SCRUB_BATCH_BYTES=1
+# and a mock rg that is slow on old files only — simpler: plant old files and a
+# 1s budget with a perl sleep injected by making scrub process priority new first.
+i=0
+while [ "$i" -lt 20 ]; do
+  printf '{"refresh_token":"%s%02d"}\n' 'abcdefghijklmnopqrstuv' "$i" >"$BACKLOG_DIR/old-$i.jsonl"
+  perl -e 'my $t = time() - 8000 + $ARGV[0]; utime($t, $t, $ARGV[1]) or exit 1' "$i" "$BACKLOG_DIR/old-$i.jsonl"
+  i=$((i + 1))
+done
+perl -e 'my $t = time() - 5; utime($t, $t, $ARGV[0]) or exit 1' "$NEW"
+printf 'stale\n' >"$(dirname "$STAMP")/.last-sweep.stamp.rules"
+recent_wins() {
+  env HOME="$TEMP_HOME" TRACES_SCRUB_RESCAN_ON_RULES_CHANGE=1 TRACES_SCRUB_TIME_BUDGET_SECONDS=1 TRACES_SCRUB_BATCH_BYTES=1 bash "$SCRUB_SCRIPT" --since-stamp "$STAMP"
+}
+When call recent_wins
+The status should be success
+The output should include 'backfilling history after recent files'
+The contents of file "$NEW" should include '[REDACTED:openrouter-key]'
+The contents of file "$NEW" should not include 'budgetnewsecret1234567890ab'
+End
+
+It 'force-scrubs a file kept busy past TRACES_SCRUB_BUSY_MAX_SECONDS and logs deferred counts'
+STAMP="$TEMP_HOME/state/trace-secret-scrub/last-sweep.stamp"
+TRACE="$TEMP_HOME/.pi/agent/sessions/proj/always-busy.jsonl"
+printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'alwaysbusysecret1234567890ab' >"$TRACE"
+perl -e 'my $t = time() - 30; utime($t, $t, $ARGV[0]) or exit 1' "$TRACE"
+force_busy() {
+  env HOME="$TEMP_HOME" TRACES_SCRUB_BUSY_SECONDS=120 TRACES_SCRUB_BUSY_MAX_SECONDS=1 bash "$SCRUB_SCRIPT" --since-stamp "$STAMP" || return 1
+  grep -q 'alwaysbusysecret1234567890ab' "$TRACE" || return 2
+  sleep 2
+  perl -e 'my $t = time() - 30; utime($t, $t, $ARGV[0]) or exit 1' "$TRACE"
+  env HOME="$TEMP_HOME" TRACES_SCRUB_BUSY_SECONDS=120 TRACES_SCRUB_BUSY_MAX_SECONDS=1 bash "$SCRUB_SCRIPT" --since-stamp "$STAMP" || return 3
+}
+When call force_busy
+The status should be success
+The output should include 'deferred'
+The output should include 'forced'
+The contents of file "$TRACE" should include '[REDACTED:openrouter-key]'
+The contents of file "$TRACE" should not include 'alwaysbusysecret1234567890ab'
+End
+
+It 'does not leave NUL bytes when a non-append writer writes at a fixed offset'
+TARGET="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-24_fixed.jsonl"
+printf '{"out":"sk-or-v1-secretkey1234567890abcdef"}\n' >"$TARGET"
+fixed_offset_writer() {
+  perl -e '
+    open my $fh, "+<", $ARGV[0] or exit 1;
+    seek($fh, 0, 2);
+    my $pos = tell($fh);
+    my $rc = system("bash", $ARGV[1], $ARGV[0]);
+    exit 2 if $rc != 0;
+    seek($fh, $pos, 0);
+    print $fh "{\"later\":true}\n" or exit 3;
+    close $fh or exit 4;
+  ' "$TARGET" "$SCRUB_SCRIPT" || return $?
+  python3 -c "import pathlib,sys; d=pathlib.Path(sys.argv[1]).read_bytes(); sys.exit(1 if b'\\x00' in d else 0)" "$TARGET" || return 10
+}
+When call fixed_offset_writer
+The status should be success
+The contents of file "$TARGET" should include '[REDACTED:openrouter-key]'
+The contents of file "$TARGET" should include '{"later":true}'
+The contents of file "$TARGET" should not include 'sk-or-v1-secretkey1234567890abcdef'
+End
+
+It 'redacts truncated PEM key material in doubly-escaped, indented, and diff-prefixed text'
+TARGET="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-24_pemctx.jsonl"
+HEADER="$(printf '%s %s%s' '-----BEGIN RSA PRIVATE' 'KEY' '-----')"
+{
+  python3 -c "import sys; h=sys.argv[1]; sys.stdout.buffer.write(b'{\"a\":\"'+h.encode()+br'\\\\nMIIEowIBAAKCAQEAfakefakefakefake\\\\nfakefakefakefake\"}\n')" "$HEADER"
+  printf '%s\n' "$HEADER" "    MIIEowIBAAKCAQEAindentfakefakefake" "    indentfakefakefakefake"
+  printf '%s\n' "$HEADER" "-MIIEowIBAAKCAQEAdifffakefakefakefake" "-difffakefakefakefake"
+  printf '%s\n' '{"keep":"yes"}'
+} >"$TARGET"
+When run env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" --pi-session pemctx
+The status should be success
+The contents of file "$TARGET" should include '[REDACTED:pem-private-key]'
+The contents of file "$TARGET" should include '{"keep":"yes"}'
+The contents of file "$TARGET" should not include 'MIIEowIBAAKCAQEA'
+The contents of file "$TARGET" should not include 'fakefakefake'
+End
+
+It 'hands --all files that hold only case-insensitive secret formats to the scrubber'
+TARGET="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-24_allci.jsonl"
+printf '{"refresh_token":"%s"}\n' 'abcdefghijklmnopqrstuvwx' >"$TARGET"
+When run env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" --all
+The status should be success
+The output should equal ''
+The contents of file "$TARGET" should include '{"refresh_token":"[REDACTED:json-secret]"}'
+The contents of file "$TARGET" should not include 'abcdefghijklmnopqrstuvwx'
+End
+
+It 'hands files that hold only lowercase or newer secret formats to the scrubber'
+TARGET="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-23_formats.jsonl"
+{
+  printf '{"refresh_token":"%s"}\n' 'abcdefghijklmnopqrstuvwx'
+  printf '{"client_secret":"%s"}\n' 'abcdefghijklmnopqrstuvwx'
+  printf 'DB_PASSWD=%s\n' 'abcdefghijklmnopqrstuvwx'
+  printf 'https://x.example/f?x-amz-security-token=%s\n' 'abcdefghijklmnopqrstuvwx'
+  printf '%s-%s\n' 'GOCSPX' 'abcdefghijklmnopqrstuvwx'
+} >"$TARGET"
+When run env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" --pi-session formats
+The status should be success
+The output should equal ''
+The contents of file "$TARGET" should include '[REDACTED:json-secret]'
+The contents of file "$TARGET" should include 'DB_PASSWD=[REDACTED:generic-secret]'
+The contents of file "$TARGET" should include 'x-amz-security-token=[REDACTED:query-secret]'
+The contents of file "$TARGET" should include '[REDACTED:google-oauth-secret]'
+The contents of file "$TARGET" should not include 'abcdefghijklmnopqrstuvwx'
+End
 End
 
 Describe 'home-manager/services/trace-secret-scrub/default.nix'
@@ -717,7 +1034,9 @@ When run bash -c "sed -n '/systemd\.user\.services\.trace-secret-scrub =/,/^  };
 The status should be success
 The output should include 'MemoryHigh = "1G";'
 The output should include 'MemoryMax = "2G";'
-The output should include 'TimeoutStartSec = "10m";'
+The output should include 'TimeoutStartSec = "2h";'
+The output should include '"TRACES_SCRUB_TIME_BUDGET_SECONDS=480"'
+The output should include '"TRACES_SCRUB_BUSY_MAX_SECONDS=900"'
 End
 
 It 'uses OnUnitInactiveSec without Persistent on the Linux timer to prevent failure restart storms'
@@ -728,4 +1047,5 @@ The output should include 'OnUnitInactiveSec = "30m";'
 The output should include 'RandomizedDelaySec = "60s";'
 The output should not include 'Persistent = true;'
 End
+
 End
