@@ -240,10 +240,11 @@ maintain_main_databases() {
       fi
     fi
     started="$(date -u '+%s')"
-    # sqlite3 exits 0 even when a reader blocks the checkpoint; only the
-    # busy|wal_pages|checkpointed_pages row tells.
-    if checkpoint="$(sqlite3 "$db" ".timeout 20000" "PRAGMA optimize;" \
-      "PRAGMA wal_checkpoint(TRUNCATE);" 2>/dev/null)"; then
+    # sqlite3 exits 0 even when the checkpoint is blocked; only the
+    # busy|wal_pages|checkpointed_pages row tells. The output flags override
+    # the user's sqliterc, which could otherwise reformat that row.
+    if checkpoint="$(sqlite3 -list -noheader -separator '|' "$db" ".timeout 20000" \
+      "PRAGMA optimize;" "PRAGMA wal_checkpoint(TRUNCATE);" 2>/dev/null)"; then
       elapsed=$(($(date -u '+%s') - started))
       IFS='|' read -r busy wal_pages moved_pages <<<"${checkpoint##*$'\n'}"
       echo "maintenance ${name}: analyzed=${analyzed} busy=${busy} pages_left=$((wal_pages - moved_pages)) seconds=${elapsed}" >&2

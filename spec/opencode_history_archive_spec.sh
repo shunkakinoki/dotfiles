@@ -194,6 +194,25 @@ The stderr should match pattern '*maintenance opencode-v2.db: analyzed=yes busy=
 The stderr should not include 'checkpointed=yes'
 End
 
+Describe 'with a user sqliterc'
+Parameters
+'.mode markdown'
+'.separator ,'
+End
+
+It "reads the checkpoint result despite '$1'"
+: >"$ENV_FILE"
+make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-v2.db"
+# sqlite3 finds ~/.sqliterc through the passwd entry, so HOME cannot redirect it.
+mkdir -p "${TEST_ROOT}/config/sqlite3"
+printf '%s\n' ".headers on" "$1" >"${TEST_ROOT}/config/sqlite3/sqliterc"
+
+When run env XDG_CONFIG_HOME="${TEST_ROOT}/config" bash "$SCRIPT"
+The status should be success
+The stderr should include ' busy=0 pages_left=0 seconds='
+End
+End
+
 It 'still maintains the main DBs when TRACES_R2 credentials are absent'
 : >"$ENV_FILE"
 make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-v2.db"

@@ -43,9 +43,10 @@ fail the unit so a missing Doppler value shows as a failed service.
   daily online `sqlite3 .backup` of one pinned read snapshot, never pruned
   locally. Each run also checkpoints them and logs the result as
   `maintenance <db>: analyzed=<yes|no> busy=<0|1> pages_left=<n> seconds=<n>`.
-  `busy=1` means another connection blocked the checkpoint, so `pages_left`
-  write-ahead log pages are not yet in the database. If it repeats every run, a
-  process is holding a read open and the log grows until that process lets go.
+  `busy=1` means another connection kept the checkpoint from finishing, and
+  `pages_left` is the number of write-ahead log pages it reported as not yet
+  copied into the database. A long-open read is one possible cause, as is an
+  unfinished write; the flag does not say which.
 - **OpenCode per-pass DBs** (`opencode-pass-*.db`): archived & pruned once idle
   `>= OPENCODE_PASS_MIN_AGE_HOURS` (default `24h`, ignoring `.db-shm` mtime),
   only after `s3 cp`, a size check against a bucket listing, and a post-upload
