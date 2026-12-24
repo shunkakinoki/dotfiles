@@ -16,7 +16,9 @@ For a patched upgrade:
 4. Run `bun test ./tests/package-patches.test.ts` and `make patches-check`.
    The latter installs only the patched packages into a temporary directory
    with lifecycle scripts disabled, checks installed versions and every patch
-   postimage, then checks a frozen install. It leaves the working install intact.
+   postimage, runs `tests/openclaw-behavior.test.ts` against the patched OpenClaw
+   (needs a Node version OpenClaw supports), then checks a frozen install. It
+   leaves the working install intact.
 5. Exercise the original bug and relevant repository checks. Postimage checks
    establish application, not complete runtime correctness. For OpenClaw,
    verify the worker heap settings and the affected state-worker behavior.

@@ -81,9 +81,14 @@ export function updateablePackages(manifest: Manifest): string[] {
   ].filter((name) => !held.has(name));
 }
 
-function run(command: string[], cwd: string) {
+function run(
+  command: string[],
+  cwd: string,
+  env: Record<string, string | undefined> = process.env
+) {
   const result = Bun.spawnSync(command, {
     cwd,
+    env,
     stdout: "inherit",
     stderr: "inherit",
   });
@@ -128,6 +133,10 @@ export function verifyCleanInstall(root: string) {
     );
     run([process.execPath, "install", "--ignore-scripts"], scratch);
     checkInstalled(root, scratch);
+    run([process.execPath, "test", "./tests/openclaw-behavior.test.ts"], root, {
+      ...process.env,
+      OPENCLAW_PACKAGE_DIR: join(scratch, "node_modules/openclaw"),
+    });
     run(
       [process.execPath, "install", "--frozen-lockfile", "--ignore-scripts"],
       scratch
