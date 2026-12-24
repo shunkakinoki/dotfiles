@@ -39,7 +39,7 @@ mkdir -p "$tokscale_home"
 # allowlist instead of chasing each one.
 while IFS= read -r var; do
   case "$var" in
-  PATH | LANG | LC_ALL | TZ | SSL_CERT_FILE | NIX_SSL_CERT_FILE) ;;
+  PATH | LANG | LC_ALL | TZ | SSL_CERT_FILE | NIX_SSL_CERT_FILE | RAYON_NUM_THREADS) ;;
   *) unset "$var" ;;
   esac
 done < <(compgen -e)

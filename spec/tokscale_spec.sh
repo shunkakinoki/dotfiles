@@ -225,6 +225,7 @@ EOF
   echo "CLAUDE_CONFIG_DIR=${CLAUDE_CONFIG_DIR:-}"
   echo "XDG_DATA_HOME=${XDG_DATA_HOME:-}"
   echo "XDG_CACHE_HOME=${XDG_CACHE_HOME:-}"
+  echo "RAYON_NUM_THREADS=${RAYON_NUM_THREADS:-}"
 } >"$HOME/submit-env"
 EOF
   echo 'echo pulled' >"$MOCK_BIN/pull.sh"
@@ -256,6 +257,12 @@ The contents of file "$SUBMIT_ENV_LOG" should include "TOKSCALE_EXTRA_DIRS=claud
 The contents of file "$SUBMIT_ENV_LOG" should not include '.claude-host'
 The contents of file "$SUBMIT_ENV_LOG" should not include '.data-host'
 The contents of file "$SUBMIT_ENV_LOG" should not include '.cache-host'
+End
+
+It 'keeps the scan thread limit for the VM Pool submit'
+When call submit_vm_pool TOKSCALE_VM_POOL_API_TOKEN=vm-pool-token RAYON_NUM_THREADS=4
+The output should include 'pulled'
+The contents of file "$SUBMIT_ENV_LOG" should include 'RAYON_NUM_THREADS=4'
 End
 
 submit_with_opencode_sessions() {
@@ -348,6 +355,38 @@ End
 It 'keeps the Linux units on every other host'
 When call linux_units_enabled '{ }'
 The output should equal '[true,true]'
+End
+
+linux_service_limits() {
+  nix-instantiate --eval --strict --json --expr "
+    let
+      service = (import $CONFIG {
+        config.home.homeDirectory = \"\";
+        inputs.host.isBeskar = false;
+        lib = {
+          mkIf = _: value: value;
+          makeBinPath = _: \"\";
+          mapAttrsToList = _: _: [ ];
+          filterAttrs = _: attrs: attrs;
+          concatStringsSep = _: _: \"\";
+          importJSON = _: { providerInstances = { }; };
+          optionals = _: _: [ ];
+        };
+        pkgs = {
+          stdenv.hostPlatform = { isLinux = true; isDarwin = false; };
+          bun = null; bash = \"\"; coreutils = null; doppler = null; gnugrep = null;
+          gnused = null; jq = null; python3 = null; rclone = null;
+        };
+      }).systemd.user.services.tokscale.Service;
+    in {
+      inherit (service) IOWeight MemoryHigh MemoryMax TimeoutStartSec;
+      fourThreads = builtins.elem \"RAYON_NUM_THREADS=4\" service.Environment;
+    }"
+}
+
+It 'limits the reads, memory and run time of the Linux service'
+When call linux_service_limits
+The output should equal '{"IOWeight":10,"MemoryHigh":"8G","MemoryMax":"12G","TimeoutStartSec":"2h","fourThreads":true}'
 End
 
 It 'gives the Linux service its managed runtime environment'

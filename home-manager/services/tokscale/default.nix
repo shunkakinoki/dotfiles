@@ -96,6 +96,9 @@ in
         "HOME=${config.home.homeDirectory}"
         "PATH=${binPath}:/usr/bin:/bin:/usr/sbin:/sbin"
         "TOKSCALE_EXTRA_DIRS=${t3ExtraDirs}"
+        # Tokscale scans with one blocking reader per CPU by default, which
+        # queues enough reads to stall everything else on a slow disk.
+        "RAYON_NUM_THREADS=4"
       ]
       ++ lib.optionals inputs.host.isBeskar [
         "VM_POOL_SESSIONS_ROOT=${vmPoolSessionsRoot}"
@@ -108,6 +111,15 @@ in
       ExecStart = "${pkgs.bash}/bin/bash ${./submit.sh} ${./sync-cursor.py}";
       NoNewPrivileges = true;
       UMask = "0077";
+      # Not IOSchedulingClass=idle: BFQ schedules every cgroup as best-effort,
+      # so an I/O class only ranks processes inside this unit.
+      IOWeight = 10;
+      # Page cache from the scan counts here and is reclaimed at MemoryHigh.
+      MemoryHigh = "8G";
+      MemoryMax = "12G";
+      # Longer than the sum of the per-step timeouts in the scripts, so it only
+      # ends a run that outlived them, and before the next three-hour slot.
+      TimeoutStartSec = "2h";
     };
   };
 
