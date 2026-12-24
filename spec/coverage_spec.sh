@@ -73,12 +73,8 @@ It 'has spec file for home-manager/programs/neovim/run_tests.sh'
 The path "spec/neovim_tests_spec.sh" should be exist
 End
 
-It 'has spec file for home-manager/services/cass/daily.sh'
-The path "spec/cass_indexer_spec.sh" should be exist
-End
-
 It 'has spec file for home-manager/programs/cass/hydrate.sh'
-The path "spec/cass_indexer_spec.sh" should be exist
+The path "spec/cass_spec.sh" should be exist
 End
 
 It 'has spec file for home-manager/services/caam/setup.sh'
@@ -859,7 +855,6 @@ home-manager/services/branch-archive/archive.sh
 home-manager/services/brew-upgrader/upgrade.sh
 home-manager/services/caam/setup.sh
 home-manager/services/caam/sync.sh
-home-manager/services/cass/daily.sh
 home-manager/services/ci-box-warm/run.sh
 home-manager/services/cpa-manager-plus/docker-start.sh
 home-manager/services/cpa-manager-plus/start.sh

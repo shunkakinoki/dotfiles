@@ -10,7 +10,6 @@ let
   branchArchive = ./branch-archive;
   brewUpgrader = ./brew-upgrader;
   caam = import ./caam;
-  cass = ./cass;
   ciBoxWarm = ./ci-box-warm;
   cliproxyapi = import ./cliproxyapi;
   cpaManagerPlus = ./cpa-manager-plus;
@@ -54,7 +53,6 @@ in
   branchArchive
   brewUpgrader
   caam
-  cass
   ciBoxWarm
   cliproxyapi
   cpaManagerPlus
