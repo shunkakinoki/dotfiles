@@ -81,18 +81,43 @@ fi
 # Warming a CLI cache is not service readiness. Start an installed service even
 # when it is inactive (not failed), then verify the actual server is managed.
 # Never stop a conflicting owner or remove the ownership database here.
+service_status=0
 if "${T3_SYSTEMCTL:-systemctl}" --user cat t3code.service >/dev/null 2>&1; then
-  "${T3_SYSTEMCTL:-systemctl}" --user start t3code.service
-  T3_SERVICE_READY_TIMEOUT_MS="${T3_SERVICE_READY_TIMEOUT_MS:-300000}" \
-    node "${T3_CHECK_SERVICE:?}"
+  start_status=0
+  ready_timeout="${T3_SERVICE_READY_TIMEOUT_MS:-300000}"
+  "${T3_SYSTEMCTL:-systemctl}" --user start t3code.service || start_status=$?
+  # The unit's own ownership check fails the start, so a failed start still needs
+  # the check to tell an unmanaged owner apart. Nothing is left to wait for then.
+  [ "$start_status" -eq 0 ] || ready_timeout=0
+  T3_SERVICE_READY_TIMEOUT_MS="$ready_timeout" node "${T3_CHECK_SERVICE:?}" || service_status=$?
+  # Only 0 and 42 (unmanaged owner) prove that a live T3 server owns this home.
+  case "$service_status" in
+  0) service_status=$start_status ;;
+  42) ;;
+  *) exit "$service_status" ;;
+  esac
 fi
+
+server_answers() {
+  # shellcheck disable=SC2016
+  timeout 10 bash -c '
+    exec 3<>"/dev/tcp/127.0.0.1/$1" || exit 1
+    printf "GET / HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n" >&3
+    IFS= read -r line <&3
+    [[ $line == HTTP/* ]]
+  ' _ "$1" 2>/dev/null
+}
 
 # T3 owns its Serve route, but during an update handoff the outgoing server
 # removes it and the incoming one leaves it off when `tailscale serve status`
-# times out under load. Nothing retries, so the host stays unreachable.
+# times out under load. Nothing retries, so the host stays unreachable. A server
+# that failed the checks above still needs its route, provided it answers.
 if [ -n "${T3_ENSURE_SERVE:-}" ]; then
-  bash "${T3_ENSURE_SERVE}" "${T3_SERVE_HTTPS_PORT:?}" "${T3_SERVE_LOCAL_PORT:?}" || true
+  if [ "$service_status" -eq 0 ] || server_answers "${T3_SERVE_LOCAL_PORT:?}"; then
+    bash "${T3_ENSURE_SERVE}" "${T3_SERVE_HTTPS_PORT:?}" "${T3_SERVE_LOCAL_PORT:?}" || true
+  fi
 fi
+[ "$service_status" -eq 0 ] || exit "$service_status"
 
 # Register projects only after the managed server is ready; CLI discovery must
 # not race the background launcher during provisioning.
