@@ -28,6 +28,7 @@ in
       Environment = [ "PATH=${servicePath}" ];
       Nice = 19;
       IOSchedulingClass = "idle";
+      IOAccounting = true;
       ExecStart = "${pkgs.bash}/bin/bash ${./cleanup.sh}";
       NoNewPrivileges = true;
       UMask = "0077";

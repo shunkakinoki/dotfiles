@@ -1198,6 +1198,8 @@ let
         assert cfg.systemd.user.services.cliproxyapi-env-reload.Service.NoNewPrivileges;
         assert cfg.systemd.user.services.opencode-history-archive.Service.UMask == "0077";
         assert cfg.systemd.user.services.opencode-history-archive.Service.NoNewPrivileges;
+        assert cfg.systemd.user.services.opencode-history-archive.Service.IOAccounting;
+        assert cfg.systemd.user.services.disk-cleanup.Service.IOAccounting;
         assert cfg.programs.ssh.settings."*".data.ForwardAgent == "no";
         assert cfg.programs.zsh.history.ignoreSpace;
         assert cfg.programs.atuin.settings.secrets_filter;
