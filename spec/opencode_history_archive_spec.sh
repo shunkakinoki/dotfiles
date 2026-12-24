@@ -197,7 +197,7 @@ End
 Describe 'with a user sqliterc'
 Parameters
 '.mode markdown'
-'.separator ,'
+'.separator :'
 End
 
 It "reads the checkpoint result despite '$1'"
