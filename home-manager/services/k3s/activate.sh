@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install the generated k3s service and sync kubeconfig for the current user.
+# Install the generated host units, plus k3s and its kubeconfig when declared.
 # Command placeholders are substituted by pkgs.replaceVars.
 set -euo pipefail
 
@@ -27,6 +27,7 @@ SYSTEM_ATUIN_MOUNT="/etc/systemd/system/home-ubuntu-.local-share-atuin.mount"
 SYSTEM_RUNTIME_IO="/etc/systemd/system/k3s.service.d/50-kyber-io.conf"
 SYSTEM_PODS_IO="/etc/systemd/system/kubepods.slice.d/50-kyber-io.conf"
 SMARTCTL_LINK="/usr/local/bin/smartctl"
+GCROOT_DIR="/nix/var/nix/gcroots/kyber-system-units"
 MOUNT_POINT="/var/lib/rancher/k3s/agent/containerd"
 EXPECTED_CONTAINERD_UUID="90f29a7b-38ff-460b-b534-92a02f1412ec"
 K3S_KUBECONFIG="/etc/rancher/k3s/k3s.yaml"
@@ -73,6 +74,28 @@ sync_root_file() {
   run_sudo mkdir -p "$(dirname "$target")"
   run_sudo cp -f "$source" "$target"
   return 0
+}
+
+# Units copied into /etc are invisible to the Nix collector, so the store paths
+# they execute need a root that outlives the Home Manager generation.
+pin_unit_closure() {
+  local source="$1"
+  local target="$2"
+  local root store_path
+
+  store_path="$(readlink -f "$source" 2>/dev/null || true)"
+  case "$store_path" in
+  /nix/store/*) ;;
+  *) return 0 ;;
+  esac
+
+  root="$GCROOT_DIR/$(basename "$target")"
+  if [ "$(readlink "$root" 2>/dev/null || true)" = "$store_path" ]; then
+    return 0
+  fi
+  require_sudo || return 0
+  run_sudo mkdir -p "$GCROOT_DIR"
+  run_sudo ln -sfn "$store_path" "$root"
 }
 
 configure_root_ext4_reserve() {
@@ -165,6 +188,7 @@ for systemd_file_pair in \
   if sync_root_file "$source_file" "$target_file"; then
     systemd_changed=1
   fi
+  pin_unit_closure "$source_file" "$target_file"
 done
 
 # Only the attended migration may first mount over existing history. Normal
@@ -189,7 +213,9 @@ if [ -f "$MOUNT_FILE" ]; then
   run_sudo @systemctl@ enable --now var-lib-rancher-k3s-agent-containerd.mount
 fi
 
-run_sudo @systemctl@ enable --now k3s
+if [ -f "$SERVICE_FILE" ]; then
+  run_sudo @systemctl@ enable --now k3s
+fi
 
 if [ -f "$SMARTD_SERVICE_FILE" ]; then
   run_sudo @systemctl@ enable --now kyber-smartd.service
@@ -236,7 +262,7 @@ if [ -f "$HEALTH_TIMER_FILE" ]; then
   run_sudo @systemctl@ restart kyber-host-health.timer
 fi
 
-if [ -f "$K3S_KUBECONFIG" ]; then
+if [ -f "$SERVICE_FILE" ] && [ -f "$K3S_KUBECONFIG" ]; then
   run mkdir -p "$KUBE_DIR"
   require_sudo || exit 0
   run_sudo cp "$K3S_KUBECONFIG" "$KUBE_DIR/config"

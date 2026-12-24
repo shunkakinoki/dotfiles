@@ -30,8 +30,9 @@ let
   runtimeIoFile = "${homeDir}/.config/k3s/k3s-io.conf";
   podsIoFile = "${homeDir}/.config/k3s/kubepods-io.conf";
 in
-lib.mkIf (pkgs.stdenv.hostPlatform.isLinux && host.isK3sServer) {
-  home.activation.setupK3s = config.lib.dag.entryAfter [ "writeBoundary" ] ''
+lib.mkIf (pkgs.stdenv.hostPlatform.isLinux && (host.isK3sServer || host.isKyber)) {
+  # The script reads its unit sources through the links that linkGeneration writes.
+  home.activation.setupK3s = config.lib.dag.entryAfter [ "linkGeneration" ] ''
     ${pkgs.bash}/bin/bash "${setupScript}" \
       "${serviceFile}" \
       "${homeDir}/.kube" \

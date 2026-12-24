@@ -188,7 +188,11 @@ cleaner:
   root node-filesystem usage at 70% and absolute headroom, containerd
   image-filesystem usage/identity at 70%, remaining SSD write endurance, CRI
   probe latency, recent CRI lifecycle errors, and host DNS (Tailscale must not
-  own `/etc/resolv.conf`).
+  own `/etc/resolv.conf`). The CRI checks run only while `isK3sServer` is true.
+
+Activation installs these units whether or not Kyber is a K3s server, and links
+each one under `/nix/var/nix/gcroots/kyber-system-units` so Nix garbage
+collection keeps the scripts they execute.
 
 Kyber hosts coordinators rather than worker lanes. The Herdr server and its
 pane processes inherit `herdr.slice`, which the circuit breaker never

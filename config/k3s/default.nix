@@ -53,17 +53,18 @@ let
       pkgs.coreutils
       pkgs.gawk
       pkgs.gnugrep
-      pkgs.k3s
       pkgs.procps
       pkgs.smartmontools
       pkgs.sysstat
       pkgs.systemd
       pkgs.util-linux
-    ];
+    ]
+    ++ lib.optional isK3sServer pkgs.k3s;
     text = builtins.readFile ./kyber-host-health.sh;
   };
   healthCheckService = pkgs.replaceVars ./kyber-host-health.service {
     inherit healthCheckScript;
+    k3sEnabled = if isK3sServer then "1" else "0";
   };
   smartdConfig = pkgs.replaceVars ./kyber-smartd.conf {
     inherit alertScript;
