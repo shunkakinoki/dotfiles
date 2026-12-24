@@ -178,6 +178,18 @@ When run bash "$SCRIPT"
 The status should equal 37
 End
 
+warm_beside_staged_download() {
+  mkdir -p "$T3CODE_HOME/runtime/versions/1.2.4.staging-abc123/node_modules/node-pty"
+  warm_cache
+}
+
+It 'leaves unpublished staging runtimes alone'
+When call warm_beside_staged_download
+The status should be success
+The output should include "prepare $T3CODE_HOME/runtime/versions/1.2.3/"
+The output should not include '.staging-'
+End
+
 It 'does not mask preparation failures'
 mkdir -p "$T3CODE_HOME/runtime/versions/1.2.3/node_modules/node-pty"
 printf '#!/usr/bin/env bash\nexit 23\n' >"$MOCK_BIN/prepare"

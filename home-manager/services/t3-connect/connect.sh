@@ -54,6 +54,9 @@ fi
 #
 # The helper verifies a terminal spawn both before and after rebuilding.
 for dir in "${npm_config_cache:-$HOME/.npm}"/_npx/*/ "${T3CODE_HOME:-$HOME/.t3}"/runtime/versions/*/; do
+  # T3 unpacks a release here before publishing it. An interrupted download can
+  # leave an incomplete tree that no server runs, so it must not fail this pass.
+  [[ $dir == *.staging-*/ ]] && continue
   pty="${dir}node_modules/node-pty"
   [ -d "$pty" ] || continue
   "${T3_PREPARE_RUNTIME:?}" "$dir"
