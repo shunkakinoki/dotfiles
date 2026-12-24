@@ -14,12 +14,13 @@ printf 'systemctl %s\n' "$*" >>"$MOCK_LOG"
 case "${2:-}" in
 cat) [ "${MISSING_UNIT:-0}" = 0 ] ;;
 is-failed) [ "${FAILED_UNIT:-0}" = 1 ] ;;
+enable) exit "${START_EXIT:-0}" ;;
 esac
 MOCK
 }
 cleanup() {
   mock_bin_cleanup
-  unset T3_SYSTEMCTL T3_SERVICE_CLI T3_CHECK_SERVICE MISSING_UNIT FAILED_UNIT
+  unset T3_SYSTEMCTL T3_SERVICE_CLI T3_CHECK_SERVICE MISSING_UNIT FAILED_UNIT START_EXIT
 }
 Before 'setup'
 After 'cleanup'
@@ -62,6 +63,20 @@ The status should be success
 The error should include 'continuing activation without taking it over'
 The contents of file "$MOCK_LOG" should not include 'stop'
 The contents of file "$MOCK_LOG" should not include 'restart'
+End
+
+It 'continues activation when the unmanaged owner also makes the unit start fail'
+export START_EXIT=1
+printf '#!/usr/bin/env bash\nexit 42\n' >"$MOCK_BIN/node"
+When run bash "$SCRIPT"
+The status should be success
+The error should include 'continuing activation without taking it over'
+End
+
+It 'propagates a start failure that no unmanaged owner explains'
+export START_EXIT=5
+When run bash "$SCRIPT"
+The status should equal 5
 End
 
 It 'propagates other readiness failures'

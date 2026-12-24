@@ -14,12 +14,15 @@ fi
 if "$systemctl" --user is-failed --quiet t3code.service; then
   "$systemctl" --user reset-failed t3code.service
 fi
-"$systemctl" --user enable --now t3code.service
-set +e
-T3_SERVICE_READY_TIMEOUT_MS="${T3_SERVICE_READY_TIMEOUT_MS:-300000}" \
-  node "${T3_CHECK_SERVICE:?}"
-status=$?
-set -e
+ready_timeout="${T3_SERVICE_READY_TIMEOUT_MS:-300000}"
+start_status=0
+"$systemctl" --user enable --now t3code.service || start_status=$?
+# The unit's own ownership check fails the start, so a failed start still needs
+# the check to tell an unmanaged owner apart. Nothing is left to wait for then.
+[ "$start_status" -eq 0 ] || ready_timeout=0
+status=0
+T3_SERVICE_READY_TIMEOUT_MS="$ready_timeout" node "${T3_CHECK_SERVICE:?}" || status=$?
+[ "$status" -ne 0 ] || status=$start_status
 # check-service reserves status 42 for an unmanaged owner. Preserve that
 # process and let the rest of the Home Manager activation continue.
 if [ "$status" -eq 42 ]; then
