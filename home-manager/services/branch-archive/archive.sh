@@ -123,6 +123,14 @@ for repo in "$@"; do
     echo "Skipping $repo: .git has no HEAD."
     continue
   fi
+  # A damaged checkout renamed to <name>.corrupt-<date> is kept for recovery.
+  # No lane works in it, and its unreadable objects would fail every run.
+  case "${repo##*/}" in
+  *.corrupt-[0-9]*)
+    echo "Skipping $repo: damaged copy set aside for recovery."
+    continue
+    ;;
+  esac
   archive_repo "$repo" || status=1
 done
 exit "$status"

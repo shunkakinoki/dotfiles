@@ -102,6 +102,53 @@ The output should not include 'Skipping'
 The output should include "Archived 1 branches in $REPO."
 End
 
+damage_repo() {
+  git clone -q "$REPO" "$1"
+  git -C "$1" branch --no-track agent/idle "$OLD"
+  damaged=$(GIT_COMMITTER_DATE='2020-01-02T00:00:00Z' git -C "$1" \
+    commit-tree 'HEAD^{tree}' -m damaged)
+  git -C "$1" branch agent/damaged "$damaged"
+  object="$1/.git/objects/$(printf '%s' "$damaged" | cut -c1-2)/$(printf '%s' "$damaged" | cut -c3-)"
+  rm -f "$object"
+  : >"$object"
+}
+
+It 'leaves a damaged copy set aside as *.corrupt-<date> untouched without failing'
+run_set_aside() {
+  copy="$TEST_ROOT/repo.corrupt-20200101-000000"
+  damage_repo "$copy"
+  before=$(cat "$copy/.git/packed-refs" "$copy/.git/config" && ls -R "$copy/.git")
+  bash "$SCRIPT" "$copy" "$REPO" || return 1
+  after=$(cat "$copy/.git/packed-refs" "$copy/.git/config" && ls -R "$copy/.git")
+  [ "$before" = "$after" ] && echo 'copy unchanged'
+}
+When call run_set_aside
+The status should be success
+The stderr should eq ''
+The output should include "Skipping $TEST_ROOT/repo.corrupt-20200101-000000"
+The output should include 'copy unchanged'
+The output should include "Archived 1 branches in $REPO."
+End
+
+It 'fails on a damaged working repository, keeps its branches and archives the others'
+run_damaged() {
+  damage_repo "$TEST_ROOT/working"
+  bash "$SCRIPT" "$TEST_ROOT/working" "$REPO"
+  rc=$?
+  for name in agent/idle agent/damaged; do
+    [ -f "$TEST_ROOT/working/.git/refs/heads/$name" ] && echo "kept $name"
+  done
+  return "$rc"
+}
+When call run_damaged
+The status should be failure
+The stderr should include 'is corrupt'
+The output should include 'kept agent/idle'
+The output should include 'kept agent/damaged'
+The output should not include "in $TEST_ROOT/working"
+The output should include "Archived 1 branches in $REPO."
+End
+
 It 'archives around a branch whose commit a partial clone lacks without fetching it'
 run_partial() {
   git clone -q --bare "$REPO" "$TEST_ROOT/origin.git"
