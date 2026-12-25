@@ -7,6 +7,9 @@ On Linux the unit limits what a scan can take from the host:
 
 - `RAYON_NUM_THREADS=4` caps Tokscale's parallel file readers, which otherwise
   match the CPU count.
+- `CPUWeight=10` ranks the unit below other cgroups when cores are busy; idle
+  cores stay available to it. It needs the `cpu` controller delegated to the
+  user manager.
 - `IOWeight=10` ranks the unit below other cgroups. It needs the `io`
   controller delegated to the user manager and a disk scheduler that honours
   cgroup weights, such as BFQ; otherwise it has no effect.
