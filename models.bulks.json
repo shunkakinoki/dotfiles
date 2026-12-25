@@ -41,6 +41,7 @@
   "nemotron-12b": "nvidia-nemotron-nano-12b-v2",
   "nemotron-9b": "nvidia-nemotron-nano-9b-v2",
   "glm-5": "glm-5",
+  "glm-4-7": "glm-4.7",
   "glm-4-7-flash": "glm-4.7-flash",
   "deepseek-v3-2": "deepseek-v3.2",
   "qwen-3-6-27b": "qwen3.6-27b",

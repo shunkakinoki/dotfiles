@@ -850,6 +850,8 @@ openai-compatibility:
         alias: "ministral-3-14b-instruct"
       - name: "glm-5"
         alias: "glm-5"
+      - name: "glm-4.7"
+        alias: "glm-4.7"
   # Dry/thin /min99 bulk pool: cool down per-(auth, model) for 60s on 503
   # minimum_discount_supply_cooldown/no_healthy_sellers so thin models do not
   # storm, while keeping transient 404 supply errors and generic 503 as
@@ -1084,6 +1086,10 @@ openai-compatibility:
         alias: "deepseek-v4.1-flash-1214"
       - name: "glm-5.3-flash"
         alias: "glm-5.3-flash"
+      - name: "gemini-3.1-flash-lite"
+        alias: "gemini-3.1-flash-lite"
+      - name: "glm-4.7"
+        alias: "glm-4.7"
       - name: "nvidia-nemotron-3-nano-30b-a3b"
         alias: "nvidia-nemotron-3-nano-30b-a3b"
       - name: "glm-4.7-flash"
@@ -1423,6 +1429,9 @@ openai-compatibility:
         force-mapping: true
       - name: "glm-5"
         alias: "untrusted/glm-5"
+        force-mapping: true
+      - name: "glm-4.7"
+        alias: "untrusted/glm-4.7"
         force-mapping: true
       - name: "glm-4.7-flash"
         alias: "untrusted/glm-4.7-flash"
@@ -3444,6 +3453,8 @@ payload:
         - name: "nvidia-nemotron-nano-9b-v2"
           protocol: "openai"
         - name: "glm-5"
+          protocol: "openai"
+        - name: "glm-4.7"
           protocol: "openai"
         - name: "glm-4.7-flash"
           protocol: "openai"

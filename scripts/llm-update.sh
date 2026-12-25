@@ -292,7 +292,7 @@ for src in "${!TEMPLATES[@]}"; do
           select(length > 0) as $id |
           ($core[0]["gpt-luna"] // "") as $gpt_luna |
           ($core[0]["deepseek-flash"] // "") as $deepseek_flash |
-          (($min_pct == 98) and ($id == $gpt_luna or $id == "gpt-5.6-luna" or $id == $deepseek_flash or $id == "deepseek-v4.1-flash-1214" or $id == "glm-4.7-flash" or $id == "gemma-4-26b-a4b-it" or $id == "gemma-4-31b-it" or $id == "qwen3-235b-a22b-2507" or $id == "gemma-3-27b-it" or $id == "openai-gpt-oss-safeguard-20b")) as $min98_fallback |
+          (($min_pct == 98) and ($id == $gpt_luna or $id == "gpt-5.6-luna" or $id == $deepseek_flash or $id == "deepseek-v4.1-flash-1214" or $id == "glm-4.7" or $id == "glm-4.7-flash" or $id == "gemini-3.1-flash-lite" or $id == "gemma-4-26b-a4b-it" or $id == "gemma-4-31b-it" or $id == "qwen3-235b-a22b-2507" or $id == "gemma-3-27b-it" or $id == "openai-gpt-oss-safeguard-20b")) as $min98_fallback |
           (($min_pct == 97) and ($id == $gpt_luna or $id == "gpt-5.6-luna" or $id == "deepseek-v4.1-flash-1214" or $id == "glm-4.7-flash" or $id == "gemma-4-26b-a4b-it" or $id == "gemma-4-31b-it" or $id == "qwen3-235b-a22b-2507" or $id == "gemma-3-27b-it" or $id == "openai-gpt-oss-safeguard-20b")) as $min97_fallback |
           if ($min98_fallback or $min97_fallback) then
             $id

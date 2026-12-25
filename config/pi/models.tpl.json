@@ -1164,6 +1164,29 @@
           }
         },
         {
+          "id": "__GLM_4_7__",
+          "name": "__GLM_4_7_PRETTY__",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.36,
+            "output": 1.575,
+            "cacheRead": 0.072,
+            "cacheWrite": 0.36
+          },
+          "contextWindow": 128000,
+          "maxTokens": 32768,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
           "id": "__GLM_4_7_FLASH__",
           "name": "__GLM_4_7_FLASH_PRETTY__",
           "api": "openai-completions",

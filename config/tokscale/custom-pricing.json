@@ -230,6 +230,13 @@
       "cache_read_input_token_cost_per_million_tokens": 0.17,
       "source": "https://api.surplusintelligence.ai/v1/models"
     },
+    "glm-4.7": {
+      "input_cost_per_million_tokens": 0.36,
+      "output_cost_per_million_tokens": 1.575,
+      "cache_read_input_token_cost_per_million_tokens": 0.072,
+      "cache_creation_input_token_cost_per_million_tokens": 0.36,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
     "glm-4.7-flash": {
       "input_cost_per_million_tokens": 0.0605,
       "output_cost_per_million_tokens": 0.4,

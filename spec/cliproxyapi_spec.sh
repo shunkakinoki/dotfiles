@@ -426,7 +426,7 @@ End
 # Over-cap /min99 pools kept routable by operator decision. The cap check warns
 # on these; any other over-cap route fails.
 surplus_known_over_cap_min99() {
-  echo "gemma-4-31b gemma-4-31b-it gemma-4-26b-a4b-it nvidia-nemotron-3-super-120b voxtral-small-24b-2507 openai-gpt-oss-safeguard-20b qwen3-32b ministral-3-8b-instruct qwen3-235b-a22b-2507 qwen3-coder-next qwen3-next-80b-a3b-instruct deepseek-v3.2 qwen-3-8-27b nvidia-nemotron-nano-12b-v2 openai-gpt-oss-safeguard-120b palmyra-vision-7b qwen3.6-27b minimax-m2 minimax-m2.5 gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1017 deepseek-v4.1-flash-1214 gemini-3-6-flash gemini-3-5-flash-lite gemini-3.1-flash-lite gemini-3-flash-preview glm-5.3 kimi-k2.5 kimi-k2-thinking glm-5.4 glm-4.5-air deepseek-v3.1 qwen3-coder qwen3-coder-30b-a3b-instruct devstral-2-123b magistral-small-2509 ministral-3-14b-instruct glm-5"
+  echo "gemma-4-31b gemma-4-31b-it gemma-4-26b-a4b-it nvidia-nemotron-3-super-120b voxtral-small-24b-2507 openai-gpt-oss-safeguard-20b qwen3-32b ministral-3-8b-instruct qwen3-235b-a22b-2507 qwen3-coder-next qwen3-next-80b-a3b-instruct deepseek-v3.2 qwen-3-8-27b nvidia-nemotron-nano-12b-v2 openai-gpt-oss-safeguard-120b palmyra-vision-7b qwen3.6-27b minimax-m2 minimax-m2.5 gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1017 deepseek-v4.1-flash-1214 gemini-3-6-flash gemini-3-5-flash-lite gemini-3.1-flash-lite gemini-3-flash-preview glm-5.3 kimi-k2.5 kimi-k2-thinking glm-5.4 glm-4.5-air deepseek-v3.1 qwen3-coder qwen3-coder-30b-a3b-instruct devstral-2-123b magistral-small-2509 ministral-3-14b-instruct glm-5 glm-4.7"
 }
 
 # Approved /min98 step-downs whose agent-blended cost (98% input at 50% cache
@@ -435,7 +435,7 @@ surplus_known_over_cap_min99() {
 # operator-approved exact-name trusted Surplus step-downs (gpt-6-luna,
 # gpt-5.6-luna, deepseek-v4.1-flash-1017).
 surplus_known_over_cap_min98() {
-  echo "openai-gpt-oss-120b nvidia-nemotron-nano-9b-v2 glm-4.7-flash nvidia-nemotron-3-nano-30b-a3b glm-5.3-flash gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1017 deepseek-v4.1-flash-1214 gemma-4-26b-a4b-it gemma-4-31b-it qwen3-235b-a22b-2507 gemma-3-27b-it openai-gpt-oss-safeguard-20b"
+  echo "openai-gpt-oss-120b nvidia-nemotron-nano-9b-v2 glm-4.7-flash nvidia-nemotron-3-nano-30b-a3b glm-5.3-flash gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1017 deepseek-v4.1-flash-1214 glm-4.7 gemini-3.1-flash-lite gemma-4-26b-a4b-it gemma-4-31b-it qwen3-235b-a22b-2507 gemma-3-27b-it openai-gpt-oss-safeguard-20b"
 }
 
 # Approved /min97 step-downs whose agent-blended cost (98% input at 50% cache
@@ -458,12 +458,12 @@ doc = YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true)
 banned_pool = %w[
   gemini-3-flash-preview devstral-2-123b gemini-3-5-flash-lite
   qwen3-coder gemini-3.1-flash-lite gpt-5.6-luna gpt-6-luna gemini-3.8-flash gemini-3-6-flash
-  glm-5.4 glm-5.3 glm-5 glm-4.5-air kimi-k2.5 kimi-k2-thinking
+  glm-5.4 glm-5.3 glm-5 glm-4.7 glm-4.5-air kimi-k2.5 kimi-k2-thinking
   deepseek-v3.1 deepseek-v4.1-flash-1017 deepseek-v4.1-flash deepseek-v4.1-flash-1214
   magistral-small-2509 ministral-3-14b-instruct
 ]
 trusted_stepdown_exact = {
-  98 => %w[gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1017 deepseek-v4.1-flash-1214 glm-4.7-flash gemma-4-26b-a4b-it gemma-4-31b-it qwen3-235b-a22b-2507 gemma-3-27b-it openai-gpt-oss-safeguard-20b],
+  98 => %w[gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1017 deepseek-v4.1-flash-1214 glm-4.7 glm-4.7-flash gemini-3.1-flash-lite gemma-4-26b-a4b-it gemma-4-31b-it qwen3-235b-a22b-2507 gemma-3-27b-it openai-gpt-oss-safeguard-20b],
   97 => %w[gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1214 glm-4.7-flash gemma-4-26b-a4b-it gemma-4-31b-it qwen3-235b-a22b-2507 gemma-3-27b-it openai-gpt-oss-safeguard-20b],
 }
 checked = 0
@@ -2529,9 +2529,10 @@ end
 %w[gemma-4-31b gemma-3-12b-it mistral-5-flash nvidia-nemotron-3-super-120b qwen3-next-80b-a3b-instruct qwen3-coder-30b-a3b-instruct qwen-3-8-27b].each do |id|
   abort "cost/anti-amp guardrail violated: #{id} in surplus-bulk-min98" if min98_models.any? { |m| m["name"] == id || m["alias"] == id }
 end
-%w[gemma-4-31b-it qwen3-235b-a22b-2507 gemma-3-27b-it openai-gpt-oss-safeguard-20b].each do |id|
+%w[gemma-4-31b-it qwen3-235b-a22b-2507 gemma-3-27b-it openai-gpt-oss-safeguard-20b glm-4.7 gemini-3.1-flash-lite].each do |id|
   abort "missing approved step-down #{id} in surplus-bulk-min98" unless min98_models.any? { |m| m["name"] == id && m["alias"] == id }
 end
+abort "glm-4.7 must be routed in surplus-bulk and not surplus-bulk-cooled" unless min99_liquid_models.any? { |m| m["name"] == "glm-4.7" && m["alias"] == "glm-4.7" } && !min99_cooled_models.any? { |m| m["name"] == "glm-4.7" || m["alias"] == "glm-4.7" }
 min97_provider = by_name.fetch("surplus-bulk-min97")
 abort "surplus-bulk-min97 must stay enabled" if min97_provider["disabled"] == true
 min97_models = min97_provider.fetch("models")

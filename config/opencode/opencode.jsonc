@@ -742,6 +742,9 @@
         "glm-5": {
           "name": "Glm 5 (via shunkakinoki's CLIProxy)"
         },
+        "glm-4.7": {
+          "name": "Glm 4.7 (via shunkakinoki's CLIProxy)"
+        },
         "glm-4.7-flash": {
           "name": "Glm 4.7 Flash (via shunkakinoki's CLIProxy)"
         },
@@ -1703,6 +1706,9 @@
         },
         "glm-5": {
           "name": "Glm 5 (via local CLIProxyAPI)"
+        },
+        "glm-4.7": {
+          "name": "Glm 4.7 (via local CLIProxyAPI)"
         },
         "glm-4.7-flash": {
           "name": "Glm 4.7 Flash (via local CLIProxyAPI)"
