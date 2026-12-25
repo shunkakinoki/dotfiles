@@ -145,6 +145,33 @@ The status should be success
 The output should equal '2'
 End
 
+It 'does not start a stopped opencode service, even with a restart pending'
+cat >"$TEMP_DIR/bin/opencode" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$TEMP_DIR/opencode.log"
+if [ "\$1" = "service" ] && [ "\$2" = "status" ]; then
+  echo "stopped"
+fi
+exit 0
+EOF
+chmod +x "$TEMP_DIR/bin/opencode"
+When run env -i HOME="$TEMP_DIR" PATH="$TEMP_DIR/bin:$PATH" OPENCODE_BIN="$TEMP_DIR/bin/opencode" bash -euo pipefail -c "
+  marker='$TEMP_DIR/.config/opencode/.service-restart-pending'
+  bash '$SCRIPT'
+  [ ! -e \"\$marker\" ] && echo 'marker cleared after change'
+  : >\"\$marker\"
+  bash '$SCRIPT'
+  [ ! -e \"\$marker\" ] && echo 'leftover marker cleared'
+  cat '$TEMP_DIR/opencode.log'
+"
+The status should be success
+The line 1 of output should equal 'marker cleared after change'
+The line 2 of output should equal 'leftover marker cleared'
+The line 3 of output should equal 'service status'
+The line 4 of output should equal 'service status'
+The lines of output should equal 4
+End
+
 It 'leaves malformed service.json untouched and warns to stderr'
 mkdir -p "$TEMP_DIR/.config/opencode"
 printf '{not-json\n' >"$TEMP_DIR/.config/opencode/service.json"

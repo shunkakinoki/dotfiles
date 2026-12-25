@@ -107,9 +107,9 @@ run_opencode_service() {
   local bin="$1"
   shift
   if command -v timeout >/dev/null 2>&1; then
-    timeout 10 "$bin" service "$@" >/dev/null 2>&1
+    timeout 10 "$bin" service "$@" 2>/dev/null
   else
-    "$bin" service "$@" >/dev/null 2>&1
+    "$bin" service "$@" 2>/dev/null
   fi
 }
 
@@ -130,9 +130,11 @@ if { [ "$changed" = true ] || [ -f "$pending_marker" ]; } && [ "${OPENCODE_SERVI
     rm -f "$pending_marker"
   else
     status_rc=0
-    run_opencode_service "$oc_bin" status || status_rc=$?
-    if [ "$status_rc" -eq 0 ]; then
-      if run_opencode_service "$oc_bin" restart; then
+    status="$(run_opencode_service "$oc_bin" status)" || status_rc=$?
+    # `service status` also exits 0 when it prints "stopped", and `service
+    # restart` would then start a server that no client asked for.
+    if [ "$status_rc" -eq 0 ] && [ "$status" != "stopped" ]; then
+      if run_opencode_service "$oc_bin" restart >/dev/null; then
         rm -f "$pending_marker"
       else
         echo "Warning: could not restart opencode service to pick up updated env" >&2
