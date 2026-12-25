@@ -2675,10 +2675,10 @@ openai-compatibility:
   # Direct $0 NVIDIA NIM pool for the `free` alias, giving `free` drought
   # overflow independent non-OpenRouter per-model RPM buckets strictly below
   # Surplus (305/304/303) and openrouter-free* (104-101).
-  # High-fill fast NIM models (`nvidia-free-3` 96, `nvidia-free-4` 95,
-  # `nvidia-free-2` 94, `nvidia-free-5` 93) serve ahead of daily-capped
-  # `openrouter-free-fallback` (92), while rate-limited `nvidia-free` (91) sits
-  # at the tail of the NIM tier. Separate provider entries isolate per-model
+  # High-fill fast NIM models (`nvidia-free-3` 96, `nvidia-free-2` 94,
+  # `nvidia-free-5` 93) serve ahead of daily-capped `openrouter-free-fallback`
+  # (92), while rate-limited `nvidia-free` (91) sits at the tail of the NIM
+  # tier. Separate provider entries isolate per-model
   # cooldowns; payload.filter strips OpenRouter/non-NIM parameters (`provider`,
   # `prompt_cache_key`, `reasoning`, `include_reasoning`, `route`, `transforms`,
   # `usage`) after payload.override runs, and HTTP 422 content-safety-screening
@@ -2739,8 +2739,11 @@ openai-compatibility:
     models:
       - name: "poolside/laguna-xs-2.1"
         alias: "free"
+  # Disabled: upstream accepts requests but never answers, and the proxy cannot
+  # fail over while it stays silent.
   - name: "nvidia-free-4"
     priority: 95
+    disabled: true
     base-url: "https://integrate.api.nvidia.com/v1"
     support-prompt-cache-key: false
     disable-cooling: true

@@ -223,8 +223,9 @@ unaffected, keeping transient `404` supply errors (`minimum_discount_not_met`,
 `Retry-After` with a 10s floor, or 1s exponential backoff) and sheds load to
 healthy sibling keys instead of amplifying `429` bursts. Active `free` providers
 (`openrouter-free-3`, `openrouter-free-fallback`, `nvidia-free` through
-`nvidia-free-5`) likewise set `disable-cooling: true` with `429`/`502`/`503`/`504`
-(plus `500`/`529` on `nvidia-free` through `nvidia-free-5` and
+`nvidia-free-5` except the disabled `nvidia-free-4`) likewise set
+`disable-cooling: true` with `429`/`502`/`503`/`504` (plus `500`/`529` on
+`nvidia-free` through `nvidia-free-5` and
 `openrouter-free-fallback`, and degraded-function `400` plus `404` on
 `openrouter-free-fallback`) mapped to `action: "continue"` (while preserving
 `401`/`402`/`410` cooldown rules, plus `404` and degraded-function `400`
@@ -419,7 +420,7 @@ above it is cooling down or unavailable.
 | `surplus-deepseek` | 301 | Disabled; `/min99/v1` `deepseek-v4.1-flash-1214` and `deepseek-v4-flash` aliased to `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1017`, `deepseek-v4-flash` |
 | `surplus-bulk-fallback` | 295 | Disabled; cross-model `/min99/v1` fallback (`qwen3-235b-a22b-2507`) for eligible bulk IDs |
 | `surplus-deepseek-bulk-fallback` | 134 | DeepSeek spillover (`deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash`, `deepseek-v4-flash`) through `/min99/v1` `openai-gpt-oss-120b` only |
-| `nvidia-free-3`, `nvidia-free-4`, `nvidia-free-2`, `nvidia-free-5` | 96-93 | Direct `$0` NVIDIA NIM primary `free` pool (`poolside/laguna-xs-2.1` 96, `thinkingmachines/inkling-2-small` 95, `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` 94, `thinkingmachines/inkling-2-mini` 93) aliased to `free` with independent per-model RPM buckets ahead of daily-capped `openrouter-free-fallback` |
+| `nvidia-free-3`, `nvidia-free-4`, `nvidia-free-2`, `nvidia-free-5` | 96-93 | Direct `$0` NVIDIA NIM primary `free` pool (`poolside/laguna-xs-2.1` 96, `thinkingmachines/inkling-2-small` 95 (`nvidia-free-4`, disabled: upstream leaves requests hanging), `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` 94, `thinkingmachines/inkling-2-mini` 93) aliased to `free` with independent per-model RPM buckets ahead of daily-capped `openrouter-free-fallback` |
 | `openrouter-free-fallback` | 92 | Isolated `$0` `openrouter/free` router fallback for `free` only below the four primary direct NIM pools (ignores `google-ai-studio` and `nvidia` via `payload.override-raw`; no Surplus bulk spillover) |
 | `nvidia-free` | 91 | Direct `$0` NVIDIA NIM tail fallback (`qwen/qwen4-35b-a3b`) aliased to `free` below `openrouter-free-fallback` |
 | `ollama-cloud` | 300 | `deepseek-v4.1-flash` aliased to `deepseek-v4.1-flash-1017` |
