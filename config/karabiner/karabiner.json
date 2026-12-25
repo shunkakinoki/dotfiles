@@ -141,9 +141,9 @@
             ]
           },
           {
+            "description": "Right Command to Hyper Key",
             "manipulators": [
               {
-                "description": "Right Command to Hyper Key",
                 "from": {
                   "key_code": "right_command",
                   "modifiers": {
@@ -177,6 +177,8 @@
           "ignore": false
         }
       ],
+      "name": "Default profile",
+      "selected": true,
       "virtual_hid_keyboard": {
         "keyboard_type_v2": "ansi"
       }
