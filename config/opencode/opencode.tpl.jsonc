@@ -742,6 +742,9 @@
         "__GLM_5__": {
           "name": "__GLM_5_PRETTY__ (via shunkakinoki's CLIProxy)"
         },
+        "__GLM_4_7__": {
+          "name": "__GLM_4_7_PRETTY__ (via shunkakinoki's CLIProxy)"
+        },
         "__GLM_4_7_FLASH__": {
           "name": "__GLM_4_7_FLASH_PRETTY__ (via shunkakinoki's CLIProxy)"
         },
@@ -1703,6 +1706,9 @@
         },
         "__GLM_5__": {
           "name": "__GLM_5_PRETTY__ (via local CLIProxyAPI)"
+        },
+        "__GLM_4_7__": {
+          "name": "__GLM_4_7_PRETTY__ (via local CLIProxyAPI)"
         },
         "__GLM_4_7_FLASH__": {
           "name": "__GLM_4_7_FLASH_PRETTY__ (via local CLIProxyAPI)"

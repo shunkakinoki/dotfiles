@@ -850,6 +850,8 @@ openai-compatibility:
         alias: "__MINISTRAL_14B__"
       - name: "__GLM_5__"
         alias: "__GLM_5__"
+      - name: "__GLM_4_7__"
+        alias: "__GLM_4_7__"
   # Dry/thin /min99 bulk pool: cool down per-(auth, model) for 60s on 503
   # minimum_discount_supply_cooldown/no_healthy_sellers so thin models do not
   # storm, while keeping transient 404 supply errors and generic 503 as
@@ -3091,6 +3093,8 @@ payload:
         - name: "__NEMOTRON_9B__"
           protocol: "openai"
         - name: "__GLM_5__"
+          protocol: "openai"
+        - name: "__GLM_4_7__"
           protocol: "openai"
         - name: "__GLM_4_7_FLASH__"
           protocol: "openai"
