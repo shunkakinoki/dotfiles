@@ -237,7 +237,7 @@ eligible_models_for_tier() {
               and ((((.direct_input_per_1m // 999999999) * 0.9 + (.direct_output_per_1m // 999999999) * 0.1) * $multiplier) <= 1200)
             end
           )
-        | select((.model // "") | test("^(qwen|gemma-[34]|openai-gpt-oss|nvidia-nemotron|mistral|ministral|deepseek|devstral|kimi|glm|palmyra|minimax)"; "i"))
+        | select((.model // "") | test("^(qwen|gemma-[34]|openai-gpt-oss|nvidia-nemotron|mistral|ministral|deepseek|devstral|kimi|glm|palmyra|minimax|hy4)"; "i"))
         | select((.model // "") == "palmyra-vision-7b" or ((.model // "") | test("(image|video|t2v|i2v|vision|\\bvl\\b|uncensored|embed|tts|asr|audio|speech|whisper|realtime|e2ee|thinking-only)"; "i") | not))
         | .model
       ]

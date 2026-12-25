@@ -285,7 +285,7 @@ The status should be success
 End
 
 It 'registers the Surplus /min99 bulk pool and keeps GPT-OSS 120B off unfloored Surplus'
-When run bash -c "jq -e '.[\"gpt-oss-120b\"] == \"openai-gpt-oss-120b\" and .[\"qwen-27b\"] == \"qwen-3-8-27b\" and .[\"gemini-flash-lite\"] == \"gemini-3.1-flash-lite\" and .[\"gemma-4-31b-it\"] == \"gemma-4-31b-it\" and .[\"gemma-26b\"] == \"gemma-4-26b-a4b-it\" and .[\"qwen3-next-80b-a3b-instruct\"] == \"qwen3-next-80b-a3b-instruct\" and .[\"nvidia-nemotron-3-super-120b\"] == \"nvidia-nemotron-3-super-120b\"' models.bulks.json >/dev/null && bulk=\$(sed -n '/name: \"surplus-bulk\"/,/name: \"surplus-bulk-min98\"/p' config/cliproxyapi/config.template.yaml) && grep -Fq 'base-url: \"https://api.surplusintelligence.ai/min99/v1\"' <<<\"\$bulk\" && for id in openai-gpt-oss-120b openai-gpt-oss-20b gemma-4-31b gemma-4-31b-it gemma-4-26b-a4b-it mistral-5-nano mistral-5-flash qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b deepseek-v3.2 qwen-3-8-27b nvidia-nemotron-nano-12b-v2 openai-gpt-oss-safeguard-120b palmyra-vision-7b; do grep -A 1 \"name: \\\"\$id\\\"\" <<<\"\$bulk\" | grep -Fq 'alias: \"surplus-bulk\"' || exit 1; grep -A 1 \"name: \\\"\$id\\\"\" <<<\"\$bulk\" | grep -Fq \"alias: \\\"\$id\\\"\" || exit 1; done && for id in gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1017 glm-5.3-flash qwen3-coder-30b-a3b-instruct; do grep -A 1 \"name: \\\"\$id\\\"\" <<<\"\$bulk\" | grep -Fq \"alias: \\\"\$id\\\"\" || exit 1; done && ! grep -Fq 'name: \"deepseek-v4.1-flash\"' <<<\"\$bulk\" && ! awk '/^  - name: \"surplus\"\$/ { in_section=1; next } in_section && /^  - name: / { in_section=0 } in_section && index(\$0, \"openai-gpt-oss-120b\") { found=1 } END { exit !found }' config/cliproxyapi/config.template.yaml"
+When run bash -c "jq -e '.[\"gpt-oss-120b\"] == \"openai-gpt-oss-120b\" and .[\"qwen-27b\"] == \"qwen-3-8-27b\" and .[\"gemini-flash-lite\"] == \"gemini-3.1-flash-lite\" and .[\"gemma-4-31b-it\"] == \"gemma-4-31b-it\" and .[\"gemma-26b\"] == \"gemma-4-26b-a4b-it\" and .[\"qwen3-next-80b-a3b-instruct\"] == \"qwen3-next-80b-a3b-instruct\" and .[\"nvidia-nemotron-3-super-120b\"] == \"nvidia-nemotron-3-super-120b\"' models.bulks.json >/dev/null && bulk=\$(sed -n '/name: \"surplus-bulk\"/,/name: \"surplus-bulk-min98\"/p' config/cliproxyapi/config.template.yaml) && grep -Fq 'base-url: \"https://api.surplusintelligence.ai/min99/v1\"' <<<\"\$bulk\" && for id in openai-gpt-oss-120b openai-gpt-oss-20b gemma-4-31b gemma-4-31b-it gemma-4-26b-a4b-it mistral-5-nano mistral-5-flash hy4-flash nvidia-nemotron-3-5-lightning-30b-a3b qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b deepseek-v3.2 qwen-3-8-27b nvidia-nemotron-nano-12b-v2 openai-gpt-oss-safeguard-120b palmyra-vision-7b; do grep -A 1 \"name: \\\"\$id\\\"\" <<<\"\$bulk\" | grep -Fq 'alias: \"surplus-bulk\"' || exit 1; grep -A 1 \"name: \\\"\$id\\\"\" <<<\"\$bulk\" | grep -Fq \"alias: \\\"\$id\\\"\" || exit 1; done && for id in gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1017 glm-5.3-flash qwen3-coder-30b-a3b-instruct; do grep -A 1 \"name: \\\"\$id\\\"\" <<<\"\$bulk\" | grep -Fq \"alias: \\\"\$id\\\"\" || exit 1; done && ! grep -Fq 'name: \"deepseek-v4.1-flash\"' <<<\"\$bulk\" && ! awk '/^  - name: \"surplus\"\$/ { in_section=1; next } in_section && /^  - name: / { in_section=0 } in_section && index(\$0, \"openai-gpt-oss-120b\") { found=1 } END { exit !found }' config/cliproxyapi/config.template.yaml"
 The status should be success
 End
 
@@ -314,8 +314,10 @@ tools = {
     "gemma-4-e2b",
     "mistral-5-nano",
     "mistral-5-flash",
+    "hy4-flash",
+    "nvidia-nemotron-3-5-lightning-30b-a3b",
 }
-multimodal_models = {"gpt-6-luna", "gpt-5.6-luna", "gemini-3-5-flash-lite", "gemma-4-e2b", "mistral-5-nano", "mistral-5-flash"}
+multimodal_models = {"gpt-6-luna", "gpt-5.6-luna", "gemini-3-5-flash-lite", "gemma-4-e2b", "mistral-5-nano", "mistral-5-flash", "hy4-flash"}
 for model in tools | {"qwen3-coder-next", "deepseek-v3.1", "qwen3-coder-30b-a3b-instruct"}:
     assert model in known, model
     entry, rate = pi[model], prices[model]
@@ -354,6 +356,8 @@ expected_contexts = {
     "gemma-4-e2b": 128000,
     "mistral-5-nano": 1048576,
     "mistral-5-flash": 1048576,
+    "hy4-flash": 1048576,
+    "nvidia-nemotron-3-5-lightning-30b-a3b": 1000000,
     "gemini-3.1-flash-lite": 1000000,
     "gemini-3-5-flash-lite": 1000000,
     "gpt-6-luna": 1050000,
@@ -390,7 +394,7 @@ pi = {m["id"]: m for m in json.loads(Path("config/pi/models.json").read_text())[
 prices = json.loads(Path("config/tokscale/custom-pricing.json").read_text())["models"]
 providers = json.loads(re.sub(r"(?m)^\s*//.*$", "", Path("config/opencode/opencode.jsonc").read_text()))["providers"]
 for provider in ("cliproxyapi", "shunkakinoki"):
-    for model in ("gemma-4-31b", "mistral-5-nano", "mistral-5-flash", "qwen-3-8-27b", "deepseek-v3.2", "qwen3.6-27b", "palmyra-vision-7b"):
+    for model in ("gemma-4-31b", "mistral-5-nano", "mistral-5-flash", "hy4-flash", "nvidia-nemotron-3-5-lightning-30b-a3b", "qwen-3-8-27b", "deepseek-v3.2", "qwen3.6-27b", "palmyra-vision-7b"):
         entry, rate = pi[model], prices[model]
         client = providers[provider]["models"][model]
         assert client["capabilities"] == {"tools": True, "input": entry["input"], "output": ["text"]}, (provider, model, client)

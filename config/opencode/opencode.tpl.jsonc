@@ -909,6 +909,59 @@
             }
           ]
         },
+        "__HY4_FLASH__": {
+          "name": "__HY4_FLASH_PRETTY__ (via shunkakinoki's CLIProxy)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.05,
+              "output": 0.2,
+              "cache": {
+                "read": 0.003,
+                "write": 0.05
+              }
+            }
+          ]
+        },
+        "__NEMOTRON_3_5_LIGHTNING_30B__": {
+          "name": "__NEMOTRON_3_5_LIGHTNING_30B_PRETTY__ (via shunkakinoki's CLIProxy)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1000000,
+            "output": 32768
+          },
+          "cost": [
+            {
+              "input": 0.05,
+              "output": 0.16,
+              "cache": {
+                "read": 0.01,
+                "write": 0.05
+              }
+            }
+          ]
+        },
         "__FREE_MINIMAX_FLASH__": {
           "name": "MiniMax M3.1 Flash Free (via CLIProxy)",
           "compatibility": {
@@ -1870,6 +1923,59 @@
               "cache": {
                 "read": 0.01,
                 "write": 0.084
+              }
+            }
+          ]
+        },
+        "__HY4_FLASH__": {
+          "name": "__HY4_FLASH_PRETTY__ (via local CLIProxyAPI)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          },
+          "cost": [
+            {
+              "input": 0.05,
+              "output": 0.2,
+              "cache": {
+                "read": 0.003,
+                "write": 0.05
+              }
+            }
+          ]
+        },
+        "__NEMOTRON_3_5_LIGHTNING_30B__": {
+          "name": "__NEMOTRON_3_5_LIGHTNING_30B_PRETTY__ (via local CLIProxyAPI)",
+          "capabilities": {
+            "tools": true,
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "limit": {
+            "context": 1000000,
+            "output": 32768
+          },
+          "cost": [
+            {
+              "input": 0.05,
+              "output": 0.16,
+              "cache": {
+                "read": 0.01,
+                "write": 0.05
               }
             }
           ]

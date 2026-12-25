@@ -110,11 +110,12 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
    `<= $1.00 / 1B` agent-blended and `<= $1.50 / 1B` `0%`-cache (`98/2`).
    Cross-model fallbacks run strictly below same-model step-down (`<= 295`).
 2. Keep native Claude, Grok, and flagship GPT models out of the bulk catalog.
-   Trusted Surplus bulk tiers (`surplus-bulk`, `surplus-bulk-min98`, `surplus-bulk-min97`) also carry plain `<model>` routes for every `surplus-bulk-untrusted*` model (except Boundless-owned `deepseek-v4.1-flash`), including `gpt-6-luna` and `gpt-5.6-luna`, while `untrusted/<model>` stays exclusively on `surplus-bulk-untrusted*`.
+   Trusted Surplus bulk tiers (`surplus-bulk`, `surplus-bulk-min98`, `surplus-bulk-min97`) also carry plain `<model>` routes for every `surplus-bulk-untrusted*` model (except Boundless-owned `deepseek-v4.1-flash` and untrusted-only `deepseek-v4-flash`), including `gpt-6-luna` and `gpt-5.6-luna`, while `untrusted/<model>` stays exclusively on `surplus-bulk-untrusted*`.
 3. Admit each model only on floors where the cost rule holds:
    - **`/min99/v1` within the cap**: `openai-gpt-oss-120b` (`$0.93`),
      `openai-gpt-oss-20b` (`$0.42`), `gemma-4-e2b` (`$0.44`),
      `mistral-5-nano` (`$0.498`), `mistral-5-flash` (`$0.996`),
+     `hy4-flash` (`$0.65`), `nvidia-nemotron-3-5-lightning-30b-a3b` (`$0.61`),
      `gemma-3-12b-it` (`$0.75`),
      `gemma-3-4b-it` (`$0.50`), `nvidia-nemotron-nano-9b-v2` (`$0.77`),
      `nvidia-nemotron-3-nano-30b-a3b` (`$0.78`), `glm-4.7-flash` (`$0.94`).
@@ -137,6 +138,8 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
      `gemma-4-e2b` (`$0.483` / `$0.816`),
      `mistral-5-nano` (`$0.509` / `$0.871`),
      `openai-gpt-oss-20b` (`$0.526` / `$0.648`),
+     `hy4-flash` (`$0.599` / `$1.060`),
+     `nvidia-nemotron-3-5-lightning-30b-a3b` (`$0.652` / `$1.044`),
      `gemma-3-4b-it` (`$0.673` / `$0.918`),
      `nvidia-nemotron-nano-9b-v2` (`$0.768` / `$1.268`),
      `nvidia-nemotron-3-nano-30b-a3b` (`$0.802` / `$1.272`), and
@@ -403,9 +406,9 @@ above it is cooling down or unavailable.
 | Provider | Priority | DeepSeek / Surplus models served |
 | --- | --- | --- |
 | `surplus-bulk`, `surplus-bulk-cooled` | 305 | `/min99/v1` exact bulk IDs and shared `surplus-bulk` alias (`<= $1.00 / 1B` worst case, plus the named over-cap deep pools) |
-| `surplus-bulk-min98` | 304 | Auto-derived `/min98/v1` step-down (`<= $1.00/1B` blended, `<= $1.50/1B` 0%-cache): `openai-gpt-oss-120b`, `gemma-4-e2b`, `mistral-5-nano`, `openai-gpt-oss-20b`, `gemma-3-4b-it`, `nvidia-nemotron-nano-9b-v2`, `nvidia-nemotron-3-nano-30b-a3b`, `glm-4.7-flash`, plus approved exact step-downs (`gpt-6-luna`, `gpt-5.6-luna`, `deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash-1214`, `glm-4.7`, `gemini-3.1-flash-lite`, `gemma-4-26b-a4b-it`, `gemma-4-31b-it`, `qwen3-235b-a22b-2507`, `gemma-3-27b-it`, `openai-gpt-oss-safeguard-20b`) |
+| `surplus-bulk-min98` | 304 | Auto-derived `/min98/v1` step-down (`<= $1.00/1B` blended, `<= $1.50/1B` 0%-cache): `openai-gpt-oss-120b`, `gemma-4-e2b`, `mistral-5-nano`, `openai-gpt-oss-20b`, `hy4-flash`, `nvidia-nemotron-3-5-lightning-30b-a3b`, `gemma-3-4b-it`, `nvidia-nemotron-nano-9b-v2`, `nvidia-nemotron-3-nano-30b-a3b`, `glm-4.7-flash`, plus approved exact step-downs (`gpt-6-luna`, `gpt-5.6-luna`, `deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash-1214`, `glm-4.7`, `gemini-3.1-flash-lite`, `gemma-4-26b-a4b-it`, `gemma-4-31b-it`, `qwen3-235b-a22b-2507`, `gemma-3-27b-it`, `openai-gpt-oss-safeguard-20b`) |
 | `surplus-bulk-min97` | 303 | Auto-derived `/min97/v1` step-down (`<= $1.00/1B` blended, `<= $1.50/1B` 0%-cache): `gemma-4-e2b`, `mistral-5-nano`, `openai-gpt-oss-20b`, plus approved exact step-downs (`gpt-6-luna`, `gpt-5.6-luna`, `deepseek-v4.1-flash-1214`, `glm-4.7-flash`, `gemma-4-26b-a4b-it`, `gemma-4-31b-it`, `qwen3-235b-a22b-2507`, `gemma-3-27b-it`, `openai-gpt-oss-safeguard-20b`) |
-| `surplus-bulk-untrusted`, `surplus-bulk-untrusted-min98`, `surplus-bulk-untrusted-min97` | 305-303 | Opt-in `untrusted/<model>` -> `<model>` (`force-mapping: true`) tiers backed by dedicated `SURPLUS_UNTRUSTED_API_KEY` (supports CSV pools `SURPLUS_UNTRUSTED_API_KEYS` and suffixed accounts `SURPLUS_UNTRUSTED_API_KEY_*`; omitted cleanly when unset) |
+| `surplus-bulk-untrusted`, `surplus-bulk-untrusted-min98`, `surplus-bulk-untrusted-min97` | 305-303 | Opt-in `untrusted/<model>` -> `<model>` (`force-mapping: true`) tiers backed by dedicated `SURPLUS_UNTRUSTED_API_KEY` (supports CSV pools `SURPLUS_UNTRUSTED_API_KEYS` and suffixed accounts `SURPLUS_UNTRUSTED_API_KEY_*`; omitted cleanly when unset); `untrusted/deepseek-v4-flash` is on min99 and min98 only, with no trusted route |
 | `morph-deepseek` | 304 | `morph-dsv41flash-abliterated` -> `deepseek-v4.1-flash-uncensored` only |
 | `surplus-deepseek` | 301 | Disabled; `/min99/v1` `deepseek-v4.1-flash-1214` and `deepseek-v4-flash` aliased to `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1017`, `deepseek-v4-flash` |
 | `surplus-bulk-fallback` | 295 | Disabled; cross-model `/min99/v1` fallback (`qwen3-235b-a22b-2507`) for eligible bulk IDs |
