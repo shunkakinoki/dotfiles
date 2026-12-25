@@ -148,6 +148,10 @@ inputs.home-manager.lib.homeManagerConfiguration {
         # client during activation instead of mixing Lix with its configuration.
         nix.enable = lib.mkForce false;
         nix.gc.automatic = lib.mkForce false;
+        # Each switch evaluates this source, but nothing else in the generation
+        # references it. Without a root, the frequent store gc spends its bounded
+        # run deleting tens of thousands of files that the next switch unpacks again.
+        home.extraDependencies = [ inputs.nixpkgs.outPath ];
         xdg.enable = true;
         # The user manager is the distro systemd. Nix systemctl (260+) fails to
         # reach Ubuntu's older user bus, so keep Home Manager on the host client.
