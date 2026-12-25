@@ -146,4 +146,16 @@ while read -r dep; do
   esac
 done <<<"$DEPS"
 
+# Cargo links each binary to a glibc in the Nix store that nothing there refers
+# to, so garbage collection deletes it and the binary no longer starts.
+GCROOT_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/cargo-globals/gcroots"
+mkdir -p "$GCROOT_DIR"
+for BIN in "${CARGO_HOME:-$HOME/.cargo}"/bin/*; do
+  HEADERS=$(readelf --program-headers "$BIN" 2>/dev/null || true)
+  [[ $HEADERS =~ (/nix/store/[^/]+) ]] || continue
+  if ! nix-store --realise "${BASH_REMATCH[1]}" --add-root "$GCROOT_DIR/${BIN##*/}" >/dev/null; then
+    echo "Failed to keep the glibc of ${BIN##*/}"
+  fi
+done
+
 echo "cargo globals check complete"

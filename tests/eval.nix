@@ -414,6 +414,7 @@ let
         assert lib.elem "lld" packageNames;
         assert lib.hasInfix "lld-" cargoActivation;
         assert lib.hasInfix "lld-" cargoServicePath;
+        assert lib.hasInfix (builtins.unsafeDiscardStringContext "${pkgs.nix}/bin") cargoServicePath;
         assert lib.hasInfix "lld-" updaterPath;
         assert !(cfg.systemd.user.services ? herdr-server);
         assert cfg.home.activation ? ensureT3Service;
@@ -1127,6 +1128,7 @@ let
             "--advertise-exit-node"
           ];
         assert cfg.systemd.user.systemctlPath == "/usr/bin/systemctl";
+        assert cfg.programs.git.settings.checkout.workers == 2;
         assert cfg.nix.gc.automatic;
         assert cfg.nix.gc.dates == [ "daily" ];
         assert cfg.nix.gc.options == "--delete-older-than 2d";
