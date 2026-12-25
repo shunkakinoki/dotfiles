@@ -1128,6 +1128,7 @@ let
             "--advertise-exit-node"
           ];
         assert cfg.systemd.user.systemctlPath == "/usr/bin/systemctl";
+        assert cfg.programs.git.settings.checkout.workers == 2;
         assert cfg.nix.gc.automatic;
         assert cfg.nix.gc.dates == [ "daily" ];
         assert cfg.nix.gc.options == "--delete-older-than 2d";
