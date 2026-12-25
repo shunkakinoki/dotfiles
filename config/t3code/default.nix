@@ -36,11 +36,12 @@ in
 
   # A switch writes nothing while T3 runs; this applies what it held back. A unit
   # start lacks the activation's PATH, hence coreutils. The dash lets T3 start
-  # even when this fails.
+  # even when this fails; without the timeout, a hang would use up the unit's
+  # start timeout and T3 would stay down.
   xdg.configFile."systemd/user/t3code.service.d/managed-settings.conf" = lib.mkIf t3Enabled {
     text = ''
       [Service]
-      ExecStartPre=-${pkgs.coreutils}/bin/env PATH=${pkgs.coreutils}/bin ${applySettings ""}
+      ExecStartPre=-${pkgs.coreutils}/bin/timeout 30 ${pkgs.coreutils}/bin/envPATH=${pkgs.coreutils}/bin ${applySettings ""}
     '';
   };
 

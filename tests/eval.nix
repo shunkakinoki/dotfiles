@@ -524,6 +524,7 @@ let
             dropIn = cfg.xdg.configFile."systemd/user/t3code.service.d/managed-settings.conf".text;
           in
           lib.hasInfix "ExecStartPre=-/" dropIn
+          && lib.hasInfix "/bin/timeout 30 /" dropIn
           && lib.hasInfix "\"\" \\\n" dropIn
           && lib.hasInfix "\"http://127.0.0.1:8318\"" dropIn;
         assert
@@ -1120,6 +1121,7 @@ let
             dropIn = cfg.xdg.configFile."systemd/user/t3code.service.d/managed-settings.conf".text;
           in
           lib.hasInfix "ExecStartPre=-/" dropIn
+          && lib.hasInfix "/bin/timeout 30 /" dropIn
           && lib.hasInfix "\"\" \\\n" dropIn
           && lib.hasInfix "\"http://127.0.0.1:8317\"" dropIn;
         mkEvalCheck "home-beskar" beskar.activationPackage;
