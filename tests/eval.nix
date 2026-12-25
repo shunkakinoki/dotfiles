@@ -941,7 +941,7 @@ let
           cfg.xdg.configFile."systemd/user/app-t3code-agents.slice.d/90-memory.conf".text;
         assert lib.hasInfix "MemorySwapMax=0"
           cfg.xdg.configFile."systemd/user/app-t3code-agents.slice.d/90-memory.conf".text;
-        assert lib.hasInfix "TasksMax=1024"
+        assert lib.hasInfix "\nTasksMax=16384\n"
           cfg.xdg.configFile."systemd/user/app-t3code-agents.slice.d/95-containment.conf".text;
         assert lib.hasInfix "MemorySwapMax=0"
           cfg.xdg.configFile."systemd/user/app-t3code-agents.slice.d/95-containment.conf".text;
@@ -1219,7 +1219,7 @@ let
         assert cfg.systemd.user.services.branch-archive.Service.IOSchedulingClass == "idle";
         assert !(cfg.systemd.user.services.branch-archive.Service ? IOSchedulingPriority);
         assert cfg.systemd.user.services.branch-archive.Service.CPUQuota == "25%";
-        assert lib.hasInfix "TasksMax=1024"
+        assert lib.hasInfix "\nTasksMax=16384\n"
           cfg.xdg.configFile."systemd/user/app-t3code-agents.slice.d/95-containment.conf".text;
         assert lib.hasInfix "MemorySwapMax=0"
           cfg.xdg.configFile."systemd/user/app-t3code-agents.slice.d/95-containment.conf".text;
