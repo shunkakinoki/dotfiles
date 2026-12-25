@@ -43,7 +43,7 @@ in
       Service = {
         Type = "simple";
         Environment = [
-          "PATH=${pkgs.rustup}/bin:${pkgs.cargo}/bin:${pkgs.rustc}/bin:${pkgs.dasel}/bin:${pkgs.jq}/bin:${pkgs.gcc}/bin:${pkgs.binutils}/bin:${pkgs.lld}/bin:${pkgs.pkg-config}/bin:${pkgs.perl}/bin:${pkgs.coreutils}/bin:${pkgs.bash}/bin"
+          "PATH=${pkgs.rustup}/bin:${pkgs.cargo}/bin:${pkgs.rustc}/bin:${pkgs.dasel}/bin:${pkgs.jq}/bin:${pkgs.gcc}/bin:${pkgs.binutils}/bin:${pkgs.lld}/bin:${pkgs.pkg-config}/bin:${pkgs.perl}/bin:${pkgs.nix}/bin:${pkgs.coreutils}/bin:${pkgs.bash}/bin"
           "CARGO_HOME=%h/.cargo"
           "HOME=%h"
           "PKG_CONFIG_PATH=${pkgs.openssl.dev}/lib/pkgconfig${libiconvPkgConfigPath}"
