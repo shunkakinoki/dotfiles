@@ -517,6 +517,18 @@ let
           builtins.readFile cfg.home.file.".config/opencode/opencode.jsonc".source
         );
         assert lib.hasInfix ''"http://127.0.0.1:8318"'' cfg.home.activation.t3codeSettings.data;
+        # An empty systemctl argument means "do not ask whether T3 runs", which only
+        # the unit's own start may do.
+        assert !(lib.hasInfix "\"\" \\\n" cfg.home.activation.t3codeSettings.data);
+        assert
+          let
+            dropIn = cfg.xdg.configFile."systemd/user/t3code.service.d/managed-settings.conf".text;
+          in
+          lib.hasInfix "ExecStartPre=-/" dropIn
+          && lib.hasInfix "/bin/timeout 30 /" dropIn
+          && lib.hasInfix "/bin/env PATH=/" dropIn
+          && lib.hasInfix "\"\" \\\n" dropIn
+          && lib.hasInfix "\"http://127.0.0.1:8318\"" dropIn;
         assert
           cfg.programs.ssh.settings.kyber.data.IdentityFile == [
             "/etc/ssh/ssh_host_ed25519_key"
@@ -778,6 +790,7 @@ let
           && !(candidate.systemd.user.timers ? t3-tmp-sweep)
           && !(candidate.systemd.user.services ? t3code)
           && !(candidate.xdg.configFile ? "systemd/user/t3code.service.d/native-runtime.conf")
+          && !(candidate.xdg.configFile ? "systemd/user/t3code.service.d/managed-settings.conf")
         ) ([ cfg ] ++ otherWarmConfigs);
         mkEvalCheck "home-kamino8" kamino.activationPackage;
       eval-home-kamino100 =
@@ -1102,6 +1115,18 @@ let
           builtins.readFile cfg.home.file.".config/opencode/opencode.jsonc".source
         );
         assert lib.hasInfix ''"http://127.0.0.1:8317"'' cfg.home.activation.t3codeSettings.data;
+        # An empty systemctl argument means "do not ask whether T3 runs", which only
+        # the unit's own start may do.
+        assert !(lib.hasInfix "\"\" \\\n" cfg.home.activation.t3codeSettings.data);
+        assert
+          let
+            dropIn = cfg.xdg.configFile."systemd/user/t3code.service.d/managed-settings.conf".text;
+          in
+          lib.hasInfix "ExecStartPre=-/" dropIn
+          && lib.hasInfix "/bin/timeout 30 /" dropIn
+          && lib.hasInfix "/bin/env PATH=/" dropIn
+          && lib.hasInfix "\"\" \\\n" dropIn
+          && lib.hasInfix "\"http://127.0.0.1:8317\"" dropIn;
         mkEvalCheck "home-beskar" beskar.activationPackage;
       eval-home-kyber =
         let

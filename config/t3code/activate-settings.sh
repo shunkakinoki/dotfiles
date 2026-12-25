@@ -16,7 +16,9 @@ ENV_FILE="$3"
 STATE_DIR="$4"
 SYSTEMCTL_BIN="${5:-}"
 GROK_BIN="${6:-grok}"
-DEFAULT_CLIPROXY_BASE_URL="${7:-https://cliproxy.shunkakinoki.com}"
+# Host-only: Claude Code appends /v1/messages, so a trailing /v1 would produce
+# /v1/v1/messages.
+CLIPROXY_BASE_URL="${7:-https://cliproxy.shunkakinoki.com}"
 AGY_BIN="${HOME}/.local/bin/agy"
 AGY_CLIPROXY_BIN="${HOME}/.local/bin/agy-cliproxy"
 # T3 agent launchers run outside the login shell and can resolve CLIs by name.
@@ -40,11 +42,14 @@ cleanup() {
 trap cleanup EXIT
 
 # T3 reloads its providers when these files change, and both that and a restart
-# end every running session. While it runs, name what differs and write nothing.
+# end every running session. While it runs, name what differs and write nothing:
+# the unit runs this script again, without systemctl_bin, before T3 starts.
 # Without an answer from the user manager a running T3 cannot be ruled out, so
 # only a host that has no T3 settings yet is written to.
 t3_running=false
-held=()
+differing=()
+fresh=false
+[ -f "$SETTINGS" ] || fresh=true
 if [ -n "$SYSTEMCTL_BIN" ]; then
   export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
   case "$("$SYSTEMCTL_BIN" --user is-active t3code.service || true)" in
@@ -54,21 +59,26 @@ if [ -n "$SYSTEMCTL_BIN" ]; then
   esac
 fi
 
-report_held() {
-  [ "${#held[@]}" -gt 0 ] || return 0
+report_differing() {
+  [ "${#differing[@]}" -gt 0 ] || return 0
   local names
-  names="$(printf ', %s' "${held[@]}")"
-  echo "T3 Code may have running sessions; not applying what differs: ${names:2}"
+  names="$(printf ', %s' "${differing[@]}")"
+  if [ "$t3_running" = true ]; then
+    echo "T3 Code may have running sessions; its next start applies what differs: ${names:2}"
+  elif [ "$fresh" = false ]; then
+    echo "Applied to the T3 Code settings: ${names:2}"
+  fi
 }
 
 mkdir -p "$STATE_DIR"
 TEMP_SETTINGS="$(mktemp "${STATE_DIR}/settings.json.XXXXXX")"
 
 # The managed template injects the CLIProxy credential at activation time; never
-# commit the value itself. T3 Code owns this file, so prefer the ambient value
-# and only fall back to the shared dotenv.
-CLIPROXY_API_KEY="${CLIPROXY_API_KEY:-}"
-if [ -z "$CLIPROXY_API_KEY" ] && [ -f "$ENV_FILE" ]; then
+# commit the value itself. A switch can run from a T3 session, a login shell or a
+# timer, so a value from the environment would make the result depend on which.
+unset CLIPROXY_API_KEY
+CLIPROXY_API_KEY=""
+if [ -f "$ENV_FILE" ]; then
   CLIPROXY_API_KEY="$(
     set -a
     # shellcheck source=/dev/null
@@ -153,10 +163,8 @@ if [ -d "$SECRETS_DIR" ]; then
   for secret in "$SECRETS_DIR"/provider-env-*.bin; do
     [ -f "$secret" ] || continue
     [ "$(cat "$secret")" = "$KEY_PLACEHOLDER" ] || continue
-    if [ "$t3_running" = true ]; then
-      held+=("${secret##*/}")
-      continue
-    fi
+    differing+=("${secret##*/}")
+    [ "$t3_running" = false ] || continue
     rm -f "$secret"
     purged_secret=true
   done
@@ -193,11 +201,6 @@ if [ -z "$CLIPROXY_API_KEY" ]; then
   echo "Warning: CLIPROXY_API_KEY not found; the T3 Code CLIProxy instances stay unauthenticated" >&2
 fi
 
-# The base URL is host-only: Claude Code appends /v1/messages, so a trailing /v1
-# would produce /v1/v1/messages. Remote by default; a host running its own proxy
-# overrides it.
-CLIPROXY_BASE_URL="${CLIPROXY_BASE_URL:-$DEFAULT_CLIPROXY_BASE_URL}"
-
 # T3 maps its "full-access" runtime mode to Claude's --dangerously-skip-permissions,
 # which the CLI refuses under uid 0; every Kamino worker runs as root, so the
 # provider there would fail every turn before its first message. Root hosts fall
@@ -223,8 +226,8 @@ if [ -n "$CLIPROXY_API_KEY" ]; then
     '{OPENAI_API_KEY: $key, tokens: null, last_refresh: null}' >"$TEMP_CODEX_AUTH"
   chmod 600 "$TEMP_CODEX_AUTH"
   if [ ! -f "$CODEX_AUTH" ] || [ "$(<"$TEMP_CODEX_AUTH")" != "$(<"$CODEX_AUTH")" ]; then
+    differing+=("${CODEX_AUTH#"$HOME"/}")
     if [ "$t3_running" = true ]; then
-      held+=("${CODEX_AUTH#"$HOME"/}")
       rm -f "$TEMP_CODEX_AUTH"
     else
       mv -f "$TEMP_CODEX_AUTH" "$CODEX_AUTH"
@@ -237,7 +240,7 @@ fi
 
 if [ -f "$SETTINGS" ] && ! "$JQ_BIN" empty "$SETTINGS" >/dev/null 2>&1; then
   echo "Warning: T3 Code server settings are malformed, leaving them unchanged: $SETTINGS" >&2
-  report_held
+  report_differing
   exit 0
 fi
 
@@ -294,10 +297,8 @@ if [ -n "$CLIPROXY_API_KEY" ]; then
     if [ -f "$secret" ] && [ "$(cat "$secret")" = "$CLIPROXY_API_KEY" ]; then
       continue
     fi
-    if [ "$t3_running" = true ]; then
-      held+=("${managed_secret_names[i]}")
-      continue
-    fi
+    differing+=("${managed_secret_names[i]}")
+    [ "$t3_running" = false ] || continue
     (
       umask 077
       printf '%s' "$CLIPROXY_API_KEY" >"${secret}.tmp"
@@ -312,28 +313,27 @@ fi
 # changes nothing then writes nothing and restarts nothing. A rotated credential
 # is the exception: the settings copy of an instance key is masked once T3 owns
 # it, so the render only differs when the written value is the new key.
-settings_changed=false
-if [ "$t3_running" = true ]; then
-  if [ ! -f "$SETTINGS" ]; then
-    held+=("${SETTINGS##*/}")
-  elif [ "$(settings_fingerprint "$TEMP_SETTINGS")" != "$(settings_fingerprint "$SETTINGS")" ]; then
-    fields="$(changed_fields "$SETTINGS" "$TEMP_SETTINGS" || true)"
-    while IFS= read -r field; do
-      held+=("${field:-${SETTINGS##*/}}")
-    done <<<"$fields"
-  fi
-  rm -f "$TEMP_SETTINGS"
-elif [ ! -f "$SETTINGS" ] || [ "$secrets_changed" = true ] ||
-  [ "$(settings_fingerprint "$TEMP_SETTINGS")" != "$(settings_fingerprint "$SETTINGS")" ]; then
+settings_changed="$secrets_changed"
+if [ ! -f "$SETTINGS" ]; then
   settings_changed=true
+  differing+=("${SETTINGS##*/}")
+elif [ "$(settings_fingerprint "$TEMP_SETTINGS")" != "$(settings_fingerprint "$SETTINGS")" ]; then
+  settings_changed=true
+  fields="$(changed_fields "$SETTINGS" "$TEMP_SETTINGS" || true)"
+  while IFS= read -r field; do
+    differing+=("${field:-${SETTINGS##*/}}")
+  done <<<"$fields"
+fi
+if [ "$settings_changed" = true ] && [ "$t3_running" = false ]; then
   mv -f "$TEMP_SETTINGS" "$SETTINGS"
   chmod 600 "$SETTINGS"
 else
+  settings_changed=false
   rm -f "$TEMP_SETTINGS"
 fi
 TEMP_SETTINGS=""
 trap - EXIT
-report_held
+report_differing
 
 # T3 Code reads the instance environment and provider config when it loads a
 # provider instance. A launchArg change (for example the root permission mode)
