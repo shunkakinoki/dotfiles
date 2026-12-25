@@ -512,6 +512,10 @@ It 'has spec file for config/serena/activate.sh'
 The path "spec/activate_config_spec.sh" should be exist
 End
 
+It 'has spec file for config/karabiner/activate.sh'
+The path "spec/karabiner_activate_spec.sh" should be exist
+End
+
 It 'has spec file for config/k3s/activate.sh'
 The path "spec/activate_k3s_spec.sh" should be exist
 End
@@ -777,6 +781,7 @@ config/k3s/activate.sh
 config/k3s/kyber-host-alert.sh
 config/k3s/kyber-host-health.sh
 config/k3s/atuin-storage-guard.sh
+config/karabiner/activate.sh
 config/llm/hydrate.sh
 config/noctalia/ac-idle-inhibit.sh
 config/noctalia/lock-before-sleep.sh
