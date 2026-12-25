@@ -39,6 +39,28 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# T3 reloads its providers when these files change, and both that and a restart
+# end every running session. While it runs, name what differs and write nothing.
+# Without an answer from the user manager a running T3 cannot be ruled out, so
+# only a host that has no T3 settings yet is written to.
+t3_running=false
+held=()
+if [ -n "$SYSTEMCTL_BIN" ]; then
+  export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+  case "$("$SYSTEMCTL_BIN" --user is-active t3code.service || true)" in
+  inactive | failed | unknown) ;;
+  "") [ ! -f "$SETTINGS" ] || t3_running=true ;;
+  *) t3_running=true ;;
+  esac
+fi
+
+report_held() {
+  [ "${#held[@]}" -gt 0 ] || return 0
+  local names
+  names="$(printf ', %s' "${held[@]}")"
+  echo "T3 Code may have running sessions; not applying what differs: ${names:2}"
+}
+
 mkdir -p "$STATE_DIR"
 TEMP_SETTINGS="$(mktemp "${STATE_DIR}/settings.json.XXXXXX")"
 
@@ -87,10 +109,31 @@ settings_fingerprint() {
   ' "$1"
 }
 
+# Paths of the settings that differ between two files, never their values.
+changed_fields() {
+  # shellcheck disable=SC2016
+  "$JQ_BIN" -rn --slurpfile old <(settings_fingerprint "$1") --slurpfile new <(settings_fingerprint "$2") '
+    def by_name:
+      if type == "array" and length > 0 and all(.[]; type == "object" and has("name"))
+      then map({key: .name, value: .}) | from_entries
+      else . end;
+    def changed($path; $a; $b):
+      ($a | by_name) as $x | ($b | by_name) as $y
+      | if $a == $b then empty
+        elif $x != $y and ($x | type) == "object" and ($y | type) == "object" then
+          (($x | keys) + ($y | keys) | unique[]) as $key
+          | changed($path + [$key]; $x[$key]; $y[$key])
+        else $path | join(".") end;
+    changed([]; $old[0] // {}; $new[0])
+  '
+}
+
 managed_secrets=()
+managed_secret_names=()
 while IFS="$(printf '\t')" read -r instance variable; do
   [ -n "$instance" ] || continue
   managed_secrets+=("$SECRETS_DIR/provider-env-$(b64url "$instance")-$(b64url "$variable").bin")
+  managed_secret_names+=("${instance}.${variable}")
 done < <(
   # shellcheck disable=SC2016
   "$JQ_BIN" -r --arg placeholder "$KEY_PLACEHOLDER" '
@@ -110,6 +153,10 @@ if [ -d "$SECRETS_DIR" ]; then
   for secret in "$SECRETS_DIR"/provider-env-*.bin; do
     [ -f "$secret" ] || continue
     [ "$(cat "$secret")" = "$KEY_PLACEHOLDER" ] || continue
+    if [ "$t3_running" = true ]; then
+      held+=("${secret##*/}")
+      continue
+    fi
     rm -f "$secret"
     purged_secret=true
   done
@@ -134,6 +181,7 @@ if [ -z "$previous_key" ]; then
   for secret in ${managed_secrets[@]+"${managed_secrets[@]}"}; do
     [ -f "$secret" ] || continue
     previous_key="$(cat "$secret")"
+    [ "$previous_key" != "$KEY_PLACEHOLDER" ] || previous_key=''
     [ -n "$previous_key" ] && break
   done
 fi
@@ -175,7 +223,12 @@ if [ -n "$CLIPROXY_API_KEY" ]; then
     '{OPENAI_API_KEY: $key, tokens: null, last_refresh: null}' >"$TEMP_CODEX_AUTH"
   chmod 600 "$TEMP_CODEX_AUTH"
   if [ ! -f "$CODEX_AUTH" ] || [ "$(<"$TEMP_CODEX_AUTH")" != "$(<"$CODEX_AUTH")" ]; then
-    mv -f "$TEMP_CODEX_AUTH" "$CODEX_AUTH"
+    if [ "$t3_running" = true ]; then
+      held+=("${CODEX_AUTH#"$HOME"/}")
+      rm -f "$TEMP_CODEX_AUTH"
+    else
+      mv -f "$TEMP_CODEX_AUTH" "$CODEX_AUTH"
+    fi
   else
     rm -f "$TEMP_CODEX_AUTH"
   fi
@@ -184,6 +237,7 @@ fi
 
 if [ -f "$SETTINGS" ] && ! "$JQ_BIN" empty "$SETTINGS" >/dev/null 2>&1; then
   echo "Warning: T3 Code server settings are malformed, leaving them unchanged: $SETTINGS" >&2
+  report_held
   exit 0
 fi
 
@@ -234,9 +288,14 @@ fi
 # differs so an unchanged render touches nothing and triggers no restart.
 secrets_changed=false
 if [ -n "$CLIPROXY_API_KEY" ]; then
-  mkdir -p "$SECRETS_DIR"
-  for secret in ${managed_secrets[@]+"${managed_secrets[@]}"}; do
+  [ "$t3_running" = true ] || mkdir -p "$SECRETS_DIR"
+  for i in ${managed_secrets[@]+"${!managed_secrets[@]}"}; do
+    secret="${managed_secrets[i]}"
     if [ -f "$secret" ] && [ "$(cat "$secret")" = "$CLIPROXY_API_KEY" ]; then
+      continue
+    fi
+    if [ "$t3_running" = true ]; then
+      held+=("${managed_secret_names[i]}")
       continue
     fi
     (
@@ -254,7 +313,17 @@ fi
 # is the exception: the settings copy of an instance key is masked once T3 owns
 # it, so the render only differs when the written value is the new key.
 settings_changed=false
-if [ ! -f "$SETTINGS" ] || [ "$secrets_changed" = true ] ||
+if [ "$t3_running" = true ]; then
+  if [ ! -f "$SETTINGS" ]; then
+    held+=("${SETTINGS##*/}")
+  elif [ "$(settings_fingerprint "$TEMP_SETTINGS")" != "$(settings_fingerprint "$SETTINGS")" ]; then
+    fields="$(changed_fields "$SETTINGS" "$TEMP_SETTINGS" || true)"
+    while IFS= read -r field; do
+      held+=("${field:-${SETTINGS##*/}}")
+    done <<<"$fields"
+  fi
+  rm -f "$TEMP_SETTINGS"
+elif [ ! -f "$SETTINGS" ] || [ "$secrets_changed" = true ] ||
   [ "$(settings_fingerprint "$TEMP_SETTINGS")" != "$(settings_fingerprint "$SETTINGS")" ]; then
   settings_changed=true
   mv -f "$TEMP_SETTINGS" "$SETTINGS"
@@ -264,6 +333,7 @@ else
 fi
 TEMP_SETTINGS=""
 trap - EXIT
+report_held
 
 # T3 Code reads the instance environment and provider config when it loads a
 # provider instance. A launchArg change (for example the root permission mode)

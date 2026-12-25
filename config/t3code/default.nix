@@ -11,8 +11,9 @@ let
   stateDir = "${config.home.homeDirectory}/.t3/userdata";
   cliproxy = import ../shared/cliproxy-base-url.nix;
   cliproxyBaseUrl = cliproxy.baseUrl inputs.host;
-  # T3 owns t3code.service on Linux; Darwin has no unit to reload.
-  systemctlBin = lib.optionalString pkgs.stdenv.hostPlatform.isLinux "${pkgs.systemd}/bin/systemctl";
+  # T3 owns t3code.service on Linux; Darwin has no unit to reload. The Nix
+  # systemctl cannot reach the user bus of every host's older systemd.
+  systemctlBin = lib.optionalString pkgs.stdenv.hostPlatform.isLinux config.systemd.user.systemctlPath;
 in
 {
   # T3 Code owns ~/.t3/userdata/settings.json and rewrites it as provider state

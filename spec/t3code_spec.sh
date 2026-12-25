@@ -156,6 +156,7 @@ ENV
 cat >"$TEMP_DIR/systemctl" <<SYSTEMCTL
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >>"$TEMP_DIR/systemctl.log"
+[ "\$2" != is-active ] || echo inactive
 SYSTEMCTL
 chmod +x "$TEMP_DIR/systemctl"
 When run env HOME="$TEMP_DIR" bash -c "bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' '$TEMP_DIR/systemctl' && grep -q 'restart t3code.service' '$TEMP_DIR/systemctl.log'"
@@ -169,9 +170,10 @@ ENV
 cat >"$TEMP_DIR/systemctl" <<SYSTEMCTL
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >>"$TEMP_DIR/systemctl.log"
+[ "\$2" != is-active ] || echo inactive
 SYSTEMCTL
 chmod +x "$TEMP_DIR/systemctl"
-When run env HOME="$TEMP_DIR" bash -c "bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' '$TEMP_DIR/systemctl' && bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' '$TEMP_DIR/systemctl' && [ \"\$(wc -l <'$TEMP_DIR/systemctl.log')\" -eq 1 ]"
+When run env HOME="$TEMP_DIR" bash -c "bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' '$TEMP_DIR/systemctl' && bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' '$TEMP_DIR/systemctl' && [ \"\$(grep -c 'restart t3code.service' '$TEMP_DIR/systemctl.log')\" -eq 1 ]"
 The status should be success
 End
 
@@ -186,12 +188,13 @@ ENV
 cat >"$TEMP_DIR/systemctl" <<SYSTEMCTL
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >>"$TEMP_DIR/systemctl.log"
+[ "\$2" != is-active ] || echo inactive
 SYSTEMCTL
 chmod +x "$TEMP_DIR/systemctl"
 GROK_PATH='/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-grok.sh'
 RENDER="bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' '$TEMP_DIR/systemctl' '$GROK_PATH' 'https://cliproxy.example'"
 SHAPE="jq 'del(.providers) | (.providerInstances[].environment[]? | select(.sensitive != true)) |= (. + {sensitive: false}) | (.providerInstances[].environment[]? | select(.sensitive == true)) |= (. + {value: \"\", valueRedacted: true}) | (.providerInstances[].config? | select(type == \"object\" and has(\"apiKey\"))) |= (.apiKey = \"#\")'"
-When run env -u CLIPROXY_API_KEY HOME="$TEMP_DIR" bash -c "$RENDER && $SHAPE '$STATE_DIR/settings.json' >'$STATE_DIR/shaped.json' && mv '$STATE_DIR/shaped.json' '$STATE_DIR/settings.json' && before=\$(stat -c %y '$STATE_DIR/settings.json') && $RENDER && [ \"\$before\" = \"\$(stat -c %y '$STATE_DIR/settings.json')\" ] && [ \"\$(wc -l <'$TEMP_DIR/systemctl.log')\" -eq 1 ]"
+When run env -u CLIPROXY_API_KEY HOME="$TEMP_DIR" bash -c "$RENDER && $SHAPE '$STATE_DIR/settings.json' >'$STATE_DIR/shaped.json' && mv '$STATE_DIR/shaped.json' '$STATE_DIR/settings.json' && before=\$(stat -c %y '$STATE_DIR/settings.json') && $RENDER && [ \"\$before\" = \"\$(stat -c %y '$STATE_DIR/settings.json')\" ] && [ \"\$(grep -c 'restart t3code.service' '$TEMP_DIR/systemctl.log')\" -eq 1 ]"
 The status should be success
 End
 
@@ -202,12 +205,13 @@ ENV
 cat >"$TEMP_DIR/systemctl" <<SYSTEMCTL
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >>"$TEMP_DIR/systemctl.log"
+[ "\$2" != is-active ] || echo inactive
 SYSTEMCTL
 chmod +x "$TEMP_DIR/systemctl"
 GROK_PATH='/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-grok.sh'
 RENDER_FIRST="bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' '$TEMP_DIR/systemctl' '$GROK_PATH' 'https://old.example'"
 RENDER_SECOND="bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' '$TEMP_DIR/systemctl' '$GROK_PATH' 'https://new.example'"
-When run env -u CLIPROXY_API_KEY HOME="$TEMP_DIR" bash -c "$RENDER_FIRST && $RENDER_SECOND && jq -e '[.providerInstances[\"claude-cliproxy\"].environment[] | select(.name == \"ANTHROPIC_BASE_URL\") | .value] | first == \"https://new.example\"' '$STATE_DIR/settings.json' >/dev/null && [ \"\$(wc -l <'$TEMP_DIR/systemctl.log')\" -eq 2 ]"
+When run env -u CLIPROXY_API_KEY HOME="$TEMP_DIR" bash -c "$RENDER_FIRST && $RENDER_SECOND && jq -e '[.providerInstances[\"claude-cliproxy\"].environment[] | select(.name == \"ANTHROPIC_BASE_URL\") | .value] | first == \"https://new.example\"' '$STATE_DIR/settings.json' >/dev/null && [ \"\$(grep -c 'restart t3code.service' '$TEMP_DIR/systemctl.log')\" -eq 2 ]"
 The status should be success
 End
 
@@ -220,11 +224,12 @@ ENV
 cat >"$TEMP_DIR/systemctl" <<SYSTEMCTL
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >>"$TEMP_DIR/systemctl.log"
+[ "\$2" != is-active ] || echo inactive
 SYSTEMCTL
 chmod +x "$TEMP_DIR/systemctl"
 RENDER_OLD="bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' '$TEMP_DIR/systemctl' '/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-grok.sh'"
 RENDER_NEW="bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' '$TEMP_DIR/systemctl' '/nix/store/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-grok.sh'"
-When run env -u CLIPROXY_API_KEY HOME="$TEMP_DIR" bash -c "$RENDER_OLD && $RENDER_NEW && jq -e '.providerInstances.grok.config.binaryPath == \"/nix/store/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-grok.sh\"' '$STATE_DIR/settings.json' >/dev/null && [ \"\$(wc -l <'$TEMP_DIR/systemctl.log')\" -eq 2 ]"
+When run env -u CLIPROXY_API_KEY HOME="$TEMP_DIR" bash -c "$RENDER_OLD && $RENDER_NEW && jq -e '.providerInstances.grok.config.binaryPath == \"/nix/store/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-grok.sh\"' '$STATE_DIR/settings.json' >/dev/null && [ \"\$(grep -c 'restart t3code.service' '$TEMP_DIR/systemctl.log')\" -eq 2 ]"
 The status should be success
 End
 
@@ -237,11 +242,12 @@ ENV
 cat >"$TEMP_DIR/systemctl" <<SYSTEMCTL
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >>"$TEMP_DIR/systemctl.log"
+[ "\$2" != is-active ] || echo inactive
 SYSTEMCTL
 chmod +x "$TEMP_DIR/systemctl"
 RENDER="bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' '$TEMP_DIR/systemctl'"
 SHAPE="jq '(.providerInstances[].environment[]? | select(.sensitive == true)) |= (. + {value: \"\", valueRedacted: true}) | (.providerInstances[].config? | select(type == \"object\" and has(\"apiKey\"))) |= (.apiKey = \"#\")'"
-When run env -u CLIPROXY_API_KEY HOME="$TEMP_DIR" bash -c "$RENDER && $SHAPE '$STATE_DIR/settings.json' >'$STATE_DIR/shaped.json' && mv '$STATE_DIR/shaped.json' '$STATE_DIR/settings.json' && printf 'CLIPROXY_API_KEY=test_rotated_key\\n' >'$TEMP_DIR/.env' && $RENDER && jq -e '.providerInstances[\"antigravity-cliproxy\"].config.apiKey == \"test_rotated_key\"' '$STATE_DIR/settings.json' >/dev/null && [ \"\$(wc -l <'$TEMP_DIR/systemctl.log')\" -eq 2 ]"
+When run env -u CLIPROXY_API_KEY HOME="$TEMP_DIR" bash -c "$RENDER && $SHAPE '$STATE_DIR/settings.json' >'$STATE_DIR/shaped.json' && mv '$STATE_DIR/shaped.json' '$STATE_DIR/settings.json' && printf 'CLIPROXY_API_KEY=test_rotated_key\\n' >'$TEMP_DIR/.env' && $RENDER && jq -e '.providerInstances[\"antigravity-cliproxy\"].config.apiKey == \"test_rotated_key\"' '$STATE_DIR/settings.json' >/dev/null && [ \"\$(grep -c 'restart t3code.service' '$TEMP_DIR/systemctl.log')\" -eq 2 ]"
 The status should be success
 End
 
@@ -372,6 +378,158 @@ cat >"$STATE_DIR/client-settings.json" <<'JSON'
 JSON
 When run env HOME="$TEMP_DIR" bash -c "jq 'del(.loadBalancingEnabled)' '$MANAGED_CLIENT' >'$TEMP_DIR/managed-without-toggle.json' && bash '$CLIENT_SCRIPT' '$TEMP_DIR/managed-without-toggle.json' \"\$(command -v jq)\" '$STATE_DIR' && jq -e '.loadBalancingEnabled == false' '$STATE_DIR/client-settings.json' >/dev/null"
 The status should be success
+End
+End
+
+Describe 'config/t3code/activate-settings.sh and a running T3'
+SETTINGS_SCRIPT="$PWD/config/t3code/activate-settings.sh"
+MANAGED_SERVER="$PWD/config/t3code/server-settings.json"
+
+# Starts from a finished activation, so each test changes one thing.
+setup() {
+  TEMP_DIR=$(mktemp -d)
+  STATE_DIR="$TEMP_DIR/userdata"
+  CLAUDE_STORE="$STATE_DIR/secrets/provider-env-Y2xhdWRlLWNsaXByb3h5-QU5USFJPUElDX0FVVEhfVE9LRU4.bin"
+  mkdir -p "$STATE_DIR"
+  printf '%s\n' '#!/usr/bin/env bash' \
+    'printf "%s\n" "$*" >>"${0%/*}/systemctl.log"' \
+    '[ "$2" != is-active ] || cat "${0%/*}/t3-state"' >"$TEMP_DIR/systemctl"
+  chmod +x "$TEMP_DIR/systemctl"
+  use_key first-dummy
+  activate https://old.example ''
+  t3_is active
+  before="$(snapshot)"
+}
+
+cleanup() {
+  rm -rf "$TEMP_DIR"
+}
+
+use_key() { printf 'CLIPROXY_API_KEY=%s\n' "$1" >"$TEMP_DIR/shared-values"; }
+t3_is() { printf '%s' "$1" >"$TEMP_DIR/t3-state"; }
+
+activate() {
+  env -u CLIPROXY_API_KEY -u CLIPROXY_BASE_URL HOME="$TEMP_DIR" bash "$SETTINGS_SCRIPT" \
+    "$MANAGED_SERVER" "$(command -v jq)" "$TEMP_DIR/shared-values" "$STATE_DIR" \
+    "${2-$TEMP_DIR/systemctl}" grok "$1"
+}
+
+snapshot() {
+  find "$STATE_DIR" "$TEMP_DIR/.codex-t3" -type f -printf '%p %T@ ' -exec sha256sum {} \; | sort
+}
+
+untouched() { [ "$before" = "$(snapshot)" ]; }
+restarted() { grep -q 'restart t3code.service' "$TEMP_DIR/systemctl.log" 2>/dev/null; }
+base_url() {
+  jq -r '.providerInstances["claude-cliproxy"].environment[] | select(.name == "ANTHROPIC_BASE_URL").value' "$STATE_DIR/settings.json"
+}
+
+Before 'setup'
+After 'cleanup'
+
+It 'names a changed field without writing it'
+When call activate https://new.example
+The status should be success
+The output should include 'providerInstances.claude-cliproxy.environment.ANTHROPIC_BASE_URL.value'
+The output should not include 'new.example'
+The output should not include 'old.example'
+Assert untouched
+Assert [ "$(restarted && echo yes)" = "" ]
+End
+
+It 'names a changed key without writing it'
+use_key second-dummy
+When call activate https://old.example
+The status should be success
+The output should include 'claude-cliproxy.ANTHROPIC_AUTH_TOKEN'
+The output should include 'codex-cliproxy.CLIPROXY_API_KEY'
+The output should include '.codex-t3/cliproxy/auth.json'
+The output should not include 'dummy'
+Assert untouched
+Assert [ "$(restarted && echo yes)" = "" ]
+End
+
+It 'names a stored placeholder without removing it'
+printf '%s' '__CLIPROXY_API_KEY__' >"$CLAUDE_STORE"
+before="$(snapshot)"
+When call activate https://old.example
+The status should be success
+The output should include 'claude-cliproxy.ANTHROPIC_AUTH_TOKEN'
+The output should not include 'dummy'
+Assert untouched
+Assert [ "$(restarted && echo yes)" = "" ]
+End
+
+It 'says nothing when nothing differs'
+When call activate https://old.example
+The status should be success
+The output should equal ''
+Assert untouched
+Assert [ "$(restarted && echo yes)" = "" ]
+End
+
+It 'names a setting whose list only changed order'
+jq '.favorites |= reverse' "$STATE_DIR/settings.json" >"$TEMP_DIR/reordered.json"
+cp -f "$TEMP_DIR/reordered.json" "$STATE_DIR/settings.json"
+before="$(snapshot)"
+When call activate https://old.example
+The status should be success
+The output should end with ': favorites'
+Assert untouched
+End
+
+It 'holds a change when the user manager does not answer'
+printf '%s\n' '#!/usr/bin/env bash' 'echo "Failed to connect to bus" >&2' 'exit 1' >"$TEMP_DIR/systemctl"
+When call activate https://new.example
+The status should be success
+The output should include 'ANTHROPIC_BASE_URL'
+The stderr should include 'Failed to connect to bus'
+Assert untouched
+End
+
+Describe 'in a state other than active'
+Parameters
+activating
+deactivating
+reloading
+End
+
+It "holds a change while the unit state is '$1'"
+t3_is "$1"
+When call activate https://new.example
+The status should be success
+The output should include 'ANTHROPIC_BASE_URL'
+Assert untouched
+Assert [ "$(restarted && echo yes)" = "" ]
+End
+End
+
+Describe 'once it has stopped'
+Parameters
+inactive
+failed
+unknown
+End
+
+It "applies a changed field and key when the unit is '$1'"
+t3_is "$1"
+use_key second-dummy
+When call activate https://new.example
+The status should be success
+The output should equal ''
+The result of function base_url should equal 'https://new.example'
+The contents of file "$CLAUDE_STORE" should equal 'second-dummy'
+Assert restarted
+End
+End
+
+It 'applies a changed field and key without a systemctl path'
+use_key second-dummy
+When call activate https://new.example ''
+The status should be success
+The output should equal ''
+The result of function base_url should equal 'https://new.example'
+The contents of file "$CLAUDE_STORE" should equal 'second-dummy'
 End
 End
 
