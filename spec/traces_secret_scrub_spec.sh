@@ -1105,6 +1105,29 @@ The status should be success
 The contents of file "$PERL_LOG" should not include "$TARGET"
 End
 
+It 'does not hand files that hold only its own markers to the scrubber'
+MOCK_BIN="$TEMP_HOME/mock-bin"
+PERL_LOG="$TEMP_HOME/perl.log"
+REAL_PERL="$(command -v perl)"
+TARGET="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-25_markers.jsonl"
+BROKEN_MARKER="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-25_broken-marker.jsonl"
+mkdir -p "$MOCK_BIN"
+: >"$PERL_LOG"
+printf '%s://user:%s@db.example/x\n' 'postgres' '[REDACTED:db-password]' >"$TARGET"
+printf 'https://x.example/?token=%s&page=2\n' '[REDACTED:query-secret]' >>"$TARGET"
+printf '%s://user:%s@db.example/x\n' 'postgres' '[REDACTED:db-password]Zq7abcdefgh' >"$BROKEN_MARKER"
+cat >"$MOCK_BIN/perl" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\${!#}" >>"$PERL_LOG"
+exec "$REAL_PERL" "\$@"
+EOF
+chmod +x "$MOCK_BIN/perl"
+When run env HOME="$TEMP_HOME" PATH="$MOCK_BIN:$PATH" bash "$SCRUB_SCRIPT" --all
+The status should be success
+The contents of file "$PERL_LOG" should not include "$TARGET"
+The contents of file "$BROKEN_MARKER" should not include 'Zq7abcdefgh'
+End
+
 It 'refuses to run when a redaction rule cannot be turned into a file filter'
 BROKEN="$TEMP_HOME/broken-scrub.sh"
 sed "s/^SCRUB_PROGRAM='\$/&\\
