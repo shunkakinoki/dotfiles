@@ -154,11 +154,22 @@ SURPLUS_API_KEY="..."
 # deduplicated across every Surplus route so every pool uses full account RPM)
 # SURPLUS_BULK_API_KEYS="first-bulk-key,second-bulk-key"
 # SURPLUS_BULK_API_KEY="..."
+# Optional dedicated Surplus keys for /min98/v1 and /min97/v1 step-down tiers
+# (fall back to the primary bulk pool when unset so each discount tier can carry
+# its own daily cap without exhausting /min99/v1)
+# SURPLUS_BULK_MIN98_API_KEYS="first-key,second-key"
+# SURPLUS_BULK_MIN98_API_KEY="..."
+# SURPLUS_BULK_MIN97_API_KEYS="first-key,second-key"
+# SURPLUS_BULK_MIN97_API_KEY="..."
 # Optional dedicated Surplus untrusted key(s) for surplus-bulk-untrusted* tiers
 # (trusted_only: false; omitted cleanly when unset; never unioned into trusted pools)
 # Supports CSV pools (SURPLUS_UNTRUSTED_API_KEYS) and suffixed accounts (SURPLUS_UNTRUSTED_API_KEY_*).
 # SURPLUS_UNTRUSTED_API_KEYS="first-untrusted-key,second-untrusted-key"
 # SURPLUS_UNTRUSTED_API_KEY="..."
+# Optional dedicated key(s) for surplus-bulk-untrusted-min98 (falls back to
+# SURPLUS_UNTRUSTED_API_KEY* when unset; omitted when both are unset)
+# SURPLUS_UNTRUSTED_MIN98_API_KEYS="first-untrusted-min98-key,second-untrusted-min98-key"
+# SURPLUS_UNTRUSTED_MIN98_API_KEY="..."
 # SURPLUS_DEEPSEEK_API_KEYS="first-deepseek-key,second-deepseek-key"
 # SURPLUS_DEEPSEEK_API_KEY="..."
 COMMANDCODE_API_KEY="..."
@@ -167,9 +178,14 @@ NVIDIA_API_KEY="..."
 ```
 
 Surplus pools isolate dedicated bulk/DeepSeek keys from the general key when
-dedicated pools are configured: `surplus-bulk*` uses `SURPLUS_BULK_API_KEY*`,
+dedicated pools are configured: `surplus-bulk*` uses `SURPLUS_BULK_API_KEY*`
+(with optional per-tier overrides `SURPLUS_BULK_MIN98_API_KEY*` for
+`surplus-bulk-min98` and `SURPLUS_BULK_MIN97_API_KEY*` for `surplus-bulk-min97`,
+falling back to the primary bulk pool when unset),
 `surplus-bulk-untrusted*` uses only dedicated `SURPLUS_UNTRUSTED_API_KEY*`
-(omitted cleanly when unset and never unioned into trusted pools),
+(with optional `SURPLUS_UNTRUSTED_MIN98_API_KEY*` override for
+`surplus-bulk-untrusted-min98`, falling back to `SURPLUS_UNTRUSTED_API_KEY*`
+when unset; omitted cleanly when unset and never unioned into trusted pools),
 `surplus-deepseek*` uses `SURPLUS_DEEPSEEK_API_KEY*` followed by
 `SURPLUS_BULK_API_KEY*` (falling back to `SURPLUS_API_KEY*` only when neither
 dedicated pool is set, so a daily-capped `SURPLUS_API_KEY` stays isolated to

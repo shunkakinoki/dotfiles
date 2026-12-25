@@ -848,31 +848,50 @@ if [ -f "$TEMPLATE" ]; then
     echo "ERROR: SURPLUS_BULK_PRIMARY_MAX_KEYS must be a positive integer between 1 and 999, got: ${surplus_bulk_primary_max_keys}" >&2
     exit 1
   fi
-  surplus_bulk_primary_prefixes=""
-  surplus_bulk_primary_source=""
-  for _surplus_prefix in SURPLUS_BULK_PRIMARY_API_KEY SURPLUS_BULK_API_KEY SURPLUS_API_KEY; do
-    _surplus_plural="${_surplus_prefix}S"
-    _surplus_plural_val="${!_surplus_plural:-}"
-    _surplus_single_val="${!_surplus_prefix:-}"
-    if [ -n "${_surplus_plural_val//[[:space:],]/}" ]; then
-      surplus_bulk_primary_prefixes="$_surplus_prefix"
-      surplus_bulk_primary_source="$_surplus_plural_val"
-      break
-    elif [ -n "${_surplus_single_val//[[:space:],]/}" ]; then
-      surplus_bulk_primary_prefixes="$_surplus_prefix"
-      surplus_bulk_primary_source="$_surplus_single_val"
-      break
-    fi
-    while IFS= read -r _surplus_var; do
-      [ -n "$_surplus_var" ] || continue
-      _surplus_val="${!_surplus_var:-}"
-      if [ -n "${_surplus_val//[[:space:],]/}" ]; then
-        surplus_bulk_primary_prefixes="$_surplus_prefix"
-        break 2
+  resolve_surplus_tier_pool() {
+    local _prefix _plural _plural_val _single_val _var _val
+    _resolved_surplus_prefix=""
+    _resolved_surplus_source=""
+    for _prefix in "$@"; do
+      _plural="${_prefix}S"
+      _plural_val="${!_plural:-}"
+      _single_val="${!_prefix:-}"
+      if [ -n "${_plural_val//[[:space:],]/}" ]; then
+        _resolved_surplus_prefix="$_prefix"
+        _resolved_surplus_source="$_plural_val"
+        return 0
+      elif [ -n "${_single_val//[[:space:],]/}" ]; then
+        _resolved_surplus_prefix="$_prefix"
+        _resolved_surplus_source="$_single_val"
+        return 0
       fi
-    done < <(compgen -v "${_surplus_prefix}_" || true)
-  done
-  unset _surplus_prefix _surplus_plural _surplus_plural_val _surplus_single_val _surplus_var _surplus_val
+      while IFS= read -r _var; do
+        [ -n "$_var" ] || continue
+        _val="${!_var:-}"
+        if [ -n "${_val//[[:space:],]/}" ]; then
+          _resolved_surplus_prefix="$_prefix"
+          return 0
+        fi
+      done < <(compgen -v "${_prefix}_" || true)
+    done
+  }
+
+  resolve_surplus_tier_pool SURPLUS_BULK_PRIMARY_API_KEY SURPLUS_BULK_API_KEY SURPLUS_API_KEY
+  surplus_bulk_primary_prefixes="$_resolved_surplus_prefix"
+  surplus_bulk_primary_source="$_resolved_surplus_source"
+
+  resolve_surplus_tier_pool SURPLUS_BULK_MIN98_API_KEY SURPLUS_BULK_PRIMARY_API_KEY SURPLUS_BULK_API_KEY SURPLUS_API_KEY
+  surplus_bulk_min98_prefixes="$_resolved_surplus_prefix"
+  surplus_bulk_min98_source="$_resolved_surplus_source"
+
+  resolve_surplus_tier_pool SURPLUS_BULK_MIN97_API_KEY SURPLUS_BULK_PRIMARY_API_KEY SURPLUS_BULK_API_KEY SURPLUS_API_KEY
+  surplus_bulk_min97_prefixes="$_resolved_surplus_prefix"
+  surplus_bulk_min97_source="$_resolved_surplus_source"
+
+  resolve_surplus_tier_pool SURPLUS_UNTRUSTED_MIN98_API_KEY SURPLUS_UNTRUSTED_API_KEY
+  surplus_untrusted_min98_prefixes="$_resolved_surplus_prefix"
+  surplus_untrusted_min98_source="$_resolved_surplus_source"
+  unset _resolved_surplus_prefix _resolved_surplus_source
 
   old_umask="$(umask)"
   umask 077
@@ -885,8 +904,11 @@ if [ -f "$TEMPLATE" ]; then
     render_api_key_entries __SURPLUS_API_KEY_ENTRIES__ "${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}" "" "SURPLUS_API_KEY:SURPLUS_BULK_API_KEY:SURPLUS_DEEPSEEK_API_KEY" |
     render_api_key_entries __SURPLUS_BULK_API_KEY_ENTRIES__ "${SURPLUS_BULK_API_KEYS:-${SURPLUS_BULK_API_KEY:-${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}}}" "" "SURPLUS_BULK_API_KEY" |
     render_api_key_entries __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__ "$surplus_bulk_primary_source" "" "$surplus_bulk_primary_prefixes" "" "$surplus_bulk_primary_max_keys" |
+    render_api_key_entries __SURPLUS_BULK_MIN98_API_KEY_ENTRIES__ "$surplus_bulk_min98_source" "" "$surplus_bulk_min98_prefixes" "" "$surplus_bulk_primary_max_keys" |
+    render_api_key_entries __SURPLUS_BULK_MIN97_API_KEY_ENTRIES__ "$surplus_bulk_min97_source" "" "$surplus_bulk_min97_prefixes" "" "$surplus_bulk_primary_max_keys" |
     render_api_key_entries __SURPLUS_DEEPSEEK_API_KEY_ENTRIES__ "${SURPLUS_DEEPSEEK_API_KEYS:-${SURPLUS_DEEPSEEK_API_KEY:-${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}}}" "" "SURPLUS_DEEPSEEK_API_KEY:SURPLUS_BULK_API_KEY" |
     render_api_key_entries __SURPLUS_UNTRUSTED_API_KEY_ENTRIES__ "${SURPLUS_UNTRUSTED_API_KEYS:-${SURPLUS_UNTRUSTED_API_KEY:-}}" "" "SURPLUS_UNTRUSTED_API_KEY" "omit-provider" |
+    render_api_key_entries __SURPLUS_UNTRUSTED_MIN98_API_KEY_ENTRIES__ "$surplus_untrusted_min98_source" "" "$surplus_untrusted_min98_prefixes" "omit-provider" |
     render_api_key_entries __BOUNDLESS_API_KEY_ENTRIES__ "${BOUNDLESS_API_KEYS:-${BOUNDLESS_API_KEY:-}}" "" "BOUNDLESS_API_KEY" "omit-provider" |
     render_secret_placeholders |
     render_bind_settings |
