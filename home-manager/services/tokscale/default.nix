@@ -121,8 +121,8 @@ in
       MemoryHigh = "8G";
       MemoryMax = "12G";
       # Longer than the sum of the per-step timeouts in the scripts, so it only
-      # ends a run that outlived them, and before the next slot.
-      TimeoutStartSec = "2h";
+      # ends a run that outlived them, and before the next three-hour slot.
+      TimeoutStartSec = 10500;
     };
   };
 

@@ -4,9 +4,7 @@ Home Manager runs `submit.sh` every three hours on Linux and macOS, and every si
 hours on Kyber. The installation of Tokscale remains unchanged.
 
 Every submit scans the full local history; Tokscale has no incremental submit.
-It saves its cache only after the scan, so a run that is stopped early uploads
-nothing and leaves the next run the same work. Totals are therefore as old as
-the last successful run. Keep the interval well under 24 hours:
+Totals are as old as the last successful run. Keep the interval well under 24 hours:
 `opencode-history-archive` prunes per-pass OpenCode databases after 24 idle
 hours, and usage in a database pruned before a successful submit is not
 counted.
@@ -22,7 +20,9 @@ On Linux the unit limits what a scan can take from the host:
   controller delegated to the user manager and a disk scheduler that honours
   cgroup weights, such as BFQ; otherwise it has no effect.
 - `MemoryHigh=8G` and `MemoryMax=12G` bound memory, including page cache.
-- `TimeoutStartSec=2h` ends a stuck run before the next slot.
+- `TimeoutStartSec=10500` (2 h 55 min) ends a stuck run before the next slot. It
+  must stay above the sum of the scripts' step limits: 2 h 20 min, or 2 h 50 min
+  on Beskar, which also submits VM Pool sessions.
 
 Tokscale caches parsed sessions only when they contain usage. Session files
 without any recorded usage are read in full on every run.

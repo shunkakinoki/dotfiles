@@ -34,6 +34,18 @@ let
   allPublicKeys = fleetPublicKeys ++ ciWorkerPublicKeys;
   allPeerKeysOf = host: builtins.filter (key: key != publicKeys.${host}) allPublicKeys;
 
+  # Sums every `timeout <seconds>` in the scripts the Tokscale unit can run.
+  tokscaleStepLimit = lib.foldl' (total: match: total + lib.toInt (builtins.head match)) 0 (
+    lib.concatMap
+      (script: lib.filter builtins.isList (builtins.split "timeout ([0-9]+) " (builtins.readFile script)))
+      [
+        ../home-manager/services/tokscale/submit.sh
+        ../home-manager/services/tokscale/submit-vm-pool.sh
+      ]
+  );
+  tokscaleOutlivesSteps =
+    cfg: cfg.systemd.user.services.tokscale.Service.TimeoutStartSec > tokscaleStepLimit;
+
   hasNoHardIoCaps =
     unit:
     !(lib.any (name: unit ? ${name}) [
@@ -809,6 +821,7 @@ let
         assert !(cfg.systemd.user.services ? roborev);
         assert cfg.systemd.user.services.dotfiles-updater.Service.CPUWeight == 20;
         assert cfg.systemd.user.services.tokscale.Service.CPUWeight == 10;
+        assert tokscaleOutlivesSteps cfg;
         assert cfg.systemd.user.timers.tokscale.Timer.OnCalendar == "*-*-* 0/3:35:00";
         assert cfg.systemd.user.timers.dotfiles-updater.Unit.X-SwitchMethod == "keep-old";
         assert cfg.systemd.user.timers.kamino-nix-gc.Unit.X-SwitchMethod == "keep-old";
@@ -1154,6 +1167,7 @@ let
         assert !cfg.programs.atuin.settings.threads.capture;
         assert cfg.systemd.user.timers.atuin-push.Timer.OnCalendar == "*:0/3";
         assert cfg.systemd.user.timers.tokscale.Timer.OnCalendar == "*-*-* 0/6:35:00";
+        assert tokscaleOutlivesSteps cfg;
         assert cfg.systemd.user.timers ? atuin-prune-foreign;
         assert activationPosition "linkGeneration" < activationPosition "authorizeFleetSsh";
         assert lib.hasInfix "/bin/ssh-keygen" cfg.home.activation.authorizeFleetSsh.data;

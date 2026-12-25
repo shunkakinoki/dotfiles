@@ -417,7 +417,7 @@ linux_service_limits() {
 
 It 'limits the reads, memory and run time of the Linux service'
 When call linux_service_limits
-The output should equal '{"IOWeight":10,"MemoryHigh":"8G","MemoryMax":"12G","TimeoutStartSec":"2h","fourThreads":true}'
+The output should equal '{"IOWeight":10,"MemoryHigh":"8G","MemoryMax":"12G","TimeoutStartSec":10500,"fourThreads":true}'
 End
 
 It 'gives the Linux service its managed runtime environment'
