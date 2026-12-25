@@ -48,6 +48,31 @@ The status should equal 42
 The stderr should include 'outside the managed launcher'
 End
 
+It 'blocks a service start while an unmanaged server is live'
+printf '0::/user.slice/session-123.scope\n' >"$T3_PROC_ROOT/$$/cgroup"
+When run node "$SCRIPT" --can-start
+The status should equal 42
+The stderr should include 'outside the managed launcher'
+End
+
+It 'allows a service start without waiting when no server is live'
+rm -f "$T3CODE_HOME/userdata/server-runtime.json"
+export T3_SERVICE_READY_TIMEOUT_MS=300000
+When run timeout 10 node "$SCRIPT" --can-start
+The status should be success
+End
+
+It 'allows a service start over a stale server PID'
+printf '{"pid":2147483646}\n' >"$T3CODE_HOME/userdata/server-runtime.json"
+When run node "$SCRIPT" --can-start
+The status should be success
+End
+
+It 'checks for an unmanaged owner before launching the service'
+When run grep -qF 'ExecCondition=${pkgs.nodejs}/bin/node ${./check-service.cjs} --can-start' "$NIX_MODULE"
+The status should be success
+End
+
 It 'rejects a service process without the launcher IPC context'
 printf 'T3_BOOT_SERVICE_UNIT=t3code.service\0' >"$T3_PROC_ROOT/$$/environ"
 When run node "$SCRIPT"

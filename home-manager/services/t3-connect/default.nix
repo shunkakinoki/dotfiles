@@ -212,6 +212,10 @@ in
       TimeoutStartSec=330
       ExecStart=
       ExecStart=${launcher}
+      # Starting beside an unmanaged owner can only fail, and Restart=always
+      # would repeat it until the start limit. A condition skips the start and
+      # leaves the unit inactive; t3-connect still reports the conflict.
+      ExecCondition=${pkgs.nodejs}/bin/node ${./check-service.cjs} --can-start
       # A live launcher with an unmanaged owner is not a healthy service.
       ExecStartPost=${pkgs.nodejs}/bin/node ${./check-service.cjs}
       # A managed launcher otherwise binds 0.0.0.0. The desktop SSH launcher
