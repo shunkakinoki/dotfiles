@@ -7,6 +7,15 @@ systemctl="${T3_SYSTEMCTL:-systemctl}"
 # Once garbage collected, systemd kills every start with 203/EXEC. The
 # native-runtime drop-in already runs the same ownership check.
 rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/t3code.service.d/ownership-readiness.conf"
+# An image build runs without systemd, so there is no user bus to reach and no
+# service to reconcile. A booted host never matches: a missing bus there is a
+# real failure that the reload below must report.
+systemd_run="${T3_SYSTEMD_RUN_DIR:-/run/systemd}"
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -z "${XDG_RUNTIME_DIR:-}" ] &&
+  { [ ! -d "$systemd_run/system" ] || [ ! -S "$systemd_run/private" ]; }; then
+  echo "Skipping T3 service setup: systemd is not running and there is no user bus." >&2
+  exit 0
+fi
 "$systemctl" --user daemon-reload
 if ! "$systemctl" --user cat t3code.service >/dev/null 2>&1; then
   "${T3_SERVICE_CLI:?}" service install

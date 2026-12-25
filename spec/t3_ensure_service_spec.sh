@@ -12,6 +12,7 @@ setup() {
 #!/usr/bin/env bash
 printf 'systemctl %s\n' "$*" >>"$MOCK_LOG"
 case "${2:-}" in
+daemon-reload) exit "${RELOAD_EXIT:-0}" ;;
 cat) [ "${MISSING_UNIT:-0}" = 0 ] ;;
 is-failed) [ "${FAILED_UNIT:-0}" = 1 ] ;;
 enable) exit "${START_EXIT:-0}" ;;
@@ -20,7 +21,15 @@ MOCK
 }
 cleanup() {
   mock_bin_cleanup
-  unset T3_SYSTEMCTL T3_SERVICE_CLI T3_CHECK_SERVICE MISSING_UNIT FAILED_UNIT START_EXIT
+  unset T3_SYSTEMCTL T3_SERVICE_CLI T3_CHECK_SERVICE MISSING_UNIT FAILED_UNIT START_EXIT RELOAD_EXIT
+}
+# Fakes a booted systemd: its runtime directory plus the manager's socket.
+fake_booted_systemd() {
+  mkdir -p "$MOCK_BIN/run/system"
+  python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$MOCK_BIN/run/private"
+}
+ensure_without_bus() {
+  env -u DBUS_SESSION_BUS_ADDRESS -u XDG_RUNTIME_DIR T3_SYSTEMD_RUN_DIR="$MOCK_BIN/run" bash "$SCRIPT"
 }
 Before 'setup'
 After 'cleanup'
@@ -83,5 +92,32 @@ It 'propagates other readiness failures'
 printf '#!/usr/bin/env bash\nexit 41\n' >"$MOCK_BIN/node"
 When run bash "$SCRIPT"
 The status should equal 41
+End
+
+It 'skips the service in an image build, which has no systemd and no user bus'
+export RELOAD_EXIT=1
+When call ensure_without_bus
+The status should be success
+The error should include 'Skipping T3 service setup'
+The contents of file "$MOCK_LOG" should not include 'systemctl'
+The contents of file "$MOCK_LOG" should not include 'service-cli'
+End
+
+It 'fails activation when a booted host has no user bus'
+export RELOAD_EXIT=1
+fake_booted_systemd
+When call ensure_without_bus
+The status should equal 1
+The contents of file "$MOCK_LOG" should include 'systemctl --user daemon-reload'
+The contents of file "$MOCK_LOG" should not include 'enable'
+End
+
+It 'fails activation when the reload fails with a user bus configured'
+export RELOAD_EXIT=1
+export XDG_RUNTIME_DIR="$MOCK_BIN" T3_SYSTEMD_RUN_DIR="$MOCK_BIN/run"
+When run bash "$SCRIPT"
+The status should equal 1
+The contents of file "$MOCK_LOG" should include 'systemctl --user daemon-reload'
+The contents of file "$MOCK_LOG" should not include 'enable'
 End
 End
