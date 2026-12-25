@@ -1044,7 +1044,7 @@ openai-compatibility:
       - status: 504
         match-regexr: [".*"]
         action: "continue"
-    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
+    api-key-entries: __SURPLUS_BULK_MIN98_API_KEY_ENTRIES__
     models:
       - name: "openai-gpt-oss-120b"
         alias: "surplus-bulk"
@@ -1193,7 +1193,7 @@ openai-compatibility:
       - status: 504
         match-regexr: [".*"]
         action: "continue"
-    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
+    api-key-entries: __SURPLUS_BULK_MIN97_API_KEY_ENTRIES__
     models:
       - name: "gemma-4-e2b"
         alias: "surplus-bulk"
@@ -1550,7 +1550,7 @@ openai-compatibility:
       - status: 504
         match-regexr: [".*"]
         action: "continue"
-    api-key-entries: __SURPLUS_UNTRUSTED_API_KEY_ENTRIES__
+    api-key-entries: __SURPLUS_UNTRUSTED_MIN98_API_KEY_ENTRIES__
     models:
       - name: "gpt-6-luna"
         alias: "untrusted/gpt-6-luna"

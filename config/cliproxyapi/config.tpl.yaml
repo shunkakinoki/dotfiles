@@ -1044,7 +1044,7 @@ openai-compatibility:
       - status: 504
         match-regexr: [".*"]
         action: "continue"
-    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
+    api-key-entries: __SURPLUS_BULK_MIN98_API_KEY_ENTRIES__
     models: [] # __SURPLUS_BULK_MIN98_MODELS__
   # Per-model cooled /min97 step-down strictly for approved models whose
   # agent-blended cost is <= $1.00 / 1B and 0%-cache cost is <= $1.50 / 1B at 3%
@@ -1127,7 +1127,7 @@ openai-compatibility:
       - status: 504
         match-regexr: [".*"]
         action: "continue"
-    api-key-entries: __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__
+    api-key-entries: __SURPLUS_BULK_MIN97_API_KEY_ENTRIES__
     models: [] # __SURPLUS_BULK_MIN97_MODELS__
   # Untrusted Surplus bulk pool (/min99/v1 -> /min98/v1 -> /min97/v1) using a
   # dedicated SURPLUS_UNTRUSTED_API_KEY* pool (trusted_only: false; omitted
@@ -1283,7 +1283,7 @@ openai-compatibility:
       - status: 504
         match-regexr: [".*"]
         action: "continue"
-    api-key-entries: __SURPLUS_UNTRUSTED_API_KEY_ENTRIES__
+    api-key-entries: __SURPLUS_UNTRUSTED_MIN98_API_KEY_ENTRIES__
     models: [] # __SURPLUS_BULK_UNTRUSTED_MIN98_MODELS__
   - name: "surplus-bulk-untrusted-min97"
     priority: 303
