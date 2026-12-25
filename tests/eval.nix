@@ -414,6 +414,7 @@ let
         assert lib.elem "lld" packageNames;
         assert lib.hasInfix "lld-" cargoActivation;
         assert lib.hasInfix "lld-" cargoServicePath;
+        assert lib.hasInfix (builtins.unsafeDiscardStringContext "${pkgs.nix}/bin") cargoServicePath;
         assert lib.hasInfix "lld-" updaterPath;
         assert !(cfg.systemd.user.services ? herdr-server);
         assert cfg.home.activation ? ensureT3Service;

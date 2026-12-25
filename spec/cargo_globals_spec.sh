@@ -154,4 +154,59 @@ The status should be success
 The output should equal 'ok'
 End
 End
+
+Describe 'glibc garbage collection roots'
+setup() {
+  home=$(mktemp -d "$SHELLSPEC_TMPBASE/cargo-globals.XXXXXX")
+  mkdir -p "$home/bin" "$home/dotfiles" "$home/.cargo/bin"
+  touch "$home/dotfiles/Cargo.toml" "$home/.cargo/bin/rtk" "$home/.cargo/bin/static" "$home/.cargo/bin/uncached"
+  cat >"$home/bin/timeout" <<'SH'
+#!/usr/bin/env bash
+exit 0
+SH
+  cat >"$home/bin/dasel" <<'SH'
+#!/usr/bin/env bash
+echo '{"rtk":"1.2.0"}'
+SH
+  cat >"$home/bin/cargo" <<'SH'
+#!/usr/bin/env bash
+printf 'rtk v1.2.0:\n    rtk\n'
+SH
+  cat >"$home/bin/readelf" <<'SH'
+#!/usr/bin/env bash
+name=${*: -1}
+name=${name##*/}
+echo 'Elf file type is DYN (Position-Independent Executable file)'
+[ "$name" = static ] || echo "      [Requesting program interpreter: /nix/store/hash-$name-glibc/lib/ld-linux-x86-64.so.2]"
+SH
+  cat >"$home/bin/nix-store" <<'SH'
+#!/usr/bin/env bash
+echo "$*" >>"$HOME/nix-store.log"
+[[ $* != *uncached* ]]
+SH
+  chmod +x "$home/bin/"*
+}
+BeforeEach 'setup'
+
+install_globals() {
+  env -u XDG_STATE_HOME -u CARGO_HOME HOME="$home" PATH="$home/bin:$PATH" bash "$SCRIPT"
+}
+
+It 'fetches and roots the glibc each binary starts with'
+When call install_globals
+The status should be success
+The output should include 'cargo globals check complete'
+The contents of file "$home/nix-store.log" should include "--realise /nix/store/hash-rtk-glibc --add-root $home/.local/state/cargo-globals/gcroots/rtk"
+The contents of file "$home/nix-store.log" should not include 'static'
+The path "$home/.local/state/cargo-globals/gcroots" should be directory
+End
+
+It 'reports a glibc it cannot fetch and goes on'
+When call install_globals
+The status should be success
+The output should include 'Failed to keep the glibc of uncached'
+The output should not include 'Failed to keep the glibc of rtk'
+The output should include 'cargo globals check complete'
+End
+End
 End
