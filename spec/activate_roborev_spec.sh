@@ -60,6 +60,26 @@ The directory "$wt_root/roborev-ci-dead-1" should not be exist
 The directory "$wt_root/roborev-ci-live-2" should be exist
 The directory "$wt_root/other-worktree" should be exist
 End
+
+It 'terminates an orphan roborev daemon process before execing'
+cat >"$TEMP_HOME/roborev" <<'BASH'
+#!/usr/bin/env bash
+if [ "${2:-}" = "run" ] && [ "${3:-}" = "" ]; then
+  trap 'exit 0' TERM
+  while true; do sleep 1; done
+fi
+printf '%s\n' "$CLIPROXY_API_KEY" "$*"
+BASH
+chmod +x "$TEMP_HOME/roborev"
+"$TEMP_HOME/roborev" daemon run &
+orphan_pid=$!
+sleep 0.1
+When run env -u CLIPROXY_API_KEY HOME="$TEMP_HOME" bash "$SCRIPT" "$TEMP_HOME/roborev" '127.0.0.1:7373'
+The status should be success
+The line 1 of output should equal 'test-key'
+The line 2 of output should equal 'daemon run --addr 127.0.0.1:7373'
+Assert bash -c "! kill -0 '$orphan_pid' 2>/dev/null"
+End
 End
 
 Describe 'home-manager/services/roborev/default.nix'
