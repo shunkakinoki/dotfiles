@@ -574,7 +574,8 @@ Describe 'config/t3code/grok.sh'
 WRAPPER="$PWD/config/t3code/grok.sh"
 
 # Mirrors the npm layout: the package's bin/grok launches $HOME/.grok/bin/grok,
-# and bin/postinstall.js repoints that symlink at grok-<version>.
+# and bin/postinstall.js repoints that symlink at grok-<version>, but only for a
+# global install; any other unpacks the binary into the package.
 setup() {
   TEMP_DIR=$(mktemp -d)
   PKG="$TEMP_DIR/lib/node_modules/@xai-official/grok"
@@ -584,6 +585,10 @@ setup() {
   printf '%s\n' \
     'const fs = require("fs");' \
     'const link = `${process.env.HOME}/.grok/bin/grok`;' \
+    'if (process.env.npm_config_global !== "true") {' \
+    '  fs.writeFileSync(__dirname + "/grok-native", "binary");' \
+    '  process.exit();' \
+    '}' \
     'fs.rmSync(link, { force: true });' \
     'fs.symlinkSync("grok-1.0.70", link);' \
     'console.log("repointed");' >"$PKG/bin/postinstall.js"

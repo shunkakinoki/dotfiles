@@ -15,8 +15,10 @@ if [ -f "$pkg_dir/package.json" ] && [ -f "$pkg_dir/bin/postinstall.js" ]; then
   version="$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$pkg_dir/package.json" | head -n 1)"
   if [ -n "$version" ] &&
     [ "$(readlink "${GROK_HOME:-$HOME/.grok}/bin/grok" 2>/dev/null)" != "grok-${version}" ]; then
+    # Without npm's global marker the postinstall unpacks the binary into the
+    # package instead and never repoints the link.
     # stdout carries the ACP stream and `--version`, so keep postinstall off it.
-    (cd "$pkg_dir" && node bin/postinstall.js) >&2 ||
+    (cd "$pkg_dir" && npm_config_global=true node bin/postinstall.js) >&2 ||
       echo "grok: postinstall failed for ${version}" >&2
   fi
 fi

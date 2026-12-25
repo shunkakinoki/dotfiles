@@ -3,6 +3,9 @@
 
 Describe 'npm-globals/install-npm-globals.sh'
 SCRIPT="$PWD/home-manager/modules/npm-globals/install-npm-globals.sh"
+# Run from a T3 session, the script would otherwise start the host's real install service.
+export T3_BOOT_SERVICE_UNIT='' T3_PROC_CGROUP=/dev/null
+unset SYSTEMCTL_BIN
 
 Describe 'self-hosted upgrade delegation'
 setup_delegation() {
@@ -99,7 +102,7 @@ Before 'setup'
 After 'cleanup'
 
 It 'removes unreachable packages and stale replacement trees but keeps reachable packages'
-When run bash -c "env -u T3_BOOT_SERVICE_UNIT -u T3_PROC_CGROUP -u SYSTEMCTL_BIN HOME='$TEMP_HOME' PATH='$MOCK_BIN:$REAL_BIN_DIR:$REAL_SYSTEM_BIN_DIR:$REAL_NODE_DIR:/usr/bin:/bin' bash '$SCRIPT' >/dev/null 2>&1; test ! -e '$GM/orphan' && test ! -e '$GM/.old-test' && test -e '$GM/rootcli' && test -e '$GM/rootcli/node_modules/keptdep' && test -e '$GM/@t3code/t3-linux-x64'"
+When run bash -c "env -u T3_BOOT_SERVICE_UNIT -u SYSTEMCTL_BIN T3_PROC_CGROUP=/dev/null HOME='$TEMP_HOME' PATH='$MOCK_BIN:$REAL_BIN_DIR:$REAL_SYSTEM_BIN_DIR:$REAL_NODE_DIR:/usr/bin:/bin' bash '$SCRIPT' >/dev/null 2>&1; test ! -e '$GM/orphan' && test ! -e '$GM/.old-test' && test -e '$GM/rootcli' && test -e '$GM/rootcli/node_modules/keptdep' && test -e '$GM/@t3code/t3-linux-x64'"
 The status should be success
 End
 End
@@ -628,6 +631,146 @@ The output should not include 'grok postinstall'
 End
 End
 
+Describe 'repeated runs'
+setup() {
+  TEMP_HOME=$(mktemp -d)
+  MOCK_BIN=$(mktemp -d)
+  MOCK_LOG="$TEMP_HOME/mock.log"
+  REAL_BIN_DIR="$(dirname "$(command -v jq)")"
+  REAL_NODE_DIR="$(dirname "$(command -v node)")"
+  REAL_SYSTEM_BIN_DIR="$(dirname "$(command -v mv)")"
+
+  GLOBAL="$TEMP_HOME/.bun/install/global"
+  GM="$GLOBAL/node_modules"
+  mkdir -p "$TEMP_HOME/dotfiles/patches" "$TEMP_HOME/.bun/bin" "$TEMP_HOME/.grok/bin" "$GM/tagged" "$GM/patched" "$GM/@xai-official/grok/bin"
+  cat >"$TEMP_HOME/dotfiles/package.json" <<'EOF'
+{
+  "dependencies": { "tagged": "^0.0.170-gd81f0f", "patched": "1.0.0", "@xai-official/grok": "1.0.62" },
+  "overrides": { "pino": "^9.14.0", "tar@<8.0.2": "^8.0.3" },
+  "patchedDependencies": { "patched@1.0.0": "patches/patched@1.0.0.patch" },
+  "trustedDependencies": ["tagged"]
+}
+EOF
+  printf 'patch\n' >"$TEMP_HOME/dotfiles/patches/patched@1.0.0.patch"
+  printf '{"dependencies":{"tagged":"0.0.180-g7ad30a","@xai-official/grok":"1.0.62"}}\n' >"$GLOBAL/package.json"
+  printf 'lock\n' >"$GLOBAL/bun.lock"
+  printf '{"name":"tagged","version":"0.0.180-g7ad30a"}\n' >"$GM/tagged/package.json"
+  printf '{"name":"patched","version":"1.0.0"}\n' >"$GM/patched/package.json"
+  printf '{"name":"@xai-official/grok","version":"1.0.62"}\n' >"$GM/@xai-official/grok/package.json"
+  # Like the real one: a global install owns the link, any other unpacks in place.
+  cat >"$GM/@xai-official/grok/bin/postinstall.js" <<'EOF'
+const fs = require("fs");
+if (process.env.npm_config_global === "true") {
+  fs.symlinkSync("grok-1.0.62", process.env.HOME + "/.grok/bin/grok");
+} else {
+  fs.writeFileSync(__dirname + "/grok-native", "binary");
+}
+EOF
+
+  printf '#!/usr/bin/env bash\nshift\nexec "$@"\n' >"$MOCK_BIN/timeout"
+  # shellcheck disable=SC2016
+  printf '#!/usr/bin/env bash\nprintf "{\\"version\\":\\"%%s\\"}\\n" "${GROK_LATEST:-1.0.62}"\n' >"$MOCK_BIN/curl"
+  cat >"$MOCK_BIN/bun" <<'EOF'
+#!/usr/bin/env bash
+printf 'bun %s\n' "$*" >>"$MOCK_LOG"
+case "$*" in
+install) exit "${BUN_INSTALL_STATUS:-0}" ;;
+*"package-patches.ts installed"*) [ ! -e "$HOME/patch-lost" ] ;;
+esac
+EOF
+  chmod +x "$MOCK_BIN/timeout" "$MOCK_BIN/curl" "$MOCK_BIN/bun"
+
+  run_install
+  : >"$MOCK_LOG"
+  touch -d '1 hour ago' "$TEMP_HOME/before"
+  find "$TEMP_HOME/.bun" "$TEMP_HOME/.grok" -exec touch -h -d '2 hours ago' {} +
+}
+
+run_install() {
+  env -u GROK_HOME HOME="$TEMP_HOME" MOCK_LOG="$MOCK_LOG" \
+    PATH="$MOCK_BIN:$REAL_BIN_DIR:$REAL_NODE_DIR:$REAL_SYSTEM_BIN_DIR:/usr/bin:/bin" \
+    bash "$SCRIPT" >/dev/null 2>&1
+}
+
+run_and_show_calls() {
+  run_install
+  grep -v package-patches "$MOCK_LOG"
+}
+
+cleanup() {
+  rm -rf "$TEMP_HOME" "$MOCK_BIN"
+}
+
+Before 'setup'
+After 'cleanup'
+
+It 'writes nothing when every wanted version is installed'
+run_and_show_writes() {
+  run_and_show_calls
+  find "$TEMP_HOME/.bun" "$TEMP_HOME/.grok" -newer "$TEMP_HOME/before"
+}
+When call run_and_show_writes
+The output should eq ''
+End
+
+It 'updates a package whose version tag is older than the wanted one'
+printf '{"name":"tagged","version":"0.0.160-gffffff"}\n' >"$GM/tagged/package.json"
+When call run_and_show_calls
+The output should include 'bun add --global tagged'
+End
+
+It 'installs again after the overrides changed'
+sed -i.bak 's/9\.14\.0/9.15.0/' "$TEMP_HOME/dotfiles/package.json"
+When call run_and_show_calls
+The output should include 'bun install'
+The contents of file "$GLOBAL/package.json" should include '9.15.0'
+End
+
+It 'installs again after a patch file changed'
+printf 'new patch\n' >"$TEMP_HOME/dotfiles/patches/patched@1.0.0.patch"
+When call run_and_show_calls
+The output should include 'bun install'
+The contents of file "$GLOBAL/patches/patched@1.0.0.patch" should eq 'new patch'
+End
+
+It 'installs again after another tool changed the global lockfile'
+printf 'other lock\n' >"$GLOBAL/bun.lock"
+When call run_and_show_calls
+The output should include 'bun install'
+End
+
+It 'installs again when an installed package lost its patch'
+touch "$TEMP_HOME/patch-lost"
+When call run_and_show_calls
+The output should include 'bun install'
+The status should be success
+End
+
+It 'retries an install that failed'
+printf 'other lock\n' >"$GLOBAL/bun.lock"
+retry_after_failure() {
+  BUN_INSTALL_STATUS=1 run_install
+  : >"$MOCK_LOG"
+  run_and_show_calls
+}
+When call retry_after_failure
+The output should include 'bun install'
+End
+
+It 'installs a newer Grok release'
+export GROK_LATEST=1.0.63
+When call run_and_show_calls
+The output should include 'bun add --global @xai-official/grok@latest'
+The output should not include 'bun install'
+End
+
+It 'repoints the grok home link instead of unpacking into the package'
+When call readlink "$TEMP_HOME/.grok/bin/grok"
+The output should eq 'grok-1.0.62'
+The path "$GM/@xai-official/grok/bin/grok-native" should not be exist
+End
+End
+
 Describe 'wrapper-indirection native binary self-heal (tokscale pattern)'
 setup() {
   TEMP_HOME=$(mktemp -d)
@@ -923,7 +1066,7 @@ Before 'setup_darwin_only'
 After 'cleanup_darwin_only'
 
 It 'skips xcodebuildmcp on Linux while installing cross-platform packages'
-When run bash -c "env -u T3_BOOT_SERVICE_UNIT -u T3_PROC_CGROUP -u SYSTEMCTL_BIN HOME='$TEMP_HOME' MOCK_LOG='$MOCK_LOG' MOCK_UNAME_S=Linux PATH='$MOCK_BIN:$REAL_BIN_DIR:$REAL_SYSTEM_BIN_DIR:/usr/bin:/bin' bash '$SCRIPT' && printf -- '---LOG---\n' && cat '$MOCK_LOG'"
+When run bash -c "env -u T3_BOOT_SERVICE_UNIT -u SYSTEMCTL_BIN T3_PROC_CGROUP=/dev/null HOME='$TEMP_HOME' MOCK_LOG='$MOCK_LOG' MOCK_UNAME_S=Linux PATH='$MOCK_BIN:$REAL_BIN_DIR:$REAL_SYSTEM_BIN_DIR:/usr/bin:/bin' bash '$SCRIPT' && printf -- '---LOG---\n' && cat '$MOCK_LOG'"
 The status should be success
 The output should include 'xcodebuildmcp is Darwin-only, skipping'
 The output should include 'bun add --global normalcli'
@@ -939,7 +1082,7 @@ cat >"$TEMP_HOME/.bun/install/global/package.json" <<'EOF'
 }
 EOF
 mkdir -p "$GM/xcodebuildmcp"
-When run bash -c "env -u T3_BOOT_SERVICE_UNIT -u T3_PROC_CGROUP -u SYSTEMCTL_BIN HOME='$TEMP_HOME' MOCK_LOG='$MOCK_LOG' MOCK_UNAME_S=Linux PATH='$MOCK_BIN:$REAL_BIN_DIR:$REAL_SYSTEM_BIN_DIR:/usr/bin:/bin' bash '$SCRIPT' >/dev/null 2>&1; cat '$MOCK_LOG'"
+When run bash -c "env -u T3_BOOT_SERVICE_UNIT -u SYSTEMCTL_BIN T3_PROC_CGROUP=/dev/null HOME='$TEMP_HOME' MOCK_LOG='$MOCK_LOG' MOCK_UNAME_S=Linux PATH='$MOCK_BIN:$REAL_BIN_DIR:$REAL_SYSTEM_BIN_DIR:/usr/bin:/bin' bash '$SCRIPT' >/dev/null 2>&1; cat '$MOCK_LOG'"
 The status should be success
 The output should include 'bun remove --global xcodebuildmcp'
 The output should not include 'bun add --global xcodebuildmcp'
@@ -947,7 +1090,7 @@ The path "$GM/xcodebuildmcp" should not be exist
 End
 
 It 'installs xcodebuildmcp on Darwin'
-When run bash -c "env -u T3_BOOT_SERVICE_UNIT -u T3_PROC_CGROUP -u SYSTEMCTL_BIN HOME='$TEMP_HOME' MOCK_LOG='$MOCK_LOG' MOCK_UNAME_S=Darwin PATH='$MOCK_BIN:$REAL_BIN_DIR:$REAL_SYSTEM_BIN_DIR:/usr/bin:/bin' bash '$SCRIPT' && printf -- '---LOG---\n' && cat '$MOCK_LOG'"
+When run bash -c "env -u T3_BOOT_SERVICE_UNIT -u SYSTEMCTL_BIN T3_PROC_CGROUP=/dev/null HOME='$TEMP_HOME' MOCK_LOG='$MOCK_LOG' MOCK_UNAME_S=Darwin PATH='$MOCK_BIN:$REAL_BIN_DIR:$REAL_SYSTEM_BIN_DIR:/usr/bin:/bin' bash '$SCRIPT' && printf -- '---LOG---\n' && cat '$MOCK_LOG'"
 The status should be success
 The output should include 'bun add --global xcodebuildmcp'
 The output should not include 'xcodebuildmcp is Darwin-only, skipping'
