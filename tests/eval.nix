@@ -809,6 +809,7 @@ let
         assert !(cfg.systemd.user.services ? roborev);
         assert cfg.systemd.user.services.dotfiles-updater.Service.CPUWeight == 20;
         assert cfg.systemd.user.services.tokscale.Service.CPUWeight == 10;
+        assert cfg.systemd.user.timers.tokscale.Timer.OnCalendar == "*-*-* 0/3:35:00";
         assert cfg.systemd.user.timers.dotfiles-updater.Unit.X-SwitchMethod == "keep-old";
         assert cfg.systemd.user.timers.kamino-nix-gc.Unit.X-SwitchMethod == "keep-old";
         assert activationPosition "checkKaminoIdentity" < activationPosition "writeBoundary";
@@ -1152,6 +1153,7 @@ let
         assert cfg.programs.atuin.settings.sync.mode == "upload";
         assert !cfg.programs.atuin.settings.threads.capture;
         assert cfg.systemd.user.timers.atuin-push.Timer.OnCalendar == "*:0/3";
+        assert cfg.systemd.user.timers.tokscale.Timer.OnCalendar == "*-*-* 0/6:35:00";
         assert cfg.systemd.user.timers ? atuin-prune-foreign;
         assert activationPosition "linkGeneration" < activationPosition "authorizeFleetSsh";
         assert lib.hasInfix "/bin/ssh-keygen" cfg.home.activation.authorizeFleetSsh.data;

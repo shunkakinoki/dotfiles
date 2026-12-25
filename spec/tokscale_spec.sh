@@ -403,10 +403,31 @@ The output should include 'pkgs.python3'
 The output should include './sync-cursor.py'
 End
 
+linux_timer_calendar() {
+  nix-instantiate --eval --strict --json --expr "
+    (import $CONFIG {
+      config = { };
+      inputs.host.isKyber = $1;
+      lib = {
+        mkIf = _: value: value;
+        makeBinPath = _: \"\";
+      };
+      pkgs.stdenv.hostPlatform = { isLinux = true; isDarwin = false; };
+    }).systemd.user.timers.tokscale.Timer.OnCalendar"
+}
+
 It 'runs the Linux timer on staggered three-hour wall-clock slots'
+When call linux_timer_calendar false
+The output should equal '"*-*-* 0/3:35:00"'
+End
+
+It 'runs the Kyber timer every six hours'
+When call linux_timer_calendar true
+The output should equal '"*-*-* 0/6:35:00"'
+End
+
+It 'catches up missed Linux timer slots'
 When run bash -c "cat '$CONFIG'"
-The output should include 'systemd.user.timers.tokscale'
-The output should include 'OnCalendar = "*-*-* 0/3:35:00";'
 The output should include 'Persistent = true;'
 The output should include 'Unit = "tokscale.service";'
 End

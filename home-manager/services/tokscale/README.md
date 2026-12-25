@@ -1,7 +1,15 @@
 # Tokscale scheduled uploads
 
-Home Manager runs `submit.sh` every three hours on Linux and macOS. The
-installation of Tokscale remains unchanged.
+Home Manager runs `submit.sh` every three hours on Linux and macOS, and every six
+hours on Kyber. The installation of Tokscale remains unchanged.
+
+Every submit scans the full local history; Tokscale has no incremental submit.
+It saves its cache only after the scan, so a run that is stopped early uploads
+nothing and leaves the next run the same work. Totals are therefore as old as
+the last successful run. Keep the interval well under 24 hours:
+`opencode-history-archive` prunes per-pass OpenCode databases after 24 idle
+hours, and usage in a database pruned before a successful submit is not
+counted.
 
 On Linux the unit limits what a scan can take from the host:
 

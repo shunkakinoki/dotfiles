@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Submit local usage data to Tokscale. Runs on a 3h schedule on all machines.
+# Submit local usage data to Tokscale. Schedule: see README.md.
 set -euo pipefail
 
 # Workaround for junhoyeo/tokscale#1002: the Rust binary's TLS stack cannot

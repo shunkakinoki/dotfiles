@@ -121,16 +121,19 @@ in
       MemoryHigh = "8G";
       MemoryMax = "12G";
       # Longer than the sum of the per-step timeouts in the scripts, so it only
-      # ends a run that outlived them, and before the next three-hour slot.
+      # ends a run that outlived them, and before the next slot.
       TimeoutStartSec = "2h";
     };
   };
 
   systemd.user.timers.tokscale = lib.mkIf linuxEnabled {
-    Unit.Description = "Submit local usage data to Tokscale every three hours";
+    Unit.Description = "Submit local usage data to Tokscale";
     Timer = {
       OnBootSec = "1min";
-      OnCalendar = "*-*-* 0/3:35:00";
+      # Every run rescans the full history, a heavy load on Kyber's disk. Six
+      # hours still gives several attempts to count an OpenCode per-pass
+      # database before opencode-history-archive prunes it after 24 idle hours.
+      OnCalendar = if inputs.host.isKyber then "*-*-* 0/6:35:00" else "*-*-* 0/3:35:00";
       Persistent = true;
       Unit = "tokscale.service";
     };
