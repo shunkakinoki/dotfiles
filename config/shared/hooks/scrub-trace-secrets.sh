@@ -1,39 +1,27 @@
 #!/usr/bin/env bash
 # Zero-secret in-place scrubber for agent trace files and Codex shell snapshots.
-# Fast-paths clean files via grep (no disk write when clean), refuses symlinks,
+# Fast-paths clean files via ripgrep (no disk write when clean), refuses symlinks,
 # uses mktemp with cleanup trap, verifies non-empty output before writing, and
 # writes back into the same file (mode 0600) only if it did not change while it
 # was read. Never prints secret values.
 set -euo pipefail
 
-# Broad fast-path trigger regex (POSIX ERE / Rust regex) covering all redacted
-# families. Prefers ripgrep (linear-time DFA, ~10ms on 1MB) over grep.
-SECRET_TRIGGER_REGEX='(sk-or-v1-[A-Za-z0-9]{16,}|sk-ant-(api|admin)[A-Za-z0-9_-]{20,}|sk-(proj|svcacct|live|test)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{32,}|gsk_[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{20,}|r8_[A-Za-z0-9]{20,}|pplx-[A-Za-z0-9]{20,}|xai-[A-Za-z0-9]{20,}|cf(ut|at)_[A-Za-z0-9_-]{20,}|[0-9]{8,10}:AA[A-Za-z0-9_-]{33}|dp\.(st|pt|sa|ct|audit|scim|cli)\.[A-Za-z0-9._-]{20,}|(AKIA|ASIA)[0-9A-Z]{16}|AIzaSy[A-Za-z0-9_-]{30,}|tskey-(auth|api|client|oauth)-[A-Za-z0-9_-]{16,}|pscale_(tkn|pw|oauth)_[A-Za-z0-9._-]{20,}|vcp_[A-Za-z0-9]{20,}|sbp_[A-Fa-f0-9]{30,}|npm_[A-Za-z0-9]{30,}|pypi-[A-Za-z0-9_-]{30,}|gh[pousrh]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|(sk|rk)_(live|test)_[A-Za-z0-9]{20,}|whsec_[A-Za-z0-9]{20,}|lin_api_[A-Za-z0-9]{20,}|ph[cx]_[A-Za-z0-9]{20,}|re_[A-Za-z0-9]{20,}|SG\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}|AGE-SECRET-KEY-1[A-Z0-9]{58}|(xprv|tprv|yprv|zprv)[1-9A-HJ-NP-Za-km-z]{100,112}|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.|[Bb][Ee][Aa][Rr][Ee][Rr][[:space:]]+[A-Za-z0-9._~+/-]{16,}|[Bb][Aa][Ss][Ii][Cc][[:space:]]+[A-Za-z0-9._~+/-]{16,}|x-access-token:[^/[:space:]@]{10,}@|:_auth(Token)?=[^[:space:]]{12,}|[?&]([Xx]-[Aa][Mm][Zz]-[Ss]ignature|key|token|api_key|apikey|access_token|sig|secret|auth|password)=[^&[:space:]]{16,}|([Ss][Ee][Tt]-)?[Cc][Oo][Oo][Kk][Ii][Ee]\\?"?[[:space:]]*:[[:space:]]*\\?"?[^\r\n]{12,}|(postgres|postgresql|mysql|mongodb|mongodb\+srv|redis|rediss|amqps?|clickhouse|nats|libsql)://[^/:[:space:]@]+:[^/@[:space:]]{8,}@|\[([[:space:]]*[0-9]{1,3}[[:space:]]*,){7}[[:space:]]*[0-9]{1,3}|[Mm][Nn][Ee][Mm][Oo][Nn][Ii][Cc]|[Ss][Ee][Ee][Dd][[:space:]_-]?[Pp][Hh][Rr][Aa][Ss][Ee]|[Rr][Ee][Cc][Oo][Vv][Ee][Rr][Yy][[:space:]_-]?[Pp][Hh][Rr][Aa][Ss][Ee]|(PRIVATE_KEY|SECRET_KEY|API_KEY|API_SECRET|CLIENT_SECRET|ACCESS_TOKEN|AUTH_TOKEN|BEARER_TOKEN|BOT_TOKEN|TELEGRAM_TOKEN|SIGNING_KEY|ENCRYPTION_KEY|MASTER_KEY|WALLET_SECRET|WEBHOOK_SECRET|SESSION_SECRET|PASSWORD|TOKEN|SECRET|api[_-]?key|apikey|access[_-]?token|authorization|private[_-]?key|priv[_-]?key|wallet[_-]?key|signer[_-]?key|secret[_-]?key))'
-
-# Anchors the list above missed. Each one stands for a rule in SCRUB_PROGRAM, so a
-# file holding only that kind of secret is still handed to the scrubber.
-SECRET_TRIGGER_REGEX="${SECRET_TRIGGER_REGEX}|"'(ya29\.[A-Za-z0-9._-]{30,}|GOCSPX-[A-Za-z0-9_-]{20,}|(vck|vercel)_[A-Za-z0-9_-]{20,}|sb_secret_[A-Za-z0-9_-]{20,}|sntry[su]_[A-Za-z0-9_-]{20,}|hooks\.slack\.com/services/T|discord(app)?\.com/api/webhooks/[0-9]|tskey-ephemeral-|PASSWD|CREDENTIAL|ACCESS_KEY|USER_KEY|PAT[^A-Za-z0-9_:=]{0,8}[:=])'
-
-# Rules in SCRUB_PROGRAM that ignore case need a pre-filter that ignores case
-# too. Kept apart so the list above keeps its case-sensitive anchors. The JSON
-# field names here must match the json-secret rule's list one for one.
-SECRET_TRIGGER_REGEX_CI='((api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|service[_-]?token|client[_-]?secret|webhook[_-]?secret|signing[_-]?secret|session[_-]?secret|private[_-]?key|secret[_-]?key|encryption[_-]?key|master[_-]?key|password|passwd|x-api-key|x-auth-token|x-goog-api-key|authorization)\\?"[[:space:]]*:|[?&](key|token|api_key|apikey|access_token|refresh_token|sig|signature|secret|client_secret|auth|password|x-amz-signature|x-amz-security-token|x-goog-signature)=|(backup|wallet)[[:space:]_-]?(phrase|seed)|((private|priv|wallet|signer|eth|evm|deployer|secret)[[:space:]_-]?key|wif)[^A-Za-z0-9]{0,4}[:=])'
-
 HAS_RG=0
-if command -v rg >/dev/null 2>&1; then
+if command -v rg >/dev/null 2>&1 && command -v perl >/dev/null 2>&1; then
   HAS_RG=1
 fi
 
+# Lists or tests the files that some SCRUB_PROGRAM rule could change. It reads raw
+# bytes across lines, as perl does, so NUL bytes, BOMs and newlines hide nothing.
+rg_secret_filter() {
+  rg -j 1 --no-config --no-messages --text --multiline --no-unicode --encoding none --dfa-size-limit 200M \
+    -e "$SECRET_FILTER" "$@" 2>/dev/null
+}
+
+# Without ripgrep every file goes to perl, which leaves clean ones untouched.
 has_secret_trigger() {
-  local target="$1"
-  if [ "$HAS_RG" -eq 1 ]; then
-    rg -j 1 -q --no-config --no-messages -e "$SECRET_TRIGGER_REGEX" -e "(?i:$SECRET_TRIGGER_REGEX_CI)" "$target" 2>/dev/null
-  else
-    local rc=0
-    grep -Eq "$SECRET_TRIGGER_REGEX" "$target" 2>/dev/null || rc=$?
-    [ "$rc" -eq 1 ] || return "$rc"
-    grep -Eiq "$SECRET_TRIGGER_REGEX_CI" "$target" 2>/dev/null
-  fi
+  [ "$HAS_RG" -eq 1 ] || return 0
+  rg_secret_filter -q -- "$1"
 }
 
 validate_positive_int() {
@@ -188,6 +176,36 @@ SCRUB_PROGRAM='
     exit 42;
   }
 '
+
+# Prints one ripgrep pattern that matches wherever a rule on stdin could match.
+# ripgrep has no lookaround, so lookarounds and word boundaries are dropped, which
+# only widens a rule. A rule written in a form this cannot read is an error, since
+# files holding only that kind of secret would never reach perl.
+# shellcheck disable=SC2016
+FILTER_PROGRAM='
+  my ($atom, $group, @patterns);
+  $atom = qr/[^()\\\[]|\\.|\[(?:[^\]\\]|\\.)*\]/s;
+  $group = qr/\((?:$atom|(??{ $group }))*\)/s;
+  while (m{\(s/((?:[^/\\]|\\.)*)/(?:[^/\\]|\\.)*/([a-z]*)\s*\|\|}sg) {
+    my ($rule, $flags) = ($1, $2);
+    $flags =~ tr/imsx//cd;
+    $rule =~ s/\(\?<?[!=](?:$atom|$group)*\)//sg;
+    $rule =~ s/\\[bB]//g;
+    $rule =~ s/\{0,65536\}/*/g;
+    $rule =~ s/\\([\/"])/$1/g;
+    push @patterns, "(?$flags:$rule)";
+  }
+  my $rules = () = /\$changed\s*\+=/g;
+  exit 1 if !@patterns || @patterns != $rules;
+  print join("|", @patterns);
+'
+SECRET_FILTER=""
+if [ "$HAS_RG" -eq 1 ]; then
+  SECRET_FILTER="$(printf '%s' "$SCRUB_PROGRAM" | perl -0777 -ne "$FILTER_PROGRAM")" || {
+    printf 'scrub-trace-secrets: cannot derive the file filter from the redaction rules\n' >&2
+    exit 1
+  }
+fi
 
 busy_marker_path() {
   local target="$1"
@@ -452,7 +470,7 @@ scrub_batch_with_rg() {
   # Batch candidate files into one rg invocation to avoid spawning thousands of
   # processes under CPUQuota on hosts with large session directories.
   exec 3< <(
-    rg -j 1 --files-with-matches -0 --no-config --no-messages -e "$SECRET_TRIGGER_REGEX" -e "(?i:$SECRET_TRIGGER_REGEX_CI)" -- "${batch[@]}" 2>/dev/null
+    rg_secret_filter --files-with-matches -0 -- "${batch[@]}"
   )
   rg_pid=$!
   while IFS= read -r -d '' f <&3; do
@@ -509,12 +527,12 @@ scrub_find_matches() {
 rg_list_matches() {
   local dir="$1"
   local max_depth="${2:-}"
-  local -a rg_args=(-j 1 -l -0 --no-config --no-messages -g '*.jsonl')
+  local -a rg_args=(-l -0 -g '*.jsonl')
   if [ -n "$max_depth" ]; then
     rg_args+=(--max-depth "$max_depth")
   fi
   local rg_rc=0
-  rg "${rg_args[@]}" -e "$SECRET_TRIGGER_REGEX" -e "(?i:$SECRET_TRIGGER_REGEX_CI)" "$dir" 2>/dev/null || rg_rc=$?
+  rg_secret_filter "${rg_args[@]}" -- "$dir" || rg_rc=$?
   if [ "$rg_rc" -eq 0 ] || [ "$rg_rc" -eq 1 ]; then
     return 0
   fi
@@ -1057,7 +1075,7 @@ if [ -n "$STAMP_FILE" ]; then
   # secrets are never stuck behind a multi-GB historical rescan.
   # The timer units turn this on with TRACES_SCRUB_RESCAN_ON_RULES_CHANGE=1.
   if [ "${TRACES_SCRUB_RESCAN_ON_RULES_CHANGE:-0}" = 1 ] && command -v perl >/dev/null 2>&1; then
-    rules_id="$(printf '%s\n%s\n%s\n' "$SCRUB_PROGRAM" "$SECRET_TRIGGER_REGEX" "$SECRET_TRIGGER_REGEX_CI" | cksum | cut -d ' ' -f 1)"
+    rules_id="$(printf '%s\n' "$SCRUB_PROGRAM" | cksum | cut -d ' ' -f 1)"
     rules_file="${stamp_dir}/.${stamp_base}.rules"
     if [ -f "$STAMP_FILE" ] && [ "$(cat "$rules_file" 2>/dev/null || true)" != "$rules_id" ]; then
       stamp_epoch="$(perl -e 'print((stat($ARGV[0]))[9])' "$STAMP_FILE")"

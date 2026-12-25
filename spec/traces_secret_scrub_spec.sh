@@ -1018,6 +1018,60 @@ The contents of file "$TARGET" should include 'x-amz-security-token=[REDACTED:qu
 The contents of file "$TARGET" should include '[REDACTED:google-oauth-secret]'
 The contents of file "$TARGET" should not include 'abcdefghijklmnopqrstuvwx'
 End
+
+It 'hands files to the scrubber when each holds a different kind of secret'
+SESSIONS="$TEMP_HOME/.pi/agent/sessions/proj"
+VALUE='Zq7abcdefghijklmnopqrstuvwxyz0123456789AB'
+write_kinds() {
+  printf '%s-%s\n' 'sk-ant-api03' "$VALUE" >"$SESSIONS/anthropic.jsonl"
+  printf '%s_%s\n' 'ghp' "$VALUE" >"$SESSIONS/github.jsonl"
+  printf '%s_%s\n' 'npm' "$VALUE" >"$SESSIONS/npm.jsonl"
+  printf '%s%s\n' 'AIzaSy' "$VALUE" >"$SESSIONS/google.jsonl"
+  printf '%s %s\n' 'authorization: bearer' "$VALUE" >"$SESSIONS/bearer.jsonl"
+  printf '%s://user:%s@db.example/x\n' 'postgres' "$VALUE" >"$SESSIONS/database.jsonl"
+  printf 'https://x.example/?token=%s\n' "$VALUE" >"$SESSIONS/query.jsonl"
+  printf 'Set-Cookie: session=%s\n' "$VALUE" >"$SESSIONS/cookie.jsonl"
+  printf 'SERVICE_API_KEY=%s\n' "$VALUE" >"$SESSIONS/env.jsonl"
+  printf '{"clientSecret":"%s"}\n' "$VALUE" >"$SESSIONS/json.jsonl"
+  printf '{\\"password\\":\\"%s\\"}\n' "$VALUE" >"$SESSIONS/escaped-json.jsonl"
+  printf '\0\n%s_%s\n' 'ghp' "$VALUE" >"$SESSIONS/after-nul.jsonl"
+}
+write_kinds
+When run env HOME="$TEMP_HOME" bash "$SCRUB_SCRIPT" --all
+The status should be success
+The output should equal ''
+The value "$(grep -alF "$VALUE" "$SESSIONS"/*.jsonl)" should equal ''
+The value "$(grep -alF '[REDACTED:' "$SESSIONS"/*.jsonl | wc -l | tr -d ' ')" should equal 12
+End
+
+It 'does not hand files that only name secrets to the scrubber'
+MOCK_BIN="$TEMP_HOME/mock-bin"
+PERL_LOG="$TEMP_HOME/perl.log"
+REAL_PERL="$(command -v perl)"
+TARGET="$TEMP_HOME/.pi/agent/sessions/proj/2026-12-25_names.jsonl"
+mkdir -p "$MOCK_BIN"
+: >"$PERL_LOG"
+printf '%s\n' '{"text":"set API_KEY, ACCESS_TOKEN and PASSWORD; the mnemonic and seed phrase stay offline"}' \
+  '{"token":"","authorization":"none","sizes":[1,2,3,4,5,6,7,8,9]}' >"$TARGET"
+cat >"$MOCK_BIN/perl" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\${!#}" >>"$PERL_LOG"
+exec "$REAL_PERL" "\$@"
+EOF
+chmod +x "$MOCK_BIN/perl"
+When run env HOME="$TEMP_HOME" PATH="$MOCK_BIN:$PATH" bash "$SCRUB_SCRIPT" --all
+The status should be success
+The contents of file "$PERL_LOG" should not include "$TARGET"
+End
+
+It 'refuses to run when a redaction rule cannot be turned into a file filter'
+BROKEN="$TEMP_HOME/broken-scrub.sh"
+sed "s/^SCRUB_PROGRAM='\$/&\\
+  \$changed += tr{x}{y};/" "$SCRUB_SCRIPT" >"$BROKEN"
+When run env HOME="$TEMP_HOME" bash "$BROKEN" --all
+The status should be failure
+The stderr should include 'cannot derive the file filter'
+End
 End
 
 Describe 'home-manager/services/trace-secret-scrub/default.nix'
