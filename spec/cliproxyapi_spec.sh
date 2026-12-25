@@ -3097,7 +3097,7 @@ When run bash -c '
       abort "missing untrusted/#{id} in surplus-bulk-untrusted-min98" unless min98_models["untrusted/#{id}"] == id
     end
     min97_models = by_name.fetch("surplus-bulk-untrusted-min97").fetch("models").each_with_object({}) { |m, h| h[m["alias"]] = m["name"] }
-    %w[deepseek-v4.1-flash deepseek-v4.1-flash-1214 glm-4.7-flash gemma-4-26b-a4b-it gemma-4-31b-it qwen3-235b-a22b-2507 gemma-3-27b-it openai-gpt-oss-safeguard-20b].each do |id|
+    %w[deepseek-v4.1-flash-1017 deepseek-v4.1-flash deepseek-v4.1-flash-1214 glm-4.7-flash gemma-4-26b-a4b-it gemma-4-31b-it qwen3-235b-a22b-2507 gemma-3-27b-it openai-gpt-oss-safeguard-20b].each do |id|
       abort "missing untrusted/#{id} in surplus-bulk-untrusted-min97" unless min97_models["untrusted/#{id}"] == id
     end
     abort "untrusted/deepseek-v4-flash must not be in surplus-bulk-untrusted-min97" if min97_models.key?("untrusted/deepseek-v4-flash")
