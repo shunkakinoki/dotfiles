@@ -102,6 +102,88 @@ The output should not include 'Skipping'
 The output should include "Archived 1 branches in $REPO."
 End
 
+It 'archives around a branch whose commit a partial clone lacks without fetching it'
+run_partial() {
+  git clone -q --bare "$REPO" "$TEST_ROOT/origin.git"
+  git -C "$TEST_ROOT/origin.git" config uploadpack.allowFilter true
+  git -C "$TEST_ROOT/origin.git" config uploadpack.allowAnySHA1InWant true
+  git clone -q --filter=blob:none "file://$TEST_ROOT/origin.git" "$TEST_ROOT/partial"
+  missing=$(GIT_COMMITTER_DATE='2020-01-02T00:00:00Z' git -C "$TEST_ROOT/origin.git" \
+    commit-tree 'main^{tree}' -p main -m missing)
+  git -C "$TEST_ROOT/partial" branch agent/idle "$OLD"
+  git -C "$TEST_ROOT/partial" config branch.agent/idle.remote origin
+  GIT_ALTERNATE_OBJECT_DIRECTORIES="$TEST_ROOT/origin.git/objects" \
+    git -C "$TEST_ROOT/partial" update-ref refs/heads/agent/gone "$missing"
+  git -C "$TEST_ROOT/partial" config branch.agent/gone.remote origin
+  bash "$SCRIPT" "$TEST_ROOT/partial" || return 1
+  git -C "$TEST_ROOT/partial" for-each-ref --format='ref %(refname)' refs/heads refs/archive
+  git -C "$TEST_ROOT/partial" config --get-regexp '^branch\.'
+  GIT_NO_LAZY_FETCH=1 GIT_ALLOW_PROTOCOL=none \
+    git -C "$TEST_ROOT/partial" cat-file -e "$missing" 2>/dev/null || echo 'still absent'
+}
+When call run_partial
+The status should be success
+The stderr should eq ''
+The output should include "ref refs/archive/heads/agent/idle/$OLD"
+The output should not include 'ref refs/heads/agent/idle'
+The output should not include 'branch.agent/idle.remote origin'
+The output should include 'ref refs/heads/agent/gone'
+The output should include 'branch.agent/gone.remote origin'
+The output should include 'Kept 1 branches'
+The output should include 'still absent'
+End
+
+It 'archives remaining idle branches when a branch commit is missing everywhere'
+run_lost_object() {
+  git clone -q --bare "$REPO" "$TEST_ROOT/origin.git"
+  git -C "$TEST_ROOT/origin.git" config uploadpack.allowFilter true
+  git -C "$TEST_ROOT/origin.git" config uploadpack.allowAnySHA1InWant true
+  git clone -q --filter=blob:none "file://$TEST_ROOT/origin.git" "$TEST_ROOT/partial"
+  git clone -q "$REPO" "$TEST_ROOT/scratch"
+  GIT_COMMITTER_DATE='2020-01-02T00:00:00Z' git -C "$TEST_ROOT/scratch" commit -q --allow-empty -m lost
+  lost=$(git -C "$TEST_ROOT/scratch" rev-parse HEAD)
+  git -C "$TEST_ROOT/partial" branch agent/idle "$OLD"
+  GIT_ALTERNATE_OBJECT_DIRECTORIES="$TEST_ROOT/scratch/.git/objects" \
+    git -C "$TEST_ROOT/partial" update-ref refs/heads/agent/broken "$lost"
+  rm -rf "$TEST_ROOT/scratch"
+  bash "$SCRIPT" "$TEST_ROOT/partial" || return 1
+  GIT_NO_LAZY_FETCH=1 GIT_ALLOW_PROTOCOL=none \
+    git -C "$TEST_ROOT/partial" for-each-ref --format='ref %(refname)' refs/heads refs/archive
+}
+When call run_lost_object
+The status should be success
+The stderr should eq ''
+The output should include "ref refs/archive/heads/agent/idle/$OLD"
+The output should not include 'ref refs/heads/agent/idle'
+The output should include 'ref refs/heads/agent/broken'
+The output should include 'Kept 1 branches'
+End
+
+It 'fails when the branches of a repository cannot be listed'
+run_unlistable() {
+  git() {
+    case "$*" in *objectname*) return 128 ;; *) command git "$@" ;; esac
+  }
+  export -f git
+  bash "$SCRIPT" "$REPO"
+  rc=$?
+  unset -f git
+  return "$rc"
+}
+When call run_unlistable
+The status should be failure
+End
+
+It 'succeeds on a repository with no local branches yet'
+run_unborn() {
+  git init -q -b main "$TEST_ROOT/unborn"
+  bash "$SCRIPT" "$TEST_ROOT/unborn"
+}
+When call run_unborn
+The status should be success
+The stderr should eq ''
+End
+
 It 'leaves linked worktrees to their main checkout'
 run_linked() {
   before=$(cat "$TEST_ROOT/wt/.git")
