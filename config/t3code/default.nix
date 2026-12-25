@@ -41,7 +41,7 @@ in
   xdg.configFile."systemd/user/t3code.service.d/managed-settings.conf" = lib.mkIf t3Enabled {
     text = ''
       [Service]
-      ExecStartPre=-${pkgs.coreutils}/bin/timeout 30 ${pkgs.coreutils}/bin/envPATH=${pkgs.coreutils}/bin ${applySettings ""}
+      ExecStartPre=-${pkgs.coreutils}/bin/timeout 30 ${pkgs.coreutils}/bin/env PATH=${pkgs.coreutils}/bin ${applySettings ""}
     '';
   };
 
