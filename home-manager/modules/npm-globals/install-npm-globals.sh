@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2016 # jq filters use $variables of their own
 
 set -euo pipefail
 
@@ -392,18 +393,42 @@ run_postinstall_if_needed() {
   fi
 }
 
+# Applies a jq filter to the global manifest, writing only when the result
+# differs. Arguments are passed to jq.
+update_global_pkg() {
+  local updated
+  updated=$(jq "$@" "$GLOBAL_PKG") || return 0
+  [ "$updated" != "$(cat "$GLOBAL_PKG")" ] || return 0
+  printf '%s\n' "$updated" >"${GLOBAL_PKG}.tmp" &&
+    mv "${GLOBAL_PKG}.tmp" "$GLOBAL_PKG"
+}
+
+# Fingerprint of what the overrides and patches installs read and produce, so
+# they rerun only after the dotfiles or the global install changed.
+global_install_state() {
+  {
+    jq -c '[.overrides, .patchedDependencies]' "$PACKAGE_JSON"
+    while IFS= read -r patch; do
+      cat "${HOME}/dotfiles/${patch}"
+    done < <(jq -r '(.patchedDependencies // {})[]' "$PACKAGE_JSON")
+    cat "$GLOBAL_PKG" "${GLOBAL_DIR}/bun.lock"
+  } 2>/dev/null | cksum || true
+}
+
 echo "Installing npm global packages from package.json using bun..."
 cd "${HOME}/dotfiles"
 
 # Trust postinstall scripts by writing trustedDependencies directly into the
 # global package.json. Avoids `bun pm -g trust` which runs postinstall scripts
 # for already-installed packages, causing long downloads and lock contention.
-GLOBAL_PKG="${HOME}/.bun/install/global/package.json"
+GLOBAL_DIR="${HOME}/.bun/install/global"
+GLOBAL_PKG="${GLOBAL_DIR}/package.json"
+APPLIED_STATE="${GLOBAL_DIR}/.dotfiles-applied-state"
+CHANGED=false
 TRUSTED_DEPS=$(jq -c '[.trustedDependencies[]?]' "$PACKAGE_JSON" 2>/dev/null || echo '[]')
 if [ "$TRUSTED_DEPS" != "[]" ] && [ -f "$GLOBAL_PKG" ]; then
   echo "Setting trustedDependencies in global package.json..."
-  jq --argjson trusted "$TRUSTED_DEPS" '.trustedDependencies = $trusted' "$GLOBAL_PKG" >"${GLOBAL_PKG}.tmp" &&
-    mv "${GLOBAL_PKG}.tmp" "$GLOBAL_PKG"
+  update_global_pkg --argjson trusted "$TRUSTED_DEPS" '.trustedDependencies = $trusted'
 fi
 STALE=()
 if [ -f "$GLOBAL_PKG" ]; then
@@ -419,12 +444,12 @@ if [ -f "$GLOBAL_PKG" ]; then
 fi
 
 if [ "${#STALE[@]}" -gt 0 ]; then
+  CHANGED=true
   echo "Removing ${#STALE[@]} stale packages..."
   for dep in "${STALE[@]}"; do
     timeout 600 bun remove --global "$dep" 2>/dev/null || echo "Remove failed: $dep"
     if [ -f "$GLOBAL_PKG" ] && jq -e --arg dep "$dep" '.dependencies | has($dep)' "$GLOBAL_PKG" >/dev/null 2>&1; then
-      jq --arg dep "$dep" 'del(.dependencies[$dep])' "$GLOBAL_PKG" >"${GLOBAL_PKG}.tmp" &&
-        mv "${GLOBAL_PKG}.tmp" "$GLOBAL_PKG"
+      update_global_pkg --arg dep "$dep" 'del(.dependencies[$dep])'
     fi
     rm -rf "${HOME}/.bun/install/global/node_modules/$dep"
   done
@@ -448,8 +473,9 @@ if [ -n "$DEPS" ]; then
     if jq -e --arg dep "$dep" '(.patchedDependencies // {}) | keys | any(capture("^(?<name>.+)@[^@]+$").name == $dep)' "$PACKAGE_JSON" >/dev/null; then
       continue
     fi
-    # Extract minimum version from semver spec (e.g. "^2.1.92" -> "2.1.92")
-    wanted_ver="${wanted//[^0-9.]/}"
+    # Extract minimum version from semver spec (e.g. "^2.1.92" -> "2.1.92").
+    # Prerelease tags stay: digits inside one ("-gd81f0f") are not the version.
+    wanted_ver="${wanted#"${wanted%%[0-9]*}"}"
     installed_ver=""
     pkg_json="${GLOBAL_MODULES}/${dep}/package.json"
     if [ -f "$pkg_json" ]; then
@@ -464,6 +490,7 @@ if [ -n "$DEPS" ]; then
           echo "$dep@$installed_ver installed but native binary missing"
           # Install the dropped binary directly; reinstalling the wrapper just
           # re-triggers the same bun transitive-optional drop.
+          CHANGED=true
           if repair_native_optional_dep "$dep"; then
             echo "$dep native binary repaired in place"
             run_postinstall_if_needed "$dep"
@@ -489,6 +516,7 @@ fi
 
 # Install missing packages one by one
 if [ "${#MISSING[@]}" -gt 0 ]; then
+  CHANGED=true
   echo "Installing ${#MISSING[@]} missing packages..."
   for dep in "${MISSING[@]}"; do
     timeout 600 bun add --global "$dep" --minimum-release-age 0 2>/dev/null || echo "Install failed: $dep"
@@ -519,50 +547,59 @@ if [ -d "$BUN_BIN" ]; then
   done
 fi
 
-# Apply dependency overrides to the global install
-# Bun's flat hoisting can resolve incompatible versions (e.g. pino@10 vs pino-http@10.5)
 OVERRIDES=$(jq -c '.overrides // empty' "$PACKAGE_JSON" 2>/dev/null || true)
-if [ -n "$OVERRIDES" ]; then
-  if [ -f "$GLOBAL_PKG" ]; then
-    jq --argjson overrides "$OVERRIDES" '.overrides = $overrides' "$GLOBAL_PKG" >"${GLOBAL_PKG}.tmp" &&
-      mv "${GLOBAL_PKG}.tmp" "$GLOBAL_PKG"
-    (cd "${HOME}/.bun/install/global" && timeout 600 bun install 2>/dev/null || true)
-    purge_bun_npm_shim
-    echo "Applied dependency overrides to global install"
-  fi
-fi
-
-# Apply package patches to the global install. Bun resolves patchedDependencies
-# paths against the global dir, so each patch file is copied there first. Each
-# patched package is also pinned in the global manifest: a copy left in
-# node_modules without a manifest entry passes the install check above, but
-# bun install never patches it.
 PATCHES=$(jq -c '(.patchedDependencies // {}) | select(length > 0)' "$PACKAGE_JSON")
 if [ -n "$PATCHES" ] && [ ! -f "$GLOBAL_PKG" ]; then
   echo "Error: global package manifest missing; cannot apply package patches" >&2
   exit 1
 fi
-if [ -n "$PATCHES" ] && [ -f "$GLOBAL_PKG" ]; then
-  GLOBAL_DIR="${HOME}/.bun/install/global"
-  while IFS= read -r patch; do
-    [ -z "$patch" ] && continue
-    mkdir -p "$(dirname "${GLOBAL_DIR}/${patch}")"
-    cp -f "${HOME}/dotfiles/${patch}" "${GLOBAL_DIR}/${patch}"
-  done < <(jq -r '.[]' <<<"$PATCHES")
-  jq --argjson patches "$PATCHES" '
-    .patchedDependencies = $patches
-    | .dependencies += ($patches | keys | map(capture("^(?<name>.+)@(?<version>[^@]+)$") | {(.name): .version}) | add)
-  ' "$GLOBAL_PKG" >"${GLOBAL_PKG}.tmp" &&
-    mv "${GLOBAL_PKG}.tmp" "$GLOBAL_PKG"
-  if (cd "$GLOBAL_DIR" && timeout 600 bun install); then
-    echo "Applied package patches to global install"
-  else
-    echo "Error: applying package patches to global install failed" >&2
+
+if ! $CHANGED && [ "$(global_install_state)" != "$(cat "$APPLIED_STATE" 2>/dev/null)" ]; then
+  CHANGED=true
+fi
+# A CLI that updates itself through npm replaces its package without a trace in
+# Bun's manifest or lockfile.
+if ! $CHANGED && [ -n "$PATCHES" ] &&
+  ! bun "${HOME}/dotfiles/scripts/package-patches.ts" installed "$GLOBAL_DIR" 2>/dev/null; then
+  CHANGED=true
+fi
+
+INSTALL_OK=true
+if $CHANGED && [ -f "$GLOBAL_PKG" ]; then
+  # Apply dependency overrides to the global install
+  # Bun's flat hoisting can resolve incompatible versions (e.g. pino@10 vs pino-http@10.5)
+  if [ -n "$OVERRIDES" ]; then
+    update_global_pkg --argjson overrides "$OVERRIDES" '.overrides = $overrides'
+    (cd "${HOME}/.bun/install/global" && timeout 600 bun install 2>/dev/null) || INSTALL_OK=false
     purge_bun_npm_shim
-    exit 1
+    echo "Applied dependency overrides to global install"
   fi
-  bun "${HOME}/dotfiles/scripts/package-patches.ts" installed "$GLOBAL_DIR"
-  purge_bun_npm_shim
+
+  # Apply package patches to the global install. Bun resolves patchedDependencies
+  # paths against the global dir, so each patch file is copied there first. Each
+  # patched package is also pinned in the global manifest: a copy left in
+  # node_modules without a manifest entry passes the install check above, but
+  # bun install never patches it.
+  if [ -n "$PATCHES" ]; then
+    while IFS= read -r patch; do
+      [ -z "$patch" ] && continue
+      mkdir -p "$(dirname "${GLOBAL_DIR}/${patch}")"
+      cp -f "${HOME}/dotfiles/${patch}" "${GLOBAL_DIR}/${patch}"
+    done < <(jq -r '.[]' <<<"$PATCHES")
+    update_global_pkg --argjson patches "$PATCHES" '
+      .patchedDependencies = $patches
+      | .dependencies += ($patches | keys | map(capture("^(?<name>.+)@(?<version>[^@]+)$") | {(.name): .version}) | add)
+    '
+    if (cd "$GLOBAL_DIR" && timeout 600 bun install); then
+      echo "Applied package patches to global install"
+    else
+      echo "Error: applying package patches to global install failed" >&2
+      purge_bun_npm_shim
+      exit 1
+    fi
+    bun "${HOME}/dotfiles/scripts/package-patches.ts" installed "$GLOBAL_DIR"
+    purge_bun_npm_shim
+  fi
 fi
 
 # Install platform-matching optionalDependencies (e.g. claude-code-darwin-arm64).
@@ -648,13 +685,13 @@ if [ -n "$OPTIONAL_DEPS" ]; then
     elif [ -d "${GLOBAL_MODULES}/${dep}" ]; then
       echo "$dep present but empty (phantom dir), reinstalling"
     fi
+    CHANGED=true
     rm -rf "${GLOBAL_MODULES:?}/${dep}"
     # Bun's `bun add -g <pkg>` is a no-op if <pkg> is already in the global
     # package.json's optionalDependencies (it never materializes the dir).
     # Strip from optionalDependencies first so the add becomes a real install.
     if [ -f "$GLOBAL_PKG" ] && jq -e --arg dep "$dep" '.optionalDependencies | has($dep)' "$GLOBAL_PKG" >/dev/null 2>&1; then
-      jq --arg dep "$dep" 'del(.optionalDependencies[$dep])' "$GLOBAL_PKG" >"${GLOBAL_PKG}.tmp" &&
-        mv "${GLOBAL_PKG}.tmp" "$GLOBAL_PKG"
+      update_global_pkg --arg dep "$dep" 'del(.optionalDependencies[$dep])'
     fi
     echo "Installing platform-native: $spec"
     timeout 600 bun add --global "$spec" --minimum-release-age 0 2>/dev/null || echo "Install failed: $spec"
@@ -675,15 +712,13 @@ if [ -f "$GLOBAL_PKG" ]; then
     while IFS= read -r dep; do
       [ -z "$dep" ] && continue
       if ! jq -e --arg dep "$dep" '.dependencies | has($dep)' "$GLOBAL_PKG" >/dev/null 2>&1; then
-        jq --arg dep "$dep" 'del(.optionalDependencies[$dep])' "$GLOBAL_PKG" >"${GLOBAL_PKG}.tmp" &&
-          mv "${GLOBAL_PKG}.tmp" "$GLOBAL_PKG"
+        update_global_pkg --arg dep "$dep" 'del(.optionalDependencies[$dep])'
       fi
     done <<<"$STALE_OPTIONAL"
   fi
   # Drop the optionalDependencies key entirely if now empty.
   if [ "$(jq -r '.optionalDependencies // {} | length' "$GLOBAL_PKG" 2>/dev/null)" = "0" ]; then
-    jq 'del(.optionalDependencies)' "$GLOBAL_PKG" >"${GLOBAL_PKG}.tmp" &&
-      mv "${GLOBAL_PKG}.tmp" "$GLOBAL_PKG"
+    update_global_pkg 'del(.optionalDependencies)'
   fi
 fi
 
@@ -692,15 +727,18 @@ fi
 # When packages use Symbols (like pino), two copies create incompatible
 # instances. Remove nested copies of any overridden package so everything
 # resolves to the single top-level version.
-GLOBAL_MODULES="${HOME}/.bun/install/global/node_modules"
-for pkg in $(echo "$OVERRIDES" | jq -r 'keys[]' 2>/dev/null); do
-  find "$GLOBAL_MODULES" -mindepth 3 -maxdepth 4 -type d -name "$pkg" \
-    -path "*/node_modules/$pkg" \
-    ! -path "$GLOBAL_MODULES/$pkg" 2>/dev/null | while read -r nested; do
-      rm -r "$nested"
-      echo "Deduplicated nested $pkg: $nested"
-    done
-done
+# Range keys ("tar@<8.0.2") name no directory, so only plain names are searched.
+if $CHANGED; then
+  while IFS= read -r pkg; do
+    [ -n "$pkg" ] || continue
+    find "$GLOBAL_MODULES" -mindepth 3 -maxdepth 4 -type d -name "$pkg" \
+      -path "*/node_modules/$pkg" \
+      ! -path "$GLOBAL_MODULES/$pkg" 2>/dev/null | while read -r nested; do
+        rm -r "$nested"
+        echo "Deduplicated nested $pkg: $nested"
+      done
+  done < <(jq -r '(.overrides // {}) | keys[] | select(test(".@") | not)' "$PACKAGE_JSON")
+fi
 
 # Bun global installs skip some trusted postinstalls, and the overrides and
 # patches `bun install` above re-resolve caret ranges, so an upgraded package
@@ -720,9 +758,13 @@ done < <(jq -r '.dependencies // {} | keys[]' "$PACKAGE_JSON" 2>/dev/null)
 GROK_PKG="${GLOBAL_MODULES}/@xai-official/grok/package.json"
 # T3 Code advertises Grok as requiring a manual update when the managed global
 # package is behind npm. Keep this provider on its upstream release channel at
-# every managed activation; the command is idempotent and the existing
-# postinstall repair below realigns ~/.grok/bin/grok with the installed payload.
-if timeout 600 bun add --global "@xai-official/grok@latest" --minimum-release-age 0 2>/dev/null; then
+# every managed activation.
+grok_version=$(jq -r '.version // empty' "$GROK_PKG" 2>/dev/null || true)
+grok_latest=$(curl -fsS -m 10 "https://registry.npmjs.org/@xai-official/grok/latest" 2>/dev/null | jq -r '.version // empty' 2>/dev/null || true)
+if [ -n "$grok_version" ] && [ "$grok_version" = "$grok_latest" ]; then
+  echo "@xai-official/grok@${grok_version} is the latest release"
+elif timeout 600 bun add --global "@xai-official/grok@latest" --minimum-release-age 0 2>/dev/null; then
+  CHANGED=true
   purge_bun_npm_shim
 else
   echo "Grok update failed; retaining the installed version" >&2
@@ -730,7 +772,9 @@ fi
 if [ -f "$GROK_PKG" ]; then
   grok_version=$(jq -r '.version' "$GROK_PKG")
   if [ "$(readlink "${GROK_HOME:-$HOME/.grok}/bin/grok" 2>/dev/null)" != "grok-${grok_version}" ]; then
-    (cd "$(dirname "$GROK_PKG")" && node bin/postinstall.js) || echo "Postinstall failed for @xai-official/grok" >&2
+    # Without npm's global marker the postinstall unpacks the binary into the
+    # package instead and never repoints the link.
+    (cd "$(dirname "$GROK_PKG")" && npm_config_global=true node bin/postinstall.js) || echo "Postinstall failed for @xai-official/grok" >&2
   fi
 fi
 
@@ -738,10 +782,18 @@ if ! repair_sqlite3_native_binding; then
   echo "Warning: sqlite3 native binding repair failed" >&2
 fi
 
-if ! verify_posthog_api_cli; then
-  echo "Warning: PostHog API CLI bundle verification failed" >&2
-fi
+# The PostHog check unpacks the bundle again each time, so it runs only after a
+# change, as does the walk over every installed manifest.
+if $CHANGED; then
+  if ! verify_posthog_api_cli; then
+    echo "Warning: PostHog API CLI bundle verification failed" >&2
+  fi
 
-prune_unreachable_global_packages
+  prune_unreachable_global_packages
+
+  if $INSTALL_OK && [ -f "$GLOBAL_PKG" ]; then
+    global_install_state >"$APPLIED_STATE"
+  fi
+fi
 
 echo "npm globals installation complete"
