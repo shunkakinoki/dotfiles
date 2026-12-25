@@ -588,6 +588,7 @@ EOF
 chmod +x "$MOCK_BIN/find"
 When run env HOME="$TEMP_HOME" PATH="$MOCK_BIN:$PATH" bash "$SCRUB_SCRIPT" --since-stamp "$STAMP"
 The status should be failure
+The stderr should include 'listing the files failed'
 The contents of file "$TRACE" should include '[REDACTED:openrouter-key]'
 The contents of file "$TRACE" should not include 'findpartialok1234567890abcdefgh'
 The contents of file "$SNAP" should include '[REDACTED:doppler-token]'
@@ -712,6 +713,46 @@ The output should include 'third.jsonl'
 The contents of file "$SESSIONS/first.jsonl" should include '[REDACTED:openrouter-key]'
 The contents of file "$SESSIONS/second.jsonl" should include '[REDACTED:openrouter-key]'
 The contents of file "$SESSIONS/third.jsonl" should include '[REDACTED:openrouter-key]'
+The value "$(($(stamp_epoch "$STAMP") >= FIRST_EPOCH + 7199))" should equal 1
+End
+
+It 'stops at the time budget when listing the files fails'
+setup_ordered_traces
+REAL_FIND="$(command -v find)"
+mkdir -p "$(dirname "$STAMP")"
+: >"$STAMP"
+touch -t 202001010000 "$STAMP"
+STAMP_BEFORE="$(stamp_epoch "$STAMP")"
+cat >"$MOCK_BIN/find" <<EOF
+#!/usr/bin/env bash
+"$REAL_FIND" "\$@"
+case "\$1" in */.pi/agent/sessions) exit 143 ;; esac
+EOF
+cat >"$MOCK_BIN/rg" <<EOF
+#!/usr/bin/env bash
+sleep 0.5
+exec "$REAL_RG" "\$@"
+EOF
+chmod +x "$MOCK_BIN/find" "$MOCK_BIN/rg"
+When run env HOME="$TEMP_HOME" PATH="$MOCK_BIN:$PATH" TRACES_SCRUB_BATCH_BYTES=1 TRACES_SCRUB_TIME_BUDGET_SECONDS=1 bash "$SCRUB_SCRIPT" --since-stamp "$STAMP"
+The status should be failure
+The stderr should include 'listing the files failed'
+The output should include 'time budget of 1s reached, 2 files left'
+The value "$(stamp_epoch "$STAMP")" should equal "$STAMP_BEFORE"
+End
+
+It 'does not spend the time budget on listing the files'
+setup_ordered_traces
+REAL_FIND="$(command -v find)"
+cat >"$MOCK_BIN/find" <<EOF
+#!/usr/bin/env bash
+case "\$1" in */.pi/agent/sessions) sleep 6 ;; esac
+exec "$REAL_FIND" "\$@"
+EOF
+chmod +x "$MOCK_BIN/find"
+When run env HOME="$TEMP_HOME" PATH="$MOCK_BIN:$PATH" TRACES_SCRUB_BATCH_BYTES=1 TRACES_SCRUB_TIME_BUDGET_SECONDS=5 bash "$SCRUB_SCRIPT" --since-stamp "$STAMP"
+The status should be success
+The output should equal ''
 The value "$(($(stamp_epoch "$STAMP") >= FIRST_EPOCH + 7199))" should equal 1
 End
 
