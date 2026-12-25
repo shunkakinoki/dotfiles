@@ -71,6 +71,23 @@ The contents of file "$MOCK_LOG" should not include 'uv tool install huggingface
 The path "$UV_TEST_HOME/.local/bin/python3-vllm" should not be exist
 End
 
+# The names after vllm overflow the pipe buffer. A grep -q that exits on the
+# match then always breaks the writer, which otherwise needs a busy host.
+It 'skips an excluded tool when a long exclusion list follows it'
+cat >"$MOCK_BIN/tomlq" <<'EOF'
+#!/usr/bin/env bash
+case "$2" in
+*requires-python*) echo '>=3.13' ;;
+*dependency-groups*) echo 'vllm>=0.35.0' ;;
+*'.gpu[]'*) echo vllm && seq -f '%0230.0f' 700 ;;
+esac
+EOF
+When run env HOME="$UV_TEST_HOME" UV_GLOBALS_GPU=0 bash "$SCRIPT"
+The status should be success
+The output should include 'uv globals installation complete'
+The contents of file "$MOCK_LOG" should not include 'uv tool install vllm'
+End
+
 It 'keeps GPU tools on GPU Linux hosts and still drops MLX'
 When run env HOME="$UV_TEST_HOME" UV_GLOBALS_GPU=1 bash "$SCRIPT"
 The status should be success

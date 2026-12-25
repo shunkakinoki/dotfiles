@@ -62,13 +62,16 @@ EXCLUDED=$(printf '%s\n%s' "$EXCLUDED" "$(tomlq -r '.tool["uv-globals"].retired[
 
 INSTALLED=$(uv tool list 2>/dev/null || true)
 
+# Match against these lists with here-strings, not pipes. grep -q exits on the
+# match, and under pipefail the broken writer then reads as "no match".
+
 # Excluded tools are uninstalled, not just skipped, so hosts that installed
 # them before the exclusion get the disk back.
 echo "$EXCLUDED" | while read -r name; do
   if [ -z "$name" ]; then
     continue
   fi
-  if echo "$INSTALLED" | grep -qE "^${name} "; then
+  if grep -qE "^${name} " <<<"$INSTALLED"; then
     echo "Uninstalling $name (excluded on this host)..."
     uv tool uninstall "$name" || echo "Failed to uninstall $name"
     rm -f "${HOME}/.local/bin/${name}"
@@ -98,7 +101,7 @@ if [ -n "$DEPS" ]; then
       continue
     fi
     name=${pkg%%[><=!]*}
-    if echo "$EXCLUDED" | grep -qx "${name%%\[*}"; then
+    if grep -qx "${name%%\[*}" <<<"$EXCLUDED"; then
       continue
     fi
     # Extract minimum version from spec (e.g. ">=0.86.2" -> "0.86.2")
@@ -111,7 +114,7 @@ if [ -n "$DEPS" ]; then
       continue
     fi
     install_flags=(--python "$PYTHON_VERSION" --force --exclude-newer "$exclude_newer")
-    if echo "$PRERELEASE_PKGS" | grep -qx "$name"; then
+    if grep -qx "$name" <<<"$PRERELEASE_PKGS"; then
       install_flags+=(--prerelease=allow)
     fi
 
@@ -149,7 +152,7 @@ if [ -n "$GIT_TOOLS" ]; then
 
       spec_marker="${HOME}/.local/share/uv/tools/${name}/.dotfiles-git-spec"
       recorded_url="$(cat "$spec_marker" 2>/dev/null || true)"
-      if echo "$INSTALLED" | grep -qE "^${name}( |$)" && [ "$recorded_url" = "$url" ]; then
+      if grep -qE "^${name}( |$)" <<<"$INSTALLED" && [ "$recorded_url" = "$url" ]; then
         echo "$name already installed from pinned git spec, skipping"
       else
         echo "Installing $name from $url..."
