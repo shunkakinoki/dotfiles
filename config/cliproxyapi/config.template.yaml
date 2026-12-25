@@ -1694,6 +1694,9 @@ openai-compatibility:
         action: "continue"
     api-key-entries: __SURPLUS_UNTRUSTED_API_KEY_ENTRIES__
     models:
+      - name: "deepseek-v4.1-flash-1017"
+        alias: "untrusted/deepseek-v4.1-flash-1017"
+        force-mapping: true
       - name: "deepseek-v4.1-flash"
         alias: "untrusted/deepseek-v4.1-flash"
         force-mapping: true
