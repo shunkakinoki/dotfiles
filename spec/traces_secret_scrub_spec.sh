@@ -971,6 +971,282 @@ The contents of file "$NEW" should include '[REDACTED:openrouter-key]'
 The contents of file "$NEW" should not include 'budgetnewsecret1234567890ab'
 End
 
+# History behind the stamp, waiting for a rescan under changed rules. Each trace
+# is its own batch. The mock find refuses to list history again once
+# $TEMP_HOME/no-relist exists, and hangs while $TEMP_HOME/hang exists.
+setup_history_traces() {
+  setup_ordered_traces
+  STATE="$(dirname "$STAMP")"
+  CURSOR="$STATE/.last-sweep.stamp.backfill"
+  HISTORY="$STATE/.last-sweep.stamp.history"
+  REAL_FIND="$(command -v find)"
+  mkdir -p "$STATE"
+  : >"$STAMP"
+  perl -e 'my $t = time() - 1800; utime($t, $t, $ARGV[0]) or exit 1' "$STAMP"
+  printf 'stale\n' >"$STATE/.last-sweep.stamp.rules"
+  cat >"$MOCK_BIN/find" <<EOF
+#!/usr/bin/env bash
+case "\$1" in
+"$TEMP_HOME/.pi/"*)
+  if [ -e "$TEMP_HOME/hang" ]; then
+    : >"$TEMP_HOME/reached"
+    sleep 1
+  fi
+  if [ -e "$TEMP_HOME/no-relist" ]; then
+    case "\$*" in *"-newer $CURSOR "*) exit 1 ;; esac
+  fi
+  ;;
+esac
+exec "$REAL_FIND" "\$@"
+EOF
+  cat >"$MOCK_BIN/rg" <<EOF
+#!/usr/bin/env bash
+[ ! -e "$TEMP_HOME/slow" ] || sleep 1.1
+exec "$REAL_RG" "\$@"
+EOF
+  chmod +x "$MOCK_BIN/find" "$MOCK_BIN/rg"
+}
+
+history_sweep() {
+  env HOME="$TEMP_HOME" PATH="$MOCK_BIN:$PATH" TRACES_SCRUB_RESCAN_ON_RULES_CHANGE=1 \
+    TRACES_SCRUB_BATCH_BYTES=1 "$@" bash "$SCRUB_SCRIPT" --since-stamp "$STAMP"
+}
+
+# Scrubs the first history trace, then runs out of time.
+history_sweep_first() {
+  : >"$TEMP_HOME/slow"
+  history_sweep TRACES_SCRUB_TIME_BUDGET_SECONDS=1 || return
+  rm -f "$TEMP_HOME/slow"
+  ! grep -q REDACTED "$SESSIONS/third.jsonl"
+}
+
+# Ends a sweep with SIGTERM once a mock has created $TEMP_HOME/reached.
+history_sweep_killed() {
+  local pid tries=0 kill_rc=0
+  rm -f "$TEMP_HOME/reached"
+  HOME="$TEMP_HOME" PATH="$MOCK_BIN:$PATH" TRACES_SCRUB_RESCAN_ON_RULES_CHANGE=1 \
+    TRACES_SCRUB_BATCH_BYTES=1 bash "$SCRUB_SCRIPT" --since-stamp "$STAMP" &
+  pid=$!
+  while [ ! -e "$TEMP_HOME/reached" ] && [ "$tries" -lt 100 ]; do
+    sleep 0.1
+    tries=$((tries + 1))
+  done
+  kill -TERM "$pid"
+  wait "$pid" || kill_rc=$?
+  [ "$kill_rc" -eq 143 ]
+}
+
+raw_traces() {
+  grep -L REDACTED "$SESSIONS"/*.jsonl | wc -l | tr -d ' '
+}
+
+It 'resumes the saved history listing after a sweep is killed while scanning'
+setup_history_traces
+cat >"$MOCK_BIN/rg" <<EOF
+#!/usr/bin/env bash
+case "\$*" in *second.jsonl*) [ -e "$TEMP_HOME/no-relist" ] || { : >"$TEMP_HOME/reached"; sleep 1; } ;; esac
+exec "$REAL_RG" "\$@"
+EOF
+killed_scanning() {
+  history_sweep_killed || return 1
+  [ "$(stamp_epoch "$CURSOR")" -eq "$((FIRST_EPOCH - 1))" ] || return 2
+  : >"$TEMP_HOME/no-relist"
+  history_sweep
+}
+When call killed_scanning
+The status should be success
+The output should include 'redaction rules changed'
+The value "$(raw_traces)" should equal 0
+The file "$CURSOR" should not be exist
+The file "$HISTORY" should not be exist
+End
+
+It 'resumes the saved history listing after a sweep is killed while listing'
+setup_history_traces
+killed_listing() {
+  history_sweep_first || return 1
+  local cursor_before stamp_before
+  cursor_before="$(stamp_epoch "$CURSOR")"
+  stamp_before="$(stamp_epoch "$STAMP")"
+  : >"$TEMP_HOME/no-relist"
+  : >"$TEMP_HOME/hang"
+  history_sweep_killed || return 2
+  rm -f "$TEMP_HOME/hang"
+  [ "$(stamp_epoch "$CURSOR")" -eq "$cursor_before" ] || return 3
+  [ "$(stamp_epoch "$STAMP")" -eq "$stamp_before" ] || return 4
+  history_sweep
+}
+When call killed_listing
+The status should be success
+The output should include 'files left for the next sweep'
+The value "$(raw_traces)" should equal 0
+The file "$CURSOR" should not be exist
+End
+
+It 'saves no history listing when the sweep that builds it is killed'
+setup_history_traces
+killed_first_listing() {
+  : >"$TEMP_HOME/hang"
+  history_sweep_killed || return 1
+  rm -f "$TEMP_HOME/hang"
+  [ ! -e "$HISTORY" ] || return 2
+  [ "$(stamp_epoch "$CURSOR")" -eq 0 ] || return 3
+  history_sweep_first || return 4
+  [ -s "$HISTORY" ] || return 5
+  history_sweep
+}
+When call killed_first_listing
+The status should be success
+The output should include 'files left for the next sweep'
+The value "$(raw_traces)" should equal 0
+End
+
+It 'keeps the saved history listing to the owner and to paths only'
+setup_history_traces
+When call history_sweep_first
+The status should be success
+The output should include 'files left for the next sweep'
+The value "$(stat -c '%a' "$HISTORY" 2>/dev/null || stat -f '%Lp' "$HISTORY")" should equal 600
+The value "$(tr '\0' '\n' <"$HISTORY" | grep -c "^[0-9]* $SESSIONS/[a-z]*\.jsonl\$")" should equal 3
+The value "$(tr '\0' '\n' <"$HISTORY" | wc -l | tr -d ' ')" should equal 4
+End
+
+It 'scrubs history files that change or arrive after the listing was saved'
+setup_history_traces
+changed_after_listing() {
+  history_sweep_first || return 1
+  : >"$TEMP_HOME/no-relist"
+  # One gains a secret and a new mtime. Two more arrive with old mtimes: one
+  # replaces a listed trace, one was never listed.
+  printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'changedlater1234567890abcdef' >>"$SESSIONS/third.jsonl"
+  printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'restoredlater1234567890abcde' >"$SESSIONS/restored.jsonl"
+  printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'replacedlater1234567890abcde' >"$TEMP_HOME/replacement"
+  perl -e 'my $t = shift; utime($t, $t, $_) or exit 1 for @ARGV' "$((FIRST_EPOCH + 5000))" "$SESSIONS/restored.jsonl" "$TEMP_HOME/replacement"
+  mv "$TEMP_HOME/replacement" "$SESSIONS/second.jsonl"
+  history_sweep
+}
+When call changed_after_listing
+The status should be success
+The output should include 'files left for the next sweep'
+The value "$(raw_traces)" should equal 0
+The value "$(cat "$SESSIONS"/*.jsonl)" should not include 'later1234567890abcde'
+The file "$CURSOR" should not be exist
+End
+
+It 'finishes history when a listed file was deleted after the listing was saved'
+setup_history_traces
+deleted_after_listing() {
+  history_sweep_first || return 1
+  : >"$TEMP_HOME/no-relist"
+  rm -f "$SESSIONS/second.jsonl"
+  history_sweep
+}
+When call deleted_after_listing
+The status should be success
+The output should include 'files left for the next sweep'
+The value "$(raw_traces)" should equal 0
+The file "$CURSOR" should not be exist
+End
+
+Describe 'with an unusable saved history listing'
+Parameters
+'half-written' 'my $b = <$in>; $b = substr($b, 0, length($b) / 2)'
+'missing an entry' 'my $b = <$in>; $b =~ s/\0[^\0]*third\.jsonl//'
+'altered' 'my $b = <$in>; $b =~ s/third/thirt/'
+'empty' 'my $b = ""'
+End
+
+It "lists history again when the listing is $1"
+setup_history_traces
+damaged_listing() {
+  history_sweep_first || return 1
+  perl -0777 -e 'my ($path) = @ARGV; open my $in, "<:raw", $path or exit 1; '"$1"'; open my $out, ">:raw", $path or exit 1; print $out $b; close $out or exit 1' "$HISTORY" || return 2
+  history_sweep
+}
+When call damaged_listing "$2"
+The status should be success
+The output should include 'files left for the next sweep'
+The stderr should include 'saved history listing is unusable'
+The value "$(raw_traces)" should equal 0
+The file "$CURSOR" should not be exist
+End
+End
+
+It 'drops the saved history listing when the redaction rules change again'
+setup_history_traces
+rules_change_again() {
+  history_sweep_first || return 1
+  history_sweep_first || return 2
+  [ -s "$HISTORY" ] || return 3
+  [ "$(stamp_epoch "$CURSOR")" -ge "$FIRST_EPOCH" ] || return 4
+  # Stands in for a secret only the newest rules cover, behind the cursor.
+  printf '{"out":"%s%s"}\n' 'sk-or-v1-' 'newrulesecret1234567890abcde' >"$SESSIONS/first.jsonl"
+  perl -e 'utime($ARGV[0], $ARGV[0], $ARGV[1]) or exit 1' "$FIRST_EPOCH" "$SESSIONS/first.jsonl"
+  printf 'stale\n' >"$STATE/.last-sweep.stamp.rules"
+  history_sweep
+}
+When call rules_change_again
+The status should be success
+The output should include 'redaction rules changed'
+The value "$(raw_traces)" should equal 0
+The contents of file "$SESSIONS/first.jsonl" should not include 'newrulesecret1234567890abcde'
+The file "$CURSOR" should not be exist
+End
+
+It 'gives history its own time after recent files use up the budget'
+setup_history_traces
+starved_history() {
+  local i t
+  for i in 1 2 3 4 5 6; do
+    printf '{"out":"%s%s"}\n' 'sk-or-v1-' "recent${i}secret1234567890abcdef" >"$SESSIONS/recent-$i.jsonl"
+    t="$(($(date +%s) - 1000 + i * 100))"
+    perl -e 'utime($ARGV[0], $ARGV[0], $ARGV[1]) or exit 1' "$t" "$SESSIONS/recent-$i.jsonl"
+  done
+  : >"$TEMP_HOME/slow"
+  STAMP_BEFORE="$(stamp_epoch "$STAMP")"
+  history_sweep PRIORITY_MAX_FILES=1 TRACES_SCRUB_TIME_BUDGET_SECONDS=2
+}
+When call starved_history
+The status should be success
+The output should include 'files left for the next sweep, 2 of them history'
+The value "$(($(stamp_epoch "$STAMP") > STAMP_BEFORE))" should equal 1
+The value "$(stamp_epoch "$CURSOR")" should equal "$((FIRST_EPOCH - 1))"
+The contents of file "$SESSIONS/first.jsonl" should include '[REDACTED:openrouter-key]'
+End
+
+It 'keeps scanning history when a recent file cannot be scanned'
+setup_history_traces
+printf '{"out":"recent"}\n' >"$SESSIONS/broken.jsonl"
+perl -e 'my $t = time() - 600; utime($t, $t, $ARGV[0]) or exit 1' "$SESSIONS/broken.jsonl"
+STAMP_BEFORE="$(stamp_epoch "$STAMP")"
+cat >"$MOCK_BIN/rg" <<EOF
+#!/usr/bin/env bash
+case "\$*" in *broken.jsonl*) exit 2 ;; esac
+exec "$REAL_RG" "\$@"
+EOF
+When call history_sweep
+The status should be failure
+The output should include 'redaction rules changed'
+The value "$(raw_traces)" should equal 1
+The value "$(stamp_epoch "$STAMP")" should equal "$STAMP_BEFORE"
+The file "$CURSOR" should not be exist
+End
+
+It 'stops at the time budget before a history file it cannot scan'
+setup_history_traces
+cat >"$MOCK_BIN/rg" <<EOF
+#!/usr/bin/env bash
+sleep 1.1
+case "\$*" in *first.jsonl*) exit 2 ;; esac
+exec "$REAL_RG" "\$@"
+EOF
+When call history_sweep TRACES_SCRUB_TIME_BUDGET_SECONDS=1
+The status should be failure
+The output should include '2 of them history'
+The stderr should include 'a history file could not be scrubbed'
+The value "$(stamp_epoch "$CURSOR")" should equal 0
+End
+
 It 'force-scrubs a file kept busy past TRACES_SCRUB_BUSY_MAX_SECONDS and logs deferred counts'
 STAMP="$TEMP_HOME/state/trace-secret-scrub/last-sweep.stamp"
 TRACE="$TEMP_HOME/.pi/agent/sessions/proj/always-busy.jsonl"
@@ -1138,7 +1414,7 @@ It 'uses OnUnitInactiveSec without Persistent on the Linux timer to prevent fail
 When run bash -c "sed -n '/systemd\.user\.timers\.trace-secret-scrub =/,/^  };/p' '$MODULE' | sed -n '/^    Timer = {/,/^    };/p'"
 The status should be success
 The output should include 'OnStartupSec = "5m";'
-The output should include 'OnUnitInactiveSec = "30m";'
+The output should include 'OnUnitInactiveSec = "28m";'
 The output should include 'RandomizedDelaySec = "60s";'
 The output should not include 'Persistent = true;'
 End

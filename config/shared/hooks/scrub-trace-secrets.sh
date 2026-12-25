@@ -53,6 +53,9 @@ set_file_mtime_offset() {
 CURRENT_TMP=""
 STAMP_TMP=""
 SWEEP_LIST=""
+SWEEP_ORDERED=""
+SWEEP_PASS=""
+HISTORY_TMP=""
 cleanup_tmp() {
   if [ -n "$CURRENT_TMP" ] && [ -e "$CURRENT_TMP" ]; then
     rm -f "$CURRENT_TMP" 2>/dev/null || true
@@ -78,6 +81,10 @@ cleanup_on_exit() {
     rm -f "$SWEEP_PASS" 2>/dev/null || true
   fi
   SWEEP_PASS=""
+  if [ -n "$HISTORY_TMP" ]; then
+    rm -f "$HISTORY_TMP" 2>/dev/null || true
+  fi
+  HISTORY_TMP=""
 }
 trap cleanup_on_exit EXIT
 # A signal trap that returns lets the sweep carry on until systemd kills it.
@@ -256,15 +263,17 @@ should_force_busy() {
   [ "$((now - first))" -ge "$((10#$BUSY_MAX_SECONDS))" ]
 }
 
+# A second argument of 1 says the filter already matched this file.
 scrub_file() {
   local target="$1"
+  local matched="${2:-0}"
   # Refuse symlinks, non-regular files, and empty files.
   [ ! -L "$target" ] || return 0
   [ -f "$target" ] || return 0
   [ -s "$target" ] || return 0
 
   local trigger_rc=0
-  has_secret_trigger "$target" || trigger_rc=$?
+  [ "$matched" -eq 1 ] || has_secret_trigger "$target" || trigger_rc=$?
   if [ "$trigger_rc" -eq 1 ]; then
     return 0
   fi
@@ -474,7 +483,7 @@ scrub_batch_with_rg() {
   )
   rg_pid=$!
   while IFS= read -r -d '' f <&3; do
-    scrub_file "$f" || sub_rc=1
+    scrub_file "$f" 1 || sub_rc=1
   done
   exec 3<&-
   wait "$rg_pid" || rg_rc=$?
@@ -546,14 +555,23 @@ scrub_rg_matches() {
   return 0
 }
 
+# Sets NEWER_ARGS to match files written after a stamp and, given a second path,
+# files that arrived after it with an older mtime.
+set_newer_args() {
+  NEWER_ARGS=(-newer "$1")
+  [ -z "${2:-}" ] || NEWER_ARGS=("(" -newer "$1" -o -cnewer "$2" ")")
+}
+
 scrub_codex_snapshots() {
   local max_age_minutes="${1:-}"
   local ref_stamp="${2:-}"
+  local arrived_since="${3:-}"
   local snap_dir="${CODEX_SNAPSHOTS_DIR:-${HOME}/.codex/shell_snapshots}"
   [ -d "$snap_dir" ] || return 0
   local -a find_args=("$snap_dir" -maxdepth 1 -type f -name '*.sh')
   if [ -n "$ref_stamp" ]; then
-    find_args+=(-newer "$ref_stamp")
+    set_newer_args "$ref_stamp" "$arrived_since"
+    find_args+=("${NEWER_ARGS[@]}")
   elif [ -n "$max_age_minutes" ]; then
     find_args+=(-mmin "-${max_age_minutes}")
   fi
@@ -598,6 +616,7 @@ scrub_openclaw_session_by_id() {
 scrub_all_traces() {
   local max_age_minutes="${1:-}"
   local ref_stamp="${2:-}"
+  local arrived_since="${3:-}"
   local rc=0 spec max_depth dir
   for spec in \
     "2:${PI_SESSIONS_DIR:-${HOME}/.pi/agent/sessions}" \
@@ -613,7 +632,8 @@ scrub_all_traces() {
       find_args+=(-maxdepth "$max_depth")
     fi
     if [ -n "$ref_stamp" ]; then
-      scrub_find_matches "${find_args[@]}" -type f -name '*.jsonl' -newer "$ref_stamp" -print0 || rc=1
+      set_newer_args "$ref_stamp" "$arrived_since"
+      scrub_find_matches "${find_args[@]}" -type f -name '*.jsonl' "${NEWER_ARGS[@]}" -print0 || rc=1
     elif [ -n "$max_age_minutes" ]; then
       scrub_find_matches "${find_args[@]}" -type f -name '*.jsonl' -mmin "-${max_age_minutes}" -print0 || rc=1
     elif [ "$HAS_RG" -eq 1 ]; then
@@ -622,7 +642,7 @@ scrub_all_traces() {
       scrub_find_matches "${find_args[@]}" -type f -name '*.jsonl' -print0 || rc=1
     fi
   done
-  scrub_codex_snapshots "$max_age_minutes" "$ref_stamp" || rc=1
+  scrub_codex_snapshots "$max_age_minutes" "$ref_stamp" "$arrived_since" || rc=1
   return "$rc"
 }
 
@@ -654,6 +674,21 @@ advance_backfill_stamp() {
   advance_stamp_file "$BACKFILL_FILE" BACKFILL_AT "$1" "$2"
 }
 
+# The saved history listing is one header line and then "mtime path" entries, each
+# ended by NUL. The header holds the rules, the backfill target, the entry count
+# and a digest, so a cut-off, altered or outdated listing is never resumed.
+history_listing_usable() {
+  perl -MDigest::MD5=md5_hex -e '
+    my ($path, $rules, $target) = @ARGV;
+    open my $fh, "<:raw", $path or exit 1;
+    my $head = <$fh> // "";
+    local $/;
+    my $body = <$fh> // "";
+    my $count = ($body =~ tr/\0//);
+    exit($head eq "trace-history 1 $rules $target $count " . md5_hex($body) . "\n" ? 0 : 1);
+  ' "$HISTORY_FILE" "$RULES_ID" "$BACKFILL_TARGET"
+}
+
 # Recent files first (newest priority, then oldest catch-up with main stamp),
 # then a separate historical backfill cursor when redaction rules changed. A
 # sweep that hits its time limit resumes later. Listing or file failures leave
@@ -664,9 +699,16 @@ advance_backfill_stamp() {
 # stamp has moved, or that made backfill progress: stopping earlier would repeat
 # the same recent files. A sweep with an incomplete listing cannot move a stamp,
 # so it stops at the budget and leaves the rest to the next sweep.
+#
+# History is listed once and the listing saved, so later sweeps list only recent
+# files. It gets a quarter of the time budget on top, because recent files alone
+# can use all of it on every sweep. A file that changes after the listing was
+# saved has a newer mtime and is scanned as a recent file.
 sweep_since_stamp() {
-  local rc=0 limit entry rest mtime=0 size f started_at left=0
+  local rc=0 limit entry rest mtime=0 size f left=0 pass_left=0 history_left=0
   local batch_bytes=0 advance_mode="" stamp_blocked=0 listing_failed=0 budget_from=0
+  local pass_budget="$((10#${TIME_BUDGET_SECONDS:-0}))" pass_stopped=0
+  local history_in="" history_out="" listing_from
   local -a batch=()
   local hold="$((10#$STAMP_OVERLAP_SECONDS))"
   [ "$hold" -ge "$((10#$SWEEP_BUSY_SECONDS))" ] || hold="$((10#$SWEEP_BUSY_SECONDS))"
@@ -682,18 +724,32 @@ sweep_since_stamp() {
       [[ $BACKFILL_TARGET =~ ^[0-9]+$ ]] || BACKFILL_TARGET=-1
     fi
   fi
+  if [ -f "$STAMP_FILE" ] && [ -f "$BACKFILL_FILE" ] && [ "$BACKFILL_TARGET" -ge 0 ]; then
+    if [ -f "$HISTORY_FILE" ] && [ ! -L "$HISTORY_FILE" ] && history_listing_usable; then
+      history_in="$HISTORY_FILE"
+      list_stamp="$STAMP_FILE"
+    else
+      if [ -e "$HISTORY_FILE" ] || [ -L "$HISTORY_FILE" ]; then
+        printf 'scrub-trace-secrets: the saved history listing is unusable, listing history again\n' >&2
+        rm -f "$HISTORY_FILE" || return 1
+      fi
+      history_out="$HISTORY_FILE"
+    fi
+  fi
+  listing_from="$(date +%s)"
   SWEEP_LIST="$(mktemp "${stamp_dir}/.${stamp_base}.list-XXXXXX")" || return 1
-  if ! scrub_all_traces "$MAX_AGE_MINUTES" "$list_stamp"; then
+  if ! scrub_all_traces "$MAX_AGE_MINUTES" "$list_stamp" "$history_in"; then
     rc=1
-    # Listing failures must not let later successful batches move the stamp.
-    stamp_blocked=1
+    # Listing failures must not let later successful batches move a stamp, nor
+    # an incomplete history listing be saved.
     listing_failed=1
+    history_out=""
     printf 'scrub-trace-secrets: listing the files failed, so this sweep cannot move its stamp\n' >&2
   fi
   budget_from="$SECONDS"
-  [ -s "$SWEEP_LIST" ] || {
+  [ -s "$SWEEP_LIST" ] || [ -n "$history_in" ] || {
     if [ -f "$BACKFILL_FILE" ] && [ "$BACKFILL_TARGET" -ge 0 ] && [ "$BACKFILL_AT" -ge "$BACKFILL_TARGET" ]; then
-      rm -f "$BACKFILL_FILE" "$BACKFILL_TARGET_FILE" 2>/dev/null || true
+      rm -f "$HISTORY_FILE" "$BACKFILL_FILE" "$BACKFILL_TARGET_FILE" 2>/dev/null || true
     fi
     return "$rc"
   }
@@ -701,7 +757,7 @@ sweep_since_stamp() {
   if [ -f "$STAMP_FILE" ]; then
     STAMP_AT="$(perl -e 'print((stat($ARGV[0]))[9])' "$STAMP_FILE")"
   fi
-  started_at="$STAMP_AT"
+  local started_at="$STAMP_AT"
   local backfill_started_at="$BACKFILL_AT"
 
   sweep_batch() {
@@ -744,26 +800,30 @@ sweep_since_stamp() {
 
   budget_stop_ok() {
     [ -n "$TIME_BUDGET_SECONDS" ] || return 1
-    [ "$((SECONDS - budget_from))" -ge "$TIME_BUDGET_SECONDS" ] || return 1
+    [ "$((SECONDS - budget_from))" -ge "$pass_budget" ] || return 1
     [ "$listing_failed" -eq 0 ] || return 0
-    [ "$rc" -eq 0 ] || return 1
-    # Only stop once catch-up/backfill moved a stamp; stopping earlier would
-    # repeat the same recent files. Priority is count-bounded instead.
-    if [ "$STAMP_AT" -gt "$started_at" ] || [ "$BACKFILL_AT" -gt "$backfill_started_at" ]; then
-      return 0
+    # Only stop once the pass moved its stamp; stopping earlier would repeat the
+    # same files. Priority is count-bounded instead. A history file that cannot
+    # be scanned must not hold up the next sweep of recent files.
+    if [ "$advance_mode" = backfill ]; then
+      [ "$stamp_blocked" -eq 1 ] || [ "$BACKFILL_AT" -gt "$backfill_started_at" ]
+    else
+      [ "$rc" -eq 0 ] && [ "$STAMP_AT" -gt "$started_at" ]
     fi
-    return 1
   }
 
   process_stream() {
     advance_mode="$1"
     local max_files="${2:-0}"
     local seen=0
+    stamp_blocked="$listing_failed"
+    pass_stopped=0
+    pass_left=0
     batch=()
     batch_bytes=0
     while IFS= read -r -d '' entry; do
-      if [ "$SWEEP_STOPPED" -eq 1 ]; then
-        left=$((left + 1))
+      if [ "$pass_stopped" -eq 1 ]; then
+        pass_left=$((pass_left + 1))
         continue
       fi
       if [ "$max_files" -gt 0 ] && [ "$seen" -ge "$max_files" ]; then
@@ -778,14 +838,11 @@ sweep_since_stamp() {
       if [ "${#batch[@]}" -ge 100 ] || [ "$batch_bytes" -ge "$SWEEP_BATCH_BYTES" ] || { [ "$max_files" -gt 0 ] && [ "$seen" -ge "$max_files" ]; }; then
         sweep_batch
         if [ "$advance_mode" != none ] && budget_stop_ok; then
-          SWEEP_STOPPED=1
+          pass_stopped=1
         fi
       fi
     done
     sweep_batch
-    if [ "$advance_mode" != none ] && budget_stop_ok; then
-      SWEEP_STOPPED=1
-    fi
   }
 
   # priority: recent newest-first (no stamp advance)
@@ -794,23 +851,58 @@ sweep_since_stamp() {
   SWEEP_ORDERED="$(mktemp "${stamp_dir}/.${stamp_base}.list-XXXXXX")" || return 1
   local backfill_on=0
   [ -f "$BACKFILL_FILE" ] && backfill_on=1
-  perl -0 -e '
-    my ($list, $out, $stamp_at, $backfill_at, $backfill_target, $backfill_on) = @ARGV;
-    open my $fh, "<:raw", $list or exit 1;
+  if [ -n "$history_out" ]; then
+    HISTORY_TMP="$(mktemp "${stamp_dir}/.${stamp_base}.list-XXXXXX")" || return 1
+  fi
+  perl -MDigest::MD5=md5_hex -e '
+    my ($list, $out, $stamp_at, $backfill_at, $target, $backfill_on,
+      $saved, $save, $rules, $from) = @ARGV;
     local $/ = "\0";
-    my (@recent, @backfill);
+    my (@recent, @backfill, %listed);
+    my $entry = sub {
+      my @s = lstat($_[0]) or return;
+      return unless -f _ && $s[7] > 0;
+      return [$s[9], $s[7], $_[0]];
+    };
+    if ($saved ne "") {
+      open my $fh, "<:raw", $saved or exit 1;
+      { local $/ = "\n"; <$fh>; }
+      while (<$fh>) {
+        chomp;
+        my ($mtime, $path) = split / /, $_, 2;
+        next if $mtime <= $backfill_at;
+        my $e = $entry->($path) or next;
+        # Newer than the main stamp: this or a later recent listing has it.
+        next if $e->[0] > $stamp_at;
+        # The saved mtime keeps the entry ahead of the cursor until it is scanned.
+        $e->[0] = $mtime;
+        push @backfill, $e;
+        $listed{$path} = 1;
+      }
+      close $fh or exit 1;
+    }
+    open my $fh, "<:raw", $list or exit 1;
     while (<$fh>) {
       chomp;
-      my @s = lstat($_) or next;
-      next unless -f _ && $s[7] > 0;
-      my $e = [$s[9], $s[7], $_];
-      if ($s[9] > $stamp_at) {
+      my $e = $entry->($_) or next;
+      if ($e->[0] > $stamp_at) {
         push @recent, $e;
-      } elsif ($backfill_on && $s[9] > $backfill_at && ($backfill_target < 0 || $s[9] <= $backfill_target)) {
+      } elsif ($backfill_on && !$listed{$_} && $e->[0] > $backfill_at && ($target < 0 || $e->[0] <= $target)) {
         push @backfill, $e;
       }
     }
-    close $fh;
+    close $fh or exit 1;
+    @backfill = sort { $a->[0] <=> $b->[0] } @backfill;
+
+    if ($save ne "") {
+      my $body = join "", map { "$_->[0] $_->[2]\0" } @backfill;
+      open my $sh, ">:raw", $save or exit 1;
+      print $sh "trace-history 1 $rules $target ", scalar(@backfill), " ", md5_hex($body), "\n", $body or exit 1;
+      close $sh or exit 1;
+      # Files that arrive from here on count as newer than the listing.
+      utime($from - 1, $from - 1, $save) or exit 1;
+    }
+
     open my $oh, ">:raw", $out or exit 1;
     for my $e (sort { $b->[0] <=> $a->[0] } @recent) {
       printf $oh "priority %d %d %s\0", @$e;
@@ -818,11 +910,21 @@ sweep_since_stamp() {
     for my $e (sort { $a->[0] <=> $b->[0] } @recent) {
       printf $oh "catchup %d %d %s\0", @$e;
     }
-    for my $e (sort { $a->[0] <=> $b->[0] } @backfill) {
-      printf $oh "backfill %d %d %s\0", @$e;
+    printf $oh "backfill %d %d %s\0", @$_ for @backfill;
+    close $oh or exit 1;
+  ' "$SWEEP_LIST" "$SWEEP_ORDERED" "$STAMP_AT" "$BACKFILL_AT" "$BACKFILL_TARGET" "$backfill_on" \
+    "$history_in" "$HISTORY_TMP" "$RULES_ID" "$listing_from" || {
+      rc=1
+      listing_failed=1
     }
-    close $oh;
-  ' "$SWEEP_LIST" "$SWEEP_ORDERED" "$STAMP_AT" "$BACKFILL_AT" "$BACKFILL_TARGET" "$backfill_on" || rc=1
+  if [ -n "$HISTORY_TMP" ]; then
+    if [ "$listing_failed" -eq 0 ]; then
+      mv -f "$HISTORY_TMP" "$history_out" || return 1
+    else
+      rm -f "$HISTORY_TMP"
+    fi
+    HISTORY_TMP=""
+  fi
 
   for advance_mode in none main backfill; do
     local want_pass priority_limit=0
@@ -846,24 +948,43 @@ sweep_since_stamp() {
         my ($pass, $rest) = split / /, $_, 2;
         print $out "$rest\0" if $pass eq $want;
       }
-      close $in;
-      close $out;
-    ' "$SWEEP_ORDERED" "$SWEEP_PASS" "$want_pass" || rc=1
+      close $in or exit 1;
+      close $out or exit 1;
+    ' "$SWEEP_ORDERED" "$SWEEP_PASS" "$want_pass" || {
+      rc=1
+      listing_failed=1
+    }
+    if [ "$advance_mode" = backfill ]; then
+      local share="$(((pass_budget + 3) / 4))"
+      pass_budget="$((pass_budget - (SECONDS - budget_from)))"
+      [ "$pass_budget" -ge "$share" ] || pass_budget="$share"
+      budget_from="$SECONDS"
+    fi
     process_stream "$advance_mode" "$priority_limit" <"$SWEEP_PASS"
+    case "$advance_mode" in
+    main)
+      left="$pass_left"
+      [ "$left" -eq 0 ] || SWEEP_STOPPED=1
+      ;;
+    backfill) history_left="$pass_left" ;;
+    esac
     rm -f "$SWEEP_PASS" 2>/dev/null || true
     SWEEP_PASS=""
   done
   rm -f "$SWEEP_ORDERED" 2>/dev/null || true
   SWEEP_ORDERED=""
 
+  if [ "$backfill_on" -eq 1 ] && [ "$stamp_blocked" -eq 1 ] && [ "$listing_failed" -eq 0 ]; then
+    printf 'scrub-trace-secrets: a history file could not be scrubbed, so history cannot move past it\n' >&2
+  fi
   # No historical candidates left and the pass finished: cursor has covered the
   # pre-change stamp window even if the last file was older than the target.
-  if [ -f "$BACKFILL_FILE" ] && [ "$BACKFILL_TARGET" -ge 0 ] && [ "$SWEEP_STOPPED" -eq 0 ] && [ "$rc" -eq 0 ]; then
+  if [ "$backfill_on" -eq 1 ] && [ "$BACKFILL_TARGET" -ge 0 ] && [ "$history_left" -eq 0 ] && [ "$stamp_blocked" -eq 0 ]; then
     if [ "$BACKFILL_AT" -lt "$BACKFILL_TARGET" ]; then
       advance_backfill_stamp "$((BACKFILL_TARGET + 1))" "$BACKFILL_TARGET" || rc=1
     fi
     if [ "$BACKFILL_AT" -ge "$BACKFILL_TARGET" ]; then
-      rm -f "$BACKFILL_FILE" "$BACKFILL_TARGET_FILE" 2>/dev/null || true
+      rm -f "$HISTORY_FILE" "$BACKFILL_FILE" "$BACKFILL_TARGET_FILE" 2>/dev/null || true
     fi
   fi
 
@@ -875,9 +996,9 @@ sweep_since_stamp() {
     fi
   fi
 
-  if [ "$left" -eq 0 ]; then
-    SWEEP_STOPPED=0
-  else
+  if [ "$history_left" -gt 0 ]; then
+    printf 'scrub-trace-secrets: time budget of %ss reached, %s files left for the next sweep, %s of them history\n' "$TIME_BUDGET_SECONDS" "$((left + history_left))" "$history_left"
+  elif [ "$left" -gt 0 ]; then
     printf 'scrub-trace-secrets: time budget of %ss reached, %s files left for the next sweep\n' "$TIME_BUDGET_SECONDS" "$left"
   fi
   return "$rc"
@@ -934,13 +1055,13 @@ STAMP_FILE=""
 STAMP_AT=0
 BACKFILL_FILE=""
 BACKFILL_TARGET_FILE=""
+HISTORY_FILE=""
+RULES_ID=""
 BACKFILL_AT=-1
 BACKFILL_TARGET=-1
 BUSY_STATE_DIR=""
 DEFERRED_COUNT=0
 FORCED_COUNT=0
-SWEEP_ORDERED=""
-SWEEP_PASS=""
 SWEEP_STOPPED=0
 EXPLICIT_ACTION=0
 RECENT_FLAG_SEEN=0
@@ -1066,6 +1187,7 @@ if [ -n "$STAMP_FILE" ]; then
   stamp_base="$(basename "$STAMP_FILE")"
   BACKFILL_FILE="${stamp_dir}/.${stamp_base}.backfill"
   BACKFILL_TARGET_FILE="${stamp_dir}/.${stamp_base}.backfill-target"
+  HISTORY_FILE="${stamp_dir}/.${stamp_base}.history"
   BUSY_STATE_DIR="${stamp_dir}/.${stamp_base}.busy"
   umask 077
   mkdir -p "$stamp_dir"
@@ -1082,17 +1204,19 @@ if [ -n "$STAMP_FILE" ]; then
   # secrets are never stuck behind a multi-GB historical rescan.
   # The timer units turn this on with TRACES_SCRUB_RESCAN_ON_RULES_CHANGE=1.
   if [ "${TRACES_SCRUB_RESCAN_ON_RULES_CHANGE:-0}" = 1 ] && command -v perl >/dev/null 2>&1; then
-    rules_id="$(printf '%s\n' "$SCRUB_PROGRAM" | cksum | cut -d ' ' -f 1)"
+    RULES_ID="$(printf '%s\n' "$SCRUB_PROGRAM" | cksum | cut -d ' ' -f 1)"
     rules_file="${stamp_dir}/.${stamp_base}.rules"
-    if [ -f "$STAMP_FILE" ] && [ "$(cat "$rules_file" 2>/dev/null || true)" != "$rules_id" ]; then
+    if [ -f "$STAMP_FILE" ] && [ "$(cat "$rules_file" 2>/dev/null || true)" != "$RULES_ID" ]; then
       stamp_epoch="$(perl -e 'print((stat($ARGV[0]))[9])' "$STAMP_FILE")"
+      # Two rule changes can share a target, so the old listing goes first.
+      rm -f "$HISTORY_FILE"
       : >"$BACKFILL_FILE"
       perl -e 'utime(0, 0, $ARGV[0]) or exit 1' "$BACKFILL_FILE"
       printf '%s\n' "$stamp_epoch" >"$BACKFILL_TARGET_FILE"
       chmod 600 "$BACKFILL_FILE" "$BACKFILL_TARGET_FILE" 2>/dev/null || true
       printf 'scrub-trace-secrets: redaction rules changed, backfilling history after recent files\n'
     fi
-    printf '%s\n' "$rules_id" >"$rules_file"
+    printf '%s\n' "$RULES_ID" >"$rules_file"
   fi
   if [ -f "$STAMP_FILE" ]; then
     EFFECTIVE_STAMP="$STAMP_FILE"

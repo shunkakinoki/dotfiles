@@ -29,6 +29,7 @@ in
       Slice = "background.slice";
       Environment = [
         "PATH=${servicePath}"
+        # For recent files; history gets another quarter of this on top.
         "TRACES_SCRUB_TIME_BUDGET_SECONDS=480"
         # Leave files written in the last two minutes; a live session may still append.
         "TRACES_SCRUB_BUSY_SECONDS=120"
@@ -55,7 +56,9 @@ in
     Unit.Description = "Periodic sweep to scrub raw secrets from agent trace sessions";
     Timer = {
       OnStartupSec = "5m";
-      OnUnitInactiveSec = "30m";
+      # Leaves room for the two minutes of history in each sweep, so recent files
+      # are still swept every half hour or so.
+      OnUnitInactiveSec = "28m";
       RandomizedDelaySec = "60s";
     };
     Install.WantedBy = [ "timers.target" ];
