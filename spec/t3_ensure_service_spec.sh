@@ -8,10 +8,12 @@ setup() {
   export T3_SYSTEMCTL="$MOCK_BIN/systemctl"
   export T3_SERVICE_CLI="$MOCK_BIN/service-cli"
   export T3_CHECK_SERVICE=check-service.cjs
+  export T3_SYSTEMD_RUNTIME_DIR="$MOCK_BIN"
   cat >"$T3_SYSTEMCTL" <<'MOCK'
 #!/usr/bin/env bash
 printf 'systemctl %s\n' "$*" >>"$MOCK_LOG"
 case "${2:-}" in
+daemon-reload) exit "${RELOAD_EXIT:-0}" ;;
 cat) [ "${MISSING_UNIT:-0}" = 0 ] ;;
 is-failed) [ "${FAILED_UNIT:-0}" = 1 ] ;;
 enable) exit "${START_EXIT:-0}" ;;
@@ -20,7 +22,7 @@ MOCK
 }
 cleanup() {
   mock_bin_cleanup
-  unset T3_SYSTEMCTL T3_SERVICE_CLI T3_CHECK_SERVICE MISSING_UNIT FAILED_UNIT START_EXIT
+  unset T3_SYSTEMD_RUNTIME_DIR T3_SYSTEMCTL T3_SERVICE_CLI T3_CHECK_SERVICE MISSING_UNIT FAILED_UNIT START_EXIT RELOAD_EXIT
 }
 Before 'setup'
 After 'cleanup'
@@ -32,6 +34,21 @@ The contents of file "$MOCK_LOG" should include 'systemctl --user enable --now t
 The contents of file "$MOCK_LOG" should include 'node check-service.cjs'
 The contents of file "$MOCK_LOG" should not include 'service-cli'
 The contents of file "$MOCK_LOG" should not include 'restart'
+End
+
+It 'skips the service where systemd is not running'
+export T3_SYSTEMD_RUNTIME_DIR="$MOCK_BIN/missing"
+When run bash "$SCRIPT"
+The status should be success
+The output should include 'skipping T3 service setup'
+The contents of file "$MOCK_LOG" should equal ''
+End
+
+It 'fails when systemd is running but the user bus is unreachable'
+export RELOAD_EXIT=1
+When run bash "$SCRIPT"
+The status should equal 1
+The contents of file "$MOCK_LOG" should not include 'enable'
 End
 
 It 'bootstraps a missing unit through the repository-managed CLI'

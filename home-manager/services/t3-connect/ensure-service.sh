@@ -2,6 +2,13 @@
 # Reconcile ownership without restarting a healthy server or taking over work.
 set -euo pipefail
 
+# A container image build has no systemd, so there is no user manager to talk to.
+# A booted host always has this directory; an unreachable user bus there fails.
+if [ ! -d "${T3_SYSTEMD_RUNTIME_DIR:-/run/systemd/system}" ]; then
+  echo "systemd is not running; skipping T3 service setup."
+  exit 0
+fi
+
 systemctl="${T3_SYSTEMCTL:-systemctl}"
 # A hand-written repair drop-in pinned its ExecStartPost to Nix store paths.
 # Once garbage collected, systemd kills every start with 203/EXEC. The
