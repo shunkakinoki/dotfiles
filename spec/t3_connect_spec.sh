@@ -454,7 +454,7 @@ mock_service_cli_updating() {
 printf '%s\n' "$0 $*" >>"$MOCK_LOG"
 [ "$1 $2" = 'project add' ] || exit 0
 if [ "$(grep -c 'project add' "$MOCK_LOG")" -le "${MOCK_UPDATING_FAILURES:-1}" ]; then
-  echo 'BootServiceUpdatingError: The background service is updating.' >&2
+  printf '%s\n' "${MOCK_TRANSIENT_ERROR:-BootServiceUpdatingError: The background service is updating.}" >&2
   exit 1
 fi
 [ -z "${MOCK_PROJECT_ERROR:-}" ] && exit 0
@@ -490,6 +490,26 @@ mock_service_cli_updating
 When run bash "$SCRIPT"
 The status should be failure
 The stderr should include 'BootServiceUpdatingError'
+The value "$(grep -c 'project add' "$MOCK_LOG")" should equal 2
+End
+
+It 'retries the registration once when the T3 database is locked'
+export MOCK_TRANSIENT_ERROR='[cause]: effect/sql/SqlError/LockTimeoutError: Failed to execute statement'
+mock_service_cli_updating
+When run bash "$SCRIPT"
+The status should be success
+The stderr should include 'LockTimeoutError'
+The value "$(grep -c "project add $T3_CONNECT_PROJECT " "$MOCK_LOG")" should equal 2
+The value "$(grep -c "project add $T3_CONNECT_WORKER_PROJECT " "$MOCK_LOG")" should equal 1
+End
+
+It 'fails when the T3 database is still locked after the retry'
+export MOCK_TRANSIENT_ERROR='[cause]: effect/sql/SqlError/LockTimeoutError: Failed to execute statement'
+export MOCK_UPDATING_FAILURES=99
+mock_service_cli_updating
+When run bash "$SCRIPT"
+The status should be failure
+The stderr should include 'LockTimeoutError'
 The value "$(grep -c 'project add' "$MOCK_LOG")" should equal 2
 End
 

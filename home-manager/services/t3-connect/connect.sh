@@ -154,11 +154,14 @@ for project in "${projects[@]}"; do
   register_project "$project" && continue
   printf '%s\n' "$output" >&2
   case "$output" in
-  *BootServiceUpdatingError*) ;;
-  *) exit 1 ;;
-  esac
   # T3 can start updating itself after the readiness check above, and refuses
   # the CLI until the new server is up.
+  *BootServiceUpdatingError*) ;;
+  # The CLI writes to the live server's database, and on a loaded host it can
+  # time out waiting for the write lock.
+  *LockTimeoutError*) ;;
+  *) exit 1 ;;
+  esac
   T3_SERVICE_READY_TIMEOUT_MS="${T3_SERVICE_READY_TIMEOUT_MS:-300000}" \
     node "${T3_CHECK_SERVICE:?}"
   if ! register_project "$project"; then
