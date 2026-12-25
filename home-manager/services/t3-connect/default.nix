@@ -255,6 +255,20 @@ in
     '';
   };
 
+  # Bound the T3 agent slice against runaway subprocesses (fork storms, swap
+  # thrashing, and CPU/IO starvation of system and control services).
+  # 95- sorts after runtime 50-Memory*.conf and host-specific 90-memory.conf
+  # drop-ins so containment holds across all Linux T3 hosts.
+  xdg.configFile."systemd/user/app-t3code-agents.slice.d/95-containment.conf" = lib.mkIf t3Enabled {
+    text = ''
+      [Slice]
+      TasksMax=1024
+      MemorySwapMax=0
+      CPUWeight=50
+      IOWeight=50
+    '';
+  };
+
   systemd.user.services.t3-connect = lib.mkIf t3Enabled {
     Unit = {
       Description = "Keep the T3 remote server ready to accept connections";

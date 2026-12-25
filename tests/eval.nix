@@ -941,6 +941,14 @@ let
           cfg.xdg.configFile."systemd/user/app-t3code-agents.slice.d/90-memory.conf".text;
         assert lib.hasInfix "MemorySwapMax=0"
           cfg.xdg.configFile."systemd/user/app-t3code-agents.slice.d/90-memory.conf".text;
+        assert lib.hasInfix "TasksMax=1024"
+          cfg.xdg.configFile."systemd/user/app-t3code-agents.slice.d/95-containment.conf".text;
+        assert lib.hasInfix "MemorySwapMax=0"
+          cfg.xdg.configFile."systemd/user/app-t3code-agents.slice.d/95-containment.conf".text;
+        assert lib.hasInfix "CPUWeight=50"
+          cfg.xdg.configFile."systemd/user/app-t3code-agents.slice.d/95-containment.conf".text;
+        assert lib.hasInfix "IOWeight=50"
+          cfg.xdg.configFile."systemd/user/app-t3code-agents.slice.d/95-containment.conf".text;
         assert lib.hasInfix "MemoryHigh=36G"
           cfg.xdg.configFile."systemd/user/app-t3code-agents-.slice.d/10-memory.conf".text;
         assert lib.hasInfix "MemoryMax=48G"
@@ -1205,6 +1213,20 @@ let
         assert cfg.systemd.user.services.cliproxyapi-env-reload.Service.NoNewPrivileges;
         assert cfg.systemd.user.services.opencode-history-archive.Service.UMask == "0077";
         assert cfg.systemd.user.services.opencode-history-archive.Service.NoNewPrivileges;
+        assert cfg.systemd.user.services.opencode-history-archive.Service.IOSchedulingClass == "idle";
+        assert !(cfg.systemd.user.services.opencode-history-archive.Service ? IOSchedulingPriority);
+        assert cfg.systemd.user.services.opencode-history-archive.Service.CPUQuota == "25%";
+        assert cfg.systemd.user.services.branch-archive.Service.IOSchedulingClass == "idle";
+        assert !(cfg.systemd.user.services.branch-archive.Service ? IOSchedulingPriority);
+        assert cfg.systemd.user.services.branch-archive.Service.CPUQuota == "25%";
+        assert lib.hasInfix "TasksMax=1024"
+          cfg.xdg.configFile."systemd/user/app-t3code-agents.slice.d/95-containment.conf".text;
+        assert lib.hasInfix "MemorySwapMax=0"
+          cfg.xdg.configFile."systemd/user/app-t3code-agents.slice.d/95-containment.conf".text;
+        assert lib.hasInfix "CPUWeight=50"
+          cfg.xdg.configFile."systemd/user/app-t3code-agents.slice.d/95-containment.conf".text;
+        assert lib.hasInfix "IOWeight=50"
+          cfg.xdg.configFile."systemd/user/app-t3code-agents.slice.d/95-containment.conf".text;
         assert cfg.programs.ssh.settings."*".data.ForwardAgent == "no";
         assert cfg.programs.zsh.history.ignoreSpace;
         assert cfg.programs.atuin.settings.secrets_filter;

@@ -20,8 +20,8 @@ in
       Type = "oneshot";
       Environment = [ "PATH=${servicePath}" ];
       Nice = 10;
-      IOSchedulingClass = "best-effort";
-      IOSchedulingPriority = 6;
+      IOSchedulingClass = "idle";
+      CPUQuota = "25%";
       ExecStart = script;
       NoNewPrivileges = true;
     };
