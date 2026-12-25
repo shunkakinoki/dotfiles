@@ -93,6 +93,7 @@ cat >"$STATE_DIR/settings.json" <<'JSON'
 JSON
 When run env -u CLIPROXY_API_KEY HOME="$TEMP_DIR" bash -c "bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' && jq -e '([.providerInstances[\"claude-cliproxy\"].environment[] | select(.name == \"ANTHROPIC_AUTH_TOKEN\") | .value] | first == \"existing_key\") and (.providerInstances[\"codex-cliproxy\"].environment[0].value == \"existing_key\")' '$STATE_DIR/settings.json' >/dev/null"
 The status should be success
+The output should start with 'Applied to the T3 Code settings: '
 End
 
 It 'purges a secret-store entry that holds the placeholder'
@@ -213,6 +214,7 @@ RENDER_FIRST="bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$
 RENDER_SECOND="bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' '$TEMP_DIR/systemctl' '$GROK_PATH' 'https://new.example'"
 When run env -u CLIPROXY_API_KEY HOME="$TEMP_DIR" bash -c "$RENDER_FIRST && $RENDER_SECOND && jq -e '[.providerInstances[\"claude-cliproxy\"].environment[] | select(.name == \"ANTHROPIC_BASE_URL\") | .value] | first == \"https://new.example\"' '$STATE_DIR/settings.json' >/dev/null && [ \"\$(grep -c 'restart t3code.service' '$TEMP_DIR/systemctl.log')\" -eq 2 ]"
 The status should be success
+The output should start with 'Applied to the T3 Code settings: '
 End
 
 # A rebuilt wrapper gets a new store path, and the instance has to follow it or
@@ -231,6 +233,7 @@ RENDER_OLD="bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TE
 RENDER_NEW="bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' '$TEMP_DIR/systemctl' '/nix/store/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-grok.sh'"
 When run env -u CLIPROXY_API_KEY HOME="$TEMP_DIR" bash -c "$RENDER_OLD && $RENDER_NEW && jq -e '.providerInstances.grok.config.binaryPath == \"/nix/store/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-grok.sh\"' '$STATE_DIR/settings.json' >/dev/null && [ \"\$(grep -c 'restart t3code.service' '$TEMP_DIR/systemctl.log')\" -eq 2 ]"
 The status should be success
+The output should start with 'Applied to the T3 Code settings: '
 End
 
 # T3 masks an instance key once it owns the value, so a rotation is invisible to
@@ -249,6 +252,7 @@ RENDER="bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_D
 SHAPE="jq '(.providerInstances[].environment[]? | select(.sensitive == true)) |= (. + {value: \"\", valueRedacted: true}) | (.providerInstances[].config? | select(type == \"object\" and has(\"apiKey\"))) |= (.apiKey = \"#\")'"
 When run env -u CLIPROXY_API_KEY HOME="$TEMP_DIR" bash -c "$RENDER && $SHAPE '$STATE_DIR/settings.json' >'$STATE_DIR/shaped.json' && mv '$STATE_DIR/shaped.json' '$STATE_DIR/settings.json' && printf 'CLIPROXY_API_KEY=test_rotated_key\\n' >'$TEMP_DIR/.env' && $RENDER && jq -e '.providerInstances[\"antigravity-cliproxy\"].config.apiKey == \"test_rotated_key\"' '$STATE_DIR/settings.json' >/dev/null && [ \"\$(grep -c 'restart t3code.service' '$TEMP_DIR/systemctl.log')\" -eq 2 ]"
 The status should be success
+The output should start with 'Applied to the T3 Code settings: '
 End
 
 It 'preserves unmanaged app-owned settings and unrelated instances'
@@ -264,6 +268,7 @@ cat >"$STATE_DIR/settings.json" <<'JSON'
 JSON
 When run env HOME="$TEMP_DIR" bash -c "bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' && jq -e '.pullRequestMergeMethod == \"squash\" and .defaultAutoPull == true and .providerInstances.opencode.config.binaryPath == \"opencode\" and (.providerInstances[\"codex-cliproxy\"] != null)' '$STATE_DIR/settings.json' >/dev/null"
 The status should be success
+The output should start with 'Applied to the T3 Code settings: '
 End
 
 It 'strictly syncs favorites, providerModelPreferences, and model selections'
@@ -282,6 +287,7 @@ cat >"$STATE_DIR/settings.json" <<'JSON'
 JSON
 When run env HOME="$TEMP_DIR" bash -c "bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' && jq -e --slurpfile managed '$MANAGED_SERVER' '.favorites == \$managed[0].favorites and .providerModelPreferences == \$managed[0].providerModelPreferences and .defaultModelSelection == \$managed[0].defaultModelSelection and .fallbackModelSelection == \$managed[0].fallbackModelSelection and .textGenerationModelSelection == \$managed[0].textGenerationModelSelection and .reviewGuideModelSelection == \$managed[0].reviewGuideModelSelection' '$STATE_DIR/settings.json' >/dev/null"
 The status should be success
+The output should start with 'Applied to the T3 Code settings: '
 End
 
 It 'leaves model preferences untouched when omitted from the managed template'
@@ -300,6 +306,7 @@ cat >"$STATE_DIR/settings.json" <<'JSON'
 JSON
 When run env HOME="$TEMP_DIR" bash -c "jq 'del(.favorites, .providerModelPreferences, .defaultModelSelection, .fallbackModelSelection, .textGenerationModelSelection, .reviewGuideModelSelection)' '$MANAGED_SERVER' >'$TEMP_DIR/minimal-server.json' && bash '$SETTINGS_SCRIPT' '$TEMP_DIR/minimal-server.json' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' && jq -e '.favorites == [{\"provider\": \"opencode\", \"model\": \"opencode/custom\"}] and .providerModelPreferences == {\"opencode\": {\"hiddenModels\": [\"opencode/old\"], \"modelOrder\": [\"opencode/custom\"]}} and .defaultModelSelection == {\"instanceId\": \"opencode\", \"model\": \"opencode/custom\"} and .fallbackModelSelection == {\"instanceId\": \"opencode\", \"model\": \"opencode/fallback\"} and .textGenerationModelSelection == {\"instanceId\": \"opencode\", \"model\": \"opencode/textgen\"} and .reviewGuideModelSelection == {\"instanceId\": \"opencode\", \"model\": \"opencode/review\"}' '$STATE_DIR/settings.json' >/dev/null"
 The status should be success
+The output should start with 'Applied to the T3 Code settings: '
 End
 
 It 'refreshes provider health every minute without dropping app-owned overrides'
@@ -309,6 +316,7 @@ cat >"$STATE_DIR/settings.json" <<'JSON'
 JSON
 When run env HOME="$TEMP_DIR" bash -c "bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' && jq -e '.backgroundActivity.overrides.providerHealthRefreshInterval == 60000 and .backgroundActivity.overrides.idleClientTtl == 120000 and .backgroundActivity.profile == \"custom\"' '$STATE_DIR/settings.json' >/dev/null"
 The status should be success
+The output should start with 'Applied to the T3 Code settings: '
 End
 
 It 'leaves a malformed settings.json untouched'
@@ -319,7 +327,8 @@ The stderr should include 'malformed, leaving them unchanged'
 End
 
 It 'seeds the Codex auth record so the instance is not reported as logged out'
-When run env HOME="$TEMP_DIR" CLIPROXY_API_KEY=test bash -c "mkdir -p '$TEMP_DIR/.codex-t3/cliproxy' && bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' && jq -e '.OPENAI_API_KEY == \"test\"' '$TEMP_DIR/.codex-t3/cliproxy/auth.json' >/dev/null"
+printf 'CLIPROXY_API_KEY=test\n' >"$TEMP_DIR/shared-values"
+When run env HOME="$TEMP_DIR" bash -c "mkdir -p '$TEMP_DIR/.codex-t3/cliproxy' && bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/shared-values' '$STATE_DIR' && jq -e '.OPENAI_API_KEY == \"test\"' '$TEMP_DIR/.codex-t3/cliproxy/auth.json' >/dev/null"
 The status should be success
 End
 
@@ -409,7 +418,7 @@ use_key() { printf 'CLIPROXY_API_KEY=%s\n' "$1" >"$TEMP_DIR/shared-values"; }
 t3_is() { printf '%s' "$1" >"$TEMP_DIR/t3-state"; }
 
 activate() {
-  env -u CLIPROXY_API_KEY -u CLIPROXY_BASE_URL HOME="$TEMP_DIR" bash "$SETTINGS_SCRIPT" \
+  env HOME="$TEMP_DIR" bash "$SETTINGS_SCRIPT" \
     "$MANAGED_SERVER" "$(command -v jq)" "$TEMP_DIR/shared-values" "$STATE_DIR" \
     "${2-$TEMP_DIR/systemctl}" grok "$1"
 }
@@ -458,6 +467,42 @@ The output should include 'claude-cliproxy.ANTHROPIC_AUTH_TOKEN'
 The output should not include 'dummy'
 Assert untouched
 Assert [ "$(restarted && echo yes)" = "" ]
+End
+
+It 'ignores the key and base URL of the caller'
+export CLIPROXY_API_KEY=ambient-dummy CLIPROXY_BASE_URL=https://ambient.example
+When call activate https://old.example
+The status should be success
+The output should equal ''
+Assert untouched
+End
+
+It 'applies at the next start of T3 what a switch held back'
+start_after_switch() {
+  use_key second-dummy
+  activate https://new.example
+  untouched || return 1
+  export CLIPROXY_API_KEY=ambient-dummy CLIPROXY_BASE_URL=https://ambient.example
+  activate https://new.example ''
+  activate https://new.example
+}
+When call start_after_switch
+The status should be success
+The line 1 of output should include 'its next start applies what differs: '
+The line 2 of output should start with 'Applied to the T3 Code settings: '
+The lines of output should equal 2
+The result of function base_url should equal 'https://new.example'
+The contents of file "$CLAUDE_STORE" should equal 'second-dummy'
+Assert [ "$(restarted && echo yes)" = "" ]
+End
+
+It 'keeps the key T3 holds when only the caller has another'
+printf '' >"$TEMP_DIR/shared-values"
+export CLIPROXY_API_KEY=ambient-dummy
+When call activate https://old.example ''
+The status should be success
+The output should equal ''
+The contents of file "$CLAUDE_STORE" should equal 'first-dummy'
 End
 
 It 'says nothing when nothing differs'
@@ -516,7 +561,10 @@ t3_is "$1"
 use_key second-dummy
 When call activate https://new.example
 The status should be success
-The output should equal ''
+The output should start with 'Applied to the T3 Code settings: '
+The output should include 'claude-cliproxy.ANTHROPIC_AUTH_TOKEN'
+The output should include 'environment.ANTHROPIC_BASE_URL.value'
+The output should not include 'dummy'
 The result of function base_url should equal 'https://new.example'
 The contents of file "$CLAUDE_STORE" should equal 'second-dummy'
 Assert restarted
@@ -527,7 +575,10 @@ It 'applies a changed field and key without a systemctl path'
 use_key second-dummy
 When call activate https://new.example ''
 The status should be success
-The output should equal ''
+The output should start with 'Applied to the T3 Code settings: '
+The output should include 'claude-cliproxy.ANTHROPIC_AUTH_TOKEN'
+The output should include 'environment.ANTHROPIC_BASE_URL.value'
+The output should not include 'dummy'
 The result of function base_url should equal 'https://new.example'
 The contents of file "$CLAUDE_STORE" should equal 'second-dummy'
 End
@@ -541,7 +592,7 @@ setup() {
   TEMP_DIR=$(mktemp -d)
   STATE_DIR="$TEMP_DIR/userdata"
   mkdir -p "$STATE_DIR"
-  : >"$TEMP_DIR/.env"
+  printf 'CLIPROXY_API_KEY=k\n' >"$TEMP_DIR/.env"
 }
 
 cleanup() {
@@ -552,7 +603,7 @@ Before 'setup'
 After 'cleanup'
 
 It 'points the grok instance at the wrapper'
-When run env CLIPROXY_API_KEY=k HOME="$TEMP_DIR" bash -c "bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' '' /store/grok.sh && jq -e '.providerInstances.grok.driver == \"grok\" and .providerInstances.grok.config.binaryPath == \"/store/grok.sh\"' '$STATE_DIR/settings.json' >/dev/null"
+When run env HOME="$TEMP_DIR" bash -c "bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' '' /store/grok.sh && jq -e '.providerInstances.grok.driver == \"grok\" and .providerInstances.grok.config.binaryPath == \"/store/grok.sh\"' '$STATE_DIR/settings.json' >/dev/null"
 The status should be success
 End
 
@@ -560,12 +611,13 @@ It 'keeps the user grok instance settings when overriding the binary path'
 cat >"$STATE_DIR/settings.json" <<'JSON'
 {"providerInstances":{"grok":{"driver":"grok","enabled":false,"config":{"binaryPath":"grok","customModels":["m"]}}}}
 JSON
-When run env CLIPROXY_API_KEY=k HOME="$TEMP_DIR" bash -c "bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' '' /store/grok.sh && jq -e '(.providerInstances.grok | del(.environment)) == {driver: \"grok\", enabled: false, config: {binaryPath: \"/store/grok.sh\", customModels: [\"m\"]}}' '$STATE_DIR/settings.json' >/dev/null"
+When run env HOME="$TEMP_DIR" bash -c "bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' '' /store/grok.sh && jq -e '(.providerInstances.grok | del(.environment)) == {driver: \"grok\", enabled: false, config: {binaryPath: \"/store/grok.sh\", customModels: [\"m\"]}}' '$STATE_DIR/settings.json' >/dev/null"
 The status should be success
+The output should start with 'Applied to the T3 Code settings: '
 End
 
 It 'falls back to grok on PATH without a wrapper argument'
-When run env CLIPROXY_API_KEY=k HOME="$TEMP_DIR" bash -c "bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' && jq -e '.providerInstances.grok.config.binaryPath == \"grok\"' '$STATE_DIR/settings.json' >/dev/null"
+When run env HOME="$TEMP_DIR" bash -c "bash '$SETTINGS_SCRIPT' '$MANAGED_SERVER' \"\$(command -v jq)\" '$TEMP_DIR/.env' '$STATE_DIR' && jq -e '.providerInstances.grok.config.binaryPath == \"grok\"' '$STATE_DIR/settings.json' >/dev/null"
 The status should be success
 End
 End
