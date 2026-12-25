@@ -274,9 +274,22 @@ fi
 # Other tools, such as an editor's automatic pull, can move the checkout during
 # the install. What was installed is then a mix of revisions, and a failure may
 # come from that mix, so start over on the new one, which verifies its signature.
-# Restarts stop after an hour because the service is killed after two.
+# Restarts stop after an hour because the service is killed after two. On Linux,
+# keep a long or already-restarted activation from chaining multiple passes and
+# repeating service restarts: allow at most one restart, and after a successful
+# pass only when it finished within five minutes.
 if [ "$(git rev-parse HEAD)" != "$REMOTE_COMMIT" ]; then
-  if [ "$(($(date +%s) - STARTED_AT))" -ge 3600 ]; then
+  elapsed=$(($(date +%s) - STARTED_AT))
+  restart_limit=3600
+  can_restart=1
+  if [ "$(uname -s)" = Linux ]; then
+    if [ -n "$RESTARTED_FROM" ]; then
+      can_restart=0
+    elif [ "$install_status" -eq 0 ]; then
+      restart_limit=300
+    fi
+  fi
+  if [ "$can_restart" -eq 0 ] || [ "$elapsed" -ge "$restart_limit" ]; then
     echo "Checkout changed during installation; installed marker is unchanged and the next run installs the new revision." >&2
     exit "$install_status"
   fi

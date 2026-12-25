@@ -425,6 +425,88 @@ The error should include 'commit signature verification failed'
 The file "$HOME/pulled-code-ran" should not be exist
 The file "$MARKER" should not be exist
 End
+
+stub_os_and_clock() {
+  local os_name="$1"
+  local elapsed_seconds="$2"
+  local real_date
+  real_date="$(command -v date)"
+  printf '#!/usr/bin/env bash\necho %s\n' "$os_name" >"$WORK/stub/uname"
+  cat >"$WORK/stub/date" <<EOF
+#!/usr/bin/env bash
+if [ "\$*" = "+%s" ]; then
+  if [ -e "$HOME/pulled" ]; then
+    echo $((1000 + elapsed_seconds))
+  else
+    echo 1000
+  fi
+  exit 0
+fi
+exec "$real_date" "\$@"
+EOF
+  chmod +x "$WORK/stub/uname" "$WORK/stub/date"
+}
+
+It 'does not restart on Linux after a long successful install when the checkout moved'
+stub_os_and_clock Linux 300
+When run bash "$SCRIPT"
+The status should be success
+The output should include 'Changes detected'
+The error should include 'installed marker is unchanged'
+The error should not include 'starting over'
+The value "$(grep -c nix= "$HOME/installs")" should equal 1
+The file "$MARKER" should not be exist
+End
+
+It 'still retries once on Linux after a long failed install when the checkout moved'
+stub_os_and_clock Linux 600
+When run env FIRST_INSTALL_RESULT=1 bash "$SCRIPT"
+The status should be success
+The output should include 'Changes detected'
+The error should include 'starting over on the new revision'
+The value "$(grep -c nix= "$HOME/installs")" should equal 2
+The value "$(cat "$MARKER")" should equal "$(git -C "$SRC" rev-parse main)"
+End
+
+It 'stops after one restart on Linux when the checkout moves again'
+printf '#!/usr/bin/env bash\necho Linux\n' >"$WORK/stub/uname"
+chmod +x "$WORK/stub/uname"
+cat >"$WORK/src/install.sh" <<'EOF'
+#!/usr/bin/env bash
+set -e
+printf '%s nix=%s\n' "$(cat version)" "${NIX_CONFIG:-}" >>"$HOME/installs"
+if [ ! -e "$HOME/pulled-1" ]; then
+  touch "$HOME/pulled-1"
+  echo second >"$SRC/version"
+  git -C "$SRC" commit -q -am second
+  git -C "$HOME/dotfiles" pull -q --ff-only origin main
+elif [ ! -e "$HOME/pulled-2" ]; then
+  touch "$HOME/pulled-2"
+  echo third >"$SRC/version"
+  git -C "$SRC" commit -q -am third
+  git -C "$HOME/dotfiles" pull -q --ff-only origin main
+fi
+EOF
+chmod +x "$WORK/src/install.sh"
+git -C "$WORK/src" commit -q -am double-pull
+When run bash "$SCRIPT"
+The status should be success
+The output should include 'Changes detected'
+The error should include 'starting over on the new revision'
+The error should include 'installed marker is unchanged'
+The value "$(grep -c nix= "$HOME/installs")" should equal 2
+The file "$MARKER" should not be exist
+End
+
+It 'keeps the one-hour restart window on macOS after a long successful install'
+stub_os_and_clock Darwin 600
+When run bash "$SCRIPT"
+The status should be success
+The output should include 'Changes detected'
+The error should include 'starting over on the new revision'
+The value "$(grep -c nix= "$HOME/installs")" should equal 2
+The value "$(cat "$MARKER")" should equal "$(git -C "$SRC" rev-parse main)"
+End
 End
 
 Describe 'automated Kamino disk headroom'
