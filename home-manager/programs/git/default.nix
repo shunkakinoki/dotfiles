@@ -1,4 +1,5 @@
 {
+  config,
   inputs,
   lib,
   pkgs,
@@ -129,7 +130,8 @@ in
         };
       };
       signing = {
-        signByDefault = true;
+        # Hosts without the imported key cannot sign, and gpg then fails every commit.
+        signByDefault = config.home.activation ? importGpgKey;
         key = "shunkakinoki@gmail.com";
         format = "openpgp";
       };
