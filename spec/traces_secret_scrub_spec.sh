@@ -1153,7 +1153,7 @@ The status should be success
 The output should include 'MemoryHigh = "1G";'
 The output should include 'MemoryMax = "2G";'
 The output should include 'TimeoutStartSec = "2h";'
-The output should include '"TRACES_SCRUB_TIME_BUDGET_SECONDS=480"'
+The output should include '"TRACES_SCRUB_TIME_BUDGET_SECONDS=2700"'
 The output should include '"TRACES_SCRUB_BUSY_MAX_SECONDS=900"'
 End
 

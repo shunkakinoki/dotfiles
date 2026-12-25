@@ -29,7 +29,9 @@ in
       Slice = "background.slice";
       Environment = [
         "PATH=${servicePath}"
-        "TRACES_SCRUB_TIME_BUDGET_SECONDS=480"
+        # Reached only with a backlog. A busy disk can take 15 minutes to list the
+        # files, so a much shorter budget spends the run on listing.
+        "TRACES_SCRUB_TIME_BUDGET_SECONDS=2700"
         # Leave files written in the last two minutes; a live session may still append.
         "TRACES_SCRUB_BUSY_SECONDS=120"
         # Force-scrub a file deferred as busy for this long so long sessions still scrub.
