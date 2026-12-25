@@ -864,6 +864,9 @@ let
         assert lib.hasSuffix "-bun-1.5.0/bin/bun" (toString cfg.home.file.".bun/bin/bun".source);
         assert cfg.home.file.".local/bin/bun".force;
         assert cfg.home.file.".local/bin/bun".source == cfg.home.file.".bun/bin/bun".source;
+        # T3's agent PATH has no ~/.cargo/bin, and shared hooks rewrite to `rtk`.
+        assert cfg.home.file.".local/bin/rtk".force;
+        assert lib.hasInfix "/root/.cargo/bin/rtk" cfg.home.file.".local/bin/rtk".source.buildCommand;
         # T3 Connect provisioning must bootstrap a protocol-3 launcher; a
         # protocol-2 `service install` would downgrade it and break desktop updates.
         assert lib.hasInfix "t3@nightly service install" (

@@ -63,4 +63,11 @@ in
   home.sessionPath = [
     "$HOME/.cargo/bin"
   ];
+
+  # The shared agent hooks see ~/.cargo/bin through BASH_ENV and rewrite commands
+  # to `rtk`, but T3 starts agents with a PATH that has ~/.local/bin and not
+  # ~/.cargo/bin, where the rewritten command would exit 127.
+  home.file.".local/bin/rtk" = {
+    source = config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/.cargo/bin/rtk";
+  };
 }
