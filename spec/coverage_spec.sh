@@ -293,6 +293,10 @@ It 'has spec file for config/openclaw/hydrate.sh'
 The path "spec/openclaw_hydrate_spec.sh" should be exist
 End
 
+It 'has spec file for config/pi/traces-index-session.sh'
+The path "spec/pi_traces_hooks.test.ts" should be exist
+End
+
 It 'has spec file for home-manager/services/kamino7-test-postgres/start.sh'
 The path "spec/kamino7_test_postgres_spec.sh" should be exist
 End
@@ -792,6 +796,7 @@ config/noctalia/quit-all-apps.sh
 config/obsidian/activate.sh
 config/omp/activate.sh
 config/openclaw/hydrate.sh
+config/pi/traces-index-session.sh
 config/rex/hosts.sh
 config/roborev/hydrate.sh
 config/serena/activate.sh
