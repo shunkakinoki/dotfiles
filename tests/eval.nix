@@ -124,6 +124,8 @@ let
         hm = galactica.config.home-manager.users.shunkakinoki;
         packageNames = map lib.getName hm.home.packages;
       in
+      assert hm.home.activation ? importGpgKey;
+      assert hm.programs.git.iniContent.commit.gpgSign;
       assert !galactica.config.home-manager.users.shunkakinoki.nix.enable;
       assert !galactica.config.home-manager.users.shunkakinoki.nix.gc.automatic;
       assert galactica.config.networking.applicationFirewall.enable;
@@ -203,6 +205,8 @@ let
         hm = cfg.home-manager.users.shunkakinoki;
         herdr = hm.systemd.user.services.herdr-server;
       in
+      assert hm.home.activation ? importGpgKey;
+      assert hm.programs.git.iniContent.commit.gpgSign;
       assert
         cfg.services.tailscale.extraSetFlags == [
           "--hostname=matic"
@@ -457,6 +461,7 @@ let
         assert !cfg.nix.enable;
         assert cfg.programs.gpg.settings.default-key == cfg.programs.git.signing.key;
         assert !(cfg.home.activation ? importGpgKey);
+        assert !cfg.programs.git.iniContent.commit.gpgSign;
         assert !cfg.nix.gc.automatic;
         assert !(cfg.xdg.configFile ? "nix/nix.conf");
         assert !cfg.programs.atuin.enable;
