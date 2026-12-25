@@ -36,6 +36,8 @@ in
         "TRACES_SCRUB_BUSY_MAX_SECONDS=900"
         # On rule changes, backfill history behind a separate cursor after recent files.
         "TRACES_SCRUB_RESCAN_ON_RULES_CHANGE=1"
+        # Pause or yield periodic sweeps when host disk I/O PSI is elevated.
+        "TRACES_SCRUB_IO_PSI_MAX_AVG10=15"
       ];
       Nice = 19;
       IOSchedulingClass = "idle";

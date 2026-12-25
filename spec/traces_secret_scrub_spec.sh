@@ -1113,6 +1113,45 @@ When run env HOME="$TEMP_HOME" bash "$BROKEN" --all
 The status should be failure
 The stderr should include 'cannot derive the file filter'
 End
+
+It 'rejects invalid TRACES_SCRUB_IO_PSI_MAX_AVG10 values'
+When run env HOME="$TEMP_HOME" TRACES_SCRUB_IO_PSI_MAX_AVG10=0 bash "$SCRUB_SCRIPT" --since-stamp "$TEMP_HOME/stamp"
+The status should be failure
+The stderr should include 'invalid TRACES_SCRUB_IO_PSI_MAX_AVG10'
+End
+
+It 'yields cleanly within the time budget when disk I/O PSI stays above TRACES_SCRUB_IO_PSI_MAX_AVG10'
+setup_ordered_traces
+PSI_FILE="$TEMP_HOME/io.psi"
+cat >"$PSI_FILE" <<'EOF'
+some avg10=45.00 avg60=35.00 avg300=20.00 total=1000
+full avg10=30.00 avg60=25.00 avg300=15.00 total=500
+EOF
+When run env HOME="$TEMP_HOME" TRACES_SCRUB_BATCH_BYTES=1 TRACES_SCRUB_TIME_BUDGET_SECONDS=1 TRACES_SCRUB_IO_PSI_MAX_AVG10=15 TRACES_SCRUB_IO_PSI_PATH="$PSI_FILE" TRACES_SCRUB_IO_PSI_SLEEP_SECONDS=1 bash "$SCRUB_SCRIPT" --since-stamp "$STAMP"
+The status should be success
+The output should include 'disk I/O PSI high'
+The output should include '3 files left for the next sweep'
+The file "$STAMP" should not be exist
+The contents of file "$SESSIONS/first.jsonl" should include 'firstordered1234567890abcdefgh'
+The contents of file "$SESSIONS/second.jsonl" should include 'secondordered1234567890abcdefgh'
+The contents of file "$SESSIONS/third.jsonl" should include 'thirdordered1234567890abcdefgh'
+End
+
+It 'processes all files normally when disk I/O PSI stays below TRACES_SCRUB_IO_PSI_MAX_AVG10'
+setup_ordered_traces
+PSI_FILE="$TEMP_HOME/io.psi"
+cat >"$PSI_FILE" <<'EOF'
+some avg10=5.00 avg60=4.00 avg300=3.00 total=1000
+full avg10=2.00 avg60=3.00 avg300=1.50 total=500
+EOF
+When run env HOME="$TEMP_HOME" TRACES_SCRUB_BATCH_BYTES=1 TRACES_SCRUB_TIME_BUDGET_SECONDS=5 TRACES_SCRUB_IO_PSI_MAX_AVG10=15 TRACES_SCRUB_IO_PSI_PATH="$PSI_FILE" TRACES_SCRUB_IO_PSI_SLEEP_SECONDS=1 bash "$SCRUB_SCRIPT" --since-stamp "$STAMP"
+The status should be success
+The output should equal ''
+The file "$STAMP" should be exist
+The contents of file "$SESSIONS/first.jsonl" should include '[REDACTED:openrouter-key]'
+The contents of file "$SESSIONS/second.jsonl" should include '[REDACTED:openrouter-key]'
+The contents of file "$SESSIONS/third.jsonl" should include '[REDACTED:openrouter-key]'
+End
 End
 
 Describe 'home-manager/services/trace-secret-scrub/default.nix'
@@ -1132,6 +1171,7 @@ The output should include 'MemoryMax = "2G";'
 The output should include 'TimeoutStartSec = "2h";'
 The output should include '"TRACES_SCRUB_TIME_BUDGET_SECONDS=480"'
 The output should include '"TRACES_SCRUB_BUSY_MAX_SECONDS=900"'
+The output should include '"TRACES_SCRUB_IO_PSI_MAX_AVG10=15"'
 End
 
 It 'uses OnUnitInactiveSec without Persistent on the Linux timer to prevent failure restart storms'

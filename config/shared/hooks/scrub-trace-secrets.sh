@@ -34,6 +34,57 @@ validate_non_negative_int() {
   [[ $value =~ ^[0-9]+$ ]]
 }
 
+validate_positive_number() {
+  local value="$1"
+  [[ $value =~ ^[0-9]+(\.[0-9]+)?$ ]] && [[ $value =~ [1-9] ]]
+}
+
+io_psi_to_scaled() {
+  local val="$1"
+  local int_part="${val%%.*}"
+  local frac_part=""
+  if [[ $val == *.* ]]; then
+    frac_part="${val#*.}"
+  fi
+  frac_part="${frac_part}000000"
+  frac_part="${frac_part:0:6}"
+  printf '%d' "$((10#${int_part:-0} * 1000000 + 10#${frac_part}))"
+}
+
+# True when the configured PSI file is readable and full avg10 or avg60 meets
+# or exceeds IO_PSI_MAX_AVG10. Fails open on unreadable or non-Linux systems.
+io_psi_is_high() {
+  [ -n "$IO_PSI_MAX_AVG10" ] || return 1
+  [ -r "$IO_PSI_PATH" ] || return 1
+  local line="" tok="" avg10="" avg60=""
+  local -a tokens=()
+  {
+    while IFS= read -r line || [ -n "$line" ]; do
+      read -r -a tokens <<<"$line"
+      [ "${tokens[0]:-}" = "full" ] || continue
+      for tok in "${tokens[@]:1}"; do
+        case "$tok" in
+        avg10=*) avg10="${tok#avg10=}" ;;
+        avg60=*) avg60="${tok#avg60=}" ;;
+        esac
+      done
+      break
+    done <"$IO_PSI_PATH"
+  } 2>/dev/null || return 1
+  local avg10_scaled=-1 avg60_scaled=-1
+  if [[ $avg10 =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+    avg10_scaled="$(io_psi_to_scaled "$avg10")"
+  fi
+  if [[ $avg60 =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+    avg60_scaled="$(io_psi_to_scaled "$avg60")"
+  fi
+  if [ "$avg10_scaled" -ge "$IO_PSI_MAX_SCALED" ] || [ "$avg60_scaled" -ge "$IO_PSI_MAX_SCALED" ]; then
+    IO_PSI_LAST_READING="full avg10=${avg10:-?} avg60=${avg60:-?}"
+    return 0
+  fi
+  return 1
+}
+
 set_file_mtime_offset() {
   local path="$1"
   local overlap_seconds="$2"
@@ -667,6 +718,7 @@ advance_backfill_stamp() {
 sweep_since_stamp() {
   local rc=0 limit entry rest mtime=0 size f started_at left=0
   local batch_bytes=0 advance_mode="" stamp_blocked=0 listing_failed=0 budget_from=0
+  local stop_reason=""
   local -a batch=()
   local hold="$((10#$STAMP_OVERLAP_SECONDS))"
   [ "$hold" -ge "$((10#$SWEEP_BUSY_SECONDS))" ] || hold="$((10#$SWEEP_BUSY_SECONDS))"
@@ -704,8 +756,61 @@ sweep_since_stamp() {
   started_at="$STAMP_AT"
   local backfill_started_at="$BACKFILL_AT"
 
+  wait_for_io_psi() {
+    [ -n "$IO_PSI_MAX_AVG10" ] || return 0
+    local waited=0 polls=0 sleep_step=0 pause_left=0 remaining=0
+    local max_pause_seconds=30
+    while io_psi_is_high; do
+      if [ "$advance_mode" != none ] && budget_stop_ok; then
+        SWEEP_STOPPED=1
+        stop_reason="io_psi"
+        return 1
+      fi
+      if [ -n "$TIME_BUDGET_SECONDS" ] && [ "$((SECONDS - budget_from))" -ge "$TIME_BUDGET_SECONDS" ]; then
+        SWEEP_STOPPED=1
+        stop_reason="io_psi"
+        return 1
+      fi
+      if [ "$waited" -ge "$max_pause_seconds" ] || { [ "$IO_PSI_SLEEP_SECONDS" -eq 0 ] && [ "$polls" -ge 6 ]; }; then
+        SWEEP_STOPPED=1
+        stop_reason="io_psi"
+        return 1
+      fi
+      sleep_step="$IO_PSI_SLEEP_SECONDS"
+      if [ "$sleep_step" -gt 0 ]; then
+        pause_left=$((max_pause_seconds - waited))
+        if [ "$sleep_step" -gt "$pause_left" ]; then
+          sleep_step="$pause_left"
+        fi
+        if [ -n "$TIME_BUDGET_SECONDS" ]; then
+          remaining=$((TIME_BUDGET_SECONDS - (SECONDS - budget_from)))
+          if [ "$remaining" -le 0 ]; then
+            SWEEP_STOPPED=1
+            stop_reason="io_psi"
+            return 1
+          fi
+          if [ "$sleep_step" -gt "$remaining" ]; then
+            sleep_step="$remaining"
+          fi
+        fi
+        sleep "$sleep_step"
+        waited=$((waited + sleep_step))
+      fi
+      polls=$((polls + 1))
+    done
+    return 0
+  }
+
   sweep_batch() {
     [ "${#batch[@]}" -gt 0 ] || return 0
+    if ! wait_for_io_psi; then
+      if [ "$advance_mode" != none ]; then
+        left=$((left + ${#batch[@]}))
+      fi
+      batch=()
+      batch_bytes=0
+      return 0
+    fi
     local batch_rc=0
     if [ "$HAS_RG" -eq 1 ]; then
       scrub_batch_with_rg "${batch[@]}" || batch_rc=1
@@ -763,7 +868,9 @@ sweep_since_stamp() {
     batch_bytes=0
     while IFS= read -r -d '' entry; do
       if [ "$SWEEP_STOPPED" -eq 1 ]; then
-        left=$((left + 1))
+        if [ "$advance_mode" != none ]; then
+          left=$((left + 1))
+        fi
         continue
       fi
       if [ "$max_files" -gt 0 ] && [ "$seen" -ge "$max_files" ]; then
@@ -777,14 +884,16 @@ sweep_since_stamp() {
       seen=$((seen + 1))
       if [ "${#batch[@]}" -ge 100 ] || [ "$batch_bytes" -ge "$SWEEP_BATCH_BYTES" ] || { [ "$max_files" -gt 0 ] && [ "$seen" -ge "$max_files" ]; }; then
         sweep_batch
-        if [ "$advance_mode" != none ] && budget_stop_ok; then
+        if [ "$advance_mode" != none ] && [ "$SWEEP_STOPPED" -eq 0 ] && budget_stop_ok; then
           SWEEP_STOPPED=1
+          stop_reason="time_budget"
         fi
       fi
     done
     sweep_batch
-    if [ "$advance_mode" != none ] && budget_stop_ok; then
+    if [ "$advance_mode" != none ] && [ "$SWEEP_STOPPED" -eq 0 ] && budget_stop_ok; then
       SWEEP_STOPPED=1
+      stop_reason="time_budget"
     fi
   }
 
@@ -877,6 +986,8 @@ sweep_since_stamp() {
 
   if [ "$left" -eq 0 ]; then
     SWEEP_STOPPED=0
+  elif [ "$stop_reason" = io_psi ]; then
+    printf 'scrub-trace-secrets: disk I/O PSI high (%s >= %s), yielding with %s files left for the next sweep\n' "$IO_PSI_LAST_READING" "$IO_PSI_MAX_AVG10" "$left"
   else
     printf 'scrub-trace-secrets: time budget of %ss reached, %s files left for the next sweep\n' "$TIME_BUDGET_SECONDS" "$left"
   fi
@@ -929,6 +1040,28 @@ if [ -n "$TIME_BUDGET_SECONDS" ] && ! validate_positive_int "$TIME_BUDGET_SECOND
   printf 'scrub-trace-secrets: invalid TRACES_SCRUB_TIME_BUDGET_SECONDS: %s\n' "$TIME_BUDGET_SECONDS" >&2
   exit 1
 fi
+
+IO_PSI_MAX_AVG10="${TRACES_SCRUB_IO_PSI_MAX_AVG10:-}"
+IO_PSI_MAX_SCALED=0
+if [ -n "$IO_PSI_MAX_AVG10" ]; then
+  if ! validate_positive_number "$IO_PSI_MAX_AVG10"; then
+    printf 'scrub-trace-secrets: invalid TRACES_SCRUB_IO_PSI_MAX_AVG10: %s\n' "$IO_PSI_MAX_AVG10" >&2
+    exit 1
+  fi
+  IO_PSI_MAX_SCALED="$(io_psi_to_scaled "$IO_PSI_MAX_AVG10")"
+  if [ "$IO_PSI_MAX_SCALED" -lt 1 ]; then
+    IO_PSI_MAX_SCALED=1
+  fi
+fi
+
+IO_PSI_PATH="${TRACES_SCRUB_IO_PSI_PATH:-/proc/pressure/io}"
+IO_PSI_SLEEP_SECONDS="${TRACES_SCRUB_IO_PSI_SLEEP_SECONDS:-5}"
+if ! validate_non_negative_int "$IO_PSI_SLEEP_SECONDS"; then
+  printf 'scrub-trace-secrets: invalid TRACES_SCRUB_IO_PSI_SLEEP_SECONDS: %s\n' "$IO_PSI_SLEEP_SECONDS" >&2
+  exit 1
+fi
+IO_PSI_SLEEP_SECONDS="$((10#$IO_PSI_SLEEP_SECONDS))"
+IO_PSI_LAST_READING=""
 
 STAMP_FILE=""
 STAMP_AT=0
