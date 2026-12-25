@@ -181,18 +181,39 @@ SCRUB_PROGRAM='
 # ripgrep has no lookaround, so lookarounds and word boundaries are dropped, which
 # only widens a rule. A rule written in a form this cannot read is an error, since
 # files holding only that kind of secret would never reach perl.
+#
+# A rule whose value may be any run of characters also matches the marker it left
+# behind, which would send every scrubbed file to perl again. Where the value has
+# a fixed start, the pattern spells out every value other than that exact marker.
 # shellcheck disable=SC2016
 FILTER_PROGRAM='
   my ($atom, $group, @patterns);
   $atom = qr/[^()\\\[]|\\.|\[(?:[^\]\\]|\\.)*\]/s;
   $group = qr/\((?:$atom|(??{ $group }))*\)/s;
-  while (m{\(s/((?:[^/\\]|\\.)*)/(?:[^/\\]|\\.)*/([a-z]*)\s*\|\|}sg) {
-    my ($rule, $flags) = ($1, $2);
+  sub other_values {
+    my ($class, $min, $tail, $marker) = @_;
+    my $end = length $tail ? $tail : "(?:[^$class]|\\z)";
+    my @values = quotemeta($marker) . "$class+$tail";
+    for my $i (0 .. length($marker) - 1) {
+      my $start = quotemeta substr($marker, 0, $i);
+      my $next = quotemeta substr($marker, $i, 1);
+      my $rest = $min > $i + 1 ? $min - $i - 1 : 0;
+      push @values, "$start\[$class--[$next]]$class\{$rest,\}$tail";
+      push @values, "$start$end" if $i >= $min;
+    }
+    return "(?-i:" . join("|", @values) . ")";
+  }
+  while (m{\(s/((?:[^/\\]|\\.)*)/((?:[^/\\]|\\.)*)/([a-z]*)\s*\|\|}sg) {
+    my ($rule, $marker, $flags) = ($1, $2, $3);
     $flags =~ tr/imsx//cd;
     $rule =~ s/\(\?<?[!=](?:$atom|$group)*\)//sg;
     $rule =~ s/\\[bB]//g;
     $rule =~ s/\{0,65536\}/*/g;
     $rule =~ s/\\([\/"])/$1/g;
+    if ($marker =~ /^\$\{1\}(\[REDACTED:[a-z-]+\])(?:\$\{2\})?\z/) {
+      my $text = $1;
+      $rule =~ s/([=:]\))(\[\^(?:[^\]\\]|\\.)*\])\{(\d+),\}(\(\\\@\))?\z/$1 . other_values($2, $3, $4 \/\/ "", $text)/e;
+    }
     push @patterns, "(?$flags:$rule)";
   }
   my $rules = () = /\$changed\s*\+=/g;
