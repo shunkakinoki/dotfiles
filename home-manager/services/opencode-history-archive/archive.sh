@@ -132,6 +132,7 @@ build_open_paths_snapshot() {
   local root_dir="$1"
   local out_file="$2"
   : >"$out_file"
+  HELD_SNAPSHOT=""
   [ -d "$root_dir" ] || return 0
   if [ -d /proc ]; then
     # Read /proc/*/fd symlinks directly to avoid expensive lsof directory walks.
@@ -143,11 +144,19 @@ build_open_paths_snapshot() {
   fi
 }
 
+# Runs for every file on disk, so it must not start a process.
+HELD_SNAPSHOT=""
+HELD_PATHS=""
 is_path_held() {
   local target="$1"
   local snapshot="$2"
   [ -s "$snapshot" ] || return 1
-  grep -Fxq "$target" "$snapshot"
+  if [ "$HELD_SNAPSHOT" != "$snapshot" ]; then
+    IFS= read -r -d '' HELD_PATHS <"$snapshot" || true
+    HELD_PATHS=$'\n'"$HELD_PATHS"
+    HELD_SNAPSHOT="$snapshot"
+  fi
+  [[ $HELD_PATHS == *$'\n'"$target"$'\n'* ]]
 }
 
 is_db_held() {
@@ -184,14 +193,16 @@ s3_upload_and_verify() {
 
 # `.backup` copies in small steps and starts over whenever another process
 # commits in between, so a busy database is rewritten to disk without end. An
-# open read transaction pins one snapshot, and the copy runs once.
+# open read transaction pins one snapshot, and the copy runs once. `--async`
+# skips the journal and the four fsyncs of each copy: no later run reads the
+# staged copy, and on a stalled disk those waits use up the whole run.
 backup_sqlite() {
   local src_db="$1"
   local dst_db="$2"
   local timeout_ms="$3"
   sqlite3 "$src_db" ".timeout ${timeout_ms}" \
     "BEGIN; SELECT count(*) FROM sqlite_master;" \
-    ".backup '${dst_db}'" >/dev/null 2>&1
+    ".backup --async '${dst_db}'" >/dev/null 2>&1
 }
 
 snapshot_and_compress_sqlite() {
@@ -357,13 +368,18 @@ archive_pass_databases() {
   local -a pass_batch=() pass_batch_rel=()
   local db base mtime wal_mtime effective_mtime rel dst_zst
 
-  shopt -s nullglob
-  for db in "${OPENCODE_DATA_DIR}"/opencode-pass-*.db; do
+  # One find reads every mtime; a stat process per file costs minutes of CPU.
+  while IFS=$'\t' read -r -d '' mtime db; do
     if [ "$((archived + ${#pass_batch[@]}))" -ge "$OPENCODE_MAX_FILES" ]; then
       break
     fi
+    # The first file always runs, so a run that starts late still makes progress.
+    if [ "$SECONDS" -ge "$OPENCODE_PASS_MAX_SECONDS" ] && [ "$((archived + failed + ${#pass_batch[@]}))" -gt 0 ]; then
+      echo "opencode-history-archive: time budget reached; continuing next run" >&2
+      break
+    fi
 
-    if [ ! -f "$db" ] || [ -L "$db" ]; then
+    if [ ! -f "$db" ]; then
       continue
     fi
 
@@ -374,8 +390,7 @@ archive_pass_databases() {
 
     # Check age against `.db` and non-empty `.db-wal` only — never `.db-shm`
     # or 0-byte `.db-wal` stubs, which SQLite creates/touches on read-only scans.
-    mtime="$(file_mtime_epoch "$db" 2>/dev/null || echo "$now_epoch")"
-    effective_mtime="$mtime"
+    effective_mtime="${mtime%%.*}"
     if [ -s "${db}-wal" ]; then
       wal_mtime="$(file_mtime_epoch "${db}-wal" 2>/dev/null || echo "$now_epoch")"
       if [ "$wal_mtime" -gt "$effective_mtime" ]; then
@@ -406,8 +421,7 @@ archive_pass_databases() {
     if [ "${#pass_batch[@]}" -ge "$OPENCODE_PASS_BATCH" ]; then
       flush_pass_batch
     fi
-  done
-  shopt -u nullglob
+  done < <(find "$OPENCODE_DATA_DIR" -maxdepth 1 -type f -name 'opencode-pass-*.db' -printf '%T@\t%p\0' 2>/dev/null | sort -z -n)
   flush_pass_batch
 
   echo "opencode-history-archive: host=${HOST_NAME} bucket=${BUCKET} archived=${archived} pruned=${pruned} skipped_recent=${skipped_recent} skipped_held=${skipped_held} failed=${failed}" >&2
@@ -571,19 +585,27 @@ archive_jsonl_harnesses() {
     if [ -n "$max_depth" ]; then
       find_args+=(-maxdepth "$max_depth")
     fi
-    find_args+=(-type f -name '*.jsonl' -print0)
+    # One find reads every mtime and size; a stat process per file costs minutes
+    # of CPU.
+    find_args+=(-type f -name '*.jsonl' -printf '%T@\t%s\t%p\0')
 
     local harness_stage="${STAGE_DIR}/harness"
     # Parallel arrays; an empty record marks a file uploaded by an earlier run.
     local -a batch_file=() batch_rel=() batch_record=() batch_mtime=()
     local harness_work=0
     local file rel mtime size record dst_zst
-    while IFS= read -r -d '' file; do
+    while IFS=$'\t' read -r -d '' mtime size file; do
       if [ "$harness_work" -ge "$HARNESS_MAX_FILES" ]; then
         break
       fi
+      # Each harness stages at least one file, so a slow one cannot starve the
+      # harnesses after it.
+      if [ "$SECONDS" -ge "$HARNESS_MAX_SECONDS" ] && [ "$harness_work" -gt 0 ]; then
+        echo "harness-history-archive: time budget reached for ${harness}; continuing next run" >&2
+        break
+      fi
 
-      if [ ! -f "$file" ] || [ -L "$file" ]; then
+      if [ ! -f "$file" ]; then
         continue
       fi
 
@@ -592,13 +614,12 @@ archive_jsonl_harnesses() {
         continue
       fi
 
-      mtime="$(file_mtime_epoch "$file" 2>/dev/null || echo "$now_epoch")"
+      mtime="${mtime%%.*}"
       if [ "$mtime" -gt "$archive_cutoff" ]; then
         skipped_recent=$((skipped_recent + 1))
         continue
       fi
 
-      size="$(file_size_bytes "$file" 2>/dev/null || echo 0)"
       rel="${file#"${root_dir}/"}"
       # The batch is matched to the bucket line by line.
       case "$rel" in *$'\n'*) continue ;; esac
@@ -848,10 +869,12 @@ main() {
   OPENCODE_MAX_FILES="${OPENCODE_ARCHIVE_MAX_FILES:-500}"
   OPENCODE_PRUNE_LOCAL="${OPENCODE_ARCHIVE_PRUNE_LOCAL:-1}"
   OPENCODE_PASS_BATCH="${OPENCODE_ARCHIVE_PASS_BATCH:-100}"
+  OPENCODE_PASS_MAX_SECONDS="${OPENCODE_ARCHIVE_PASS_MAX_SECONDS:-600}"
 
   HARNESS_SESSION_MIN_AGE_HOURS="${HARNESS_SESSION_MIN_AGE_HOURS:-24}"
   HARNESS_PRUNE_MIN_AGE_DAYS="${HARNESS_PRUNE_MIN_AGE_DAYS:-14}"
   HARNESS_MAX_FILES="${HARNESS_ARCHIVE_MAX_FILES:-250}"
+  HARNESS_MAX_SECONDS="${HARNESS_ARCHIVE_MAX_SECONDS:-1000}"
   HARNESS_PRUNE_LOCAL="${HARNESS_ARCHIVE_PRUNE_LOCAL:-1}"
   HARNESS_HISTORY_SPECS="${HARNESS_HISTORY_SPECS:-pi:${HOME}/.pi/agent/sessions;codex:${HOME}/.codex/sessions;codex-t3:${HOME}/.codex-t3/sessions;claude:${HOME}/.claude/projects;claude-t3:${HOME}/.claude-t3/projects;claude-cliproxy:${HOME}/.claude-cliproxy/projects;fx:${FX_HOME:-${HOME}/.fx}/sessions}"
   CODEX_THREAD_HISTORY_RETENTION_DAYS="${CODEX_THREAD_HISTORY_RETENTION_DAYS:-14}"

@@ -318,6 +318,80 @@ The path "${OPENCODE_DATA_DIR}/opencode-pass-c.db" should be file
 The path "${OPENCODE_DATA_DIR}/opencode-pass-d.db" should be file
 End
 
+It 'stops staging when its time budget is spent and still reaches every harness'
+export TRACES_R2_ACCESS_KEY_ID='test-key'
+export TRACES_R2_SECRET_ACCESS_KEY='test-secret'
+export TRACES_R2_ENDPOINT='https://mock.r2.invalid'
+export OPENCODE_ARCHIVE_PASS_MAX_SECONDS=0 HARNESS_ARCHIVE_MAX_SECONDS=0
+export HARNESS_HISTORY_SPECS="pi:${TEST_ROOT}/pi;codex:${TEST_ROOT}/codex"
+for name in a b c; do
+  make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-${name}.db"
+  for harness in pi codex; do
+    mkdir -p "${TEST_ROOT}/${harness}/proj"
+    printf '{}\n' >"${TEST_ROOT}/${harness}/proj/${name}.jsonl"
+    touch -t 202402030405 "${TEST_ROOT}/${harness}/proj/${name}.jsonl"
+  done
+done
+touch -t 202402030405 "${OPENCODE_DATA_DIR}"/opencode-pass-[ab].db
+touch -t 202401030405 "${OPENCODE_DATA_DIR}/opencode-pass-c.db"
+
+When run bash "$SCRIPT"
+The status should be success
+The stderr should include 'opencode-history-archive: host=testhost bucket=traces archived=1 pruned=1'
+The stderr should include 'harness-history-archive: host=testhost bucket=traces archived=2 pruned=2'
+The path "${OPENCODE_DATA_DIR}/opencode-pass-c.db" should not be exist
+The path "${OPENCODE_DATA_DIR}/opencode-pass-a.db" should be file
+End
+
+It 'starts no process per skipped file'
+export TRACES_R2_ACCESS_KEY_ID='test-key'
+export TRACES_R2_SECRET_ACCESS_KEY='test-secret'
+export TRACES_R2_ENDPOINT='https://mock.r2.invalid'
+export HARNESS_HISTORY_SPECS="pi:${TEST_ROOT}/pi"
+mkdir -p "${TEST_ROOT}/pi/proj"
+for i in $(seq 20); do
+  : >"${OPENCODE_DATA_DIR}/opencode-pass-${i}.db"
+  : >"${TEST_ROOT}/pi/proj/${i}.jsonl"
+done
+# A held file makes the holder snapshot non-empty, so the holder check runs.
+bash -c 'exec 8<"$1" 9<"$2"; sleep 30' _ "${OPENCODE_DATA_DIR}/opencode-pass-1.db" "${TEST_ROOT}/pi/proj/1.jsonl" >/dev/null 2>&1 </dev/null &
+HOLDER_PID=$!
+for _ in $(seq 100); do
+  [ ! -e "/proc/${HOLDER_PID}/fd/9" ] || break
+  sleep 0.05
+done
+for tool in stat grep; do
+  printf '#!/bin/sh\necho %s >>"%s/spawned"\nexec "%s" "$@"\n' "$tool" "$TEST_ROOT" "$(command -v "$tool")" >"$MOCK_BIN/$tool"
+  chmod +x "$MOCK_BIN/$tool"
+done
+
+When run bash "$SCRIPT"
+The status should be success
+The stderr should include 'opencode-history-archive: host=testhost bucket=traces archived=0 pruned=0 skipped_recent=19 skipped_held=1 failed=0'
+The stderr should include 'cached=0 skipped_recent=19 skipped_held=1 failed=0'
+Assert [ "$(wc -l <"${TEST_ROOT}/spawned")" -lt 10 ]
+End
+
+It 'stages database copies without waiting for the disk'
+export TRACES_R2_ACCESS_KEY_ID='test-key'
+export TRACES_R2_SECRET_ACCESS_KEY='test-secret'
+export TRACES_R2_ENDPOINT='https://mock.r2.invalid'
+make_sqlite_db "${OPENCODE_DATA_DIR}/opencode-pass-old.db"
+touch -t 202402030405 "${OPENCODE_DATA_DIR}/opencode-pass-old.db"
+real_sqlite3="$(command -v sqlite3)"
+cat >"$MOCK_BIN/sqlite3" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"${TEST_ROOT}/sqlite3.log"
+exec "$real_sqlite3" "\$@"
+EOF
+chmod +x "$MOCK_BIN/sqlite3"
+
+When run bash "$SCRIPT"
+The status should be success
+The stderr should include 'archived=1 pruned=1'
+The contents of file "${TEST_ROOT}/sqlite3.log" should include '.backup --async '
+End
+
 It 'backs up a main DB once while another process keeps writing to it'
 cat >"$ENV_FILE" <<'EOF'
 TRACES_R2_ACCESS_KEY_ID="test-key"
