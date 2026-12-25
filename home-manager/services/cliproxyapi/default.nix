@@ -286,7 +286,8 @@ in
         };
 
     # Exact 24-slot concurrency gate for Boundless upstream requests. Requests
-    # marked "interactive" start first; each class is FIFO.
+    # marked "interactive" start first, then "executor", then all others; each
+    # class is FIFO.
     # Boundless enforces a hard 24 in-flight cap with instant 429s; gating
     # locally queues short micro-bursts and preserves warm KV prefix caches.
     systemd.user.services.boundless-gate = lib.mkIf objectstoreEnabled {

@@ -2,9 +2,10 @@
 //
 // Keeps static system-prompt sections ahead of dynamic per-worktree state,
 // sorts skills and tool declarations by ASCII codepoint order, strips
-// ephemeral worktree prefixes from <project_instructions path="...">, and
+// ephemeral worktree prefixes from <project_instructions path="...">,
 // ensures session-affinity headers reach CLIProxyAPI even on APIs where
-// pi-ai does not emit x-session-affinity by default.
+// pi-ai does not emit x-session-affinity by default, and passes the
+// launcher's request priority on to the Boundless gate.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { homedir } from "node:os";
 
@@ -254,6 +255,15 @@ export function ensureSessionAffinityHeader(
   }
 }
 
+export function setRequestPriorityHeader(
+  headers: Record<string, string | null | undefined>,
+  priority = process.env.LLM_REQUEST_PRIORITY
+): void {
+  if (priority === "executor") {
+    headers["x-request-priority"] = priority;
+  }
+}
+
 export default function piPromptCache(pi: ExtensionAPI): void {
   const home = homedir();
 
@@ -286,5 +296,6 @@ export default function piPromptCache(pi: ExtensionAPI): void {
       event.headers,
       typeof sid === "string" ? sid : undefined
     );
+    setRequestPriorityHeader(event.headers);
   });
 }
