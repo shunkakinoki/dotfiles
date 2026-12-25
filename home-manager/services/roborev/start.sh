@@ -37,4 +37,14 @@ if [ -f "$REVIEWS_DB" ] && command -v sqlite3 >/dev/null 2>&1; then
   sqlite3 "$REVIEWS_DB" 'PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;' >/dev/null 2>&1 || true
 fi
 
+# Reclaim the daemon port from any CLI-autostarted orphan roborev daemon so
+# launchd/systemd does not crash-loop on "daemon already running".
+if command -v pkill >/dev/null 2>&1 && pkill -TERM -f "${ROBOREV_BIN} daemon run" 2>/dev/null; then
+  for _ in 1 2 3 4 5; do
+    pgrep -f "${ROBOREV_BIN} daemon run" >/dev/null 2>&1 || break
+    sleep 0.2
+  done
+  pkill -KILL -f "${ROBOREV_BIN} daemon run" 2>/dev/null || true
+fi
+
 exec "$ROBOREV_BIN" daemon run --addr "$SERVER_ADDR"
