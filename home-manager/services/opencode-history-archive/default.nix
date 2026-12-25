@@ -39,8 +39,8 @@ in
         "PATH=${servicePath}"
       ];
       Nice = 15;
-      IOSchedulingClass = "best-effort";
-      IOSchedulingPriority = 7;
+      IOSchedulingClass = "idle";
+      CPUQuota = "25%";
       TimeoutStartSec = "30m";
       UMask = "0077";
       NoNewPrivileges = true;
