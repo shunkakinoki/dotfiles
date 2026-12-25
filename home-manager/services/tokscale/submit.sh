@@ -55,7 +55,14 @@ fi
 # the next one the same work. On a host under disk contention that is several
 # gigabytes at 1-2 MB/s. Two hours plus the limits of the steps above still fits
 # the three-hour timer slot.
+submit_started="$(date +%s)"
 timeout 7200 bun "$TOKSCALE_BIN" --no-spinner submit </dev/null
+# io-pressure-gate.sh reads this. The start time, because usage written during
+# the scan may not be in it.
+if [ -n "${TOKSCALE_SUBMIT_STAMP:-}" ]; then
+  mkdir -p "$(dirname "$TOKSCALE_SUBMIT_STAMP")"
+  touch -d "@$submit_started" "$TOKSCALE_SUBMIT_STAMP"
+fi
 if [ "$cursor_status" -ne 0 ]; then
   exit "$cursor_status"
 fi

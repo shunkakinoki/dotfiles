@@ -212,6 +212,25 @@ The stderr should equal ''
 The status should equal 124
 End
 
+submit_with_stamp() {
+  env HOME="$FAKE_HOME" TOKSCALE_SUBMIT_STAMP="$FAKE_HOME/state/last-submit" "$@" bash "$SCRIPT"
+}
+
+It 'records a successful submit even when the Cursor refresh failed'
+When call submit_with_stamp CURSOR_FIXTURE_STATUS=17
+The status should equal 17
+The output should include 'submitted'
+The stderr should include 'Cursor sync incomplete'
+The path "$FAKE_HOME/state/last-submit" should be file
+End
+
+It 'does not record a failed submit'
+When call submit_with_stamp SUBMIT_FIXTURE_STATUS=124
+The status should equal 124
+The output should include 'submitted'
+The path "$FAKE_HOME/state/last-submit" should not be exist
+End
+
 submit_with_vm_pool() {
   printf '%s\n' 'echo "vm pool submit"' "exit $1" >"$MOCK_BIN/submit-vm-pool.sh"
   env HOME="$FAKE_HOME" VM_POOL_SUBMIT="$MOCK_BIN/submit-vm-pool.sh" bash "$SCRIPT"
@@ -229,6 +248,109 @@ When call submit_with_vm_pool 23
 The output should include 'submitted'
 The stderr should include 'VM Pool submit failed'
 The status should equal 23
+End
+End
+
+Describe 'tokscale/io-pressure-gate.sh'
+GATE="$PWD/home-manager/services/tokscale/io-pressure-gate.sh"
+# ShellSpec removes its own temporary base, so these fixtures need no cleanup.
+setup() {
+  GATE_DIR=$(mktemp -d "$SHELLSPEC_TMPBASE/io-gate.XXXXXX")
+  MOCK_ORIGINAL_PATH="$PATH"
+  export PATH="$GATE_DIR:$PATH" GATE_DIR
+  cat >"$GATE_DIR/sleep" <<'EOF'
+#!/usr/bin/env bash
+echo "$1" >>"$GATE_DIR/sleeps"
+[ -z "${CALM_AFTER_SLEEP:-}" ] || echo 'full avg10=0.00 avg60=3.00 avg300=9.00 total=2' >>"$GATE_DIR/io"
+EOF
+  chmod +x "$GATE_DIR/sleep"
+}
+
+restore_path() {
+  export PATH="$MOCK_ORIGINAL_PATH"
+}
+
+Before 'setup'
+After 'restore_path'
+
+# Usage: gate <full avg60> <hours since the last submit, or never>
+gate() {
+  printf 'some avg10=90.00 avg60=90.00 avg300=90.00 total=1\nfull avg10=90.00 avg60=%s avg300=90.00 total=1\n' "$1" >"$GATE_DIR/io"
+  [ "$2" = never ] || touch -d "$2 hours ago" "$GATE_DIR/stamp"
+  bash "$GATE" "$GATE_DIR/stamp" "$GATE_DIR/io"
+}
+
+total_wait() {
+  awk '{ total += $1 } END { print total }' "$GATE_DIR/sleeps"
+}
+
+It 'starts at once below 15% full pressure, whatever the other averages'
+When call gate 14.99 1
+The status should be success
+The output should equal ''
+The path "$GATE_DIR/sleeps" should not be exist
+End
+
+It 'skips at exactly 15% after waiting 30 minutes'
+When call gate 15.00 1
+The status should equal 1
+The output should include 'full avg60=15.00%'
+The output should include 'skipping this run'
+The result of function total_wait should equal 1800
+End
+
+It 'skips above 15%'
+When call gate 58.70 11
+The status should equal 1
+The output should include 'skipping this run'
+End
+
+It 'starts when the pressure drops during the wait'
+drops() {
+  export CALM_AFTER_SLEEP=1
+  gate 40.00 1
+}
+When call drops
+The status should be success
+The output should include 'waiting'
+The output should not include 'skipping'
+The contents of file "$GATE_DIR/sleeps" should equal 60
+End
+
+It 'runs under pressure once the last submit is 12 hours old'
+When call gate 40.00 12
+The status should be success
+The output should include 'running anyway'
+End
+
+It 'runs under pressure when no submit was ever recorded'
+When call gate 40.00 never
+The status should be success
+The output should include 'running anyway'
+End
+
+It 'runs and says so when the pressure file is missing'
+When call bash "$GATE" "$GATE_DIR/stamp" "$GATE_DIR/absent"
+The status should be success
+The output should include 'cannot read'
+The path "$GATE_DIR/sleeps" should not be exist
+End
+
+# A directory opens but fails every read, also for root.
+It 'runs and says so when the pressure file cannot be read'
+When call bash "$GATE" "$GATE_DIR/stamp" "$GATE_DIR"
+The status should be success
+The output should include 'cannot read'
+End
+
+It 'runs and says so when the pressure file has no full line'
+malformed() {
+  echo 'some avg10=90.00 avg60=90.00 avg300=90.00 total=1' >"$GATE_DIR/io"
+  bash "$GATE" "$GATE_DIR/stamp" "$GATE_DIR/io"
+}
+When call malformed
+The status should be success
+The output should include 'cannot read'
 End
 End
 
@@ -393,7 +515,7 @@ linux_service_limits() {
     let
       service = (import $CONFIG {
         config.home.homeDirectory = \"\";
-        inputs.host.isBeskar = false;
+        inputs.host = { isBeskar = false; isKyber = false; };
         lib = {
           mkIf = _: value: value;
           makeBinPath = _: \"\";

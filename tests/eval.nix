@@ -34,17 +34,26 @@ let
   allPublicKeys = fleetPublicKeys ++ ciWorkerPublicKeys;
   allPeerKeysOf = host: builtins.filter (key: key != publicKeys.${host}) allPublicKeys;
 
-  # Sums every `timeout <seconds>` in the scripts the Tokscale unit can run.
-  tokscaleStepLimit = lib.foldl' (total: match: total + lib.toInt (builtins.head match)) 0 (
-    lib.concatMap
-      (script: lib.filter builtins.isList (builtins.split "timeout ([0-9]+) " (builtins.readFile script)))
-      [
-        ../home-manager/services/tokscale/submit.sh
-        ../home-manager/services/tokscale/submit-vm-pool.sh
-      ]
-  );
+  # Sums every number `pattern` captures in the Tokscale script `name`.
+  tokscaleSeconds =
+    pattern: name:
+    lib.foldl' (total: match: total + lib.toInt (builtins.head match)) 0 (
+      lib.filter builtins.isList (
+        builtins.split pattern (builtins.readFile (../home-manager/services/tokscale + "/${name}"))
+      )
+    );
+  # The unit's limit must exceed the waits and steps it can run.
   tokscaleOutlivesSteps =
-    cfg: cfg.systemd.user.services.tokscale.Service.TimeoutStartSec > tokscaleStepLimit;
+    cfg:
+    let
+      service = cfg.systemd.user.services.tokscale.Service;
+      vmPoolSubmit = lib.any (lib.hasPrefix "VM_POOL_SUBMIT=") service.Environment;
+    in
+    service.TimeoutStartSec > tokscaleSeconds "timeout ([0-9]+) " "submit.sh"
+    + (if vmPoolSubmit then tokscaleSeconds "timeout ([0-9]+) " "submit-vm-pool.sh" else 0)
+    + (
+      if service ? ExecCondition then tokscaleSeconds "wait_limit=([0-9]+)" "io-pressure-gate.sh" else 0
+    );
 
   hasNoHardIoCaps =
     unit:
@@ -823,6 +832,7 @@ let
         assert cfg.systemd.user.services.tokscale.Service.CPUWeight == 10;
         assert tokscaleOutlivesSteps cfg;
         assert cfg.systemd.user.timers.tokscale.Timer.OnCalendar == "*-*-* 0/3:35:00";
+        assert !(cfg.systemd.user.services.tokscale.Service ? ExecCondition);
         assert cfg.systemd.user.timers.dotfiles-updater.Unit.X-SwitchMethod == "keep-old";
         assert cfg.systemd.user.timers.kamino-nix-gc.Unit.X-SwitchMethod == "keep-old";
         assert activationPosition "checkKaminoIdentity" < activationPosition "writeBoundary";
@@ -1167,6 +1177,10 @@ let
         assert !cfg.programs.atuin.settings.threads.capture;
         assert cfg.systemd.user.timers.atuin-push.Timer.OnCalendar == "*:0/3";
         assert cfg.systemd.user.timers.tokscale.Timer.OnCalendar == "*-*-* 0/6:35:00";
+        assert lib.hasInfix "io-pressure-gate.sh" (
+          toString cfg.systemd.user.services.tokscale.Service.ExecCondition
+        );
+        assert hasNoHardIoCaps cfg.systemd.user.services.tokscale.Service;
         assert tokscaleOutlivesSteps cfg;
         assert cfg.systemd.user.timers ? atuin-prune-foreign;
         assert activationPosition "linkGeneration" < activationPosition "authorizeFleetSsh";

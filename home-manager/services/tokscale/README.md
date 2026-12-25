@@ -22,7 +22,25 @@ On Linux the unit limits what a scan can take from the host:
 - `MemoryHigh=8G` and `MemoryMax=12G` bound memory, including page cache.
 - `TimeoutStartSec=10500` (2 h 55 min) ends a stuck run before the next slot. It
   must stay above the sum of the scripts' step limits: 2 h 20 min, or 2 h 50 min
-  on Beskar, which also submits VM Pool sessions.
+  on Beskar, which also submits VM Pool sessions,
+  or on Kyber, which may first wait 30 minutes as described below.
+
+A hard cap such as `IOWriteBandwidthMax` is not used to slow a running scan: a
+capped task can hold the ext4 journal lock and stall every other writer.
+
+On Kyber, `io-pressure-gate.sh` runs first as the unit's `ExecCondition`. While
+`full avg60` in `/proc/pressure/io` is 15% or more, it waits up to 30 minutes,
+checking every minute. If the disk is still stalled, it skips the run, which
+does not fail the unit. It runs anyway when the last successful submit started
+12 or more hours ago or none is recorded, so at most two slots in a row are
+skipped. It also runs, and logs why, when the pressure file cannot be read. The
+last submit is the modification time of
+`~/.local/state/tokscale-submit/last-submit`.
+
+Each run writes the full Cursor cache twice, once in `sync-cursor.py` and once
+in `submit`, which always syncs Cursor itself. It also refreshes the pricing
+catalogs and rewrites each session cache shard that changed. Tokscale has no
+option that turns off these writes and keeps the same totals.
 
 Tokscale caches parsed sessions only when they contain usage. Session files
 without any recorded usage are read in full on every run.

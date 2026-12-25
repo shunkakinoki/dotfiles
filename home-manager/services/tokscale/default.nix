@@ -43,6 +43,7 @@ let
   );
   # Beskar alone pulls VM Pool sessions so each pool VM's usage is counted once.
   vmPoolSessionsRoot = "${config.home.homeDirectory}/.local/share/vm-pool-sessions";
+  submitStamp = "${config.home.homeDirectory}/.local/state/tokscale-submit/last-submit";
   # Every 3 hours, staggered to :35 so Tokscale avoids the :00 contention spike
   # from dotfiles-updater (00/3:00), opencode-history-archive (hourly, 30m cap),
   # branch-archive, mempalace-exporter, disk-cleanup, and t3-connect.
@@ -104,7 +105,10 @@ in
         "VM_POOL_SESSIONS_ROOT=${vmPoolSessionsRoot}"
         "VM_POOL_SESSIONS_PULL=${./pull-vm-pool-sessions.sh}"
         "VM_POOL_SUBMIT=${./submit-vm-pool.sh}"
-      ];
+      ]
+      ++ lib.optionals inputs.host.isKyber [ "TOKSCALE_SUBMIT_STAMP=${submitStamp}" ];
+      # Kyber's disk stalls for long stretches, and a scan makes them longer.
+      ExecCondition = lib.mkIf inputs.host.isKyber "${pkgs.bash}/bin/bash ${./io-pressure-gate.sh} ${submitStamp}";
       # Logs go to the journal: on hosts with several users a shared /tmp log
       # owned by another user cannot be opened (fs.protected_regular), and the
       # unit fails before it starts.
@@ -120,7 +124,7 @@ in
       # Page cache from the scan counts here and is reclaimed at MemoryHigh.
       MemoryHigh = "8G";
       MemoryMax = "12G";
-      # Longer than the sum of the per-step timeouts in the scripts, so it only
+      # Longer than the gate's wait plus the per-step timeouts, so it only
       # ends a run that outlived them, and before the next three-hour slot.
       TimeoutStartSec = 10500;
     };
