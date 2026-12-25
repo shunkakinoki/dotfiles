@@ -14,6 +14,9 @@ lost. `branch.<name>` config sections whose branch no longer exists are
 appended verbatim to `.git/archived-branch-config` and removed from
 `.git/config` in a single rewrite under Git's `config.lock`.
 
+A branch whose tip commit is missing from the checkout is kept and counted in
+the log. The service never downloads objects from a partial clone's remote.
+
 Restore a branch:
 
 ```bash
