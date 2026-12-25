@@ -2220,7 +2220,7 @@ supply_cooldown_503_matches = {
   end
   nvidia_free_expected = {
     "nvidia-free-3" => { priority: 96, model: "poolside/laguna-xs-2.1" },
-    "nvidia-free-4" => { priority: 95, model: "thinkingmachines/inkling-2-small" },
+    "nvidia-free-4" => { priority: 95, model: "thinkingmachines/inkling-2-small", disabled: true },
     "nvidia-free-2" => { priority: 94, model: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning" },
     "nvidia-free-5" => { priority: 93, model: "thinkingmachines/inkling-2-mini" },
     "nvidia-free" => { priority: 91, model: "qwen/qwen4-35b-a3b" },
@@ -2231,7 +2231,7 @@ supply_cooldown_503_matches = {
   nvidia_free_expected.each do |name, spec|
     provider = config.fetch("openai-compatibility").find { |p| p.fetch("name") == name }
     abort "#{file}: missing provider #{name}" unless provider
-    abort "#{file} #{name}: must stay enabled" if provider["disabled"] == true
+    abort "#{file} #{name}: expected disabled: #{spec.fetch(:disabled, false)}" unless (provider["disabled"] == true) == spec.fetch(:disabled, false)
     abort "#{file} #{name}: expected priority #{spec[:priority]}, got #{provider["priority"]}" unless provider["priority"] == spec[:priority]
     abort "#{file} #{name}: expected direct NVIDIA NIM base-url" unless provider["base-url"] == "https://integrate.api.nvidia.com/v1"
     abort "#{file} #{name}: expected support-prompt-cache-key: false" unless provider["support-prompt-cache-key"] == false
