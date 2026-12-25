@@ -52,13 +52,16 @@ fail the unit so a missing Doppler value shows as a failed service.
   only after `s3 cp`, a size check against a bucket listing, and a post-upload
   live-holder check. Files are uploaded, verified and pruned in batches of
   `OPENCODE_ARCHIVE_PASS_BATCH` (default `100`), so a timed-out run keeps its
-  progress.
+  progress. The oldest files go first. After `OPENCODE_ARCHIVE_PASS_MAX_SECONDS`
+  (default `600`) of the run no further file is staged, and the next run
+  continues from there.
 - **Pi / Codex / Claude `.jsonl` sessions**: archived once idle
   `>= HARNESS_SESSION_MIN_AGE_HOURS` (default `24h`, deduplicated via local
   manifest) and pruned locally only once older than `HARNESS_PRUNE_MIN_AGE_DAYS`
   (default `14d`), verified by size against a bucket listing, and confirmed
   unheld. Each harness uploads up to `HARNESS_ARCHIVE_MAX_FILES` (default `250`)
-  sessions per run as one batch.
+  sessions per run as one batch. After `HARNESS_ARCHIVE_MAX_SECONDS` (default
+  `1000`) of the run, each remaining harness handles one session.
 - **Codex thread databases**: threads idle for 14 days are exported oldest first
   in batches of about `CODEX_THREAD_HISTORY_BATCH_MB` (default `256`). A single
   larger thread is exported whole. Each batch is recorded in
