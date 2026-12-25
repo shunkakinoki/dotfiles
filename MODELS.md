@@ -127,10 +127,11 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
      (`$1.36`),
      `ministral-3-8b-instruct` (`$1.50`), `qwen3-235b-a22b-2507` (`$1.69`),
      `qwen3-coder-next` (`$1.88`), `qwen3-next-80b-a3b-instruct` (`$1.96`),
-     plus Trusted `<= $1.20 / 1B` agent-blended `/min99/v1` LLMs:
+     plus Trusted `<= $1.00 / 1B` agent-blended `/min99/v1` LLMs:
      `deepseek-v3.2`, `qwen-3-8-27b`, `nvidia-nemotron-nano-12b-v2`,
      `openai-gpt-oss-safeguard-120b`, `palmyra-vision-7b`, `qwen3.6-27b`,
-     `minimax-m2`, `minimax-m2.5`, `glm-4.7`.
+     `minimax-m2`, `minimax-m2.5`; and `glm-4.7`, a named exception above
+     that ceiling.
    - **`/min98/v1`** (auto-derived by `scripts/llm-update.sh`, agent-blended
      `<= $1.00 / 1B` and `0%`-cache `98/2` `<= $1.50 / 1B`):
      `openai-gpt-oss-120b` (`$0.909` blended / `$1.492` 0%-cache),

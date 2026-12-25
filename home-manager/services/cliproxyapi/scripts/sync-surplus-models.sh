@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Discover live Trusted Surplus coding/bulk LLMs whose agent-blended price
-# (98% input at 90% cache read + 2% output <= $1.20/1B on /min99; strict 90/10
-# worst-case <= $1.20/1B on /min98) qualifies, and advertise any missing liquid
+# (98% input at 90% cache read + 2% output <= $1.00/1B on /min99; strict 90/10
+# worst-case <= $1.00/1B on /min98) qualifies, and advertise any missing liquid
 # ones in CLIProxyAPI via the management API. Models already managed in a cooled
 # sibling provider (such as surplus-bulk-cooled) are never duplicated into the
 # uncooled pool and any existing cooled duplicates are pruned. Non-duplicate
@@ -42,7 +42,7 @@ Usage: cliproxy-sync-surplus-models [--dry-run]
 Poll the Surplus markets API once and sync eligible coding models (>=10 healthy
 sellers, >=3 live healthy available trusted offers at the tier's discount floor,
 worst-case blended 90% input / 10% output at the tier's discount floor
-<= $1.20 / 1B) across floor providers:
+<= $1.00 / 1B) across floor providers:
   - surplus-bulk       (>=99% discount, worst case at 1% of list; skips models
                         managed in surplus-bulk-cooled and prunes duplicates)
   - surplus-bulk-min98 (>=98% discount, worst case at 2% of list)
@@ -231,10 +231,10 @@ eligible_models_for_tier() {
         | (.best_cache_read_per_1m // $best_in) as $best_cr
         | select(
             if $min_disc >= 99 then
-              (0.98 * (0.90 * $best_cr + 0.10 * $best_in) + 0.02 * $best_out) <= 1200
+              (0.98 * (0.90 * $best_cr + 0.10 * $best_in) + 0.02 * $best_out) <= 1000
             else
-              (($best_in * 0.9 + $best_out * 0.1) <= 1200)
-              and ((((.direct_input_per_1m // 999999999) * 0.9 + (.direct_output_per_1m // 999999999) * 0.1) * $multiplier) <= 1200)
+              (($best_in * 0.9 + $best_out * 0.1) <= 1000)
+              and ((((.direct_input_per_1m // 999999999) * 0.9 + (.direct_output_per_1m // 999999999) * 0.1) * $multiplier) <= 1000)
             end
           )
         | select((.model // "") | test("^(qwen|gemma-[34]|openai-gpt-oss|nvidia-nemotron|mistral|ministral|deepseek|devstral|kimi|glm|palmyra|minimax)"; "i"))
