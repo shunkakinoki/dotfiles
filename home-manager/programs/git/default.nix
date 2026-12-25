@@ -128,6 +128,12 @@ in
         "remote \"origin\"" = {
           fetch = "+refs/notes/*:refs/notes/*";
         };
+      }
+      // lib.optionalAttrs (inputs.host.isKyber or false) {
+        # T3 Code fills a new worktree with one checkout worker per core unless
+        # this is set. Many cores on one slow disk then stall everything else
+        # that uses the disk.
+        checkout.workers = 2;
       };
       signing = {
         # Hosts without the imported key cannot sign, and gpg then fails every commit.
