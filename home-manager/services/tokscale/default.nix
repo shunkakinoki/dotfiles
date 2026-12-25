@@ -111,6 +111,9 @@ in
       ExecStart = "${pkgs.bash}/bin/bash ${./submit.sh} ${./sync-cursor.py}";
       NoNewPrivileges = true;
       UMask = "0077";
+      # Agent work runs in sibling cgroups of app.slice, and Nice only ranks
+      # processes inside this unit. A weight still lets a scan use idle cores.
+      CPUWeight = 10;
       # Not IOSchedulingClass=idle: BFQ schedules every cgroup as best-effort,
       # so an I/O class only ranks processes inside this unit.
       IOWeight = 10;

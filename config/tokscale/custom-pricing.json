@@ -200,6 +200,20 @@
       "cache_creation_input_token_cost_per_million_tokens": 0.084,
       "source": "https://api.surplusintelligence.ai/v1/models"
     },
+    "hy4-flash": {
+      "input_cost_per_million_tokens": 0.05,
+      "output_cost_per_million_tokens": 0.2,
+      "cache_read_input_token_cost_per_million_tokens": 0.003,
+      "cache_creation_input_token_cost_per_million_tokens": 0.05,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
+    "nvidia-nemotron-3-5-lightning-30b-a3b": {
+      "input_cost_per_million_tokens": 0.05,
+      "output_cost_per_million_tokens": 0.16,
+      "cache_read_input_token_cost_per_million_tokens": 0.01,
+      "cache_creation_input_token_cost_per_million_tokens": 0.05,
+      "source": "https://api.surplusintelligence.ai/v1/models"
+    },
     "voxtral-small-24b-2507": {
       "input_cost_per_million_tokens": 0.1,
       "output_cost_per_million_tokens": 0.3,

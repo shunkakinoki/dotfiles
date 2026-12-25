@@ -1353,6 +1353,53 @@
           }
         },
         {
+          "id": "__HY4_FLASH__",
+          "name": "__HY4_FLASH_PRETTY__",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0.05,
+            "output": 0.2,
+            "cacheRead": 0.003,
+            "cacheWrite": 0.05
+          },
+          "contextWindow": 1048576,
+          "maxTokens": 65536,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
+          "id": "__NEMOTRON_3_5_LIGHTNING_30B__",
+          "name": "__NEMOTRON_3_5_LIGHTNING_30B_PRETTY__",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.05,
+            "output": 0.16,
+            "cacheRead": 0.01,
+            "cacheWrite": 0.05
+          },
+          "contextWindow": 1000000,
+          "maxTokens": 32768,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
           "id": "qwen4-35b-a3b",
           "name": "Qwen4 35B A3B",
           "api": "openai-completions",
