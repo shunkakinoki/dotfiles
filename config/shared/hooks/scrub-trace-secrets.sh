@@ -659,11 +659,14 @@ advance_backfill_stamp() {
 # sweep that hits its time limit resumes later. Listing or file failures leave
 # stamps put.
 #
-# The time budget only stops a clean sweep whose main stamp has moved, or that
-# made backfill progress: stopping earlier would repeat the same recent files.
+# The time budget starts once the files are listed, because a busy disk can take
+# longer than the budget to list them. It only stops a clean sweep whose main
+# stamp has moved, or that made backfill progress: stopping earlier would repeat
+# the same recent files. A sweep with an incomplete listing cannot move a stamp,
+# so it stops at the budget and leaves the rest to the next sweep.
 sweep_since_stamp() {
   local rc=0 limit entry rest mtime=0 size f started_at left=0
-  local batch_bytes=0 advance_mode="" stamp_blocked=0
+  local batch_bytes=0 advance_mode="" stamp_blocked=0 listing_failed=0 budget_from=0
   local -a batch=()
   local hold="$((10#$STAMP_OVERLAP_SECONDS))"
   [ "$hold" -ge "$((10#$SWEEP_BUSY_SECONDS))" ] || hold="$((10#$SWEEP_BUSY_SECONDS))"
@@ -684,7 +687,10 @@ sweep_since_stamp() {
     rc=1
     # Listing failures must not let later successful batches move the stamp.
     stamp_blocked=1
+    listing_failed=1
+    printf 'scrub-trace-secrets: listing the files failed, so this sweep cannot move its stamp\n' >&2
   fi
+  budget_from="$SECONDS"
   [ -s "$SWEEP_LIST" ] || {
     if [ -f "$BACKFILL_FILE" ] && [ "$BACKFILL_TARGET" -ge 0 ] && [ "$BACKFILL_AT" -ge "$BACKFILL_TARGET" ]; then
       rm -f "$BACKFILL_FILE" "$BACKFILL_TARGET_FILE" 2>/dev/null || true
@@ -738,7 +744,8 @@ sweep_since_stamp() {
 
   budget_stop_ok() {
     [ -n "$TIME_BUDGET_SECONDS" ] || return 1
-    [ "$SECONDS" -ge "$TIME_BUDGET_SECONDS" ] || return 1
+    [ "$((SECONDS - budget_from))" -ge "$TIME_BUDGET_SECONDS" ] || return 1
+    [ "$listing_failed" -eq 0 ] || return 0
     [ "$rc" -eq 0 ] || return 1
     # Only stop once catch-up/backfill moved a stamp; stopping earlier would
     # repeat the same recent files. Priority is count-bounded instead.
