@@ -1,5 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { spawn } from "node:child_process";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -9,6 +10,24 @@ const TRACES_HOOK_GUARD = path.join(
   os.homedir(),
   "dotfiles/config/shared/hooks/traces-agent-hook.sh"
 );
+
+const TRACES_INDEX_SESSION = path.join(
+  os.homedir(),
+  "dotfiles/config/pi/traces-index-session.sh"
+);
+
+export function buildTracesEnv(
+  sessionFilePath: string,
+  tracesBin = TRACES_INDEX_SESSION
+): NodeJS.ProcessEnv {
+  // The guard silently skips tracing when TRACES_BIN does not exist.
+  if (!fs.existsSync(tracesBin)) return process.env;
+  return {
+    ...process.env,
+    TRACES_BIN: tracesBin,
+    TRACES_SESSION_FILE: sessionFilePath,
+  };
+}
 
 export function buildTracesPayload(
   sessionId: string,
@@ -24,6 +43,7 @@ function sendTraces(event: string, sessionId: string, sessionFilePath: string) {
     const child = spawn(TRACES_HOOK_GUARD, [event, "--agent", "pi"], {
       stdio: ["pipe", "ignore", "ignore"],
       detached: true,
+      env: buildTracesEnv(sessionFilePath),
     });
     // spawn ENOENT is async; the try/catch above cannot see it.
     child.on("error", () => {});
@@ -52,7 +72,10 @@ function sessionFile(ctx: unknown): string {
   return typeof file === "string" ? file : "";
 }
 
-export default function tracesPiHook(pi: ExtensionAPI): void {
+export default function tracesPiHook(
+  pi: ExtensionAPI,
+  send = sendTraces
+): void {
   // Traces keys a session by Pi's own session id, so a turn is dropped rather
   // than filed under a guessed id.
   let session = "";
@@ -68,7 +91,11 @@ export default function tracesPiHook(pi: ExtensionAPI): void {
       session = nextSession || session;
       file = nextFile || file;
     }
-    if (session) sendTraces(event, session, file);
+    // Without a session file there is nothing to share, and Traces would rescan
+    // every session on the host looking for it. session-start shares nothing.
+    if (!session || !file) return;
+    if (event !== "session-start" && !fs.existsSync(file)) return;
+    send(event, session, file);
   }
 
   // Pi emits agent_end once per attempt from inside its retry/compaction loop,
@@ -82,6 +109,9 @@ export default function tracesPiHook(pi: ExtensionAPI): void {
     report("session-start", ctx);
   });
 
+  // A new session has no file yet here, so it is first shared when it settles.
+  // Do not report its prompt later in the run instead: the guard scrubs secrets
+  // only on agent-done and session-end.
   pi.on("before_agent_start", (_event, ctx) => {
     report("prompt-submitted", ctx);
   });
