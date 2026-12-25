@@ -435,7 +435,7 @@ surplus_known_over_cap_min99() {
 # operator-approved exact-name trusted Surplus step-downs (gpt-6-luna,
 # gpt-5.6-luna, deepseek-v4.1-flash-1017).
 surplus_known_over_cap_min98() {
-  echo "openai-gpt-oss-120b nvidia-nemotron-nano-9b-v2 glm-4.7-flash nvidia-nemotron-3-nano-30b-a3b glm-5.3-flash gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1017 deepseek-v4.1-flash-1214 glm-4.7 gemini-3.1-flash-lite gemma-4-26b-a4b-it gemma-4-31b-it qwen3-235b-a22b-2507 gemma-3-27b-it openai-gpt-oss-safeguard-20b"
+  echo "openai-gpt-oss-120b nvidia-nemotron-nano-9b-v2 glm-4.7-flash nvidia-nemotron-3-nano-30b-a3b hy4-flash nvidia-nemotron-3-5-lightning-30b-a3b glm-5.3-flash gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1017 deepseek-v4.1-flash-1214 glm-4.7 gemini-3.1-flash-lite gemma-4-26b-a4b-it gemma-4-31b-it qwen3-235b-a22b-2507 gemma-3-27b-it openai-gpt-oss-safeguard-20b"
 }
 
 # Approved /min97 step-downs whose agent-blended cost (98% input at 50% cache
@@ -637,6 +637,8 @@ executor_models = %w[
   gemma-4-e2b
   mistral-5-nano
   mistral-5-flash
+  hy4-flash
+  nvidia-nemotron-3-5-lightning-30b-a3b
   surplus-bulk
 ]
 doc.fetch("openai-compatibility").each do |provider|
@@ -797,10 +799,10 @@ min99_eligible = %w[
   voxtral-small-24b-2507 nvidia-nemotron-nano-9b-v2 glm-4.7-flash
   deepseek-v3.2 qwen-3-8-27b nvidia-nemotron-nano-12b-v2 openai-gpt-oss-safeguard-120b palmyra-vision-7b
   qwen3.6-27b minimax-m2 minimax-m2.5
-  mistral-5-nano mistral-5-flash
+  mistral-5-nano mistral-5-flash hy4-flash nvidia-nemotron-3-5-lightning-30b-a3b
 ]
 min98_eligible = %w[
-  openai-gpt-oss-120b gemma-4-e2b mistral-5-nano openai-gpt-oss-20b gemma-3-4b-it nvidia-nemotron-nano-9b-v2 nvidia-nemotron-3-nano-30b-a3b glm-4.7-flash
+  openai-gpt-oss-120b gemma-4-e2b mistral-5-nano openai-gpt-oss-20b hy4-flash nvidia-nemotron-3-5-lightning-30b-a3b gemma-3-4b-it nvidia-nemotron-nano-9b-v2 nvidia-nemotron-3-nano-30b-a3b glm-4.7-flash
 ]
 min97_eligible = %w[
   gemma-4-e2b mistral-5-nano openai-gpt-oss-20b
@@ -979,6 +981,9 @@ When run bash -c '
   grep -Fq "gemma-4-e2b" <<<"$min98" &&
   grep -Fq "mistral-5-nano" <<<"$min98" &&
   ! grep -Fq "mistral-5-flash" <<<"$min98" &&
+  grep -Fq "\"hy4-flash\"" <<<"$min98" &&
+  grep -Fq "\"nvidia-nemotron-3-5-lightning-30b-a3b\"" <<<"$min98" &&
+  ! grep -Fq "\"deepseek-v4-flash\"" <<<"$min98" &&
   grep -Fq "glm-4.7-flash" <<<"$min98" &&
   grep -Fq "nvidia-nemotron-3-nano-30b-a3b" <<<"$min98" &&
   grep -Fq "gemma-3-4b-it" <<<"$min98" &&
@@ -1000,6 +1005,9 @@ When run bash -c '
   grep -Fq "gemma-4-e2b" <<<"$min97" &&
   grep -Fq "mistral-5-nano" <<<"$min97" &&
   ! grep -Fq "mistral-5-flash" <<<"$min97" &&
+  ! grep -Fq "\"hy4-flash\"" <<<"$min97" &&
+  ! grep -Fq "\"nvidia-nemotron-3-5-lightning-30b-a3b\"" <<<"$min97" &&
+  ! grep -Fq "\"deepseek-v4-flash\"" <<<"$min97" &&
   grep -Fq "gemma-4-26b-a4b-it" <<<"$min97" &&
   grep -Fq "gemma-4-31b-it" <<<"$min97" &&
   grep -Fq "qwen3-235b-a22b-2507" <<<"$min97" &&
@@ -1031,7 +1039,7 @@ When run bash -c '
   filter=$(sed -n '\''/^  filter:/,/^# Optional payload configuration/p'\'' "$PWD/config/cliproxyapi/config.template.yaml")
   grep -Fq "support-prompt-cache-key: false" <<<"$bulk99" &&
   grep -Fq "\"prompt_cache_key\"" <<<"$filter" &&
-  for model in openai-gpt-oss-120b gemini-3.1-flash-lite gemma-4-31b gemma-4-31b-it gemma-4-26b-a4b-it gemma-4-e2b mistral-5-nano mistral-5-flash gemini-3-flash-preview gemini-3.8-flash glm-5.3 qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b qwen3-coder-30b-a3b-instruct qwen3-32b gemma-3-27b-it ministral-3-3b-instruct openai-gpt-oss-20b openai-gpt-oss-safeguard-20b qwen3.6-27b gpt-5.6-luna gemini-3-5-flash-lite qwen3-coder devstral-2-123b; do
+  for model in openai-gpt-oss-120b gemini-3.1-flash-lite gemma-4-31b gemma-4-31b-it gemma-4-26b-a4b-it gemma-4-e2b mistral-5-nano mistral-5-flash hy4-flash nvidia-nemotron-3-5-lightning-30b-a3b gemini-3-flash-preview gemini-3.8-flash glm-5.3 qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b qwen3-coder-30b-a3b-instruct qwen3-32b gemma-3-27b-it ministral-3-3b-instruct openai-gpt-oss-20b openai-gpt-oss-safeguard-20b qwen3.6-27b gpt-5.6-luna gemini-3-5-flash-lite qwen3-coder devstral-2-123b; do
     grep -Fq "name: \"$model\"" <<<"$filter" || exit 1
   done
   grep -Fq "name: \"glm-5.3-flash\"" <<<"$filter" &&
@@ -2496,9 +2504,9 @@ min99_core = %w[
   qwen3-235b-a22b-2507 qwen3-next-80b-a3b-instruct
   openai-gpt-oss-20b openai-gpt-oss-120b openai-gpt-oss-safeguard-20b
   gemma-4-31b gemma-4-31b-it gemma-4-26b-a4b-it gemma-4-e2b
-  mistral-5-nano mistral-5-flash
+  mistral-5-nano mistral-5-flash hy4-flash nvidia-nemotron-3-5-lightning-30b-a3b
 ]
-min98_core = %w[openai-gpt-oss-120b gemma-4-e2b mistral-5-nano openai-gpt-oss-20b gemma-3-4b-it nvidia-nemotron-nano-9b-v2 nvidia-nemotron-3-nano-30b-a3b glm-4.7-flash]
+min98_core = %w[openai-gpt-oss-120b gemma-4-e2b mistral-5-nano openai-gpt-oss-20b hy4-flash nvidia-nemotron-3-5-lightning-30b-a3b gemma-3-4b-it nvidia-nemotron-nano-9b-v2 nvidia-nemotron-3-nano-30b-a3b glm-4.7-flash]
 min97_core = %w[gemma-4-e2b mistral-5-nano openai-gpt-oss-20b]
 removed_over_cap = %w[]
 doc = YAML.safe_load(File.read("config/cliproxyapi/config.template.yaml"), aliases: true)
@@ -2513,7 +2521,7 @@ end
   abort "dry/demoted /min99 model #{id} must live in surplus-bulk-cooled" unless min99_cooled_models.any? { |m| m["name"] == id && m["alias"] == id }
   abort "dry/demoted /min99 model #{id} must not stay uncooled in surplus-bulk" if min99_liquid_models.any? { |m| m["name"] == id || m["alias"] == id }
 end
-%w[openai-gpt-oss-120b qwen3-235b-a22b-2507 openai-gpt-oss-20b openai-gpt-oss-safeguard-20b gemma-4-26b-a4b-it gemma-4-31b gemma-4-e2b mistral-5-nano mistral-5-flash].each do |id|
+%w[openai-gpt-oss-120b qwen3-235b-a22b-2507 openai-gpt-oss-20b openai-gpt-oss-safeguard-20b gemma-4-26b-a4b-it gemma-4-31b gemma-4-e2b mistral-5-nano mistral-5-flash hy4-flash nvidia-nemotron-3-5-lightning-30b-a3b].each do |id|
   abort "liquid /min99 model #{id} must stay uncooled in surplus-bulk" unless min99_liquid_models.any? { |m| m["name"] == id && m["alias"] == id }
   abort "liquid /min99 model #{id} must not be cooled in surplus-bulk-cooled" if min99_cooled_models.any? { |m| m["name"] == id || m["alias"] == id }
 end
@@ -2539,7 +2547,7 @@ min97_models = min97_provider.fetch("models")
 min97_core.each do |id|
   abort "missing exact #{id} in surplus-bulk-min97" unless min97_models.any? { |m| m["name"] == id && m["alias"] == id }
 end
-%w[openai-gpt-oss-120b nvidia-nemotron-3-nano-30b-a3b gemma-3-4b-it mistral-5-flash gemma-4-31b nvidia-nemotron-3-super-120b].each do |id|
+%w[openai-gpt-oss-120b nvidia-nemotron-3-nano-30b-a3b gemma-3-4b-it mistral-5-flash hy4-flash nvidia-nemotron-3-5-lightning-30b-a3b gemma-4-31b nvidia-nemotron-3-super-120b].each do |id|
   abort "cost/anti-amp guardrail violated: #{id} in surplus-bulk-min97" if min97_models.any? { |m| m["name"] == id || m["alias"] == id }
 end
 %w[gemma-4-31b-it qwen3-235b-a22b-2507 gemma-3-27b-it openai-gpt-oss-safeguard-20b].each do |id|
@@ -3081,19 +3089,22 @@ When run bash -c '
       end
     end
     min99_models = by_name.fetch("surplus-bulk-untrusted").fetch("models").each_with_object({}) { |m, h| h[m["alias"]] = m["name"] }
-    (%w[gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1017 deepseek-v4.1-flash deepseek-v4.1-flash-1214 glm-5.3-flash] + bulks).uniq.each do |id|
+    (%w[gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1017 deepseek-v4.1-flash deepseek-v4.1-flash-1214 deepseek-v4-flash glm-5.3-flash] + bulks).uniq.each do |id|
       abort "missing untrusted/#{id} in surplus-bulk-untrusted" unless min99_models["untrusted/#{id}"] == id
     end
     min98_models = by_name.fetch("surplus-bulk-untrusted-min98").fetch("models").each_with_object({}) { |m, h| h[m["alias"]] = m["name"] }
-    %w[gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1017 deepseek-v4.1-flash deepseek-v4.1-flash-1214 glm-4.7-flash gemma-4-26b-a4b-it gemma-4-31b-it qwen3-235b-a22b-2507 gemma-3-27b-it openai-gpt-oss-safeguard-20b].each do |id|
+    %w[gpt-6-luna gpt-5.6-luna deepseek-v4.1-flash-1017 deepseek-v4.1-flash deepseek-v4.1-flash-1214 deepseek-v4-flash glm-4.7-flash gemma-4-26b-a4b-it gemma-4-31b-it qwen3-235b-a22b-2507 gemma-3-27b-it openai-gpt-oss-safeguard-20b].each do |id|
       abort "missing untrusted/#{id} in surplus-bulk-untrusted-min98" unless min98_models["untrusted/#{id}"] == id
     end
     min97_models = by_name.fetch("surplus-bulk-untrusted-min97").fetch("models").each_with_object({}) { |m, h| h[m["alias"]] = m["name"] }
     %w[deepseek-v4.1-flash deepseek-v4.1-flash-1214 glm-4.7-flash gemma-4-26b-a4b-it gemma-4-31b-it qwen3-235b-a22b-2507 gemma-3-27b-it openai-gpt-oss-safeguard-20b].each do |id|
       abort "missing untrusted/#{id} in surplus-bulk-untrusted-min97" unless min97_models["untrusted/#{id}"] == id
     end
+    abort "untrusted/deepseek-v4-flash must not be in surplus-bulk-untrusted-min97" if min97_models.key?("untrusted/deepseek-v4-flash")
     # Trusted surplus-bulk* stays isolated from untrusted/* aliases and untrusted keys,
-    # while mirroring every untrusted model (except Boundless-owned deepseek-v4.1-flash) as plain <model>.
+    # while mirroring every untrusted model as plain <model>, except Boundless-owned
+    # deepseek-v4.1-flash and deepseek-v4-flash, which has no trusted Surplus route.
+    untrusted_only = %w[deepseek-v4.1-flash deepseek-v4-flash]
     trusted_bulk = by_name.fetch("surplus-bulk")
     trusted_cooled = by_name.fetch("surplus-bulk-cooled")
     trusted_min98 = by_name.fetch("surplus-bulk-min98")
@@ -3101,15 +3112,17 @@ When run bash -c '
     [trusted_bulk, trusted_cooled, trusted_min98, trusted_min97].each do |tp|
       tmodels = tp.fetch("models")
       abort "#{tp["name"]} must not contain untrusted/* aliases" if tmodels.any? { |m| m["alias"].to_s.start_with?("untrusted/") }
-      abort "#{tp["name"]} must not shadow Boundless deepseek-v4.1-flash" if tmodels.any? { |m| m["name"] == "deepseek-v4.1-flash" || m["alias"] == "deepseek-v4.1-flash" }
+      untrusted_only.each do |id|
+        abort "#{tp["name"]} must not route untrusted-only #{id}" if tmodels.any? { |m| m["name"] == id || m["alias"] == id }
+      end
       abort "#{tp["name"]} must not receive untrusted keys" unless tp.fetch("api-key-entries") == [{"api-key" => "surplus-canonical-test-key", "proxy-url" => "direct"}]
     end
     trusted_min99_exact = (trusted_bulk.fetch("models") + trusted_cooled.fetch("models")).select { |m| m["alias"] == m["name"] }.map { |m| m["name"] }.uniq
-    min99_models.values.uniq.reject { |id| id == "deepseek-v4.1-flash" }.each do |id|
+    min99_models.values.uniq.reject { |id| untrusted_only.include?(id) }.each do |id|
       abort "missing trusted plain #{id} in surplus-bulk/surplus-bulk-cooled" unless trusted_min99_exact.include?(id)
     end
     trusted_min98_exact = trusted_min98.fetch("models").select { |m| m["alias"] == m["name"] }.map { |m| m["name"] }.uniq
-    min98_models.values.uniq.reject { |id| id == "deepseek-v4.1-flash" }.each do |id|
+    min98_models.values.uniq.reject { |id| untrusted_only.include?(id) }.each do |id|
       abort "missing trusted plain #{id} in surplus-bulk-min98" unless trusted_min98_exact.include?(id)
     end
     trusted_min97_exact = trusted_min97.fetch("models").select { |m| m["alias"] == m["name"] }.map { |m| m["name"] }.uniq

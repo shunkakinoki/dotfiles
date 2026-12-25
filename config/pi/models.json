@@ -1353,6 +1353,53 @@
           }
         },
         {
+          "id": "hy4-flash",
+          "name": "Hy4 Flash",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0.05,
+            "output": 0.2,
+            "cacheRead": 0.003,
+            "cacheWrite": 0.05
+          },
+          "contextWindow": 1048576,
+          "maxTokens": 65536,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
+          "id": "nvidia-nemotron-3-5-lightning-30b-a3b",
+          "name": "Nvidia Nemotron 3.5 Lightning 30b A3b",
+          "api": "openai-completions",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.05,
+            "output": 0.16,
+            "cacheRead": 0.01,
+            "cacheWrite": 0.05
+          },
+          "contextWindow": 1000000,
+          "maxTokens": 32768,
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "supportsStore": false,
+            "maxTokensField": "max_tokens"
+          }
+        },
+        {
           "id": "qwen4-35b-a3b",
           "name": "Qwen4 35B A3B",
           "api": "openai-completions",

@@ -758,6 +758,10 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "__MISTRAL_5_FLASH__"
         alias: "surplus-bulk"
+      - name: "__HY4_FLASH__"
+        alias: "surplus-bulk"
+      - name: "__NEMOTRON_3_5_LIGHTNING_30B__"
+        alias: "surplus-bulk"
       - name: "__GPT_OSS_120B__"
         alias: "__GPT_OSS_120B__"
       - name: "__QWEN_235B__"
@@ -808,6 +812,10 @@ openai-compatibility:
         alias: "__MISTRAL_5_NANO__"
       - name: "__MISTRAL_5_FLASH__"
         alias: "__MISTRAL_5_FLASH__"
+      - name: "__HY4_FLASH__"
+        alias: "__HY4_FLASH__"
+      - name: "__NEMOTRON_3_5_LIGHTNING_30B__"
+        alias: "__NEMOTRON_3_5_LIGHTNING_30B__"
       - name: "__GPT_LUNA__"
         alias: "__GPT_LUNA__"
       - name: "__GPT_5_6_LUNA__"
@@ -1499,6 +1507,10 @@ openai-compatibility:
         alias: "__MISTRAL_5_NANO__"
       - name: "__QWEN_235B__"
         alias: "__MISTRAL_5_FLASH__"
+      - name: "__QWEN_235B__"
+        alias: "__HY4_FLASH__"
+      - name: "__QWEN_235B__"
+        alias: "__NEMOTRON_3_5_LIGHTNING_30B__"
   # Split from "surplus" so DeepSeek can outrank the OAuth tier (pinned to 300)
   # without also moving gpt-6-luna off Codex OAuth. Disabled while live /min99
   # sellers for both upstream DeepSeek IDs are dry (~75% max discount),
@@ -3109,6 +3121,10 @@ payload:
         - name: "__MISTRAL_5_NANO__"
           protocol: "openai"
         - name: "__MISTRAL_5_FLASH__"
+          protocol: "openai"
+        - name: "__HY4_FLASH__"
+          protocol: "openai"
+        - name: "__NEMOTRON_3_5_LIGHTNING_30B__"
           protocol: "openai"
       params:
         - "prompt_cache_key"

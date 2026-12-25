@@ -758,6 +758,10 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "mistral-5-flash"
         alias: "surplus-bulk"
+      - name: "hy4-flash"
+        alias: "surplus-bulk"
+      - name: "nvidia-nemotron-3-5-lightning-30b-a3b"
+        alias: "surplus-bulk"
       - name: "openai-gpt-oss-120b"
         alias: "openai-gpt-oss-120b"
       - name: "qwen3-235b-a22b-2507"
@@ -808,6 +812,10 @@ openai-compatibility:
         alias: "mistral-5-nano"
       - name: "mistral-5-flash"
         alias: "mistral-5-flash"
+      - name: "hy4-flash"
+        alias: "hy4-flash"
+      - name: "nvidia-nemotron-3-5-lightning-30b-a3b"
+        alias: "nvidia-nemotron-3-5-lightning-30b-a3b"
       - name: "gpt-6-luna"
         alias: "gpt-6-luna"
       - name: "gpt-5.6-luna"
@@ -1050,6 +1058,10 @@ openai-compatibility:
         alias: "surplus-bulk"
       - name: "mistral-5-nano"
         alias: "surplus-bulk"
+      - name: "hy4-flash"
+        alias: "surplus-bulk"
+      - name: "nvidia-nemotron-3-5-lightning-30b-a3b"
+        alias: "surplus-bulk"
       - name: "glm-5.3-flash"
         alias: "surplus-bulk"
       - name: "nvidia-nemotron-3-nano-30b-a3b"
@@ -1076,6 +1088,10 @@ openai-compatibility:
         alias: "nvidia-nemotron-nano-9b-v2"
       - name: "mistral-5-nano"
         alias: "mistral-5-nano"
+      - name: "hy4-flash"
+        alias: "hy4-flash"
+      - name: "nvidia-nemotron-3-5-lightning-30b-a3b"
+        alias: "nvidia-nemotron-3-5-lightning-30b-a3b"
       - name: "gpt-6-luna"
         alias: "gpt-6-luna"
       - name: "gpt-5.6-luna"
@@ -1304,6 +1320,9 @@ openai-compatibility:
       - name: "deepseek-v4.1-flash-1214"
         alias: "untrusted/deepseek-v4.1-flash-1214"
         force-mapping: true
+      - name: "deepseek-v4-flash"
+        alias: "untrusted/deepseek-v4-flash"
+        force-mapping: true
       - name: "glm-5.3-flash"
         alias: "untrusted/glm-5.3-flash"
         force-mapping: true
@@ -1451,6 +1470,12 @@ openai-compatibility:
       - name: "mistral-5-flash"
         alias: "untrusted/mistral-5-flash"
         force-mapping: true
+      - name: "hy4-flash"
+        alias: "untrusted/hy4-flash"
+        force-mapping: true
+      - name: "nvidia-nemotron-3-5-lightning-30b-a3b"
+        alias: "untrusted/nvidia-nemotron-3-5-lightning-30b-a3b"
+        force-mapping: true
   - name: "surplus-bulk-untrusted-min98"
     priority: 304
     base-url: "https://api.surplusintelligence.ai/min98/v1"
@@ -1542,6 +1567,9 @@ openai-compatibility:
       - name: "deepseek-v4.1-flash-1214"
         alias: "untrusted/deepseek-v4.1-flash-1214"
         force-mapping: true
+      - name: "deepseek-v4-flash"
+        alias: "untrusted/deepseek-v4-flash"
+        force-mapping: true
       - name: "glm-5.3-flash"
         alias: "untrusted/glm-5.3-flash"
         force-mapping: true
@@ -1583,6 +1611,12 @@ openai-compatibility:
         force-mapping: true
       - name: "mistral-5-nano"
         alias: "untrusted/mistral-5-nano"
+        force-mapping: true
+      - name: "hy4-flash"
+        alias: "untrusted/hy4-flash"
+        force-mapping: true
+      - name: "nvidia-nemotron-3-5-lightning-30b-a3b"
+        alias: "untrusted/nvidia-nemotron-3-5-lightning-30b-a3b"
         force-mapping: true
   - name: "surplus-bulk-untrusted-min97"
     priority: 303
@@ -1839,6 +1873,10 @@ openai-compatibility:
         alias: "mistral-5-nano"
       - name: "qwen3-235b-a22b-2507"
         alias: "mistral-5-flash"
+      - name: "qwen3-235b-a22b-2507"
+        alias: "hy4-flash"
+      - name: "qwen3-235b-a22b-2507"
+        alias: "nvidia-nemotron-3-5-lightning-30b-a3b"
   # Split from "surplus" so DeepSeek can outrank the OAuth tier (pinned to 300)
   # without also moving gpt-6-luna off Codex OAuth. Disabled while live /min99
   # sellers for both upstream DeepSeek IDs are dry (~75% max discount),
@@ -3469,6 +3507,10 @@ payload:
         - name: "mistral-5-nano"
           protocol: "openai"
         - name: "mistral-5-flash"
+          protocol: "openai"
+        - name: "hy4-flash"
+          protocol: "openai"
+        - name: "nvidia-nemotron-3-5-lightning-30b-a3b"
           protocol: "openai"
       params:
         - "prompt_cache_key"
