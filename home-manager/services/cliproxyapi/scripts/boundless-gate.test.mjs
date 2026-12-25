@@ -127,7 +127,7 @@ test("HTTP proxy caps upstream concurrency at 24, preserves headers/SSE streamin
 		assert.equal(peak, 24);
 
 		// Drain responses in batches so queued requests wake up.
-		while (releaseQueue.length > 0) {
+		while (seenAuth.length < 30 || active > 0) {
 			const batch = releaseQueue.splice(0, releaseQueue.length);
 			for (const fn of batch) {
 				fn();
@@ -158,7 +158,7 @@ test("HTTP proxy caps upstream concurrency at 24, preserves headers/SSE streamin
 	}
 });
 
-test("HTTP proxy returns 429 with Retry-After: 1 on queue timeout and queue overflow", async () => {
+test("HTTP proxy returns 429 with Retry-After: 15 for unmarked requests on queue timeout and queue overflow", async () => {
 	const openResponses = [];
 	const upstream = http.createServer((_req, res) => {
 		res.writeHead(200, { "content-type": "text/event-stream" });
@@ -167,10 +167,10 @@ test("HTTP proxy returns 429 with Retry-After: 1 on queue timeout and queue over
 	});
 
 	const upstreamUrl = await listen(upstream);
-	const { server } = createBoundlessGateServer({
+	const { server, gate } = createBoundlessGateServer({
 		upstreamUrl,
 		maxConcurrent: 1,
-		queueTimeoutMs: 80,
+		queueTimeoutMs: 1000,
 		maxQueue: 1,
 	});
 	const gateUrl = await listen(server);
@@ -188,25 +188,27 @@ test("HTTP proxy returns 429 with Retry-After: 1 on queue timeout and queue over
 		}
 		assert.equal(openResponses.length, 1);
 
-		// 1st waiter fills the queue (maxQueue=1) and times out at 80ms;
+		// 1st waiter fills the queue (maxQueue=1) and times out;
 		// 2nd waiter immediately gets 429 queue_full.
 		const queuedPromise = fetch(`${gateUrl}/v1/chat/completions`, {
 			method: "POST",
 			body: "{}",
 		});
-		await new Promise((r) => setTimeout(r, 10));
+		for (let i = 0; i < 50 && gate.stats().queued < 1; i += 1) {
+			await new Promise((r) => setTimeout(r, 10));
+		}
 		const overflowRes = await fetch(`${gateUrl}/v1/chat/completions`, {
 			method: "POST",
 			body: "{}",
 		});
 		assert.equal(overflowRes.status, 429);
-		assert.equal(overflowRes.headers.get("retry-after"), "1");
+		assert.equal(overflowRes.headers.get("retry-after"), "15");
 		const overflowBody = await overflowRes.json();
 		assert.equal(overflowBody.error.code, "queue_full");
 
 		const timedOutRes = await queuedPromise;
 		assert.equal(timedOutRes.status, 429);
-		assert.equal(timedOutRes.headers.get("retry-after"), "1");
+		assert.equal(timedOutRes.headers.get("retry-after"), "15");
 		const timedOutBody = await timedOutRes.json();
 		assert.equal(timedOutBody.error.code, "queue_timeout");
 
@@ -305,22 +307,26 @@ test("HTTP proxy releases slot on client abort and upstream error without leakin
 	}
 });
 
-test("interactive waiters start before background waiters, in order", async () => {
+test("waiters start by class, first come first served inside each", async () => {
 	const gate = new ConcurrencyGate({ maxConcurrent: 1, queueTimeoutMs: 5000 });
 	let release = await gate.acquire();
 	const order = [];
-	const wait = (id, interactive) =>
-		gate.acquire(undefined, { interactive }).then((rel) => {
+	const wait = (id, priority) =>
+		gate.acquire(undefined, { priority }).then((rel) => {
 			order.push(id);
 			release = rel;
 		});
 	const waiters = [
-		wait("background-1", false),
-		wait("chat-1", true),
-		wait("background-2", false),
-		wait("chat-2", true),
+		wait("unmarked-1"),
+		wait("executor-1", "executor"),
+		wait("chat-1", "interactive"),
+		wait("unknown-1", "planner"),
+		wait("executor-2", "executor"),
+		wait("empty-1", ""),
+		wait("chat-2", "interactive"),
 	];
 	assert.equal(gate.stats().queuedInteractive, 2);
+	assert.equal(gate.stats().queuedExecutor, 2);
 
 	for (let i = 0; i < waiters.length; i += 1) {
 		release();
@@ -328,7 +334,63 @@ test("interactive waiters start before background waiters, in order", async () =
 	}
 	await Promise.all(waiters);
 	release();
-	assert.deepEqual(order, ["chat-1", "chat-2", "background-1", "background-2"]);
+	assert.deepEqual(order, [
+		"chat-1",
+		"chat-2",
+		"executor-1",
+		"executor-2",
+		"unmarked-1",
+		"unknown-1",
+		"empty-1",
+	]);
+	assert.equal(gate.stats().inFlight, 0);
+});
+
+test("unmarked requests get every slot the other classes leave free", async () => {
+	const gate = new ConcurrencyGate({ maxConcurrent: 24, queueTimeoutMs: 5000 });
+	const releases = await Promise.all(Array.from({ length: 24 }, () => gate.acquire()));
+	assert.equal(gate.stats().inFlight, 24);
+	assert.equal(gate.stats().totalQueued, 0);
+	for (const release of releases) {
+		release();
+	}
+});
+
+test("a full queue gives up its newest lowest-class waiter to a higher class", async () => {
+	const gate = new ConcurrencyGate({ maxConcurrent: 1, queueTimeoutMs: 5000, maxQueue: 2 });
+	let release = await gate.acquire();
+	const order = [];
+	const wait = (id, priority) =>
+		gate.acquire(undefined, { priority }).then(
+			(rel) => {
+				order.push(id);
+				release = rel;
+			},
+			(err) => order.push(`${id}: ${err.code}`),
+		);
+	const waiters = [wait("unmarked-1"), wait("unmarked-2")];
+	waiters.push(wait("executor-1", "executor"));
+	waiters.push(wait("unmarked-3"));
+	waiters.push(wait("chat-1", "interactive"));
+	waiters.push(wait("executor-2", "executor"));
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.deepEqual(order.sort(), [
+		"executor-2: queue_full",
+		"unmarked-1: queue_full",
+		"unmarked-2: queue_full",
+		"unmarked-3: queue_full",
+	]);
+	assert.equal(gate.stats().queued, 2);
+	assert.equal(gate.stats().total429, 4);
+
+	order.length = 0;
+	for (let i = 0; i < 2; i += 1) {
+		release();
+		await new Promise((resolve) => setImmediate(resolve));
+	}
+	await Promise.all(waiters);
+	release();
+	assert.deepEqual(order, ["chat-1", "executor-1"]);
 	assert.equal(gate.stats().inFlight, 0);
 });
 
@@ -386,6 +448,84 @@ test("HTTP proxy reads the priority header and keeps it from the upstream", asyn
 			{ priority: undefined, url: "/background" },
 		]);
 	} finally {
+		await close(server);
+		await close(upstream);
+	}
+});
+
+test("with every slot taken, an executor gets the next free slot before planners queued first", async () => {
+	const seen = [];
+	const held = [];
+	const upstream = http.createServer((req, res) => {
+		seen.push(req.url);
+		req.resume();
+		held.push(() => res.end("{}"));
+	});
+	const upstreamUrl = await listen(upstream);
+	const { server, gate } = createBoundlessGateServer({ upstreamUrl, maxConcurrent: 24 });
+	const gateUrl = await listen(server);
+	const until = async (ready) => {
+		for (let i = 0; i < 200 && !ready(); i += 1) {
+			await new Promise((resolve) => setTimeout(resolve, 5));
+		}
+		assert.ok(ready());
+	};
+	const send = (path, headers = {}) =>
+		fetch(`${gateUrl}${path}`, { method: "POST", body: "{}", headers }).then((r) => r.text());
+
+	try {
+		const requests = Array.from({ length: 24 }, () => send("/holder"));
+		await until(() => held.length === 24);
+		for (let i = 1; i <= 3; i += 1) {
+			requests.push(send(`/planner-${i}`));
+			await until(() => gate.stats().queued === i);
+		}
+		requests.push(send("/executor", { "x-request-priority": "executor" }));
+		await until(() => gate.stats().queued === 4);
+
+		held[0]();
+		await until(() => held.length === 25);
+		const nextStarted = seen[24];
+
+		for (let i = 1; i < 28; i += 1) {
+			await until(() => held.length > i);
+			held[i]();
+		}
+		await Promise.all(requests);
+		assert.equal(nextStarted, "/executor");
+		assert.deepEqual(seen.slice(25), ["/planner-1", "/planner-2", "/planner-3"]);
+	} finally {
+		await close(server);
+		await close(upstream);
+	}
+});
+
+test("a refused executor or chat request may retry after 1 second", async () => {
+	const held = [];
+	const upstream = http.createServer((req, res) => {
+		req.resume();
+		held.push(() => res.end("{}"));
+	});
+	const upstreamUrl = await listen(upstream);
+	const { server } = createBoundlessGateServer({ upstreamUrl, maxConcurrent: 1, maxQueue: 0 });
+	const gateUrl = await listen(server);
+	const send = (headers = {}) => fetch(gateUrl, { method: "POST", body: "{}", headers });
+
+	try {
+		const holder = send();
+		for (let i = 0; i < 200 && held.length < 1; i += 1) {
+			await new Promise((resolve) => setTimeout(resolve, 5));
+		}
+		for (const priority of ["interactive", "executor"]) {
+			const refused = await send({ "x-request-priority": priority });
+			assert.equal(refused.status, 429);
+			assert.equal(refused.headers.get("retry-after"), "1");
+			await refused.text();
+		}
+		held[0]();
+		await (await holder).text();
+	} finally {
+		server.closeAllConnections();
 		await close(server);
 		await close(upstream);
 	}

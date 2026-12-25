@@ -165,6 +165,9 @@
         "baseURL": "https://cliproxy.shunkakinoki.com/v1",
         "apiKey": "{env:CLIPROXY_API_KEY}"
       },
+      "headers": {
+        "X-Request-Priority": "{env:LLM_REQUEST_PRIORITY}"
+      },
       "models": {
         "__CLAUDE_OPUS__": {
           "name": "__CLAUDE_OPUS_PRETTY__ (via shunkakinoki's CLIProxy)",
@@ -1182,6 +1185,9 @@
       "settings": {
         "baseURL": "http://localhost:8317/v1",
         "apiKey": "{env:CLIPROXY_API_KEY}"
+      },
+      "headers": {
+        "X-Request-Priority": "{env:LLM_REQUEST_PRIORITY}"
       },
       "models": {
         "__CLAUDE_OPUS__": {

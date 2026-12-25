@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   canonicalizeSystemPrompt,
   ensureSessionAffinityHeader,
+  setRequestPriorityHeader,
   sortPayloadTools,
   sortSkillBlocks,
 } from "../config/pi/prompt-cache";
@@ -135,5 +136,17 @@ describe("pi prompt-cache extension helpers", () => {
     };
     ensureSessionAffinityHeader(existing, "sess-fallback");
     expect(existing["x-session-affinity"]).toBe("pinned-456");
+  });
+
+  test("marks requests only when the launcher asks for the executor class", () => {
+    const executor: Record<string, string | null | undefined> = {};
+    setRequestPriorityHeader(executor, "executor");
+    expect(executor).toEqual({ "x-request-priority": "executor" });
+
+    for (const priority of ["", "planner", "interactive", "Executor"]) {
+      const headers: Record<string, string | null | undefined> = {};
+      setRequestPriorityHeader(headers, priority);
+      expect(headers).toEqual({});
+    }
   });
 });

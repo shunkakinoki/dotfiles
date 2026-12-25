@@ -165,6 +165,9 @@
         "baseURL": "https://cliproxy.shunkakinoki.com/v1",
         "apiKey": "{env:CLIPROXY_API_KEY}"
       },
+      "headers": {
+        "X-Request-Priority": "{env:LLM_REQUEST_PRIORITY}"
+      },
       "models": {
         "claude-opus-5-6": {
           "name": "Claude Opus 5.6 (via shunkakinoki's CLIProxy)",
@@ -1182,6 +1185,9 @@
       "settings": {
         "baseURL": "http://localhost:8317/v1",
         "apiKey": "{env:CLIPROXY_API_KEY}"
+      },
+      "headers": {
+        "X-Request-Priority": "{env:LLM_REQUEST_PRIORITY}"
       },
       "models": {
         "claude-opus-5-6": {

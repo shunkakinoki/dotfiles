@@ -20,7 +20,16 @@ class ClientAbortedError extends Error {
 
 const RATE_WINDOW_MS = 1000;
 const PRIORITY_HEADER = "x-request-priority";
-const INTERACTIVE = "interactive";
+const PRIORITIES = ["interactive", "executor"];
+const BACKGROUND_RANK = PRIORITIES.length;
+// fx caps Retry-After at 30 s, and a longer wait can outlast a client's whole
+// retry budget.
+const BACKGROUND_RETRY_AFTER_SECONDS = 15;
+
+function rankOf(priority) {
+	const rank = PRIORITIES.indexOf(priority);
+	return rank === -1 ? BACKGROUND_RANK : rank;
+}
 
 export class ConcurrencyGate {
 	constructor({
@@ -117,19 +126,19 @@ export class ConcurrencyGate {
 	}
 
 	_enqueue(entry) {
-		if (!entry.interactive) {
-			this.queue.push(entry);
-			return;
-		}
-		const firstBackground = this.queue.findIndex((queued) => !queued.interactive);
-		if (firstBackground === -1) {
-			this.queue.push(entry);
-			return;
-		}
-		this.queue.splice(firstBackground, 0, entry);
+		const firstLower = this.queue.findIndex((queued) => queued.rank > entry.rank);
+		this.queue.splice(firstLower === -1 ? this.queue.length : firstLower, 0, entry);
 	}
 
-	acquire(signal, { interactive = false } = {}) {
+	_queueFullError() {
+		return new GateRejectedError(
+			"queue_full",
+			`Boundless concurrency gate queue is full (${this.maxQueue} queued, ${this.maxConcurrent} in-flight)`,
+		);
+	}
+
+	acquire(signal, { priority } = {}) {
+		const rank = rankOf(priority);
 		if (signal?.aborted) {
 			return Promise.reject(new ClientAbortedError());
 		}
@@ -143,22 +152,22 @@ export class ConcurrencyGate {
 		}
 
 		if (this.queue.length >= this.maxQueue) {
-			this.total429 += 1;
-			return Promise.reject(
-				new GateRejectedError(
-					"queue_full",
-					`Boundless concurrency gate queue is full (${this.maxQueue} queued, ${this.maxConcurrent} in-flight)`,
-				),
-			);
+			const last = this.queue.at(-1);
+			if (!last || last.rank <= rank) {
+				this.total429 += 1;
+				return Promise.reject(this._queueFullError());
+			}
+			last.refuse(this._queueFullError());
 		}
 
 		this.totalQueued += 1;
 
 		return new Promise((resolve, reject) => {
 			const entry = {
-				interactive,
+				rank,
 				resolve,
 				reject,
+				refuse: null,
 				signal,
 				timer: null,
 				onAbort: null,
@@ -171,13 +180,18 @@ export class ConcurrencyGate {
 				}
 			};
 
-			entry.timer = setTimeout(() => {
+			entry.refuse = (error) => {
+				clearTimeout(entry.timer);
 				removeEntry();
 				if (signal && entry.onAbort) {
 					signal.removeEventListener("abort", entry.onAbort);
 				}
 				this.total429 += 1;
-				reject(
+				reject(error);
+			};
+
+			entry.timer = setTimeout(() => {
+				entry.refuse(
 					new GateRejectedError(
 						"queue_timeout",
 						`Timed out after ${this.queueTimeoutMs}ms waiting for a Boundless concurrency slot (${this.maxConcurrent} in-flight)`,
@@ -209,7 +223,9 @@ export class ConcurrencyGate {
 			inFlight: this.inFlight,
 			queued: this.queue.length,
 			maxConcurrent: this.maxConcurrent,
-			queuedInteractive: this.queue.filter((entry) => entry.interactive).length,
+			queuedInteractive: this.queue.filter((entry) => entry.rank === rankOf("interactive"))
+				.length,
+			queuedExecutor: this.queue.filter((entry) => entry.rank === rankOf("executor")).length,
 			totalOk: this.totalOk,
 			totalQueued: this.totalQueued,
 			total429: this.total429,
@@ -285,11 +301,10 @@ export function createBoundlessGateServer({
 			}
 		});
 
+		const priority = req.headers[PRIORITY_HEADER];
 		let release;
 		try {
-			release = await gate.acquire(abortController.signal, {
-				interactive: req.headers[PRIORITY_HEADER] === INTERACTIVE,
-			});
+			release = await gate.acquire(abortController.signal, { priority });
 		} catch (err) {
 			if (err instanceof ClientAbortedError) {
 				return;
@@ -305,7 +320,11 @@ export function createBoundlessGateServer({
 							code: err.code,
 						},
 					},
-					{ "retry-after": "1" },
+					{
+						"retry-after": String(
+							rankOf(priority) === BACKGROUND_RANK ? BACKGROUND_RETRY_AFTER_SECONDS : 1,
+						),
+					},
 				);
 				return;
 			}
