@@ -262,7 +262,7 @@ in
   xdg.configFile."systemd/user/app-t3code-agents.slice.d/95-containment.conf" = lib.mkIf t3Enabled {
     text = ''
       [Slice]
-      TasksMax=1024
+      TasksMax=16384
       MemorySwapMax=0
       CPUWeight=50
       IOWeight=50
