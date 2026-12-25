@@ -422,7 +422,7 @@ cd "${HOME}/dotfiles"
 # global package.json. Avoids `bun pm -g trust` which runs postinstall scripts
 # for already-installed packages, causing long downloads and lock contention.
 GLOBAL_DIR="${HOME}/.bun/install/global"
-GLOBAL_PKG="${GLOBAL_DIR}/package.json"
+GLOBAL_PKG="${HOME}/.bun/install/global/package.json"
 APPLIED_STATE="${GLOBAL_DIR}/.dotfiles-applied-state"
 CHANGED=false
 TRUSTED_DEPS=$(jq -c '[.trustedDependencies[]?]' "$PACKAGE_JSON" 2>/dev/null || echo '[]')

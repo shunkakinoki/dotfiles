@@ -3,6 +3,9 @@
 
 Describe 'npm-globals/install-npm-globals.sh'
 SCRIPT="$PWD/home-manager/modules/npm-globals/install-npm-globals.sh"
+# Run from a T3 session, the script would otherwise start the host's real install service.
+export T3_BOOT_SERVICE_UNIT='' T3_PROC_CGROUP=/dev/null
+unset SYSTEMCTL_BIN
 
 Describe 'self-hosted upgrade delegation'
 setup_delegation() {
@@ -99,7 +102,7 @@ Before 'setup'
 After 'cleanup'
 
 It 'removes unreachable packages and stale replacement trees but keeps reachable packages'
-When run bash -c "env -u T3_BOOT_SERVICE_UNIT -u T3_PROC_CGROUP -u SYSTEMCTL_BIN HOME='$TEMP_HOME' PATH='$MOCK_BIN:$REAL_BIN_DIR:$REAL_SYSTEM_BIN_DIR:$REAL_NODE_DIR:/usr/bin:/bin' bash '$SCRIPT' >/dev/null 2>&1; test ! -e '$GM/orphan' && test ! -e '$GM/.old-test' && test -e '$GM/rootcli' && test -e '$GM/rootcli/node_modules/keptdep' && test -e '$GM/@t3code/t3-linux-x64'"
+When run bash -c "env -u T3_BOOT_SERVICE_UNIT -u SYSTEMCTL_BIN T3_PROC_CGROUP=/dev/null HOME='$TEMP_HOME' PATH='$MOCK_BIN:$REAL_BIN_DIR:$REAL_SYSTEM_BIN_DIR:$REAL_NODE_DIR:/usr/bin:/bin' bash '$SCRIPT' >/dev/null 2>&1; test ! -e '$GM/orphan' && test ! -e '$GM/.old-test' && test -e '$GM/rootcli' && test -e '$GM/rootcli/node_modules/keptdep' && test -e '$GM/@t3code/t3-linux-x64'"
 The status should be success
 End
 End
@@ -684,14 +687,13 @@ EOF
 }
 
 run_install() {
-  env -u T3_BOOT_SERVICE_UNIT -u SYSTEMCTL_BIN -u GROK_HOME T3_PROC_CGROUP=/dev/null \
-    HOME="$TEMP_HOME" MOCK_LOG="$MOCK_LOG" "$@" \
+  env -u GROK_HOME HOME="$TEMP_HOME" MOCK_LOG="$MOCK_LOG" \
     PATH="$MOCK_BIN:$REAL_BIN_DIR:$REAL_NODE_DIR:$REAL_SYSTEM_BIN_DIR:/usr/bin:/bin" \
     bash "$SCRIPT" >/dev/null 2>&1
 }
 
 run_and_show_calls() {
-  run_install "$@"
+  run_install
   grep -v package-patches "$MOCK_LOG"
 }
 
@@ -704,8 +706,7 @@ After 'cleanup'
 
 It 'writes nothing when every wanted version is installed'
 run_and_show_writes() {
-  run_install
-  grep -v package-patches "$MOCK_LOG"
+  run_and_show_calls
   find "$TEMP_HOME/.bun" "$TEMP_HOME/.grok" -newer "$TEMP_HOME/before"
 }
 When call run_and_show_writes
@@ -748,7 +749,7 @@ End
 It 'retries an install that failed'
 printf 'other lock\n' >"$GLOBAL/bun.lock"
 retry_after_failure() {
-  run_install BUN_INSTALL_STATUS=1
+  BUN_INSTALL_STATUS=1 run_install
   : >"$MOCK_LOG"
   run_and_show_calls
 }
@@ -757,7 +758,8 @@ The output should include 'bun install'
 End
 
 It 'installs a newer Grok release'
-When call run_and_show_calls GROK_LATEST=1.0.63
+export GROK_LATEST=1.0.63
+When call run_and_show_calls
 The output should include 'bun add --global @xai-official/grok@latest'
 The output should not include 'bun install'
 End
@@ -1064,7 +1066,7 @@ Before 'setup_darwin_only'
 After 'cleanup_darwin_only'
 
 It 'skips xcodebuildmcp on Linux while installing cross-platform packages'
-When run bash -c "env -u T3_BOOT_SERVICE_UNIT -u T3_PROC_CGROUP -u SYSTEMCTL_BIN HOME='$TEMP_HOME' MOCK_LOG='$MOCK_LOG' MOCK_UNAME_S=Linux PATH='$MOCK_BIN:$REAL_BIN_DIR:$REAL_SYSTEM_BIN_DIR:/usr/bin:/bin' bash '$SCRIPT' && printf -- '---LOG---\n' && cat '$MOCK_LOG'"
+When run bash -c "env -u T3_BOOT_SERVICE_UNIT -u SYSTEMCTL_BIN T3_PROC_CGROUP=/dev/null HOME='$TEMP_HOME' MOCK_LOG='$MOCK_LOG' MOCK_UNAME_S=Linux PATH='$MOCK_BIN:$REAL_BIN_DIR:$REAL_SYSTEM_BIN_DIR:/usr/bin:/bin' bash '$SCRIPT' && printf -- '---LOG---\n' && cat '$MOCK_LOG'"
 The status should be success
 The output should include 'xcodebuildmcp is Darwin-only, skipping'
 The output should include 'bun add --global normalcli'
@@ -1080,7 +1082,7 @@ cat >"$TEMP_HOME/.bun/install/global/package.json" <<'EOF'
 }
 EOF
 mkdir -p "$GM/xcodebuildmcp"
-When run bash -c "env -u T3_BOOT_SERVICE_UNIT -u T3_PROC_CGROUP -u SYSTEMCTL_BIN HOME='$TEMP_HOME' MOCK_LOG='$MOCK_LOG' MOCK_UNAME_S=Linux PATH='$MOCK_BIN:$REAL_BIN_DIR:$REAL_SYSTEM_BIN_DIR:/usr/bin:/bin' bash '$SCRIPT' >/dev/null 2>&1; cat '$MOCK_LOG'"
+When run bash -c "env -u T3_BOOT_SERVICE_UNIT -u SYSTEMCTL_BIN T3_PROC_CGROUP=/dev/null HOME='$TEMP_HOME' MOCK_LOG='$MOCK_LOG' MOCK_UNAME_S=Linux PATH='$MOCK_BIN:$REAL_BIN_DIR:$REAL_SYSTEM_BIN_DIR:/usr/bin:/bin' bash '$SCRIPT' >/dev/null 2>&1; cat '$MOCK_LOG'"
 The status should be success
 The output should include 'bun remove --global xcodebuildmcp'
 The output should not include 'bun add --global xcodebuildmcp'
@@ -1088,7 +1090,7 @@ The path "$GM/xcodebuildmcp" should not be exist
 End
 
 It 'installs xcodebuildmcp on Darwin'
-When run bash -c "env -u T3_BOOT_SERVICE_UNIT -u T3_PROC_CGROUP -u SYSTEMCTL_BIN HOME='$TEMP_HOME' MOCK_LOG='$MOCK_LOG' MOCK_UNAME_S=Darwin PATH='$MOCK_BIN:$REAL_BIN_DIR:$REAL_SYSTEM_BIN_DIR:/usr/bin:/bin' bash '$SCRIPT' && printf -- '---LOG---\n' && cat '$MOCK_LOG'"
+When run bash -c "env -u T3_BOOT_SERVICE_UNIT -u SYSTEMCTL_BIN T3_PROC_CGROUP=/dev/null HOME='$TEMP_HOME' MOCK_LOG='$MOCK_LOG' MOCK_UNAME_S=Darwin PATH='$MOCK_BIN:$REAL_BIN_DIR:$REAL_SYSTEM_BIN_DIR:/usr/bin:/bin' bash '$SCRIPT' && printf -- '---LOG---\n' && cat '$MOCK_LOG'"
 The status should be success
 The output should include 'bun add --global xcodebuildmcp'
 The output should not include 'xcodebuildmcp is Darwin-only, skipping'
