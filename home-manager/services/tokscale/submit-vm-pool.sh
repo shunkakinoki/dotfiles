@@ -78,5 +78,24 @@ if [ -d "$root/opencode/sessions" ]; then
     }
 fi
 
-export TOKSCALE_EXTRA_DIRS="claude:${root}/claude/projects,claude:${root}/claude-cliproxy/projects,codex:${root}/codex-cliproxy/sessions,pi:${root}/pi-cliproxy/sessions,opencode:${opencode_messages}"
-timeout 900 bun "$tokscale_bin" --no-spinner submit --client claude,codex,opencode,pi </dev/null
+# VM Pool fx sessions land under fx-cliproxy/sessions/<vm>/v2/<session>/log.jsonl,
+# while Tokscale scans fx:<dir>/v2/<session>/log.jsonl directly without a VM layer.
+# Prefix each session directory by VM so sessions from different VMs never collide.
+fx_sessions="${tokscale_home}/fx-sessions"
+rm -rf "$fx_sessions"
+mkdir -p "$fx_sessions/v2"
+if [ -d "$root/fx-cliproxy/sessions" ]; then
+  find "$root/fx-cliproxy/sessions" -mindepth 4 -maxdepth 4 -type f -path '*/v2/*/log.jsonl' -print0 |
+    while IFS= read -r -d '' file; do
+      session_dir="$(dirname "$file")"
+      session="$(basename "$session_dir")"
+      v2_dir="$(dirname "$session_dir")"
+      vm="$(basename "$(dirname "$v2_dir")")"
+      [[ $vm =~ ^[A-Za-z0-9_-]+$ && $session =~ ^[A-Za-z0-9._-]+$ && $session != "." && $session != ".." ]] || continue
+      mkdir -p "$fx_sessions/v2/${vm}-${session}"
+      cp -f "$file" "$fx_sessions/v2/${vm}-${session}/log.jsonl"
+    done
+fi
+
+export TOKSCALE_EXTRA_DIRS="claude:${root}/claude/projects,claude:${root}/claude-cliproxy/projects,codex:${root}/codex-cliproxy/sessions,pi:${root}/pi-cliproxy/sessions,opencode:${opencode_messages},fx:${fx_sessions}"
+timeout 900 bun "$tokscale_bin" --no-spinner submit --client claude,codex,opencode,pi,fx </dev/null
