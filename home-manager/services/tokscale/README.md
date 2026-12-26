@@ -12,8 +12,9 @@ On Linux the unit limits what a scan can take from the host:
 - `Nice=19` and `CPUWeight=10` rank the unit below sibling cgroups at the
   default weight of 100 when cores are busy; idle cores stay available to it.
   `CPUWeight` needs the `cpu` controller delegated to the user manager.
-- `IOSchedulingClass=idle` and `IOWeight=10` (`50` on Kyber) rank the unit below
-  other work on both per-process and cgroup-aware disk schedulers such as BFQ.
+- `IOWeight=10` (`50` on Kyber) ranks the unit below other work on cgroup-aware
+  disk schedulers such as BFQ without starving directory walks under `idle`
+  class.
 - `MemoryHigh=8G` and `MemoryMax=12G` (`16G` / `20G` on Kyber) bound memory,
   including page cache.
 - `TimeoutStartSec=2h` ends a stuck run before the next slot (`submit.sh` bounds

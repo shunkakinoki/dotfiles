@@ -379,14 +379,15 @@ linux_service_limits() {
         };
       }).systemd.user.services.tokscale.Service;
     in {
-      inherit (service) Slice Nice IOSchedulingClass IOWeight MemoryHigh MemoryMax TimeoutStartSec;
+      inherit (service) Slice Nice IOWeight MemoryHigh MemoryMax TimeoutStartSec;
+      hasIdleIoClass = service ? IOSchedulingClass;
       fourThreads = builtins.elem \"RAYON_NUM_THREADS=4\" service.Environment;
     }"
 }
 
 It 'limits the reads, memory and run time of the Linux service'
 When call linux_service_limits
-The output should equal '{"IOSchedulingClass":"idle","IOWeight":10,"MemoryHigh":"8G","MemoryMax":"12G","Nice":19,"Slice":"background.slice","TimeoutStartSec":"2h","fourThreads":true}'
+The output should equal '{"IOWeight":10,"MemoryHigh":"8G","MemoryMax":"12G","Nice":19,"Slice":"background.slice","TimeoutStartSec":"2h","fourThreads":true,"hasIdleIoClass":false}'
 End
 
 kyber_service_limits() {

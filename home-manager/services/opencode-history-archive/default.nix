@@ -33,6 +33,7 @@ in
     };
     Service = {
       Type = "oneshot";
+      Slice = "background.slice";
       Environment = [
         "HOME=${config.home.homeDirectory}"
         "OPENCODE_ARCHIVE_STAGE_DIR=${config.home.homeDirectory}/.cache/opencode-history-archive"
@@ -40,6 +41,7 @@ in
       ];
       Nice = 15;
       IOSchedulingClass = "idle";
+      IOWeight = 10;
       CPUQuota = "25%";
       TimeoutStartSec = "30m";
       UMask = "0077";

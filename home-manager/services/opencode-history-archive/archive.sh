@@ -535,31 +535,48 @@ flush_harness_batch() {
       fi
     fi
     if [ "$HARNESS_PRUNE_LOCAL" = "1" ] && [ "${remote_size:-0}" -gt 0 ] &&
-      [ "${batch_mtime[$i]}" -le "$prune_cutoff" ] && is_prunable_harness_file "$harness" "$file"; then
+      [ "${batch_mtime[$i]}" -le "$harness_prune_cutoff" ] && is_prunable_harness_file "$harness" "$file"; then
       prune_queue+=("$file")
     fi
     i=$((i + 1))
   done <"$remote_sizes"
   rm -rf "$harness_stage"
+  batch_file=()
+  batch_rel=()
+  batch_record=()
+  batch_mtime=()
 
   [ "${#prune_queue[@]}" -gt 0 ] || return 0
   build_open_paths_snapshot "$root_dir" "$open_after"
   for file in "${prune_queue[@]}"; do
+    local session_dir=""
+    session_dir="$(dirname "$file")"
     if is_path_held "$file" "$open_after"; then
       skipped_held=$((skipped_held + 1))
+    elif [ "$harness" = "fx" ] && [ "$(basename "$file")" = "log.jsonl" ] &&
+      [ "$(basename "$(dirname "$session_dir")")" = "v2" ]; then
+      if is_path_held "${session_dir}/lock" "$open_after"; then
+        skipped_held=$((skipped_held + 1))
+      else
+        rm -f "$file" "${session_dir}/lock"
+        rm -rf "${session_dir}/blobs"
+        remove_empty_parents "$session_dir" "$root_dir"
+        pruned=$((pruned + 1))
+      fi
     else
       rm -f "$file"
-      remove_empty_parents "$(dirname "$file")" "$root_dir"
+      remove_empty_parents "$session_dir" "$root_dir"
       pruned=$((pruned + 1))
     fi
   done
 }
 
 archive_jsonl_harnesses() {
-  local now_epoch archive_cutoff prune_cutoff
+  local now_epoch archive_cutoff prune_cutoff fx_prune_cutoff harness_prune_cutoff
   now_epoch="$(date -u '+%s')"
   archive_cutoff=$((now_epoch - HARNESS_SESSION_MIN_AGE_HOURS * 3600))
   prune_cutoff=$((now_epoch - HARNESS_PRUNE_MIN_AGE_DAYS * 86400))
+  fx_prune_cutoff=$((now_epoch - FX_PRUNE_MIN_AGE_DAYS * 86400))
 
   local manifest="${STATE_DIR}/jsonl-uploaded.tsv"
   local archived=0 pruned=0 skipped_cached=0 skipped_recent=0 skipped_held=0 failed=0
@@ -574,6 +591,10 @@ archive_jsonl_harnesses() {
     root_dir="${spec#*:}"
     root_dir="${root_dir%/}"
     [ -n "$harness" ] && [ -d "$root_dir" ] || continue
+    harness_prune_cutoff="$prune_cutoff"
+    if [ "$harness" = "fx" ]; then
+      harness_prune_cutoff="$fx_prune_cutoff"
+    fi
 
     local open_before="${STAGE_DIR}/harness-${harness}-open-before.txt"
     local open_after="${STAGE_DIR}/harness-${harness}-open-after.txt"
@@ -627,12 +648,15 @@ archive_jsonl_harnesses() {
 
       if manifest_has_entry "$manifest" "$record"; then
         skipped_cached=$((skipped_cached + 1))
-        if [ "$HARNESS_PRUNE_LOCAL" = "1" ] && [ "$mtime" -le "$prune_cutoff" ]; then
+        if [ "$HARNESS_PRUNE_LOCAL" = "1" ] && [ "$mtime" -le "$harness_prune_cutoff" ]; then
           harness_work=$((harness_work + 1))
           batch_file+=("$file")
           batch_rel+=("$rel")
           batch_record+=("")
           batch_mtime+=("$mtime")
+          if [ "${#batch_file[@]}" -ge "$HARNESS_BATCH_SIZE" ]; then
+            flush_harness_batch
+          fi
         fi
         continue
       fi
@@ -649,6 +673,9 @@ archive_jsonl_harnesses() {
       batch_rel+=("$rel")
       batch_record+=("$record")
       batch_mtime+=("$mtime")
+      if [ "${#batch_file[@]}" -ge "$HARNESS_BATCH_SIZE" ]; then
+        flush_harness_batch
+      fi
     done < <(find "${find_args[@]}" 2>/dev/null)
 
     flush_harness_batch
@@ -866,14 +893,16 @@ main() {
   STATE_DIR="${OPENCODE_ARCHIVE_STATE_DIR:-${XDG_STATE_HOME:-${HOME}/.local/state}/opencode-history-archive}"
 
   PASS_MIN_AGE_HOURS="${OPENCODE_PASS_MIN_AGE_HOURS:-24}"
-  OPENCODE_MAX_FILES="${OPENCODE_ARCHIVE_MAX_FILES:-500}"
+  OPENCODE_MAX_FILES="${OPENCODE_ARCHIVE_MAX_FILES:-2000}"
   OPENCODE_PRUNE_LOCAL="${OPENCODE_ARCHIVE_PRUNE_LOCAL:-1}"
   OPENCODE_PASS_BATCH="${OPENCODE_ARCHIVE_PASS_BATCH:-100}"
   OPENCODE_PASS_MAX_SECONDS="${OPENCODE_ARCHIVE_PASS_MAX_SECONDS:-600}"
 
   HARNESS_SESSION_MIN_AGE_HOURS="${HARNESS_SESSION_MIN_AGE_HOURS:-24}"
   HARNESS_PRUNE_MIN_AGE_DAYS="${HARNESS_PRUNE_MIN_AGE_DAYS:-14}"
-  HARNESS_MAX_FILES="${HARNESS_ARCHIVE_MAX_FILES:-250}"
+  FX_PRUNE_MIN_AGE_DAYS="${FX_ARCHIVE_PRUNE_MIN_AGE_DAYS:-3}"
+  HARNESS_MAX_FILES="${HARNESS_ARCHIVE_MAX_FILES:-2000}"
+  HARNESS_BATCH_SIZE="${HARNESS_ARCHIVE_BATCH:-250}"
   HARNESS_MAX_SECONDS="${HARNESS_ARCHIVE_MAX_SECONDS:-1000}"
   HARNESS_PRUNE_LOCAL="${HARNESS_ARCHIVE_PRUNE_LOCAL:-1}"
   HARNESS_HISTORY_SPECS="${HARNESS_HISTORY_SPECS:-pi:${HOME}/.pi/agent/sessions;codex:${HOME}/.codex/sessions;codex-t3:${HOME}/.codex-t3/sessions;claude:${HOME}/.claude/projects;claude-t3:${HOME}/.claude-t3/projects;claude-cliproxy:${HOME}/.claude-cliproxy/projects;fx:${FX_HOME:-${HOME}/.fx}/sessions}"

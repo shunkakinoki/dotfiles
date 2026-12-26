@@ -824,9 +824,11 @@ let
         assert cfg.systemd.user.services.dotfiles-updater.Service.CPUWeight == 20;
         assert cfg.systemd.user.services.tokscale.Service.CPUWeight == 10;
         assert cfg.systemd.user.services.tokscale.Service.IOWeight == 10;
-        assert cfg.systemd.user.services.tokscale.Service.IOSchedulingClass == "idle";
+        assert !(cfg.systemd.user.services.tokscale.Service ? IOSchedulingClass);
         assert cfg.systemd.user.services.tokscale.Service.Nice == 19;
         assert cfg.systemd.user.services.tokscale.Service.Slice == "background.slice";
+        assert cfg.systemd.user.services.opencode-history-archive.Service.IOWeight == 10;
+        assert cfg.systemd.user.services.opencode-history-archive.Service.Slice == "background.slice";
         assert cfg.systemd.user.services.trace-secret-scrub.Service.IOWeight == 10;
         assert cfg.systemd.user.services.trace-secret-scrub.Service.IOSchedulingClass == "idle";
         assert cfg.systemd.user.services.trace-secret-scrub.Service.Nice == 19;
