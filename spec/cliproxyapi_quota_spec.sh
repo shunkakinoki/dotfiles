@@ -75,6 +75,10 @@ JSON
       extra_usage: {is_enabled: true, used_credits: 300, monthly_limit: 5000}} | tojson)}'
     ;;
   */api/usage)
+    if [ -n "${FAKE_LARGE_USAGE:-}" ]; then
+      jq -nc '{status_code: 200, body: ({limits: {weekly: {usage: 0.6}}, padding: ("x" * 90000)} | tojson)}'
+      exit 0
+    fi
     if [ "$(jq -r .auth_index <<<"$body")" = "o1" ]; then
       jq -nc '{status_code: 200, body: ({limits: {monthly: {usage: 1,
         models: [{name: "deepseek-v4.1-flash", request_count: 141129}]}}} | tojson)}'
@@ -86,6 +90,11 @@ JSON
   */rate-limit-reset-credits)
     if [ -n "${FAKE_CREDITS_STATUS:-}" ]; then
       jq -nc --argjson code "$FAKE_CREDITS_STATUS" '{status_code: $code, body: "{}"}'
+      exit 0
+    fi
+    if [ -n "${FAKE_MANY_CREDITS:-}" ]; then
+      jq -nc '{status_code: 200, body: ({credits: [range(0; 1200) | {reset_type: "codex_rate_limits",
+        status: "available", expires_at: "2099-02-01T00:00:00Z"}]} | tojson)}'
       exit 0
     fi
     jq -nc '{status_code: 200, body: ({available_count: 2, credits: [
@@ -214,6 +223,24 @@ The output should not include 'codex-mapped.json'
 The output should include '"openrouter": null'
 End
 
+# Linux refuses a single argument over 128 KiB; the combined records of many
+# accounts must not become one.
+It 'reports accounts whose combined usage is larger than one argument may be'
+export FAKE_LARGE_USAGE=1
+When call quota
+The status should be success
+The output should match pattern '*ollama-cloud key 1*60%*ollama-cloud key 2*60%*'
+The stderr should equal ''
+End
+
+It 'emits --json for accounts whose combined usage is larger than one argument may be'
+export FAKE_LARGE_USAGE=1
+json_summary() { quota status --json | jq -c '[(.accounts | length), .openrouter.total_credits, (tojson | length > 153600)]'; }
+When call json_summary
+The output should equal '[6,20,true]'
+The stderr should equal ''
+End
+
 It 'fails without a management key'
 When run bash -c 'printf "" >"$1/dotfiles/.env" && HOME="$1" CLIPROXY_MANAGEMENT_PASSWORD= bash "$1/quota.sh"' _ "$TEMP_QUOTA"
 The status should be failure
@@ -232,6 +259,18 @@ The line 4 of output should match pattern 'codex-mapped.json*kamino2*week window
 The line 5 of output should match pattern 'codex-mapped.json*kamino2*reset credit expires*2099-01-15T00:00:00Z*granted 2098-12-15'
 The line 6 of output should match pattern 'codex-mapped.json*kamino2*reset credit expires*2099-02-01T00:00:00Z*granted 2099-01-01'
 The lines of output should equal 6
+End
+
+It 'lists more resets than one argument may hold'
+export FAKE_MANY_CREDITS=1
+reset_counts() {
+  quota resets | grep -c 'reset credit expires'
+  quota resets --json | jq -c '[(map(select(.what == "reset credit expires")) | length), .[0].name, (tojson | length > 131072)]'
+}
+When call reset_counts
+The line 1 of output should equal 1200
+The line 2 of output should equal '[1200,"claude-direct.json",true]'
+The stderr should equal ''
 End
 
 It 'fetches reset credits through the credential tunnel'

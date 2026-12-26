@@ -258,6 +258,22 @@ seed_fleet_record() {
     <<<"$state" >"$(state_file)"
 }
 
+# Records are never pruned, so regions that left every pool keep their hours.
+# Linux refuses a single argument over 128 KiB, and the state must not become one.
+seed_large_state() {
+  local state='{}'
+  mkdir -p "$(dirname "$(state_file)")"
+  [ -f "$(state_file)" ] && state="$(cat "$(state_file)")"
+  jq -c '
+    {ok: 1234, bad: 1234, ms_sum: 1234567, ms_n: 1234} as $sample
+    | ($sample + {hosts: ([range(1; 5) | {key: "kamino\(.)", value: $sample}] | from_entries)}) as $record
+    | reduce range(0; 30) as $region (.;
+        .geo_records["retired\($region).mullvad.ts.net"] =
+          ([range(0; 24) | {key: tostring, value: $record}] | from_entries))' \
+    <<<"$state" >"$(state_file)"
+  [ "$(wc -c <"$(state_file)")" -gt 153600 ]
+}
+
 Before 'setup_egress'
 After 'cleanup_egress'
 
@@ -317,6 +333,15 @@ The stderr should include 'kamino2 overloaded'
 The stderr should include 'bound codex-inkiest.json -> kamino1 (socks5://127.0.0.1:1081)'
 The contents of file "$(auth_file codex-inkiest.json)" should include '"proxy_url": "socks5://127.0.0.1:1081"'
 The contents of file "$(state_file)" should include '"codex-inkiest.json": "kamino1"'
+End
+
+It 'moves a credential when the state file is larger than one argument may be'
+seed_large_state
+export FAKE_OVERLOAD_PORTS=1082
+When call egress
+The status should be success
+The stderr should include 'bound codex-inkiest.json -> kamino1 (socks5://127.0.0.1:1081)'
+The stderr should not include 'Argument list too long'
 End
 
 It 'leaves the other credentials on their mapped nodes'
@@ -634,6 +659,19 @@ When call egress
 The status should be success
 The stderr should include 'kamino1 healthy on geo3.mullvad.ts.net'
 The stderr should not include 'kamino1 overloaded on geo2.mullvad.ts.net'
+End
+
+It 'ranks regions from a state file larger than one argument may be'
+set_pool geo1.mullvad.ts.net geo2.mullvad.ts.net geo3.mullvad.ts.net
+seed_geo_record kamino1 geo2.mullvad.ts.net 0 3
+seed_geo_record kamino1 geo3.mullvad.ts.net 3 0
+seed_large_state
+export FAKE_OVERLOAD_GEOS='geo1.mullvad.ts.net geo2.mullvad.ts.net'
+When call egress
+The status should be success
+The stderr should include 'kamino1 healthy on geo3.mullvad.ts.net'
+The stderr should not include 'kamino1 overloaded on geo2.mullvad.ts.net'
+The stderr should not include 'Argument list too long'
 End
 
 It 'retries a fresh exit node before calling it unreachable'
