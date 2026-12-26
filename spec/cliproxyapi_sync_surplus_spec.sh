@@ -94,8 +94,12 @@ JSON
 {"markets":[
   {"model":"openai-gpt-oss-120b","best_live_discount_pct":99.9,"best_trusted_offer_discount_pct":99.9,"healthy_seller_count":200,"best_input_per_1m":60,"best_output_per_1m":240,"direct_input_per_1m":35000,"direct_output_per_1m":100000},
   {"model":"gpt-6-luna","best_live_discount_pct":98.88,"best_trusted_offer_discount_pct":0,"healthy_seller_count":45,"best_cache_read_per_1m":112,"best_input_per_1m":1120,"best_output_per_1m":5600,"direct_input_per_1m":100000,"direct_output_per_1m":500000},
+  {"model":"gemini-3.1-flash-lite","best_live_discount_pct":98.21,"best_trusted_offer_discount_pct":0,"healthy_seller_count":1679,"best_cache_read_per_1m":447,"best_input_per_1m":4475,"best_output_per_1m":26850,"cache_hit_rate_pct":34.9,"direct_input_per_1m":250000,"direct_output_per_1m":1500000},
   {"model":"glm-5.3-flash","best_live_discount_pct":97.5,"best_trusted_offer_discount_pct":0,"healthy_seller_count":25,"best_cache_read_per_1m":13,"best_input_per_1m":65,"best_output_per_1m":217,"direct_input_per_1m":65000,"direct_output_per_1m":217000},
-  {"model":"expensive-zero-cache","best_live_discount_pct":98.5,"best_trusted_offer_discount_pct":0,"healthy_seller_count":40,"best_cache_read_per_1m":50,"best_input_per_1m":1600,"best_output_per_1m":2000}
+  {"model":"expensive-market-real","best_live_discount_pct":98.5,"best_trusted_offer_discount_pct":0,"healthy_seller_count":40,"best_cache_read_per_1m":50,"best_input_per_1m":7500,"best_output_per_1m":2000},
+  {"model":"gemini-4-hydrogen","best_live_discount_pct":98.2,"best_trusted_offer_discount_pct":0,"healthy_seller_count":1898,"best_cache_read_per_1m":1350,"best_input_per_1m":27000,"best_output_per_1m":135000},
+  {"model":"pricier-cache-read","best_live_discount_pct":98.5,"best_trusted_offer_discount_pct":0,"healthy_seller_count":40,"best_cache_read_per_1m":1200,"best_input_per_1m":500,"best_output_per_1m":500},
+  {"model":"negative-price","best_live_discount_pct":98.5,"best_trusted_offer_discount_pct":0,"healthy_seller_count":40,"best_cache_read_per_1m":5,"best_input_per_1m":-10,"best_output_per_1m":10}
 ]}
 JSON
   elif [ "${FAKE_UNTRUSTED_SCENARIO:-0}" = "1" ]; then
@@ -257,6 +261,9 @@ JSON
   ]},
   {"name":"surplus-bulk-untrusted-min98","base-url":"https://api.surplusintelligence.ai/min98/v1","models":[
     {"name":"openai-gpt-oss-120b","alias":"untrusted/openai-gpt-oss-120b","force-mapping":true}
+  ]},
+  {"name":"surplus-bulk-untrusted-min97","base-url":"https://api.surplusintelligence.ai/min97/v1","models":[
+    {"name":"openai-gpt-oss-120b","alias":"untrusted/openai-gpt-oss-120b","force-mapping":true}
   ]}
 ]}
 JSON
@@ -394,8 +401,8 @@ The output should include '+ glm-4.7'
 The output should include '+ palmyra-vision-7b'
 The output should include '+ qwen-3-8-27b'
 The output should include '+ qwen3.6-27b'
-The output should include 'Eligible Surplus models for surplus-bulk-min98 (min98, 2):'
-The output should include 'Eligible Surplus models for surplus-bulk-min97 (min97, 2):'
+The output should include 'Eligible Surplus models for surplus-bulk-min98 (min98, 4):'
+The output should include 'Eligible Surplus models for surplus-bulk-min97 (min97, 5):'
 The contents of file "$CURL_LOG" should not include 'PATCH '
 End
 
@@ -608,7 +615,7 @@ The output should include 'config_untouched=true'
 The contents of file "$CURL_LOG" should not include 'PATCH '
 End
 
-It 'syncs surplus-bulk-untrusted-min98 for >=98% models passing <= $1/1B blended and <= $1.50/1B 0%-cache'
+It 'syncs surplus-bulk-untrusted-min98 and min97 under 93% agent-blended <= $1/1B and market-real <= $3.50/1B'
 When run bash -c '
   mkdir -p "$1/.cli-proxy-api"
   cat >"$1/.cli-proxy-api/config.yaml" <<YAML
@@ -622,15 +629,27 @@ payload:
 YAML
   FAKE_UNTRUSTED_MIN98_SCENARIO=1 HOME="$1" bash "$1/sync-surplus-models.sh" || exit 1
   min98_patch=$(grep "^BODY .*\"name\":\"surplus-bulk-untrusted-min98\"" "$CURL_LOG" | sed "s/^BODY //")
-  echo "has_gpt6=$(printf "%s" "$min98_patch" | jq -r "[.value.models[] | select(.name == \"gpt-6-luna\" and .alias == \"untrusted/gpt-6-luna\" and .[\"force-mapping\"] == true)] | length")"
-  echo "has_glm53=$(printf "%s" "$min98_patch" | jq -r "[.value.models[].name] | index(\"glm-5.3-flash\") != null")"
-  echo "has_expensive=$(printf "%s" "$min98_patch" | jq -r "[.value.models[].name] | index(\"expensive-zero-cache\") != null")"
+  min97_patch=$(grep "^BODY .*\"name\":\"surplus-bulk-untrusted-min97\"" "$CURL_LOG" | sed "s/^BODY //")
+  echo "min98_has_gpt6=$(printf "%s" "$min98_patch" | jq -r "[.value.models[] | select(.name == \"gpt-6-luna\" and .alias == \"untrusted/gpt-6-luna\" and .[\"force-mapping\"] == true)] | length")"
+  echo "min98_has_gemini_lite=$(printf "%s" "$min98_patch" | jq -r "[.value.models[].name] | index(\"gemini-3.1-flash-lite\") != null")"
+  echo "min98_has_glm53=$(printf "%s" "$min98_patch" | jq -r "[.value.models[].name] | index(\"glm-5.3-flash\") != null")"
+  echo "min98_has_market_real=$(printf "%s" "$min98_patch" | jq -r "[.value.models[].name] | index(\"expensive-market-real\") != null")"
+  echo "min98_has_hydrogen=$(printf "%s" "$min98_patch" | jq -r "[.value.models[].name] | index(\"gemini-4-hydrogen\") != null")"
+  echo "min98_has_pricier_cr=$(printf "%s" "$min98_patch" | jq -r "[.value.models[].name] | index(\"pricier-cache-read\") != null")"
+  echo "min98_has_negative=$(printf "%s" "$min98_patch" | jq -r "[.value.models[].name] | index(\"negative-price\") != null")"
+  echo "min97_has_glm53=$(printf "%s" "$min97_patch" | jq -r "[.value.models[].name] | index(\"glm-5.3-flash\") != null")"
 ' _ "$TEMP_SYNC"
 The status should be success
-The output should include 'Added 1 untrusted Surplus model(s) to surplus-bulk-untrusted-min98: gpt-6-luna'
-The output should include 'has_gpt6=1'
-The output should include 'has_glm53=false'
-The output should include 'has_expensive=false'
+The output should include 'Added 2 untrusted Surplus model(s) to surplus-bulk-untrusted-min98: gemini-3.1-flash-lite, gpt-6-luna'
+The output should include 'Added 3 untrusted Surplus model(s) to surplus-bulk-untrusted-min97: gemini-3.1-flash-lite, glm-5.3-flash, gpt-6-luna'
+The output should include 'min98_has_gpt6=1'
+The output should include 'min98_has_gemini_lite=true'
+The output should include 'min98_has_glm53=false'
+The output should include 'min98_has_market_real=false'
+The output should include 'min98_has_hydrogen=false'
+The output should include 'min98_has_pricier_cr=false'
+The output should include 'min98_has_negative=false'
+The output should include 'min97_has_glm53=true'
 End
 
 It 'runs ensure_untrusted_payload_filter with an empty PATH when binary paths are explicitly resolved'

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Discover live Trusted Surplus coding/bulk LLMs whose agent-blended price
-# (98% input at 90% cache read + 2% output <= $1.20/1B on /min99; strict 90/10
-# worst-case <= $1.20/1B on /min98 and /min97) qualifies, and advertise any
+# Discover live Trusted Surplus coding/bulk LLMs whose 93% prefix-cache
+# agent-blended price (0.06 * fresh_in + 0.93 * cache_read + 0.01 * output
+# <= $1.20/1B on /min99, /min98, and /min97, plus <= $3.50/1B market-real
+# blended) qualifies, and advertise any
 # missing liquid ones in CLIProxyAPI via the management API. Models already
 # managed in a cooled sibling provider (such as surplus-bulk-cooled) are never
 # duplicated into the uncooled pool and any existing cooled duplicates are
@@ -27,6 +28,7 @@ SURPLUS_MARKETS_URL="${CLIPROXY_SURPLUS_MARKETS_URL:-https://api.surplusintellig
 PRIMARY_PROVIDER_NAME="surplus-bulk"
 UNTRUSTED_PROVIDER_NAME="surplus-bulk-untrusted"
 UNTRUSTED_MIN98_PROVIDER_NAME="surplus-bulk-untrusted-min98"
+UNTRUSTED_MIN97_PROVIDER_NAME="surplus-bulk-untrusted-min97"
 COOLED_SUFFIX="-cooled"
 POOL_ALIAS="surplus-bulk"
 # provider_name:min_discount_pct:floor_price_multiplier
@@ -51,12 +53,12 @@ Usage: cliproxy-sync-surplus-models [--dry-run]
 
 Poll the Surplus markets API once and sync eligible coding models (>=10 healthy
 sellers, >=3 live healthy available trusted offers at the tier's discount floor,
-worst-case blended 90% input / 10% output at the tier's discount floor
-<= $1.20 / 1B) across floor providers:
-  - surplus-bulk       (>=99% discount, worst case at 1% of list; skips models
-                        managed in surplus-bulk-cooled and prunes duplicates)
-  - surplus-bulk-min98 (>=98% discount, worst case at 2% of list)
-  - surplus-bulk-min97 (>=97% discount, worst case at 3% of list)
+agent-blended 93% prefix-cache price <= $1.20 / 1B and market-real blended
+<= $3.50 / 1B) across floor providers:
+  - surplus-bulk       (>=99% discount; skips models managed in
+                        surplus-bulk-cooled and prunes duplicates)
+  - surplus-bulk-min98 (>=98% discount, floor evaluated at 2% of list)
+  - surplus-bulk-min97 (>=97% discount, floor evaluated at 3% of list)
 
 Options:
   --dry-run   Print eligible models and pending changes without calling PATCH.
@@ -228,27 +230,62 @@ eligible_models_for_tier() {
   "$JQ" -c \
     --argjson min_disc "$min_disc" \
     --argjson multiplier "$multiplier" '
+    def finite_nonneg:
+      (type == "number") and (isnan | not) and (isinfinite | not) and . >= 0;
+    def blended_99_1($in; $cr; $out; $cache_share):
+      (0.99 - $cache_share) * $in + $cache_share * $cr + 0.01 * $out;
+    def agent_share($in; $cr; $live_rate):
+      if $cr > $in then
+        (if ($live_rate * 0.99) > 0.93 then ($live_rate * 0.99) else 0.93 end)
+      else
+        0.93
+      end;
+    def market_rate($in; $cr; $live_rate):
+      if $cr > $in then
+        $live_rate
+      elif $live_rate > 0.95 then
+        0.95
+      else
+        $live_rate
+      end;
     (if type == "object" then .markets else . end) // []
     | [
         .[]
-        | select((.best_trusted_offer_discount_pct // 0) >= $min_disc)
+        | select((.best_trusted_offer_discount_pct | finite_nonneg) and .best_trusted_offer_discount_pct >= $min_disc and .best_trusted_offer_discount_pct <= 100)
         | select((.healthy_seller_count // 0) >= 10)
         | select(
             ((.providers | type) != "array")
             or ([.providers[] | select((.trusted == true or (has("trusted") | not)) and (.best_discount_pct // 0) >= $min_disc and (.healthy_seller_count // 0) > 0)] | length) > 0
           )
-        | (.best_input_per_1m // 999999) as $best_in
-        | (.best_output_per_1m // 999999) as $best_out
-        | (.best_cache_read_per_1m // $best_in) as $best_cr
+        | select((.best_input_per_1m | finite_nonneg) and (.best_output_per_1m | finite_nonneg))
+        | .best_input_per_1m as $best_in
+        | .best_output_per_1m as $best_out
+        | (if has("best_cache_read_per_1m") and .best_cache_read_per_1m != null then .best_cache_read_per_1m else $best_in end) as $best_cr
+        | select($best_cr | finite_nonneg)
+        | (if has("cache_hit_rate_pct") and .cache_hit_rate_pct != null then
+            (if (.cache_hit_rate_pct | finite_nonneg) and .cache_hit_rate_pct <= 100 then (.cache_hit_rate_pct / 100) else -1 end)
+          else 0.5 end) as $live_rate
+        | select(($live_rate | finite_nonneg) and $live_rate <= 1)
+        | select(
+            blended_99_1($best_in; $best_cr; $best_out; agent_share($best_in; $best_cr; $live_rate)) <= 1200
+            and blended_99_1($best_in; $best_cr; $best_out; 0.99 * market_rate($best_in; $best_cr; $live_rate)) <= 3500
+          )
         | select(
             if $min_disc >= 99 then
-              (0.98 * (0.90 * $best_cr + 0.10 * $best_in) + 0.02 * $best_out) <= 1200
+              true
             else
-              (($best_in * 0.9 + $best_out * 0.1) <= 1200)
-              and ((((.direct_input_per_1m // 999999999) * 0.9 + (.direct_output_per_1m // 999999999) * 0.1) * $multiplier) <= 1200)
+              (.direct_input_per_1m | finite_nonneg)
+              and (.direct_output_per_1m | finite_nonneg)
+              and (
+                (.direct_input_per_1m * $multiplier) as $floor_in
+                | (.direct_output_per_1m * $multiplier) as $floor_out
+                | (if $best_in > 0 then ($floor_in * ($best_cr / $best_in)) elif $best_cr == 0 then 0 else $floor_in end) as $floor_cr
+                | ($floor_cr | finite_nonneg)
+                  and blended_99_1($floor_in; $floor_cr; $floor_out; agent_share($floor_in; $floor_cr; $live_rate)) <= 1200
+              )
             end
           )
-        | select((.model // "") | test("^(qwen|gemma-[34]|openai-gpt-oss|nvidia-nemotron|mistral|ministral|deepseek|devstral|kimi|glm|palmyra|minimax|hy4)"; "i"))
+        | select((.model // "") | test("^(qwen|gemma-[34]|gemini-|openai-gpt-oss|nvidia-nemotron|mistral|ministral|deepseek|devstral|kimi|glm|palmyra|minimax|hy4)"; "i"))
         | select((.model // "") == "palmyra-vision-7b" or ((.model // "") | test("(image|video|t2v|i2v|vision|\\bvl\\b|uncensored|embed|tts|asr|audio|speech|whisper|realtime|e2ee|thinking-only)"; "i") | not))
         | .model
       ]
@@ -256,40 +293,47 @@ eligible_models_for_tier() {
   ' <<<"$markets"
 }
 
-eligible_untrusted_models() {
-  local markets="$1"
-  "$JQ" -c '
+eligible_untrusted_tier_models() {
+  local markets="$1" min_disc="$2"
+  "$JQ" -c --argjson min_disc "$min_disc" '
+    def finite_nonneg:
+      (type == "number") and (isnan | not) and (isinfinite | not) and . >= 0;
+    def blended_99_1($in; $cr; $out; $cache_share):
+      (0.99 - $cache_share) * $in + $cache_share * $cr + 0.01 * $out;
+    def agent_share($in; $cr; $live_rate):
+      if $cr > $in then
+        (if ($live_rate * 0.99) > 0.93 then ($live_rate * 0.99) else 0.93 end)
+      else
+        0.93
+      end;
+    def market_rate($in; $cr; $live_rate):
+      if $cr > $in then
+        $live_rate
+      elif $live_rate > 0.95 then
+        0.95
+      else
+        $live_rate
+      end;
     (if type == "object" then .markets else . end) // []
     | [
         .[]
         | select((.model // "") != "")
-        | select((.best_live_discount_pct // .best_discount_pct // .best_offer_discount_pct // .best_trusted_offer_discount_pct // 0) >= 96)
+        | (.best_live_discount_pct // .best_discount_pct // .best_offer_discount_pct // .best_trusted_offer_discount_pct // -1) as $disc
+        | select(($disc | finite_nonneg) and $disc >= $min_disc and $disc <= 100)
         | select((.healthy_sellers // .healthy_seller_count // 0) >= 20)
-        | (.best_input_per_1m // 999999) as $best_in
-        | (.best_output_per_1m // 999999) as $best_out
-        | (.best_cache_read_per_1m // $best_in) as $best_cr
-        | select((0.98 * (0.90 * $best_cr + 0.10 * $best_in) + 0.02 * $best_out) <= 1000)
-        | select((.model // "") == "palmyra-vision-7b" or ((.model // "") | test("(image|video|t2v|i2v|vision|\\bvl\\b|uncensored|embed|tts|asr|audio|speech|whisper|realtime|e2ee|thinking-only|flux|dall-e|sora|veo|midjourney|moderation|rerank|transcribe)"; "i") | not))
-        | .model
-      ]
-    | unique
-  ' <<<"$markets"
-}
-
-eligible_untrusted_min98_models() {
-  local markets="$1"
-  "$JQ" -c '
-    (if type == "object" then .markets else . end) // []
-    | [
-        .[]
-        | select((.model // "") != "")
-        | select((.best_live_discount_pct // .best_discount_pct // .best_offer_discount_pct // .best_trusted_offer_discount_pct // 0) >= 98)
-        | select((.healthy_sellers // .healthy_seller_count // 0) >= 20)
-        | (.best_input_per_1m // 999999) as $best_in
-        | (.best_output_per_1m // 999999) as $best_out
-        | (.best_cache_read_per_1m // $best_in) as $best_cr
-        | select((0.98 * (0.90 * $best_cr + 0.10 * $best_in) + 0.02 * $best_out) <= 1000)
-        | select((0.98 * $best_in + 0.02 * $best_out) <= 1500)
+        | select((.best_input_per_1m | finite_nonneg) and (.best_output_per_1m | finite_nonneg))
+        | .best_input_per_1m as $best_in
+        | .best_output_per_1m as $best_out
+        | (if has("best_cache_read_per_1m") and .best_cache_read_per_1m != null then .best_cache_read_per_1m else $best_in end) as $best_cr
+        | select($best_cr | finite_nonneg)
+        | (if has("cache_hit_rate_pct") and .cache_hit_rate_pct != null then
+            (if (.cache_hit_rate_pct | finite_nonneg) and .cache_hit_rate_pct <= 100 then (.cache_hit_rate_pct / 100) else -1 end)
+          else 0.5 end) as $live_rate
+        | select(($live_rate | finite_nonneg) and $live_rate <= 1)
+        | select(
+            blended_99_1($best_in; $best_cr; $best_out; agent_share($best_in; $best_cr; $live_rate)) <= 1000
+            and blended_99_1($best_in; $best_cr; $best_out; 0.99 * market_rate($best_in; $best_cr; $live_rate)) <= 3500
+          )
         | select((.model // "") == "palmyra-vision-7b" or ((.model // "") | test("(image|video|t2v|i2v|vision|\\bvl\\b|uncensored|embed|tts|asr|audio|speech|whisper|realtime|e2ee|thinking-only|flux|dall-e|sora|veo|midjourney|moderation|rerank|transcribe)"; "i") | not))
         | .model
       ]
@@ -385,13 +429,16 @@ sync_untrusted_tier() {
 
 sync_untrusted_provider() {
   local markets="$1" compat="$2"
-  local eligible eligible_min98
+  local eligible eligible_min98 eligible_min97
 
-  eligible="$(eligible_untrusted_models "$markets")"
+  eligible="$(eligible_untrusted_tier_models "$markets" 96)"
   sync_untrusted_tier "$UNTRUSTED_PROVIDER_NAME" "$eligible" "$compat"
 
-  eligible_min98="$(eligible_untrusted_min98_models "$markets")"
+  eligible_min98="$(eligible_untrusted_tier_models "$markets" 98)"
   sync_untrusted_tier "$UNTRUSTED_MIN98_PROVIDER_NAME" "$eligible_min98" "$compat"
+
+  eligible_min97="$(eligible_untrusted_tier_models "$markets" 97)"
+  sync_untrusted_tier "$UNTRUSTED_MIN97_PROVIDER_NAME" "$eligible_min97" "$compat"
 }
 
 sync_pi_models_json() {
