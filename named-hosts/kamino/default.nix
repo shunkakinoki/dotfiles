@@ -234,14 +234,14 @@ inputs.home-manager.lib.homeManagerConfiguration {
         # `connect link` also needs the cloudflared relay client on PATH, or it
         # prompts to download one and exits without a TTY.
         home.activation.provisionKaminoT3Connect =
-          config.lib.dag.entryAfter [ "installNpmGlobals" "startKaminoUserManager" ]
-            ''
-              export PATH=${config.home.homeDirectory}/.bun/bin:${pkgs.nodejs}/bin:${pkgs.cloudflared}/bin:$PATH
-              export XDG_RUNTIME_DIR=/run/user/0
-              $DRY_RUN_CMD ${pkgs.bash}/bin/bash ${./activate.sh} t3-connect ${
-                config.xdg.configFile."t3/bin/t3".source
-              } ${t3ConnectMode} ${pkgs.stdenv.cc.cc.lib}/lib
-            '';
+          let
+            t3Cli = config.xdg.configFile."t3/bin/t3".source;
+          in
+          config.lib.dag.entryAfter [ "installNpmGlobals" "startKaminoUserManager" ] ''
+            export PATH=${config.home.homeDirectory}/.bun/bin:${pkgs.nodejs}/bin:${pkgs.cloudflared}/bin:$PATH
+            export XDG_RUNTIME_DIR=/run/user/0
+            $DRY_RUN_CMD ${pkgs.bash}/bin/bash ${./activate.sh} t3-connect ${t3Cli} ${t3ConnectMode} ${pkgs.stdenv.cc.cc.lib}/lib
+          '';
 
         # Home Manager links the unit into default.target.wants but does not
         # start a pre-existing unit whose definition did not change, and a
