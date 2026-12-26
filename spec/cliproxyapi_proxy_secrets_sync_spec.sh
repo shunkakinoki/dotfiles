@@ -32,7 +32,6 @@ EOF
     -e "s|@grep@|$(command -v grep)|g" \
     -e "s|@cmp@|$(command -v cmp)|g" \
     -e "s|@chmod@|$(command -v chmod)|g" \
-    -e "s|@env@|$(command -v env)|g" \
     -e "s|@mkdir@|$(command -v mkdir)|g" \
     -e "s|@mv@|$(command -v mv)|g" \
     -e "s|@mktemp@|$(command -v mktemp)|g" \

@@ -193,7 +193,6 @@ let
     grep = "${pkgs.gnugrep}/bin/grep";
     cmp = "${pkgs.diffutils}/bin/cmp";
     chmod = "${pkgs.coreutils}/bin/chmod";
-    env = "${pkgs.coreutils}/bin/env";
     mkdir = "${pkgs.coreutils}/bin/mkdir";
     mv = "${pkgs.coreutils}/bin/mv";
     mktemp = "${pkgs.coreutils}/bin/mktemp";
