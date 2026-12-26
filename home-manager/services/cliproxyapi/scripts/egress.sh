@@ -294,9 +294,11 @@ tally_geo() {
 geo_candidates() {
   local host="$1" state="$2" nodes="$3" hour
   hour="$(geo_hour)"
+  # The record is never pruned and Linux caps one argument at 128 KiB, so the
+  # state goes to jq on stdin.
   "$JQ" -r --arg host "$host" --arg hour "$hour" --argjson min "$MIN_GEO_SAMPLES" \
-    --argjson nodes "$nodes" --argjson state "$state" '
-    ($state["geo_records"] // {}) as $records
+    --argjson nodes "$nodes" '
+    (.["geo_records"] // {}) as $records
     | [ $nodes[] | select(.host == $host) | .geos[] | select(. != "") ] as $pool
     | [ range(0; $pool | length) as $i
         | $pool[$i] as $geo
@@ -314,7 +316,7 @@ geo_candidates() {
                 then ($pick.seen.ms_sum / $pick.seen.ms_n) else 1e9 end),
            rate: (if $pick.n >= $min then ($pick.ok / $pick.n) else 1 end)} ]
     | sort_by([.standing, - .rate, .ms, - .n, .i])
-    | .[] | "\(.geo) \(.ok) \(.n)"' <<<"{}"
+    | .[] | "\(.geo) \(.ok) \(.n)"' <<<"$state"
 }
 
 # "<region> <ok>/<n>" for the hour, from the record geo_candidates ordered by.
@@ -746,10 +748,11 @@ rotate() {
            or ($now - (.["nodes"][$host].down_since // 0)) >= $down)' <<<"$state" >/dev/null || continue
     # Least-loaded green node, never the one the credential is already on.
     target="$("$JQ" -r --argjson nodes "$nodes" --argjson counts "$counts" \
-      --argjson state "$state" --argjson now "$now" --arg current "$current" '
-        [ $nodes[].host | select(. != $current)
+      --argjson now "$now" --arg current "$current" '
+        . as $state
+        | [ $nodes[].host | select(. != $current)
           | select((($state["nodes"][.].red_until) // 0) <= $now) ]
-        | sort_by([ ($counts[.] // 0), . ]) | .[0] // ""' <<<"{}")"
+        | sort_by([ ($counts[.] // 0), . ]) | .[0] // ""' <<<"$state")"
     if [ -z "$target" ]; then
       echo "every egress node is red; leaving $name on $current" >&2
       continue

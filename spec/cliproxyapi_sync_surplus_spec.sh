@@ -700,7 +700,8 @@ JSON
   jq -r "[.providers.shunkakinoki.models | keys[]] | sort | join(\",\")" "$1/.config/opencode/opencode.jsonc"
 ' _ "$TEMP_SYNC"
 The status should be success
-The output should include 'Synced 1 Surplus model(s) into'
+The output should include "Synced 1 Surplus model(s) into $TEMP_SYNC/.pi/agent/models.json: qwen3.6-27b"
+The output should include "Synced 1 Surplus model(s) into $TEMP_SYNC/.config/opencode/opencode.jsonc: qwen3.6-27b"
 The output should include 'openai-gpt-oss-120b,qwen3.6-27b'
 The output should include '0.06,0.2'
 End

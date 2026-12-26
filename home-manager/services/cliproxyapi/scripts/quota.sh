@@ -387,10 +387,12 @@ resets() {
         reset_rows "$file"
       done | "$JQ" -sc '.'
   )"
+  # Rows grow with the accounts and Linux caps one argument at 128 KiB, so they
+  # go to jq on stdin.
   if [ "$as_json" = "true" ]; then
-    "$JQ" --argjson rows "$rows" -n '$rows | sort_by(.at == null, .at)'
+    "$JQ" 'sort_by(.at == null, .at)' <<<"$rows"
   else
-    "$JQ" -rn --argjson rows "$rows" "$JQ_LIB $RESETS_TABLE \$rows | table_rows"
+    "$JQ" -r "$JQ_LIB $RESETS_TABLE table_rows" <<<"$rows"
   fi
 }
 
@@ -409,12 +411,13 @@ status() {
   else
     openrouter=null
   fi
+  # On stdin for the same reason as the rows in resets.
   if [ "$as_json" = "true" ]; then
-    "$JQ" -n --argjson accounts "$records" --argjson openrouter "$openrouter" \
-      '{accounts: $accounts, openrouter: $openrouter}'
+    "$JQ" --argjson openrouter "$openrouter" \
+      '{accounts: ., openrouter: $openrouter}' <<<"$records"
   else
-    "$JQ" -rn --argjson accounts "$records" --argjson openrouter "$openrouter" \
-      "$JQ_LIB $STATUS_TABLE {accounts: \$accounts, openrouter: \$openrouter} | table_rows"
+    "$JQ" -r --argjson openrouter "$openrouter" \
+      "$JQ_LIB $STATUS_TABLE {accounts: ., openrouter: \$openrouter} | table_rows" <<<"$records"
   fi
 }
 
