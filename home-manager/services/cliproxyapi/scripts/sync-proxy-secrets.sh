@@ -30,8 +30,10 @@ config="${CLIPROXY_DOPPLER_CONFIG:-prd}"
 
 resolve_token() {
   local raw=""
-  if [ -n "${DOPPLER_TOKEN:-}" ]; then
-    raw="$DOPPLER_TOKEN"
+  # Ignore ambient DOPPLER_TOKEN (systemd --user exports the host's agents/prd
+  # token on Linux fleet hosts, which cannot read dotfiles/prd).
+  if [ -n "${CLIPROXY_DOPPLER_TOKEN:-}" ]; then
+    raw="$CLIPROXY_DOPPLER_TOKEN"
   elif [ -r "$token_file" ]; then
     raw="$(<"$token_file")"
   elif [ -r "$agenix_env" ]; then

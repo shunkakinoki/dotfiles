@@ -99,12 +99,12 @@ The status should be success
 The output should equal 'token=test-agenix-token-456 content=SURPLUS_BULK_API_KEY=bulk_val'
 End
 
-It 'ignores agenix agents-prd.env so inference spend keys never rely on agents/prd'
+It 'ignores ambient DOPPLER_TOKEN and agenix agents-prd.env so agents/prd tokens never break or feed sync'
 printf 'DOPPLER_TOKEN="agents-token-must-be-ignored"\n' >"$TEMP_DIR/home/.config/agenix/agents-prd.env"
 chmod 600 "$TEMP_DIR/home/.config/agenix/agents-prd.env"
 
 When run bash -c '
-      unset DOPPLER_TOKEN
+      DOPPLER_TOKEN="ambient-agents-token" \
       HOME="'"$TEMP_DIR"'/home" \
       XDG_RUNTIME_DIR="'"$TEMP_DIR"'/runtime" \
       TEST_STATE_DIR="'"$TEMP_DIR"'" \
@@ -115,11 +115,12 @@ The status should be success
 The output should equal 'ignored'
 End
 
-It 'prefers DOPPLER_TOKEN from environment over token files'
+It 'prefers CLIPROXY_DOPPLER_TOKEN over token files and ignores ambient DOPPLER_TOKEN'
 printf 'file-token-ignored\n' >"$TEMP_DIR/home/.config/doppler/cliproxy-dotfiles-prd.token"
 
 When run bash -c '
-      DOPPLER_TOKEN="env-token-789" \
+      DOPPLER_TOKEN="ambient-agents-token" \
+      CLIPROXY_DOPPLER_TOKEN="env-token-789" \
       HOME="'"$TEMP_DIR"'/home" \
       XDG_RUNTIME_DIR="'"$TEMP_DIR"'/runtime" \
       TEST_STATE_DIR="'"$TEMP_DIR"'" \
