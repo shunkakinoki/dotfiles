@@ -823,6 +823,14 @@ let
         assert !(cfg.systemd.user.services ? roborev);
         assert cfg.systemd.user.services.dotfiles-updater.Service.CPUWeight == 20;
         assert cfg.systemd.user.services.tokscale.Service.CPUWeight == 10;
+        assert cfg.systemd.user.services.tokscale.Service.IOWeight == 10;
+        assert cfg.systemd.user.services.tokscale.Service.IOSchedulingClass == "idle";
+        assert cfg.systemd.user.services.tokscale.Service.Nice == 19;
+        assert cfg.systemd.user.services.tokscale.Service.Slice == "background.slice";
+        assert cfg.systemd.user.services.trace-secret-scrub.Service.IOWeight == 10;
+        assert cfg.systemd.user.services.trace-secret-scrub.Service.IOSchedulingClass == "idle";
+        assert cfg.systemd.user.services.trace-secret-scrub.Service.Nice == 19;
+        assert cfg.systemd.user.services.trace-secret-scrub.Service.CPUQuota == "35%";
         assert cfg.systemd.user.timers.dotfiles-updater.Unit.X-SwitchMethod == "keep-old";
         assert cfg.systemd.user.timers.kamino-nix-gc.Unit.X-SwitchMethod == "keep-old";
         assert activationPosition "checkKaminoIdentity" < activationPosition "writeBoundary";

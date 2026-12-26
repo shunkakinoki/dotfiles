@@ -12,6 +12,7 @@ let
       pkgs.gnugrep
       pkgs.perl
       pkgs.ripgrep
+      pkgs.util-linux
     ]
     + ":/usr/bin:/bin";
   scrubScript = ../../../config/shared/hooks/scrub-trace-secrets.sh;
@@ -29,19 +30,21 @@ in
       Slice = "background.slice";
       Environment = [
         "PATH=${servicePath}"
-        # Reached only with a backlog. A busy disk can take 15 minutes to list the
-        # files, so a much shorter budget spends the run on listing.
-        "TRACES_SCRUB_TIME_BUDGET_SECONDS=2700"
+        # Bound per-sweep runtime so background backfills never monopolize slow disks.
+        "TRACES_SCRUB_TIME_BUDGET_SECONDS=600"
         # Leave files written in the last two minutes; a live session may still append.
         "TRACES_SCRUB_BUSY_SECONDS=120"
         # Force-scrub a file deferred as busy for this long so long sessions still scrub.
         "TRACES_SCRUB_BUSY_MAX_SECONDS=900"
-        # On rule changes, backfill history behind a separate cursor after recent files.
+        # On rule changes, backfill recent history behind a separate cursor after new files.
         "TRACES_SCRUB_RESCAN_ON_RULES_CHANGE=1"
+        # Cap rule-change backfills so sweeps never rescan weeks of immutable history.
+        "TRACES_SCRUB_BACKFILL_WINDOW_DAYS=3"
       ];
       Nice = 19;
       IOSchedulingClass = "idle";
-      CPUQuota = "30%";
+      IOWeight = 10;
+      CPUQuota = "35%";
       MemoryHigh = "1G";
       MemoryMax = "2G";
       # Only stops a hung sweep. The time budget is checked between batches, and
@@ -77,6 +80,7 @@ in
         TRACES_SCRUB_BUSY_SECONDS = "120";
         TRACES_SCRUB_BUSY_MAX_SECONDS = "900";
         TRACES_SCRUB_RESCAN_ON_RULES_CHANGE = "1";
+        TRACES_SCRUB_BACKFILL_WINDOW_DAYS = "3";
       };
       RunAtLoad = true;
       StartInterval = 1800;

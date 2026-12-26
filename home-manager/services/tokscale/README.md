@@ -5,14 +5,15 @@ installation of Tokscale remains unchanged.
 
 On Linux the unit limits what a scan can take from the host:
 
+- `Slice=background.slice` isolates background scans from interactive `app.slice`
+  PSI metrics.
 - `RAYON_NUM_THREADS=4` caps Tokscale's parallel file readers, which otherwise
   match the CPU count.
-- `CPUWeight=10` ranks the unit below sibling cgroups at the default weight of
-  100 when cores are busy; idle cores stay available to it. It needs the `cpu`
-  controller delegated to the user manager.
-- `IOWeight=10` ranks the unit below other cgroups. It needs the `io`
-  controller delegated to the user manager and a disk scheduler that honours
-  cgroup weights, such as BFQ; otherwise it has no effect.
+- `Nice=19` and `CPUWeight=10` rank the unit below sibling cgroups at the
+  default weight of 100 when cores are busy; idle cores stay available to it.
+  `CPUWeight` needs the `cpu` controller delegated to the user manager.
+- `IOSchedulingClass=idle` and `IOWeight=10` rank the unit below other work on
+  both per-process and cgroup-aware disk schedulers such as BFQ.
 - `MemoryHigh=8G` and `MemoryMax=12G` bound memory, including page cache.
 - `TimeoutStartSec=2h` ends a stuck run before the next slot.
 

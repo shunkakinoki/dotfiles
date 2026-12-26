@@ -379,14 +379,14 @@ linux_service_limits() {
         };
       }).systemd.user.services.tokscale.Service;
     in {
-      inherit (service) IOWeight MemoryHigh MemoryMax TimeoutStartSec;
+      inherit (service) Slice Nice IOSchedulingClass IOWeight MemoryHigh MemoryMax TimeoutStartSec;
       fourThreads = builtins.elem \"RAYON_NUM_THREADS=4\" service.Environment;
     }"
 }
 
 It 'limits the reads, memory and run time of the Linux service'
 When call linux_service_limits
-The output should equal '{"IOWeight":10,"MemoryHigh":"8G","MemoryMax":"12G","TimeoutStartSec":"2h","fourThreads":true}'
+The output should equal '{"IOSchedulingClass":"idle","IOWeight":10,"MemoryHigh":"8G","MemoryMax":"12G","Nice":19,"Slice":"background.slice","TimeoutStartSec":"2h","fourThreads":true}'
 End
 
 It 'gives the Linux service its managed runtime environment'

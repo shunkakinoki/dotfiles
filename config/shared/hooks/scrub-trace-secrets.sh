@@ -697,10 +697,26 @@ sweep_since_stamp() {
   BACKFILL_TARGET=-1
   if [ -f "$BACKFILL_FILE" ]; then
     BACKFILL_AT="$(perl -e 'print((stat($ARGV[0]))[9])' "$BACKFILL_FILE")"
-    list_stamp="$BACKFILL_FILE"
     if [ -f "$BACKFILL_TARGET_FILE" ]; then
       BACKFILL_TARGET="$(tr -d '[:space:]' <"$BACKFILL_TARGET_FILE" 2>/dev/null || true)"
       [[ $BACKFILL_TARGET =~ ^[0-9]+$ ]] || BACKFILL_TARGET=-1
+    fi
+    if [ "$BACKFILL_WINDOW_DAYS" -gt 0 ]; then
+      local backfill_floor
+      backfill_floor="$(($(date +%s) - BACKFILL_WINDOW_DAYS * 86400))"
+      if [ "$backfill_floor" -gt "$BACKFILL_AT" ]; then
+        if [ "$BACKFILL_TARGET" -ge 0 ] && [ "$backfill_floor" -ge "$BACKFILL_TARGET" ]; then
+          rm -f "$BACKFILL_FILE" "$BACKFILL_TARGET_FILE" 2>/dev/null || true
+          BACKFILL_AT=-1
+          BACKFILL_TARGET=-1
+        else
+          perl -e 'utime($ARGV[0], $ARGV[0], $ARGV[1]) or exit 1' "$backfill_floor" "$BACKFILL_FILE"
+          BACKFILL_AT="$backfill_floor"
+        fi
+      fi
+    fi
+    if [ -f "$BACKFILL_FILE" ]; then
+      list_stamp="$BACKFILL_FILE"
     fi
   fi
   SWEEP_LIST="$(mktemp "${stamp_dir}/.${stamp_base}.list-XXXXXX")" || return 1
@@ -939,6 +955,12 @@ if ! validate_positive_int "$INITIAL_WINDOW_HOURS"; then
   exit 1
 fi
 
+BACKFILL_WINDOW_DAYS="${TRACES_SCRUB_BACKFILL_WINDOW_DAYS:-7}"
+if ! validate_non_negative_int "$BACKFILL_WINDOW_DAYS"; then
+  printf 'scrub-trace-secrets: invalid TRACES_SCRUB_BACKFILL_WINDOW_DAYS: %s\n' "$BACKFILL_WINDOW_DAYS" >&2
+  exit 1
+fi
+
 SWEEP_BATCH_BYTES="${TRACES_SCRUB_BATCH_BYTES:-4194304}"
 if ! validate_positive_int "$SWEEP_BATCH_BYTES"; then
   printf 'scrub-trace-secrets: invalid TRACES_SCRUB_BATCH_BYTES: %s\n' "$SWEEP_BATCH_BYTES" >&2
@@ -1090,6 +1112,15 @@ if [ -n "$STAMP_FILE" ]; then
   BUSY_STATE_DIR="${stamp_dir}/.${stamp_base}.busy"
   umask 077
   mkdir -p "$stamp_dir"
+  # Never overlap concurrent stamp sweeps on the same state file.
+  if command -v flock >/dev/null 2>&1; then
+    lock_file="${stamp_dir}/.${stamp_base}.lock"
+    exec 9>"$lock_file"
+    if ! flock -n 9; then
+      printf 'scrub-trace-secrets: another sweep is already running, skipping\n'
+      exit 0
+    fi
+  fi
   # A killed sweep cannot remove its own temporary files.
   find "$stamp_dir" -maxdepth 1 -type f \( -name ".${stamp_base}.tmp-*" -o -name ".${stamp_base}.list-*" \) -mmin +1440 -exec rm -f {} + 2>/dev/null || true
   STAMP_TMP="$(mktemp "${stamp_dir}/.${stamp_base}.tmp-XXXXXX")"
@@ -1107,8 +1138,15 @@ if [ -n "$STAMP_FILE" ]; then
     rules_file="${stamp_dir}/.${stamp_base}.rules"
     if [ -f "$STAMP_FILE" ] && [ "$(cat "$rules_file" 2>/dev/null || true)" != "$rules_id" ]; then
       stamp_epoch="$(perl -e 'print((stat($ARGV[0]))[9])' "$STAMP_FILE")"
+      backfill_start=0
+      if [ "$BACKFILL_WINDOW_DAYS" -gt 0 ]; then
+        backfill_start=$((stamp_epoch - BACKFILL_WINDOW_DAYS * 86400))
+        if [ "$backfill_start" -lt 0 ]; then
+          backfill_start=0
+        fi
+      fi
       : >"$BACKFILL_FILE"
-      perl -e 'utime(0, 0, $ARGV[0]) or exit 1' "$BACKFILL_FILE"
+      perl -e 'utime($ARGV[0], $ARGV[0], $ARGV[1]) or exit 1' "$backfill_start" "$BACKFILL_FILE"
       printf '%s\n' "$stamp_epoch" >"$BACKFILL_TARGET_FILE"
       chmod 600 "$BACKFILL_FILE" "$BACKFILL_TARGET_FILE" 2>/dev/null || true
       printf 'scrub-trace-secrets: redaction rules changed, backfilling history after recent files\n'
