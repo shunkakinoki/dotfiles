@@ -767,7 +767,7 @@ in
 
     systemd.user.services.cliproxyapi-proxy-secrets-sync = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
       Unit = {
-        Description = "Sync proxy API keys from Doppler (agents/prd) into ~/.config/cliproxyapi/proxy-secrets.env";
+        Description = "Sync proxy API keys from Doppler (dotfiles/prd) into ~/.config/cliproxyapi/proxy-secrets.env";
         Wants = [ "network-online.target" ];
         After = [ "network-online.target" ];
         X-SwitchMethod = "keep-old";
@@ -791,7 +791,7 @@ in
 
     systemd.user.timers.cliproxyapi-proxy-secrets-sync = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
       Unit = {
-        Description = "Periodic sync of proxy API keys from Doppler (agents/prd)";
+        Description = "Periodic sync of proxy API keys from Doppler (dotfiles/prd)";
         X-SwitchMethod = "keep-old";
       };
       Timer = {
