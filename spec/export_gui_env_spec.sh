@@ -75,13 +75,16 @@ run_unsets() {
     'DOPPLER_PROJECT=dotfiles' \
     'SURPLUS_BULK_PRIMARY_API_KEY=surplus-primary' \
     'SURPLUS_BULK_PRIMARY_API_KEYS=surplus-primary-1,surplus-primary-2' \
-    'SURPLUS_BULK_PRIMARY_API_KEY_2=surplus-primary-2' >"$TEST_HOME/env"
+    'SURPLUS_BULK_PRIMARY_API_KEY_2=surplus-primary-2' \
+    'SURPLUS_UNTRUSTED_MIN97_API_KEY=surplus-untrusted-min97' \
+    'SURPLUS_UNTRUSTED_MIN97_API_KEYS=surplus-untrusted-min97-1,surplus-untrusted-min97-2' \
+    'SURPLUS_UNTRUSTED_MIN97_API_KEY_2=surplus-untrusted-min97-2' >"$TEST_HOME/env"
   DOTFILES_ENV_FILE="$TEST_HOME/env" HOME="$TEST_HOME" bash "$PROCESSED_SCRIPT" >/dev/null 2>&1
   grep -c '^setenv ' "$LAUNCHCTL_LOG"
   grep '^unsetenv ' "$LAUNCHCTL_LOG"
 }
 
-It 'clears Doppler CLI auth/scope and daemon-only Surplus primary keys from the GUI session instead of exporting them'
+It 'clears Doppler CLI auth/scope and daemon-only Surplus keys from the GUI session instead of exporting them'
 When call run_unsets
 The line 1 of output should equal '0'
 The line 2 of output should equal 'unsetenv DOPPLER_TOKEN value=<>'
@@ -90,7 +93,10 @@ The line 4 of output should equal 'unsetenv DOPPLER_CONFIG value=<>'
 The line 5 of output should equal 'unsetenv DOPPLER_ENVIRONMENT value=<>'
 The line 6 of output should equal 'unsetenv SURPLUS_BULK_PRIMARY_API_KEY value=<>'
 The line 7 of output should equal 'unsetenv SURPLUS_BULK_PRIMARY_API_KEYS value=<>'
-The line 8 of output should equal 'unsetenv SURPLUS_BULK_PRIMARY_API_KEY_2 value=<>'
+The line 8 of output should equal 'unsetenv SURPLUS_UNTRUSTED_MIN97_API_KEY value=<>'
+The line 9 of output should equal 'unsetenv SURPLUS_UNTRUSTED_MIN97_API_KEYS value=<>'
+The line 10 of output should equal 'unsetenv SURPLUS_BULK_PRIMARY_API_KEY_2 value=<>'
+The line 11 of output should equal 'unsetenv SURPLUS_UNTRUSTED_MIN97_API_KEY_2 value=<>'
 End
 
 run_stale_launchd_unsets() {
@@ -102,11 +108,14 @@ gui/501 = {
 	type = user
 	endpoints = {
 		SURPLUS_BULK_PRIMARY_API_KEY_OUTSIDE => ignored
+		SURPLUS_UNTRUSTED_MIN97_API_KEY_OUTSIDE => ignored
 	}
 	environment = {
 		CLIPROXY_API_KEY => keep-me
 		SURPLUS_BULK_PRIMARY_API_KEY_REMOVED => stale-secret
 		SURPLUS_BULK_PRIMARY_API_KEY_2 => current-secret
+		SURPLUS_UNTRUSTED_MIN97_API_KEY_REMOVED => stale-min97
+		SURPLUS_UNTRUSTED_MIN97_API_KEY_2 => current-min97
 	}
 }
 DOMAIN
@@ -118,20 +127,25 @@ STUB
 
   printf '%s\n' \
     'CLIPROXY_API_KEY=cliproxy-value' \
-    'SURPLUS_BULK_PRIMARY_API_KEY_2=current-secret' >"$TEST_HOME/env"
+    'SURPLUS_BULK_PRIMARY_API_KEY_2=current-secret' \
+    'SURPLUS_UNTRUSTED_MIN97_API_KEY_2=current-min97' >"$TEST_HOME/env"
   SURPLUS_BULK_PRIMARY_API_KEY_INHERITED=stale-env \
+    SURPLUS_UNTRUSTED_MIN97_API_KEY_INHERITED=stale-env \
     DOTFILES_ENV_FILE="$TEST_HOME/env" HOME="$TEST_HOME" bash "$PROCESSED_SCRIPT" >/dev/null 2>&1
-  grep '^unsetenv SURPLUS_BULK_PRIMARY_API_KEY_' "$LAUNCHCTL_LOG"
+  grep -E '^unsetenv (SURPLUS_BULK_PRIMARY|SURPLUS_UNTRUSTED_MIN97)_API_KEY_' "$LAUNCHCTL_LOG"
   grep '^setenv ' "$LAUNCHCTL_LOG"
 }
 
-It 'unsets stale suffixed Surplus primary keys retained in launchd or inherited env even when removed from dotenv'
+It 'unsets stale suffixed Surplus keys retained in launchd or inherited env even when removed from dotenv'
 When call run_stale_launchd_unsets
 The line 1 of output should equal 'unsetenv SURPLUS_BULK_PRIMARY_API_KEY_REMOVED value=<>'
 The line 2 of output should equal 'unsetenv SURPLUS_BULK_PRIMARY_API_KEY_2 value=<>'
-The line 3 of output should equal 'unsetenv SURPLUS_BULK_PRIMARY_API_KEY_INHERITED value=<>'
-The line 4 of output should equal 'setenv CLIPROXY_API_KEY value=<cliproxy-value>'
-The lines of output should equal 4
+The line 3 of output should equal 'unsetenv SURPLUS_UNTRUSTED_MIN97_API_KEY_REMOVED value=<>'
+The line 4 of output should equal 'unsetenv SURPLUS_UNTRUSTED_MIN97_API_KEY_2 value=<>'
+The line 5 of output should equal 'unsetenv SURPLUS_BULK_PRIMARY_API_KEY_INHERITED value=<>'
+The line 6 of output should equal 'unsetenv SURPLUS_UNTRUSTED_MIN97_API_KEY_INHERITED value=<>'
+The line 7 of output should equal 'setenv CLIPROXY_API_KEY value=<cliproxy-value>'
+The lines of output should equal 7
 End
 
 It 'exports every valid assignment emitted by the shared parser'

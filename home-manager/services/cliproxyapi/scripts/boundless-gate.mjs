@@ -37,13 +37,43 @@ function rankOf(priority) {
 
 export class ConcurrencyGate {
 	constructor({
-		maxConcurrent = 24,
+		maxConcurrent,
+		minConcurrent,
+		initialConcurrent,
 		maxStartsPerSecond = Number.POSITIVE_INFINITY,
 		queueTimeoutMs = 80000,
 		maxQueue = 300,
+		aimdIncreaseAfter = 20,
+		aimdMaxIncreaseAfter = 640,
+		aimdIncreaseStep = 2,
+		aimdDecreaseFactor = 0.75,
+		aimdCooldownMs = 15000,
+		onLimitChange = null,
 	} = {}) {
-		if (!Number.isInteger(maxConcurrent) || maxConcurrent < 1) {
+		const hasExplicitBounds =
+			maxConcurrent !== undefined ||
+			minConcurrent !== undefined ||
+			initialConcurrent !== undefined;
+		const resolvedMax = hasExplicitBounds ? (maxConcurrent ?? initialConcurrent ?? minConcurrent) : 64;
+		const resolvedMin =
+			minConcurrent ?? (hasExplicitBounds ? resolvedMax : 24);
+		const resolvedInitial =
+			initialConcurrent ?? (hasExplicitBounds ? resolvedMax : 24);
+
+		if (!Number.isInteger(resolvedMax) || resolvedMax < 1) {
 			throw new RangeError("maxConcurrent must be a positive integer");
+		}
+		if (!Number.isInteger(resolvedMin) || resolvedMin < 1 || resolvedMin > resolvedMax) {
+			throw new RangeError("minConcurrent must be an integer between 1 and maxConcurrent");
+		}
+		if (
+			!Number.isInteger(resolvedInitial) ||
+			resolvedInitial < resolvedMin ||
+			resolvedInitial > resolvedMax
+		) {
+			throw new RangeError(
+				"initialConcurrent must be an integer between minConcurrent and maxConcurrent",
+			);
 		}
 		if (!(maxStartsPerSecond >= 1)) {
 			throw new RangeError("maxStartsPerSecond must be at least 1");
@@ -54,11 +84,35 @@ export class ConcurrencyGate {
 		if (!Number.isInteger(maxQueue) || maxQueue < 0) {
 			throw new RangeError("maxQueue must be a non-negative integer");
 		}
+		if (!Number.isInteger(aimdIncreaseAfter) || aimdIncreaseAfter < 1) {
+			throw new RangeError("aimdIncreaseAfter must be a positive integer");
+		}
+		if (!Number.isInteger(aimdMaxIncreaseAfter) || aimdMaxIncreaseAfter < aimdIncreaseAfter) {
+			throw new RangeError("aimdMaxIncreaseAfter must be an integer >= aimdIncreaseAfter");
+		}
+		if (!Number.isInteger(aimdIncreaseStep) || aimdIncreaseStep < 1) {
+			throw new RangeError("aimdIncreaseStep must be a positive integer");
+		}
+		if (!(aimdDecreaseFactor > 0 && aimdDecreaseFactor < 1)) {
+			throw new RangeError("aimdDecreaseFactor must be between 0 and 1");
+		}
+		if (!Number.isFinite(aimdCooldownMs) || aimdCooldownMs < 0) {
+			throw new RangeError("aimdCooldownMs must be a non-negative number");
+		}
 
-		this.maxConcurrent = maxConcurrent;
+		this.minConcurrent = resolvedMin;
+		this.maxConcurrent = resolvedMax;
+		this.currentLimit = resolvedInitial;
 		this.maxStartsPerSecond = maxStartsPerSecond;
 		this.queueTimeoutMs = queueTimeoutMs;
 		this.maxQueue = maxQueue;
+		this.aimdBaseIncreaseAfter = aimdIncreaseAfter;
+		this.aimdMaxIncreaseAfter = aimdMaxIncreaseAfter;
+		this.currentIncreaseAfter = aimdIncreaseAfter;
+		this.aimdIncreaseStep = aimdIncreaseStep;
+		this.aimdDecreaseFactor = aimdDecreaseFactor;
+		this.aimdCooldownMs = aimdCooldownMs;
+		this.onLimitChange = onLimitChange;
 		this.inFlight = 0;
 		this.queue = [];
 		this.recentStarts = [];
@@ -66,6 +120,10 @@ export class ConcurrencyGate {
 		this.totalOk = 0;
 		this.totalQueued = 0;
 		this.total429 = 0;
+		this.totalUpstream429 = 0;
+		this.okSinceChange = 0;
+		this.probePending = false;
+		this.lastDecreaseAt = Number.NEGATIVE_INFINITY;
 	}
 
 	_makeRelease() {
@@ -107,7 +165,7 @@ export class ConcurrencyGate {
 	}
 
 	_drain() {
-		while (this.queue.length > 0 && this.inFlight < this.maxConcurrent) {
+		while (this.queue.length > 0 && this.inFlight < this.currentLimit) {
 			const waitMs = this._msUntilNextStart();
 			if (waitMs > 0) {
 				this.rateTimer ??= setTimeout(() => {
@@ -137,7 +195,7 @@ export class ConcurrencyGate {
 	_queueFullError() {
 		return new GateRejectedError(
 			"queue_full",
-			`Boundless concurrency gate queue is full (${this.maxQueue} queued, ${this.maxConcurrent} in-flight)`,
+			`Boundless concurrency gate queue is full (${this.maxQueue} queued, ${this.inFlight}/${this.currentLimit} in-flight)`,
 		);
 	}
 
@@ -149,7 +207,7 @@ export class ConcurrencyGate {
 
 		if (
 			this.queue.length === 0 &&
-			this.inFlight < this.maxConcurrent &&
+			this.inFlight < this.currentLimit &&
 			this._msUntilNextStart() === 0
 		) {
 			return Promise.resolve(this._start());
@@ -198,7 +256,7 @@ export class ConcurrencyGate {
 				entry.refuse(
 					new GateRejectedError(
 						"queue_timeout",
-						`Timed out after ${this.queueTimeoutMs}ms waiting for a Boundless concurrency slot (${this.maxConcurrent} in-flight)`,
+						`Timed out after ${this.queueTimeoutMs}ms waiting for a Boundless concurrency slot (${this.inFlight}/${this.currentLimit} in-flight)`,
 					),
 				);
 			}, this.queueTimeoutMs);
@@ -217,8 +275,62 @@ export class ConcurrencyGate {
 		});
 	}
 
-	recordOk() {
+	recordOk({ hadPressure = false } = {}) {
 		this.totalOk += 1;
+		if (this.currentLimit >= this.maxConcurrent) {
+			return;
+		}
+		const underPressure =
+			hadPressure || this.queue.length > 0 || this.inFlight >= this.currentLimit;
+		if (!underPressure) {
+			return;
+		}
+		if (performance.now() - this.lastDecreaseAt < this.aimdCooldownMs) {
+			return;
+		}
+		this.okSinceChange += 1;
+		if (this.okSinceChange >= this.currentIncreaseAfter) {
+			if (this.probePending) {
+				this.currentIncreaseAfter = this.aimdBaseIncreaseAfter;
+			}
+			const prev = this.currentLimit;
+			this.currentLimit = Math.min(this.maxConcurrent, this.currentLimit + this.aimdIncreaseStep);
+			this.okSinceChange = 0;
+			if (this.currentLimit !== prev) {
+				this.probePending = true;
+				this.onLimitChange?.("increase", prev, this.currentLimit);
+				this._drain();
+			}
+		}
+	}
+
+	recordUpstream429() {
+		this.totalUpstream429 += 1;
+		this.okSinceChange = 0;
+		if (this.probePending) {
+			this.probePending = false;
+			this.currentIncreaseAfter = Math.min(
+				this.aimdMaxIncreaseAfter,
+				this.currentIncreaseAfter * 2,
+			);
+		}
+		const now = performance.now();
+		if (
+			this.currentLimit <= this.minConcurrent ||
+			now - this.lastDecreaseAt < this.aimdCooldownMs
+		) {
+			return;
+		}
+		const prev = this.currentLimit;
+		const reduced = Math.min(
+			this.currentLimit - 1,
+			Math.floor(this.currentLimit * this.aimdDecreaseFactor),
+		);
+		this.currentLimit = Math.max(this.minConcurrent, reduced);
+		this.lastDecreaseAt = now;
+		if (this.currentLimit !== prev) {
+			this.onLimitChange?.("decrease", prev, this.currentLimit);
+		}
 	}
 
 	stats() {
@@ -226,13 +338,17 @@ export class ConcurrencyGate {
 			ok: true,
 			inFlight: this.inFlight,
 			queued: this.queue.length,
+			currentLimit: this.currentLimit,
+			minConcurrent: this.minConcurrent,
 			maxConcurrent: this.maxConcurrent,
+			probeThreshold: this.currentIncreaseAfter,
 			queuedInteractive: this.queue.filter((entry) => entry.rank === rankOf("interactive"))
 				.length,
 			queuedExecutor: this.queue.filter((entry) => entry.rank === rankOf("executor")).length,
 			totalOk: this.totalOk,
 			totalQueued: this.totalQueued,
 			total429: this.total429,
+			totalUpstream429: this.totalUpstream429,
 		};
 	}
 }
@@ -264,24 +380,40 @@ function writeJson(res, statusCode, body, extraHeaders = {}) {
 
 export function createBoundlessGateServer({
 	upstreamUrl = "https://api.inference.boundless.network",
-	maxConcurrent = 24,
+	maxConcurrent,
+	minConcurrent,
+	initialConcurrent,
 	maxStartsPerSecond,
 	queueTimeoutMs = 80000,
 	maxQueue = 300,
 	upstreamTimeoutMs = 300000,
+	aimdIncreaseAfter,
+	aimdMaxIncreaseAfter,
+	aimdIncreaseStep,
+	aimdDecreaseFactor,
+	aimdCooldownMs,
+	onLimitChange,
 } = {}) {
 	const upstreamOrigin = new URL(upstreamUrl);
 	const isHttps = upstreamOrigin.protocol === "https:";
 	const transport = isHttps ? https : http;
-	const agent = new transport.Agent({
-		keepAlive: true,
-		maxSockets: Math.max(maxConcurrent * 2, 64),
-	});
 	const gate = new ConcurrencyGate({
 		maxConcurrent,
+		minConcurrent,
+		initialConcurrent,
 		maxStartsPerSecond,
 		queueTimeoutMs,
 		maxQueue,
+		aimdIncreaseAfter,
+		aimdMaxIncreaseAfter,
+		aimdIncreaseStep,
+		aimdDecreaseFactor,
+		aimdCooldownMs,
+		onLimitChange,
+	});
+	const agent = new transport.Agent({
+		keepAlive: true,
+		maxSockets: Math.max(gate.maxConcurrent * 2, 128),
 	});
 
 	const server = http.createServer(async (req, res) => {
@@ -358,11 +490,15 @@ export function createBoundlessGateServer({
 			},
 			(upstreamRes) => {
 				const statusCode = upstreamRes.statusCode ?? 502;
+				if (statusCode === 429) {
+					gate.recordUpstream429();
+				}
 				let counted = false;
 				const finishSuccess = () => {
 					if (!counted && statusCode >= 200 && statusCode < 400) {
 						counted = true;
-						gate.recordOk();
+						const hadPressure = gate.queue.length > 0 || gate.inFlight >= gate.currentLimit;
+						gate.recordOk({ hadPressure });
 					}
 					release();
 				};
@@ -440,19 +576,28 @@ function main() {
 	const port = parseIntEnv("BOUNDLESS_GATE_PORT", 8319);
 	const upstreamUrl =
 		process.env.BOUNDLESS_UPSTREAM_URL || "https://api.inference.boundless.network";
-	const maxConcurrent = parseIntEnv("BOUNDLESS_MAX_CONCURRENT", 24);
-	const maxStartsPerSecond = parseIntEnv("BOUNDLESS_MAX_STARTS_PER_SECOND", 5);
+	const minConcurrent = parseIntEnv("BOUNDLESS_MIN_CONCURRENT", 24);
+	const initialConcurrent = parseIntEnv("BOUNDLESS_INITIAL_CONCURRENT", 24);
+	const maxConcurrent = parseIntEnv("BOUNDLESS_MAX_CONCURRENT", 64);
+	const maxStartsPerSecond = parseIntEnv("BOUNDLESS_MAX_STARTS_PER_SECOND", 12);
 	const queueTimeoutMs = parseIntEnv("BOUNDLESS_QUEUE_TIMEOUT_MS", 80000);
 	const maxQueue = parseIntEnv("BOUNDLESS_MAX_QUEUE", 300);
 	const upstreamTimeoutMs = parseIntEnv("BOUNDLESS_UPSTREAM_TIMEOUT_MS", 300000);
 
 	const { server } = createBoundlessGateServer({
 		upstreamUrl,
+		minConcurrent,
+		initialConcurrent,
 		maxConcurrent,
 		maxStartsPerSecond,
 		queueTimeoutMs,
 		maxQueue,
 		upstreamTimeoutMs,
+		onLimitChange: (direction, prev, next) => {
+			process.stderr.write(
+				`boundless-gate AIMD ${direction}: currentLimit ${prev} -> ${next} (min=${minConcurrent}, max=${maxConcurrent})\n`,
+			);
+		},
 	});
 
 	const shutdown = () => {
@@ -466,7 +611,7 @@ function main() {
 
 	server.listen(port, host, () => {
 		process.stderr.write(
-			`boundless-gate listening on http://${host}:${port} -> ${upstreamUrl} (maxConcurrent=${maxConcurrent}, maxStartsPerSecond=${maxStartsPerSecond}, queueTimeoutMs=${queueTimeoutMs}, maxQueue=${maxQueue})\n`,
+			`boundless-gate listening on http://${host}:${port} -> ${upstreamUrl} (minConcurrent=${minConcurrent}, initialConcurrent=${initialConcurrent}, maxConcurrent=${maxConcurrent}, maxStartsPerSecond=${maxStartsPerSecond}, queueTimeoutMs=${queueTimeoutMs}, maxQueue=${maxQueue})\n`,
 		);
 	});
 }

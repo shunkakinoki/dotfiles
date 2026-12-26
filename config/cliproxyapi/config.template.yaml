@@ -1698,7 +1698,7 @@ openai-compatibility:
       - status: 504
         match-regexr: [".*"]
         action: "continue"
-    api-key-entries: __SURPLUS_UNTRUSTED_API_KEY_ENTRIES__
+    api-key-entries: __SURPLUS_UNTRUSTED_MIN97_API_KEY_ENTRIES__
     models:
       - name: "deepseek-v4.1-flash-1017"
         alias: "untrusted/deepseek-v4.1-flash-1017"

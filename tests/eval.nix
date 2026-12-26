@@ -1013,9 +1013,13 @@ let
         assert cfg.systemd.user.services ? boundless-gate;
         assert lib.elem "BOUNDLESS_GATE_PORT=8319"
           cfg.systemd.user.services.boundless-gate.Service.Environment;
-        assert lib.elem "BOUNDLESS_MAX_CONCURRENT=24"
+        assert lib.elem "BOUNDLESS_MIN_CONCURRENT=24"
           cfg.systemd.user.services.boundless-gate.Service.Environment;
-        assert lib.elem "BOUNDLESS_MAX_STARTS_PER_SECOND=5"
+        assert lib.elem "BOUNDLESS_INITIAL_CONCURRENT=24"
+          cfg.systemd.user.services.boundless-gate.Service.Environment;
+        assert lib.elem "BOUNDLESS_MAX_CONCURRENT=64"
+          cfg.systemd.user.services.boundless-gate.Service.Environment;
+        assert lib.elem "BOUNDLESS_MAX_STARTS_PER_SECOND=12"
           cfg.systemd.user.services.boundless-gate.Service.Environment;
         assert lib.elem "BOUNDLESS_QUEUE_TIMEOUT_MS=80000"
           cfg.systemd.user.services.boundless-gate.Service.Environment;
