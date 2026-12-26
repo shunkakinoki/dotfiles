@@ -359,6 +359,7 @@ t3-connect)
 
   base="${T3CODE_HOME:-$HOME/.t3}"
   state="$base/runtime/service-state.json"
+  launcher_changed=false
 
   # A release that requires launcher protocol 3 cannot be activated by a
   # protocol-2 launcher, and the desktop client hands off exactly such updates.
@@ -370,26 +371,27 @@ t3-connect)
   # Later protocols satisfy this too; reinstalling over them replaces a live service.
   if [ ! -f "$state" ] || ! grep -Eq '"protocol": *([3-9]|[1-9][0-9]+)([^0-9]|$)' "$state"; then
     echo "T3 launcher needs a protocol-3 release; bootstrapping with t3@nightly." >&2
-    npx --yes t3@nightly service install ||
-      npx --yes t3@nightly service update ||
+    if npx --yes t3@nightly service install || npx --yes t3@nightly service update; then
+      launcher_changed=true
+    else
       echo "Warning: could not install the T3 background service." >&2
+    fi
   fi
 
   # Without a credential, `connect link` starts a device flow that blocks the
   # switch until it times out, so leave authorization to the operator.
-  if [ ! -f "$base/userdata/secrets/cloud-cli-oauth-token.bin" ]; then
-    systemctl --user daemon-reload || true
-    systemctl --user enable --now t3code.service || true
-    systemctl --user restart t3code.service || true
+  if [ -f "$base/userdata/secrets/cloud-cli-oauth-token.bin" ]; then
+    "$t3_bin" connect link ${link_flags[@]+"${link_flags[@]}"}
+    echo "T3 Connect $t3_mode link requested."
+  else
     echo "T3 Connect not authorized; skipping link. Run t3 connect link --headless ${link_flags[*]} as root in an interactive shell." >&2
-    exit 0
   fi
 
-  "$t3_bin" connect link ${link_flags[@]+"${link_flags[@]}"}
   systemctl --user daemon-reload || true
   systemctl --user enable --now t3code.service || true
-  systemctl --user restart t3code.service || true
-  echo "T3 Connect $t3_mode link requested."
+  if "$launcher_changed"; then
+    systemctl --user restart t3code.service || true
+  fi
   ;;
 *)
   echo "Unknown Kamino activation phase" >&2

@@ -56,6 +56,7 @@ case "$*" in
   *"service install"*)
     if [ "${T3_INSTALL_EXIT:-0}" != 0 ]; then exit "$T3_INSTALL_EXIT"; fi
     ;;
+  *"service update"*) exit "${T3_UPDATE_EXIT:-0}" ;;
 esac
 exit 0
 EOF
@@ -350,6 +351,16 @@ The contents of file "$TEST_ROOT/commands" should include 'systemctl --user rest
 The contents of file "$TEST_ROOT/commands" should not include 't3 connect link'
 End
 
+It 'keeps a current launcher running while waiting for authorization'
+mkdir -p "$T3CODE_HOME/runtime"
+printf '{"protocol":3}\n' >"$T3CODE_HOME/runtime/service-state.json"
+When run run_phase t3-connect "$TEST_ROOT/bin/t3"
+The status should be success
+The stderr should include 'T3 Connect not authorized'
+The contents of file "$TEST_ROOT/commands" should include 'systemctl --user enable --now t3code.service'
+The contents of file "$TEST_ROOT/commands" should not include 'restart t3code.service'
+End
+
 It 'fails the activation when an authorized link fails'
 mkdir -p "$TEST_ROOT/t3/runtime" "$TEST_ROOT/t3/userdata/secrets"
 printf '{\n  "protocol": 3\n}\n' >"$TEST_ROOT/t3/runtime/service-state.json"
@@ -399,6 +410,8 @@ The output should include 'T3 Connect publish-only link requested.'
 The contents of file "$TEST_ROOT/commands" should not include 'service install'
 The contents of file "$TEST_ROOT/commands" should not include 'service update'
 The contents of file "$TEST_ROOT/commands" should include 't3 connect link --publish-only'
+The contents of file "$TEST_ROOT/commands" should include 'systemctl --user enable --now t3code.service'
+The contents of file "$TEST_ROOT/commands" should not include 'restart t3code.service'
 End
 
 It 'leaves a launcher newer than protocol 3 alone'
@@ -411,6 +424,8 @@ The output should include 'T3 Connect publish-only link requested.'
 The contents of file "$TEST_ROOT/commands" should not include 'service install'
 The contents of file "$TEST_ROOT/commands" should not include 'service update'
 The contents of file "$TEST_ROOT/commands" should include 't3 connect link --publish-only'
+The contents of file "$TEST_ROOT/commands" should include 'systemctl --user enable --now t3code.service'
+The contents of file "$TEST_ROOT/commands" should not include 'restart t3code.service'
 End
 
 It 'bootstraps a protocol-3 launcher over a stale protocol-2 state'
@@ -428,8 +443,18 @@ When run env T3_INSTALL_EXIT=1 PATH="$TEST_ROOT/bin:/usr/bin:/bin" COMMAND_LOG="
 The status should be success
 The contents of file "$TEST_ROOT/commands" should include 't3@nightly service install'
 The contents of file "$TEST_ROOT/commands" should include 't3@nightly service update'
+The contents of file "$TEST_ROOT/commands" should include 'systemctl --user restart t3code.service'
 The stderr should include 'bootstrapping with t3@nightly'
 The stderr should include 'T3 Connect not authorized; skipping link.'
+End
+
+It 'does not interrupt a running service when both bootstrap commands fail'
+export T3_INSTALL_EXIT=1 T3_UPDATE_EXIT=1
+When run run_phase t3-connect "$TEST_ROOT/bin/t3"
+The status should be success
+The stderr should include 'could not install the T3 background service'
+The contents of file "$TEST_ROOT/commands" should include 'systemctl --user enable --now t3code.service'
+The contents of file "$TEST_ROOT/commands" should not include 'restart t3code.service'
 End
 
 It 'links without the device flow when a credential already exists'
@@ -440,6 +465,7 @@ The status should be success
 The output should include 'T3 Connect publish-only link requested.'
 The contents of file "$TEST_ROOT/commands" should include 't3 connect link --publish-only'
 The contents of file "$TEST_ROOT/commands" should not include '--headless'
+The contents of file "$TEST_ROOT/commands" should include 'systemctl --user restart t3code.service'
 The stderr should include 'bootstrapping with t3@nightly'
 End
 
