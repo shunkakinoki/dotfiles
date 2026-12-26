@@ -114,13 +114,15 @@ in
       UMask = "0077";
       # Lower both cgroup weights (across sibling slices/cgroups under BFQ) and
       # process scheduling priority (within the unit / non-BFQ schedulers).
+      # Kyber holds large multi-client SQLite histories on a QLC SSD where an
+      # 8G MemoryHigh and IOWeight=10 throttle scans past the submit timeout.
       Nice = 19;
       CPUWeight = 10;
       IOSchedulingClass = "idle";
-      IOWeight = 10;
+      IOWeight = if (inputs.host.isKyber or false) then 50 else 10;
       # Page cache from the scan counts here and is reclaimed at MemoryHigh.
-      MemoryHigh = "8G";
-      MemoryMax = "12G";
+      MemoryHigh = if (inputs.host.isKyber or false) then "16G" else "8G";
+      MemoryMax = if (inputs.host.isKyber or false) then "20G" else "12G";
       # Longer than the sum of the per-step timeouts in the scripts, so it only
       # ends a run that outlived them, and before the next three-hour slot.
       TimeoutStartSec = "2h";
