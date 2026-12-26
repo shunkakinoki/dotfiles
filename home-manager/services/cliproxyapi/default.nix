@@ -15,7 +15,9 @@ let
   objectstorePrefix = if host.isBeskar then "beskar/" else "";
   ingressEnabled = pkgs.stdenv.hostPlatform.isLinux && config.services.cliproxyapi-ingress.enable;
   cliproxyUrl = import ../../../config/shared/cliproxy-base-url.nix;
+  isProxyReplica = pkgs.stdenv.hostPlatform.isLinux && cliproxyUrl.isProxyReplica host;
   failoverProxyEnabled = cliproxyUrl.usesLocalFailoverProxy host;
+  failoverUpstreamList = lib.concatStringsSep " " (cliproxyUrl.failoverUpstreams host);
   failoverCaddyfile = pkgs.writeText "cliproxyapi-failover.Caddyfile" ''
     {
     	admin off
@@ -24,10 +26,10 @@ let
 
     ${cliproxyUrl.localFailoverUrl} {
     	bind 127.0.0.1
-    	reverse_proxy ${cliproxyUrl.beskarTailnetUrl} ${cliproxyUrl.publicBaseUrl} {
+    	reverse_proxy ${failoverUpstreamList} {
     		lb_policy first
-    		lb_retries 1
-    		lb_try_duration 3s
+    		lb_retries 3
+    		lb_try_duration 5s
     		lb_try_interval 250ms
     		fail_duration 15s
     		max_fails 1
@@ -318,7 +320,7 @@ in
     # "executor", then all others; each class is FIFO.
     # Steps down on upstream 429s with exponential probe backoff and additively
     # probes upward under queue pressure while keeping warm KV prefix caches.
-    systemd.user.services.boundless-gate = lib.mkIf objectstoreEnabled {
+    systemd.user.services.boundless-gate = lib.mkIf isProxyReplica {
       Unit = {
         Description = "Boundless adaptive concurrency gate proxy";
         After = [ "network-online.target" ];
@@ -359,11 +361,11 @@ in
           "network.target"
           "docker.service"
         ]
-        ++ lib.optional objectstoreEnabled "boundless-gate.service";
+        ++ lib.optional isProxyReplica "boundless-gate.service";
         Wants = [
           "docker.service"
         ]
-        ++ lib.optional objectstoreEnabled "boundless-gate.service";
+        ++ lib.optional isProxyReplica "boundless-gate.service";
         # Config and auth changes hot-reload in the running server. Changes to
         # the start script or image apply on the next explicit restart.
         X-SwitchMethod = "reload";

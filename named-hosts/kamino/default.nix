@@ -179,6 +179,7 @@ inputs.home-manager.lib.homeManagerConfiguration {
         modules.tailscale = {
           enable = true;
           installSystemService = true;
+          manageServeRoutes = name == "kamino1";
           # Enrollment is explicit; an unattended install must not wait for login.
           extraUpArgs = [ ];
         };
