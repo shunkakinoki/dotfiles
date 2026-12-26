@@ -546,11 +546,6 @@ openai-compatibility:
           - "unknown model"
           - "Invalid model"
         action: "continue-and-cooldown"
-      # The gate's own answer when a request found no slot in time. It must stay
-      # above the rule for Boundless's own 402, which pauses the provider.
-      - status: 402
-        match: ["queue_timeout"]
-        action: "continue"
       - status: 402
         match-regexr: [".*"]
         action: "continue-and-cooldown"

@@ -3024,9 +3024,6 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     abort "expected request-retry: 3" unless provider["request-retry"] == 3
     errors_by_status = provider.fetch("request-scoped-errors").each_with_object({}) { |e, h| h[e.fetch("status")] = e.fetch("action") }
     abort "expected 429 action continue" unless errors_by_status[429] == "continue"
-    gate_timeout = {"status" => 402, "match" => ["queue_timeout"], "action" => "continue"}
-    first_402 = provider.fetch("request-scoped-errors").find { |e| e.fetch("status") == 402 }
-    abort "expected the gate timeout to skip Boundless without a cooldown" unless first_402 == gate_timeout
     [400, 402, 404, 410].each do |code|
       abort "expected #{code} action continue-and-cooldown" unless errors_by_status[code] == "continue-and-cooldown"
     end

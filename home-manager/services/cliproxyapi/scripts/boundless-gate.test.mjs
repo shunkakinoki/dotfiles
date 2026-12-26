@@ -161,7 +161,7 @@ test("HTTP proxy caps upstream concurrency at 24, preserves headers/SSE streamin
 	}
 });
 
-test("HTTP proxy answers a queue timeout with 402 and a queue overflow with 429", async () => {
+test("HTTP proxy returns 429 with Retry-After: 15 for unmarked requests on queue timeout and queue overflow", async () => {
 	const openResponses = [];
 	const upstream = http.createServer((_req, res) => {
 		res.writeHead(200, { "content-type": "text/event-stream" });
@@ -210,7 +210,8 @@ test("HTTP proxy answers a queue timeout with 402 and a queue overflow with 429"
 		assert.equal(overflowBody.error.code, "queue_full");
 
 		const timedOutRes = await queuedPromise;
-		assert.equal(timedOutRes.status, 402);
+		assert.equal(timedOutRes.status, 429);
+		assert.equal(timedOutRes.headers.get("retry-after"), "15");
 		const timedOutBody = await timedOutRes.json();
 		assert.equal(timedOutBody.error.code, "queue_timeout");
 		assert.match(timedOutBody.error.message, /timed out/i);
@@ -396,6 +397,69 @@ test("a request is refused once, after 80 s", async (t) => {
 	release();
 });
 
+test("queue timeout with no other provider left: the repeats are refused at once and end in a 429", async () => {
+	const seen = [];
+	const held = [];
+	const upstream = http.createServer((req, res) => {
+		let body = "";
+		req.on("data", (chunk) => {
+			body += chunk;
+		});
+		req.on("end", () => {
+			seen.push(body);
+			held.push(() => res.end("{}"));
+		});
+	});
+	const upstreamUrl = await listen(upstream);
+	const { server, gate } = createBoundlessGateServer({
+		upstreamUrl,
+		maxConcurrent: 1,
+		queueTimeoutMs: 500,
+	});
+	const gateUrl = await listen(server);
+	const until = async (ready) => {
+		for (let i = 0; i < 200 && !ready(); i += 1) {
+			await new Promise((resolve) => setTimeout(resolve, 5));
+		}
+		assert.ok(ready());
+	};
+	const send = (body) => fetch(`${gateUrl}/v1/chat/completions`, { method: "POST", body });
+
+	try {
+		const holder = send("holder");
+		await until(() => held.length === 1);
+
+		// CLIProxyAPI with request-retry: 3 and no other provider for the model.
+		for (let attempt = 0; attempt < 4; attempt += 1) {
+			const res = await send("turn");
+			assert.equal(res.status, 429);
+			assert.equal((await res.json()).error.code, "queue_timeout");
+			assert.equal(gate.stats().totalQueued, 1);
+		}
+
+		const other = send("other turn");
+		await until(() => gate.stats().queued === 1);
+		const clientRetry = send("turn");
+		await until(() => gate.stats().queued === 2);
+		held[0]();
+		await until(() => held.length === 2);
+		held[1]();
+		await until(() => held.length === 3);
+		held[2]();
+		const answers = await Promise.all([holder, other, clientRetry]);
+		assert.deepEqual(
+			answers.map((res) => res.status),
+			[200, 200, 200],
+		);
+		assert.deepEqual(seen, ["holder", "other turn", "turn"]);
+	} finally {
+		server.closeAllConnections();
+		upstream.closeAllConnections();
+		await close(server);
+		await close(upstream);
+	}
+});
+
 test("a client that hangs up while queued leaves at once and never reaches the upstream", async () => {
 	const seen = [];
 	const held = [];
@@ -413,14 +477,15 @@ test("a client that hangs up while queued leaves at once and never reaches the u
 		}
 		assert.ok(ready());
 	};
-	const send = (path, signal) =>
-		fetch(`${gateUrl}${path}`, { method: "POST", body: "{}", signal }).then((r) => r.text());
+	const send = (path, signal, body = "{}") =>
+		fetch(`${gateUrl}${path}`, { method: "POST", body, signal }).then((r) => r.text());
 
 	try {
 		const holder = send("/holder");
 		await until(() => held.length === 1);
 		const hangUp = new AbortController();
-		const gone = send("/gone", hangUp.signal).catch((err) => err.name);
+		const largeBody = "a".repeat(1_000_000);
+		const gone = send("/gone", hangUp.signal, largeBody).catch((err) => err.name);
 		await until(() => gate.stats().queued === 1);
 		const next = send("/next");
 		await until(() => gate.stats().queued === 2);
