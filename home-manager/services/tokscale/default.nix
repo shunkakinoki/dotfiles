@@ -92,6 +92,7 @@ in
     };
     Service = {
       Type = "oneshot";
+      Slice = "background.slice";
       Environment = [
         "HOME=${config.home.homeDirectory}"
         "PATH=${binPath}:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -111,11 +112,11 @@ in
       ExecStart = "${pkgs.bash}/bin/bash ${./submit.sh} ${./sync-cursor.py}";
       NoNewPrivileges = true;
       UMask = "0077";
-      # Agent work runs in sibling cgroups of app.slice, and Nice only ranks
-      # processes inside this unit. A weight still lets a scan use idle cores.
+      # Lower both cgroup weights (across sibling slices/cgroups under BFQ) and
+      # process scheduling priority (within the unit / non-BFQ schedulers).
+      Nice = 19;
       CPUWeight = 10;
-      # Not IOSchedulingClass=idle: BFQ schedules every cgroup as best-effort,
-      # so an I/O class only ranks processes inside this unit.
+      IOSchedulingClass = "idle";
       IOWeight = 10;
       # Page cache from the scan counts here and is reclaimed at MemoryHigh.
       MemoryHigh = "8G";

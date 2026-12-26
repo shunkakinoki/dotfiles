@@ -1128,6 +1128,36 @@ The contents of file "$PERL_LOG" should not include "$TARGET"
 The contents of file "$BROKEN_MARKER" should not include 'Zq7abcdefgh'
 End
 
+It 'bounds rule-change backfills to TRACES_SCRUB_BACKFILL_WINDOW_DAYS'
+STAMP="$TEMP_HOME/state/trace-secret-scrub/last-sweep.stamp"
+mkdir -p "$(dirname "$STAMP")"
+: >"$STAMP"
+ANCIENT="$TEMP_HOME/.pi/agent/sessions/proj/ancient.jsonl"
+RECENT_OLD="$TEMP_HOME/.pi/agent/sessions/proj/recent-old.jsonl"
+printf '{"refresh_token":"%s"}\n' 'ancientsecretvalue123456' >"$ANCIENT"
+printf '{"refresh_token":"%s"}\n' 'withinwindowsecret123456' >"$RECENT_OLD"
+perl -e 'my $now = time(); utime($now - 10 * 86400, $now - 10 * 86400, $ARGV[0]) or exit 1; utime($now - 2 * 86400, $now - 2 * 86400, $ARGV[1]) or exit 1; utime($now - 3600, $now - 3600, $ARGV[2]) or exit 1' "$ANCIENT" "$RECENT_OLD" "$STAMP"
+When run env HOME="$TEMP_HOME" TRACES_SCRUB_RESCAN_ON_RULES_CHANGE=1 TRACES_SCRUB_BACKFILL_WINDOW_DAYS=3 bash "$SCRUB_SCRIPT" --since-stamp "$STAMP"
+The status should be success
+The output should include 'backfilling history after recent files'
+The contents of file "$RECENT_OLD" should include '{"refresh_token":"[REDACTED:json-secret]"}'
+The contents of file "$ANCIENT" should include 'ancientsecretvalue123456'
+End
+
+It 'skips overlapping --since-stamp sweeps when flock is already held'
+STAMP="$TEMP_HOME/state/trace-secret-scrub/last-sweep.stamp"
+MOCK_BIN="$TEMP_HOME/mock-flock"
+mkdir -p "$MOCK_BIN"
+cat >"$MOCK_BIN/flock" <<'EOF'
+#!/usr/bin/env bash
+exit 1
+EOF
+chmod +x "$MOCK_BIN/flock"
+When run env HOME="$TEMP_HOME" PATH="$MOCK_BIN:$PATH" bash "$SCRUB_SCRIPT" --since-stamp "$STAMP"
+The status should be success
+The output should include 'another sweep is already running, skipping'
+End
+
 It 'refuses to run when a redaction rule cannot be turned into a file filter'
 BROKEN="$TEMP_HOME/broken-scrub.sh"
 sed "s/^SCRUB_PROGRAM='\$/&\\
@@ -1147,14 +1177,19 @@ The status should be success
 The output should include 'Slice = "background.slice";'
 End
 
-It 'bounds Linux trace-secret-scrub memory and runtime'
+It 'bounds Linux trace-secret-scrub I/O, CPU, memory, and runtime'
 When run bash -c "sed -n '/systemd\.user\.services\.trace-secret-scrub =/,/^  };/p' '$MODULE' | sed -n '/^    Service = {/,/^    };/p'"
 The status should be success
+The output should include 'Nice = 19;'
+The output should include 'IOSchedulingClass = "idle";'
+The output should include 'IOWeight = 10;'
+The output should include 'CPUQuota = "35%";'
 The output should include 'MemoryHigh = "1G";'
 The output should include 'MemoryMax = "2G";'
 The output should include 'TimeoutStartSec = "2h";'
-The output should include '"TRACES_SCRUB_TIME_BUDGET_SECONDS=2700"'
+The output should include '"TRACES_SCRUB_TIME_BUDGET_SECONDS=600"'
 The output should include '"TRACES_SCRUB_BUSY_MAX_SECONDS=900"'
+The output should include '"TRACES_SCRUB_BACKFILL_WINDOW_DAYS=3"'
 End
 
 It 'uses OnUnitInactiveSec without Persistent on the Linux timer to prevent failure restart storms'
