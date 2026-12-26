@@ -53,6 +53,7 @@ set_file_mtime_offset() {
 CURRENT_TMP=""
 STAMP_TMP=""
 SWEEP_LIST=""
+LOCK_FILE=""
 cleanup_tmp() {
   if [ -n "$CURRENT_TMP" ] && [ -e "$CURRENT_TMP" ]; then
     rm -f "$CURRENT_TMP" 2>/dev/null || true
@@ -78,6 +79,12 @@ cleanup_on_exit() {
     rm -f "$SWEEP_PASS" 2>/dev/null || true
   fi
   SWEEP_PASS=""
+  if [ -n "$LOCK_FILE" ]; then
+    flock -u 9 2>/dev/null || true
+    exec 9>&- || true
+    rm -f "$LOCK_FILE" 2>/dev/null || true
+    LOCK_FILE=""
+  fi
 }
 trap cleanup_on_exit EXIT
 # A signal trap that returns lets the sweep carry on until systemd kills it.
@@ -1114,8 +1121,8 @@ if [ -n "$STAMP_FILE" ]; then
   mkdir -p "$stamp_dir"
   # Never overlap concurrent stamp sweeps on the same state file.
   if command -v flock >/dev/null 2>&1; then
-    lock_file="${stamp_dir}/.${stamp_base}.lock"
-    exec 9>"$lock_file"
+    LOCK_FILE="${stamp_dir}/.${stamp_base}.lock"
+    exec 9>"$LOCK_FILE"
     if ! flock -n 9; then
       printf 'scrub-trace-secrets: another sweep is already running, skipping\n'
       exit 0
