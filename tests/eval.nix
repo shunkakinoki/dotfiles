@@ -1015,7 +1015,7 @@ let
           cfg.systemd.user.services.boundless-gate.Service.Environment;
         assert lib.elem "BOUNDLESS_MIN_CONCURRENT=24"
           cfg.systemd.user.services.boundless-gate.Service.Environment;
-        assert lib.elem "BOUNDLESS_INITIAL_CONCURRENT=48"
+        assert lib.elem "BOUNDLESS_INITIAL_CONCURRENT=24"
           cfg.systemd.user.services.boundless-gate.Service.Environment;
         assert lib.elem "BOUNDLESS_MAX_CONCURRENT=64"
           cfg.systemd.user.services.boundless-gate.Service.Environment;

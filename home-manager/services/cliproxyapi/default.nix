@@ -294,11 +294,11 @@ in
           };
         };
 
-    # Adaptive concurrency gate (AIMD: min 24, initial 48, max 64) for Boundless
+    # Adaptive concurrency gate (AIMD: min 24, initial 24, max 64) for Boundless
     # upstream requests. Requests marked "interactive" start first, then
     # "executor", then all others; each class is FIFO.
-    # Steps down on upstream 429s and additively probes upward under queue
-    # pressure while keeping warm KV prefix caches.
+    # Steps down on upstream 429s with exponential probe backoff and additively
+    # probes upward under queue pressure while keeping warm KV prefix caches.
     systemd.user.services.boundless-gate = lib.mkIf objectstoreEnabled {
       Unit = {
         Description = "Boundless adaptive concurrency gate proxy";
@@ -312,7 +312,7 @@ in
           "BOUNDLESS_GATE_HOST=127.0.0.1"
           "BOUNDLESS_GATE_PORT=8319"
           "BOUNDLESS_MIN_CONCURRENT=24"
-          "BOUNDLESS_INITIAL_CONCURRENT=48"
+          "BOUNDLESS_INITIAL_CONCURRENT=24"
           "BOUNDLESS_MAX_CONCURRENT=64"
           "BOUNDLESS_MAX_STARTS_PER_SECOND=12"
           "BOUNDLESS_QUEUE_TIMEOUT_MS=30000"

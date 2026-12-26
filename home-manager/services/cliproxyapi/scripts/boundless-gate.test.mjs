@@ -17,11 +17,12 @@ function close(server) {
 	return new Promise((resolve) => server.close(() => resolve()));
 }
 
-test("ConcurrencyGate defaults to AIMD bounds (24/48/64) and enforces fixed cap with strict FIFO wakeup", async () => {
+test("ConcurrencyGate defaults to AIMD bounds (24/24/64) and enforces fixed cap with strict FIFO wakeup", async () => {
 	const defaults = new ConcurrencyGate();
 	assert.equal(defaults.minConcurrent, 24);
-	assert.equal(defaults.currentLimit, 48);
+	assert.equal(defaults.currentLimit, 24);
 	assert.equal(defaults.maxConcurrent, 64);
+	assert.equal(defaults.stats().probeThreshold, 20);
 	assert.equal(defaults.queueTimeoutMs, 30000);
 	assert.equal(defaults.maxQueue, 300);
 
@@ -641,4 +642,45 @@ test("HTTP proxy feeds upstream 429 and 200 responses into AIMD concurrency limi
 		await close(server);
 		await close(upstream);
 	}
+});
+
+test("AIMD backs off probe threshold exponentially on consecutive failed probes and resets when a probe holds clean", () => {
+	const gate = new ConcurrencyGate({
+		minConcurrent: 24,
+		initialConcurrent: 24,
+		maxConcurrent: 64,
+		aimdIncreaseAfter: 20,
+		aimdMaxIncreaseAfter: 640,
+		aimdIncreaseStep: 2,
+		aimdCooldownMs: 0,
+	});
+
+	// Consecutive failed probes at 24 -> 26 double threshold: 20 -> 40 -> 80 -> 160 -> 320 -> 640 (capped).
+	for (const expectedThreshold of [20, 40, 80, 160, 320, 640]) {
+		assert.equal(gate.stats().probeThreshold, expectedThreshold);
+		for (let i = 0; i < expectedThreshold - 1; i += 1) {
+			gate.recordOk({ hadPressure: true });
+		}
+		assert.equal(gate.currentLimit, 24);
+		gate.recordOk({ hadPressure: true });
+		assert.equal(gate.currentLimit, 26);
+
+		// Burst of 3 upstream 429s from the failed probe only doubles threshold once.
+		gate.recordUpstream429();
+		gate.recordUpstream429();
+		gate.recordUpstream429();
+		assert.equal(gate.currentLimit, 24);
+	}
+	assert.equal(gate.stats().probeThreshold, 640);
+
+	// Now a probe at 640 holds clean for another 640 okays -> threshold resets to 20 and advances 26 -> 28.
+	for (let i = 0; i < 640; i += 1) {
+		gate.recordOk({ hadPressure: true });
+	}
+	assert.equal(gate.currentLimit, 26);
+	for (let i = 0; i < 640; i += 1) {
+		gate.recordOk({ hadPressure: true });
+	}
+	assert.equal(gate.currentLimit, 28);
+	assert.equal(gate.stats().probeThreshold, 20);
 });
