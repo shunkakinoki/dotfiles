@@ -26,9 +26,9 @@ When run bash -c "cat '$SCRIPT'"
 The output should include '/dev/null'
 End
 
-It 'allows slow I/O scans to run for up to 45 minutes'
-When run bash -c "grep -F 'timeout 2700 bun' '$SCRIPT'"
-The output should include 'timeout 2700 bun'
+It 'allows slow I/O scans to run for up to 90 minutes'
+When run bash -c "grep -F 'timeout 5400 bun' '$SCRIPT'"
+The output should include 'timeout 5400 bun'
 End
 
 It 'uses the bun global tokscale entrypoint'
@@ -387,6 +387,37 @@ linux_service_limits() {
 It 'limits the reads, memory and run time of the Linux service'
 When call linux_service_limits
 The output should equal '{"IOSchedulingClass":"idle","IOWeight":10,"MemoryHigh":"8G","MemoryMax":"12G","Nice":19,"Slice":"background.slice","TimeoutStartSec":"2h","fourThreads":true}'
+End
+
+kyber_service_limits() {
+  nix eval --impure --json --expr "
+    let
+      service = (import \"$CONFIG\" {
+        config.home.homeDirectory = \"/home/test\";
+        inputs.host = { isBeskar = false; isKyber = true; };
+        lib = {
+          mkIf = _: value: value;
+          makeBinPath = _: \"\";
+          mapAttrsToList = _: _: [ ];
+          filterAttrs = _: attrs: attrs;
+          concatStringsSep = _: _: \"\";
+          importJSON = _: { providerInstances = { }; };
+          optionals = _: _: [ ];
+        };
+        pkgs = {
+          stdenv.hostPlatform = { isLinux = true; isDarwin = false; };
+          bun = null; bash = \"\"; coreutils = null; doppler = null; gnugrep = null;
+          gnused = null; jq = null; python3 = null; rclone = null;
+        };
+      }).systemd.user.services.tokscale.Service;
+    in {
+      inherit (service) IOWeight MemoryHigh MemoryMax TimeoutStartSec;
+    }"
+}
+
+It 'grants Kyber higher memory and IOWeight headroom for large multi-client scans'
+When call kyber_service_limits
+The output should equal '{"IOWeight":50,"MemoryHigh":"16G","MemoryMax":"20G","TimeoutStartSec":"2h"}'
 End
 
 It 'gives the Linux service its managed runtime environment'

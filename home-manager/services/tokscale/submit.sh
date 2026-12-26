@@ -51,10 +51,10 @@ fi
 #
 # Wrap with `timeout`: busy hosts scan multi-gigabyte live SQLite stores
 # (OpenCode, Devin CLI) and Tokscale's source-message cache under sustained
-# disk I/O contention. Keep a finite 45-minute ceiling so a genuinely wedged
-# scan cannot overlap the next three-hour timer slot, while giving slow I/O
-# hosts headroom past the previous 15-minute budget.
-timeout 2700 bun "$TOKSCALE_BIN" --no-spinner submit </dev/null
+# disk I/O contention. Keep a finite 90-minute ceiling so a genuinely wedged
+# scan cannot overlap the next three-hour timer slot or exceed TimeoutStartSec=2h,
+# while giving slow I/O hosts headroom past the previous 45-minute budget.
+timeout 5400 bun "$TOKSCALE_BIN" --no-spinner submit </dev/null
 if [ "$cursor_status" -ne 0 ]; then
   exit "$cursor_status"
 fi
