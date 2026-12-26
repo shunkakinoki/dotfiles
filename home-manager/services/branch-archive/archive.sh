@@ -111,10 +111,16 @@ held_lock=""
 trap '[ -z "$held_lock" ] || rm -f "$held_lock"' EXIT
 trap 'exit 1' INT TERM
 
+auto_discovery=0
 if [ "$#" -eq 0 ]; then
+  auto_discovery=1
   set -- "$HOME"/ghq/*/*/* "$HOME/dotfiles"
 fi
 for repo in "$@"; do
+  # Leave recovery copies alone unless an operator names one explicitly.
+  if [ "$auto_discovery" -eq 1 ] && [[ "${repo##*/}" =~ \.corrupt-[0-9]{8}-[0-9]{6}$ ]]; then
+    continue
+  fi
   # Linked worktrees share their main checkout's refs.
   [ -d "$repo/.git" ] || continue
   # Git always writes HEAD, so without one this is debris such as a stray lock,
