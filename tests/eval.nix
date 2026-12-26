@@ -1233,6 +1233,7 @@ let
           cfg.systemd.user.paths.cliproxyapi-env-reload.Path.PathChanged == [
             "%h/.cli-proxy-api/config.template.yaml"
             "%h/dotfiles/.env"
+            "%h/.config/cliproxyapi/proxy-secrets.env"
             "%h/.config/cliproxyapi/removed-models"
           ];
         assert
@@ -1256,6 +1257,19 @@ let
         assert cfg.systemd.user.services.cliproxyapi.Service.UMask == "0077";
         assert cfg.systemd.user.services.cliproxyapi-env-reload.Service.UMask == "0077";
         assert cfg.systemd.user.services.cliproxyapi-env-reload.Service.NoNewPrivileges;
+        assert cfg.systemd.user.services.cliproxyapi-proxy-secrets-sync.Service.Nice == 19;
+        assert
+          cfg.systemd.user.services.cliproxyapi-proxy-secrets-sync.Service.IOSchedulingClass == "best-effort";
+        assert cfg.systemd.user.services.cliproxyapi-proxy-secrets-sync.Service.CPUQuota == "25%";
+        assert cfg.systemd.user.services.cliproxyapi-proxy-secrets-sync.Service.TimeoutStartSec == "90s";
+        assert cfg.systemd.user.services.cliproxyapi-proxy-secrets-sync.Service.UMask == "0077";
+        assert cfg.systemd.user.services.cliproxyapi-proxy-secrets-sync.Service.NoNewPrivileges;
+        assert cfg.systemd.user.timers.cliproxyapi-proxy-secrets-sync.Timer.OnBootSec == "2m";
+        assert cfg.systemd.user.timers.cliproxyapi-proxy-secrets-sync.Timer.OnUnitActiveSec == "15m";
+        assert cfg.systemd.user.timers.cliproxyapi-proxy-secrets-sync.Timer.RandomizedDelaySec == "60s";
+        assert cfg.systemd.user.timers.cliproxyapi-proxy-secrets-sync.Timer.Persistent;
+        assert
+          cfg.systemd.user.timers.cliproxyapi-proxy-secrets-sync.Install.WantedBy == [ "timers.target" ];
         assert
           cfg.systemd.user.services.dotfiles-doppler-sync.Unit.ConditionPathExists
           == "%h/.config/doppler/dotfiles-prd.token";

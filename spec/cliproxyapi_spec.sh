@@ -3851,6 +3851,40 @@ The output should include '      - name: "openrouter/free"'
 The output should include '    - "gpt-6-luna-*"'
 The status should be success
 End
+
+It 'sources proxy-secrets.env after ~/dotfiles/.env during render so rotated proxy keys take precedence'
+When run bash -c '
+  home="$1"
+  script="$2"
+  mkdir -p "$home/.cli-proxy-api" "$home/dotfiles" "$home/.config/cliproxyapi"
+  cat >"$home/.cli-proxy-api/config.template.yaml" <<'"'"'EOF'"'"'
+host: "127.0.0.1"
+port: 8317
+openai-compatibility:
+  - name: "surplus"
+    base-url: "https://example.invalid/v1"
+    api-key-entries: __SURPLUS_API_KEY_ENTRIES__
+  - name: "boundless"
+    base-url: "https://example.invalid/v1"
+    api-key-entries: __BOUNDLESS_API_KEY_ENTRIES__
+EOF
+  printf "SURPLUS_API_KEY=stale-surplus-key\nBOUNDLESS_API_KEY=stale-boundless-key\n" >"$home/dotfiles/.env"
+  printf "SURPLUS_API_KEY=fresh-surplus-key\nBOUNDLESS_API_KEY=fresh-boundless-key\n" >"$home/.config/cliproxyapi/proxy-secrets.env"
+  sed -e "s|@objectstore_enabled@|false|" -e "s|@objectstore_prefix@||" -e "s|@aws@|false|g" \
+    "$PWD/home-manager/services/cliproxyapi/scripts/common.sh" >"$home/common.sh"
+  sed -e "s|@common@|$home/common.sh|" -e "s|@sed@|sed|g" -e "s|@jq@|jq|g" -e "s|@awk@|awk|g" \
+    -e "s|@flock@|flock|g" -e "s|@aws@|false|g" "$script" >"$home/start.sh"
+  cd "$home"
+  unset SURPLUS_API_KEY SURPLUS_API_KEYS BOUNDLESS_API_KEY BOUNDLESS_API_KEYS
+  HOME="$home" bash "$home/start.sh" render
+  cat "$home/.cli-proxy-api/config.yaml"
+' _ "$TEMP_REMOVE/home" "$SCRIPT"
+The output should include 'api-key: "fresh-surplus-key"'
+The output should include 'api-key: "fresh-boundless-key"'
+The output should not include 'stale-surplus-key'
+The output should not include 'stale-boundless-key'
+The status should be success
+End
 End
 
 Describe 'DeepSeek Flash aliases'

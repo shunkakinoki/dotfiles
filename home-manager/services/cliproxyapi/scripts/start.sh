@@ -13,11 +13,19 @@ AUTH_DIR="${CONFIG_DIR}/objectstore/auths"
 USAGE_EXPORT_FILE="${CONFIG_DIR}/usage-export.json"
 MANAGEMENT_URL="${CLIPROXY_MANAGEMENT_URL:-http://127.0.0.1:8317/v0/management}"
 KAMINO_MAPPING_FILE="${HOME}/.config/cliproxyapi/kamino-tunnels.json"
+PROXY_SECRETS_FILE="${HOME}/.config/cliproxyapi/proxy-secrets.env"
 REMOVED_MODELS_FILE="${HOME}/.config/cliproxyapi/removed-models"
 CLAUDE_MODELS_FILE="${HOME}/.config/cliproxyapi/claude-models.json"
 MODEL_CATALOG_URLS="${CLIPROXY_MODEL_CATALOG_URLS:-https://raw.githubusercontent.com/router-for-me/models/refs/heads/main/models.json https://models.router-for.me/models.json}"
 
 cliproxy_init_objectstore_env
+# Overlay freshly synced proxy keys after ~/dotfiles/.env so rotated keys win.
+if [ -f "$PROXY_SECRETS_FILE" ]; then
+  set -a
+  # shellcheck source=/dev/null
+  . "$PROXY_SECRETS_FILE"
+  set +a
+fi
 OBJECTSTORE_LOCAL_PATH="$CONFIG_DIR"
 MANAGEMENT_PASSWORD="${CLIPROXY_MANAGEMENT_PASSWORD:-}"
 MANAGEMENT_KEY="${CLIPROXY_MANAGEMENT_PASSWORD:-${CLIPROXY_MANAGEMENT_KEY:-}}"
