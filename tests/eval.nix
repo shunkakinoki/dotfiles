@@ -856,7 +856,9 @@ let
         assert !(cfg.systemd.user.sessionVariables ? TMUX_TMPDIR);
         assert cfg.home.sessionVariables ? FZF_CTRL_R_COMMAND;
         assert !(cfg.systemd.user.sessionVariables ? FZF_CTRL_R_COMMAND);
-        assert lib.hasInfix ".bun/bin/t3" cfg.home.activation.provisionKaminoT3Connect.data;
+        assert lib.hasInfix (builtins.unsafeDiscardStringContext "t3-connect ${
+          cfg.xdg.configFile."t3/bin/t3".source
+        } ") cfg.home.activation.provisionKaminoT3Connect.data;
         assert lib.hasInfix (builtins.unsafeDiscardStringContext "${pkgs.nodejs}/bin")
           cfg.home.activation.provisionKaminoT3Connect.data;
         assert lib.hasInfix (builtins.unsafeDiscardStringContext "${pkgs.cloudflared}/bin")

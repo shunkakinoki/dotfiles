@@ -229,11 +229,8 @@ inputs.home-manager.lib.homeManagerConfiguration {
               $DRY_RUN_CMD ${pkgs.bash}/bin/bash ${./activate.sh} tailscale ${lib.escapeShellArg name} ${pkgs.tailscale}/bin/tailscale ${lib.escapeShellArgs tailscaleUpArgs}
             '';
 
-        # T3 Connect is provisioned per worker after the npm globals install
-        # puts `t3` on PATH. Activation links only hosts that already hold a
-        # credential; the first authorization is a manual operator step. The
-        # `t3` shim runs under `#!/usr/bin/env node` and its native binary
-        # links libatomic, neither of which the unattended updater provides.
+        # The global CLI can lag the serving runtime's database schema.
+        # Use the wrapper from this generation even before its links exist.
         # `connect link` also needs the cloudflared relay client on PATH, or it
         # prompts to download one and exits without a TTY.
         home.activation.provisionKaminoT3Connect =
@@ -241,7 +238,9 @@ inputs.home-manager.lib.homeManagerConfiguration {
             ''
               export PATH=${config.home.homeDirectory}/.bun/bin:${pkgs.nodejs}/bin:${pkgs.cloudflared}/bin:$PATH
               export XDG_RUNTIME_DIR=/run/user/0
-              $DRY_RUN_CMD ${pkgs.bash}/bin/bash ${./activate.sh} t3-connect ${config.home.homeDirectory}/.bun/bin/t3 ${t3ConnectMode} ${pkgs.stdenv.cc.cc.lib}/lib
+              $DRY_RUN_CMD ${pkgs.bash}/bin/bash ${./activate.sh} t3-connect ${
+                config.xdg.configFile."t3/bin/t3".source
+              } ${t3ConnectMode} ${pkgs.stdenv.cc.cc.lib}/lib
             '';
 
         # Home Manager links the unit into default.target.wants but does not

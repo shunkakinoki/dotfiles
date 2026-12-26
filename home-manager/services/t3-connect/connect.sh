@@ -147,7 +147,7 @@ register_project() {
   case "$output" in
   *ProjectAlreadyExistsError*) return 0 ;;
   esac
-  return 1
+  [[ $output =~ ^[[:space:]]*ERROR[[:space:]]+"An active project already exists for \"$1\"."$ ]]
 }
 for project in "${projects[@]}"; do
   [ -e "$project/.git" ] || continue
