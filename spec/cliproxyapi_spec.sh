@@ -2068,7 +2068,6 @@ supply_cooldown_503_matches = {
   "surplus-bulk-min97" => bulk_dry_503_matches,
   "surplus-bulk-fallback" => bulk_dry_503_matches,
   "surplus-bulk-untrusted" => bulk_dry_503_matches,
-  "surplus-bulk-untrusted-min98" => bulk_dry_503_matches,
   "surplus-bulk-untrusted-min97" => bulk_dry_503_matches,
   "surplus-deepseek-bulk-fallback" => bulk_dry_503_matches,
 }
