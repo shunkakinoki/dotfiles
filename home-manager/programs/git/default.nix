@@ -46,11 +46,12 @@ in
           ignorecase = false;
           notesRef = "refs/notes/ai";
           untrackedCache = true;
-          # Linux git fsmonitor--daemon allocates one inotify watch per directory
-          # per worktree (~60k watches each), saturating max_user_watches on
-          # multi-worktree hosts and failing systemd .path units with ENOSPC.
-          # Keep enabled on macOS where FSEvents uses a single stream.
-          fsmonitor = pkgs.stdenv.hostPlatform.isDarwin;
+          # Disable global git fsmonitor--daemon on both Linux and macOS:
+          # Linux exhausts inotify watches across worktrees, and macOS spawns
+          # a persistent 8-thread daemon per ephemeral worktree that outlives
+          # the checkout and fans out FSEvents across hundreds of daemons.
+          # Enable per-repo locally on a single primary checkout if needed.
+          fsmonitor = false;
         }
         // lib.optionalAttrs (inputs.host.isMatic or false) {
           # Git does not flush loose objects or refs by default, and matic loses
