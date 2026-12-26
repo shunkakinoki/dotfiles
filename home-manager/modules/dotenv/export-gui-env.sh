@@ -27,7 +27,8 @@ unset_gui_key() {
 # earlier export: GUI apps and the shells they spawn must resolve Doppler
 # through the personal login and never receive Surplus primary credentials.
 for key in DOPPLER_TOKEN DOPPLER_PROJECT DOPPLER_CONFIG DOPPLER_ENVIRONMENT \
-  SURPLUS_BULK_PRIMARY_API_KEY SURPLUS_BULK_PRIMARY_API_KEYS; do
+  SURPLUS_BULK_PRIMARY_API_KEY SURPLUS_BULK_PRIMARY_API_KEYS \
+  SURPLUS_UNTRUSTED_MIN97_API_KEY SURPLUS_UNTRUSTED_MIN97_API_KEYS; do
   unset_gui_key "$key"
 done
 
@@ -52,7 +53,7 @@ while IFS= read -r line; do
     key="${trimmed%%=>*}"
     key="${key%"${key##*[![:space:]]}"}"
     case "$key" in
-    SURPLUS_BULK_PRIMARY_API_KEY_*)
+    SURPLUS_BULK_PRIMARY_API_KEY_* | SURPLUS_UNTRUSTED_MIN97_API_KEY_*)
       unset_gui_key "$key"
       ;;
     esac
@@ -60,14 +61,17 @@ while IFS= read -r line; do
   esac
 done < <("$LAUNCHCTL" print "gui/${UID}" 2>/dev/null || true)
 
-# Also clear any suffixed primary keys inherited from the launchd/caller env.
+# Also clear any suffixed daemon-only keys inherited from the launchd/caller env.
 while IFS= read -r key; do
   case "$key" in
-  SURPLUS_BULK_PRIMARY_API_KEY_*)
+  SURPLUS_BULK_PRIMARY_API_KEY_* | SURPLUS_UNTRUSTED_MIN97_API_KEY_*)
     unset_gui_key "$key"
     ;;
   esac
-done < <(compgen -v SURPLUS_BULK_PRIMARY_API_KEY_ || true)
+done < <({
+  compgen -v SURPLUS_BULK_PRIMARY_API_KEY_ || true
+  compgen -v SURPLUS_UNTRUSTED_MIN97_API_KEY_ || true
+})
 
 env_file=""
 for candidate in "${DOTFILES_ENV_FILE:-}" "$HOME/dotfiles/.env" "$HOME/.env"; do
@@ -93,7 +97,7 @@ if [ -n "$env_file" ]; then
     key="${line%%=*}"
     key="${key%"${key##*[![:space:]]}"}"
     case "$key" in
-    SURPLUS_BULK_PRIMARY_API_KEY_*)
+    SURPLUS_BULK_PRIMARY_API_KEY_* | SURPLUS_UNTRUSTED_MIN97_API_KEY_*)
       unset_gui_key "$key"
       ;;
     esac
