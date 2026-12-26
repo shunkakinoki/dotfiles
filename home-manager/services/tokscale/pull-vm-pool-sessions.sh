@@ -39,6 +39,10 @@ max_manifest_bytes=$((2 * 1024 * 1024))
 max_file_bytes=$((256 * 1024 * 1024))
 max_total_bytes=$((2 * 1024 * 1024 * 1024))
 max_files=5000
+max_workers="${VM_POOL_SESSIONS_WORKERS:-4}"
+case "$max_workers" in
+  '' | *[!0-9]* | 0) max_workers=4 ;;
+esac
 
 [ ! -L "$root" ] && [ ! -L "$root/.staging" ] && [ ! -L "$state" ] || exit 1
 mkdir -p "$root/.staging" "$(dirname "$state")"
@@ -46,7 +50,11 @@ touch "$state"
 work="$(mktemp -d "$root/.staging/pull.XXXXXXXX")"
 trap 'rm -rf "$work"' EXIT
 
-rclone lsf --files-only "${bucket}/manifests/" >"$work/manifests"
+rclone_vmpool() {
+  rclone --config /dev/null --quiet "$@"
+}
+
+rclone_vmpool lsf --files-only "${bucket}/manifests/" >"$work/manifests"
 
 vm_path() {
   local vm="$1" path="$2" remainder prefix
@@ -68,9 +76,10 @@ safe_parent() {
 }
 
 pull_vm() {
-  local vm="$1" path size relative dest file
-  if ! rclone cat --count "$((max_manifest_bytes + 1))" "${bucket}/manifests/$vm.json" >"$work/manifest.json" ||
-    [ "$(wc -c <"$work/manifest.json")" -gt "$max_manifest_bytes" ]; then
+  local vm="$1" vm_work="$2" path size relative dest file
+  mkdir -p "$vm_work" || return 1
+  if ! rclone_vmpool cat --count "$((max_manifest_bytes + 1))" "${bucket}/manifests/$vm.json" >"$vm_work/manifest.json" ||
+    [ "$(wc -c <"$vm_work/manifest.json")" -gt "$max_manifest_bytes" ]; then
     return 1
   fi
   if ! jq -e -r --argjson max_files "$max_files" --argjson max_file "$max_file_bytes" --argjson max_total "$max_total_bytes" '
@@ -86,22 +95,22 @@ pull_vm() {
       then . else error("invalid manifest entry") end
     | if (map(.size) | add // 0) > $max_total then error("too many bytes") else . end
     | (map([.path, .size] | @tsv) | join("\n"))
-  ' "$work/manifest.json" >"$work/entries" 2>/dev/null; then
+  ' "$vm_work/manifest.json" >"$vm_work/entries" 2>/dev/null; then
     return 1
   fi
 
-  rm -rf "$work/objects" || return 1
-  mkdir -p "$work/objects" || return 1
-  cut -f1 "$work/entries" >"$work/paths" || return 1
-  if [ -s "$work/paths" ] && ! rclone copy "${bucket}/sessions/${vm}" "$work/objects" \
-    --files-from-raw "$work/paths" --max-transfer 2G --cutoff-mode cautious; then
+  rm -rf "$vm_work/objects" || return 1
+  mkdir -p "$vm_work/objects" || return 1
+  cut -f1 "$vm_work/entries" >"$vm_work/paths" || return 1
+  if [ -s "$vm_work/paths" ] && ! rclone_vmpool copy "${bucket}/sessions/${vm}" "$vm_work/objects" \
+    --files-from-raw "$vm_work/paths" --max-transfer 2G --cutoff-mode cautious; then
     return 1
   fi
 
   # Verify the entire set before exposing any file to the Tokscale scan.
   while IFS=$'\t' read -r path size; do
     [ -n "$path" ] || continue
-    file="$work/objects/$path"
+    file="$vm_work/objects/$path"
     if [ ! -f "$file" ] || [ -L "$file" ] || [ "$(wc -c <"$file")" -ne "$size" ]; then
       return 1
     fi
@@ -111,7 +120,7 @@ pull_vm() {
     if [ -e "$dest" ] || [ -L "$dest" ]; then
       [ -f "$dest" ] && [ ! -L "$dest" ] && cmp -s "$file" "$dest" || return 1
     fi
-  done <"$work/entries"
+  done <"$vm_work/entries"
 
   while IFS=$'\t' read -r path size; do
     [ -n "$path" ] || continue
@@ -119,28 +128,96 @@ pull_vm() {
     safe_parent "${relative%/*}" || return 1
     dest="$root/$relative"
     [ ! -e "$dest" ] || continue
-    file="$work/objects/$path"
+    file="$vm_work/objects/$path"
     mkdir -p "$(dirname "$dest")" && mv -n "$file" "$dest" || return 1
     if [ -f "$file" ]; then
       [ ! -L "$dest" ] && cmp -s "$file" "$dest" || return 1
     fi
-  done <"$work/entries"
+  done <"$vm_work/entries"
 }
 
+mkdir -p "$work/vms" "$work/done"
 ingested=0
 failed=0
-while IFS= read -r name; do
-  [[ $name =~ ^([A-Za-z0-9_-]+)\.json$ ]] || continue
-  vm="${BASH_REMATCH[1]}"
-  grep -qxF "$vm" "$state" && continue
-  if pull_vm "$vm"; then
+slot_pids=()
+slot_vms=()
+seen_vms="|"
+
+record_vm_result() {
+  local vm="$1"
+  if [ -f "$work/done/${vm}.ok" ]; then
     echo "$vm" >>"$state"
     ingested=$((ingested + 1))
   else
     echo "VM Pool sessions for ${vm} incomplete; not recorded as ingested" >&2
     failed=$((failed + 1))
   fi
+}
+
+reap_slots() {
+  local wait_all="${1:-0}" i pid vm reaped=0
+  local next_pids=() next_vms=()
+  if [ "$wait_all" -eq 1 ]; then
+    for i in "${!slot_pids[@]}"; do
+      wait "${slot_pids[$i]}" || true
+      record_vm_result "${slot_vms[$i]}"
+    done
+    slot_pids=()
+    slot_vms=()
+    return 0
+  fi
+  if [ "${BASH_VERSINFO[0]}" -gt 4 ] || { [ "${BASH_VERSINFO[0]}" -eq 4 ] && [ "${BASH_VERSINFO[1]}" -ge 3 ]; }; then
+    wait -n || true
+  else
+    wait "${slot_pids[0]}" || true
+  fi
+  for i in "${!slot_pids[@]}"; do
+    pid="${slot_pids[$i]}"
+    vm="${slot_vms[$i]}"
+    if [ -f "$work/done/${vm}.ok" ] || [ -f "$work/done/${vm}.fail" ]; then
+      wait "$pid" || true
+      record_vm_result "$vm"
+      reaped=1
+    else
+      next_pids+=("$pid")
+      next_vms+=("$vm")
+    fi
+  done
+  if [ "$reaped" -eq 0 ] && [ "${#next_pids[@]}" -gt 0 ]; then
+    wait "${next_pids[0]}" || true
+    record_vm_result "${next_vms[0]}"
+    next_pids=("${next_pids[@]:1}")
+    next_vms=("${next_vms[@]:1}")
+  fi
+  slot_pids=("${next_pids[@]+"${next_pids[@]}"}")
+  slot_vms=("${next_vms[@]+"${next_vms[@]}"}")
+}
+
+while IFS= read -r name; do
+  [[ $name =~ ^([A-Za-z0-9_-]+)\.json$ ]] || continue
+  vm="${BASH_REMATCH[1]}"
+  case "$seen_vms" in
+    *"|${vm}|"*) continue ;;
+  esac
+  seen_vms="${seen_vms}${vm}|"
+  grep -qxF "$vm" "$state" && continue
+  while [ "${#slot_pids[@]}" -ge "$max_workers" ]; do
+    reap_slots 0
+  done
+  (
+    vm_work="$work/vms/$vm"
+    trap 'rm -rf "$vm_work"; [ -f "$work/done/${vm}.ok" ] || : >"$work/done/${vm}.fail"' EXIT
+    if pull_vm "$vm" "$vm_work"; then
+      : >"$work/done/${vm}.ok"
+    else
+      : >"$work/done/${vm}.fail"
+    fi
+  ) &
+  slot_pids+=("$!")
+  slot_vms+=("$vm")
 done <"$work/manifests"
+
+reap_slots 1
 
 echo "VM Pool sessions: ingested=${ingested} failed=${failed}"
 [ "$failed" -eq 0 ]

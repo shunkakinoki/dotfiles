@@ -284,13 +284,19 @@ The lines of output should equal 3
 End
 
 submit_with_fx_sessions() {
-  mkdir -p "$FAKE_HOME/pool/fx-cliproxy/sessions/vm_a/v2/sess_1" "$FAKE_HOME/pool/fx-cliproxy/sessions/vm_b/v2/sess_1"
-  printf '%s\n' '{"type":"usage","vm":"a"}' >"$FAKE_HOME/pool/fx-cliproxy/sessions/vm_a/v2/sess_1/log.jsonl"
-  printf '%s\n' '{"type":"usage","vm":"b"}' >"$FAKE_HOME/pool/fx-cliproxy/sessions/vm_b/v2/sess_1/log.jsonl"
-  submit_vm_pool TOKSCALE_VM_POOL_API_TOKEN=vm-pool-token VM_POOL_SESSIONS_ROOT="$FAKE_HOME/pool" >/dev/null
+  local pool_root="$FAKE_HOME/v2/pool"
+  mkdir -p "$pool_root/fx-cliproxy/sessions/vm_a/v2/sess_1" \
+    "$pool_root/fx-cliproxy/sessions/vm_b/v2/sess_1" \
+    "$pool_root/fx-cliproxy/sessions/vm_a/v3/sess_ignored"
+  printf '%s\n' '{"type":"usage","vm":"a"}' >"$pool_root/fx-cliproxy/sessions/vm_a/v2/sess_1/log.jsonl"
+  printf '%s\n' '{"type":"usage","vm":"b"}' >"$pool_root/fx-cliproxy/sessions/vm_b/v2/sess_1/log.jsonl"
+  printf '%s\n' '{"index":true}' >"$pool_root/fx-cliproxy/sessions/vm_a/v2/index.jsonl"
+  printf '%s\n' '{"ignored":true}' >"$pool_root/fx-cliproxy/sessions/vm_a/v3/sess_ignored/log.jsonl"
+  submit_vm_pool TOKSCALE_VM_POOL_API_TOKEN=vm-pool-token VM_POOL_SESSIONS_ROOT="$pool_root" >/dev/null
   fx_dir="$FAKE_HOME/.local/state/tokscale-vm-pool/fx-sessions"
   (cd "$fx_dir" && find . -type f | sort)
   cat "$fx_dir/v2/vm_a-sess_1/log.jsonl" "$fx_dir/v2/vm_b-sess_1/log.jsonl"
+  [ "$pool_root/fx-cliproxy/sessions/vm_a/v2/sess_1/log.jsonl" -ef "$fx_dir/v2/vm_a-sess_1/log.jsonl" ] && echo 'hard-linked'
 }
 
 It 'flattens fx sessions into v2/<vm>-<session>/log.jsonl for Tokscale'
@@ -299,7 +305,8 @@ The line 1 of output should equal './v2/vm_a-sess_1/log.jsonl'
 The line 2 of output should equal './v2/vm_b-sess_1/log.jsonl'
 The line 3 of output should equal '{"type":"usage","vm":"a"}'
 The line 4 of output should equal '{"type":"usage","vm":"b"}'
-The lines of output should equal 4
+The line 5 of output should equal 'hard-linked'
+The lines of output should equal 5
 End
 
 It 'skips the submit without a VM Pool token'
@@ -492,6 +499,8 @@ setup() {
   cat >"$MOCK_BIN/rclone" <<'EOF'
 #!/usr/bin/env bash
 [ "$RCLONE_CONFIG_VMPOOL_ACCESS_KEY_ID" = key-id ] || exit 1
+[ "$1" = --config ] && [ "$2" = /dev/null ] && [ "$3" = --quiet ] || exit 2
+shift 3
 case "$1" in
   lsf) ls "$SERVED/manifests" ;;
   cat) head -c "$3" "$SERVED/manifests/${4##*/}" ;;
@@ -583,6 +592,28 @@ When call pull_two_vms
 The output should include 'ingested=2 failed=0'
 The contents of file "$FAKE_HOME/vm-pool-sessions/claude/projects/vm_a/-workspace/session-1.jsonl" should equal '{}'
 The contents of file "$FAKE_HOME/vm-pool-sessions/claude/projects/vm_b/-workspace/session-1.jsonl" should equal '[]'
+End
+
+pull_parallel_mixed() {
+  local vm
+  for vm in vm_1 vm_2 vm_3 vm_4 vm_5; do
+    mkdir -p "$SERVED/sessions/$vm/fx-cliproxy/sessions/v2/sess_1"
+    printf '%s\n' '{}' >"$SERVED/sessions/$vm/fx-cliproxy/sessions/v2/sess_1/log.jsonl"
+    printf '%s\n' '{"files":[{"path":"fx-cliproxy/sessions/v2/sess_1/log.jsonl","size":3}]}' >"$SERVED/manifests/$vm.json"
+  done
+  printf '%s\n' '{"files":[{"path":"fx-cliproxy/sessions/v2/sess_1/log.jsonl","size":999}]}' >"$SERVED/manifests/vm_bad.json"
+  VM_POOL_SESSIONS_WORKERS=4 pull
+}
+
+It 'pulls multiple VMs in parallel and records only verified ones'
+When call pull_parallel_mixed
+The stdout should include 'ingested=6 failed=1'
+The stderr should include 'VM Pool sessions for vm_bad incomplete; not recorded as ingested'
+The status should be failure
+The path "$FAKE_HOME/vm-pool-sessions/fx-cliproxy/sessions/vm_5/v2/sess_1/log.jsonl" should be file
+The path "$FAKE_HOME/vm-pool-sessions/fx-cliproxy/sessions/vm_bad/v2/sess_1/log.jsonl" should not be exist
+The contents of file "$FAKE_HOME/.local/state/vm-pool-sessions/ingested" should include 'vm_5'
+The contents of file "$FAKE_HOME/.local/state/vm-pool-sessions/ingested" should not include 'vm_bad'
 End
 
 pull_wrong_size() {

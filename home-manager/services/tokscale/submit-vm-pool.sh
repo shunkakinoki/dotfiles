@@ -80,20 +80,23 @@ fi
 
 # VM Pool fx sessions land under fx-cliproxy/sessions/<vm>/v2/<session>/log.jsonl,
 # while Tokscale scans fx:<dir>/v2/<session>/log.jsonl directly without a VM layer.
-# Prefix each session directory by VM so sessions from different VMs never collide.
+# Prefix each session directory by VM so sessions from different VMs never collide,
+# and hard-link when possible so Tokscale keeps its parsed-file cache warm.
 fx_sessions="${tokscale_home}/fx-sessions"
 rm -rf "$fx_sessions"
 mkdir -p "$fx_sessions/v2"
 if [ -d "$root/fx-cliproxy/sessions" ]; then
-  find "$root/fx-cliproxy/sessions" -mindepth 4 -maxdepth 4 -type f -path '*/v2/*/log.jsonl' -print0 |
+  find "$root/fx-cliproxy/sessions" -mindepth 4 -maxdepth 4 -type f -name 'log.jsonl' -print0 |
     while IFS= read -r -d '' file; do
       session_dir="$(dirname "$file")"
       session="$(basename "$session_dir")"
       v2_dir="$(dirname "$session_dir")"
+      [ "$(basename "$v2_dir")" = "v2" ] || continue
       vm="$(basename "$(dirname "$v2_dir")")"
       [[ $vm =~ ^[A-Za-z0-9_-]+$ && $session =~ ^[A-Za-z0-9._-]+$ && $session != "." && $session != ".." ]] || continue
       mkdir -p "$fx_sessions/v2/${vm}-${session}"
-      cp -f "$file" "$fx_sessions/v2/${vm}-${session}/log.jsonl"
+      ln -f "$file" "$fx_sessions/v2/${vm}-${session}/log.jsonl" 2>/dev/null ||
+        cp -pf "$file" "$fx_sessions/v2/${vm}-${session}/log.jsonl"
     done
 fi
 
