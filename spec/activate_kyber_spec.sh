@@ -523,3 +523,51 @@ The status should be success
 The output should equal "$(printf 'recovery\ncri\ndns\nsmart')"
 End
 End
+
+Describe 'named-hosts/kyber/activate-dirty-flush.sh'
+SCRIPT="$PWD/named-hosts/kyber/activate-dirty-flush.sh"
+
+It 'uses bash shebang and strict mode'
+When run bash -c "head -1 '$SCRIPT' | grep -q '^#!/usr/bin/env bash$' && head -5 '$SCRIPT' | grep -q 'set -euo pipefail'"
+The status should be success
+End
+
+It 'is activated by the Kyber Home Manager configuration'
+When run grep -F 'activate-dirty-flush.sh' "$PWD/named-hosts/kyber/default.nix"
+The output should include 'activate-dirty-flush.sh'
+End
+
+It 'uses non-interactive sudo/doas and rejects unsafe sysctl paths'
+When run bash -c "
+  grep -q '\"\$SUDO_CMD\" -n' '$SCRIPT' || exit 1
+  if KYBER_DIRTY_SYSCTL_CONF='/tmp/../etc/evil.conf' bash '$SCRIPT' 2>/dev/null; then
+    exit 2
+  fi
+  if KYBER_DIRTY_SYSCTL_CONF='/tmp/escape.conf' bash '$SCRIPT' 2>/dev/null; then
+    exit 3
+  fi
+"
+The status should be success
+End
+
+It 'writes the QLC dirty-flush sysctls idempotently and loads them via sysctl -q -e -p'
+When run bash -c "
+  tmp=\$(mktemp -d)
+  trap 'rm -rf \"\$tmp\"' EXIT
+  cat >\"\$tmp/sysctl\" <<'EOF'
+#!/usr/bin/env bash
+printf 'sysctl %s\n' \"\$*\" >>\"\$CALL_LOG\"
+EOF
+  chmod +x \"\$tmp/sysctl\"
+  conf=\"\$tmp/99-kyber-qlc-dirty-flush.conf\"
+  CALL_LOG=\"\$tmp/calls.log\" KYBER_SKIP_SUDO=1 PATH=\"\$tmp:\$PATH\" KYBER_DIRTY_SYSCTL_CONF=\"\$conf\" bash '$SCRIPT'
+  expected=\$(printf 'vm.dirty_background_bytes = 67108864\nvm.dirty_bytes = 268435456')
+  test \"\$(cat \"\$conf\")\" = \"\$expected\" || exit 1
+  grep -qxF \"sysctl -q -e -p \$conf\" \"\$tmp/calls.log\" || exit 2
+  touch -d '2000-01-01' \"\$conf\"
+  CALL_LOG=\"\$tmp/calls.log\" KYBER_SKIP_SUDO=1 PATH=\"\$tmp:\$PATH\" KYBER_DIRTY_SYSCTL_CONF=\"\$conf\" bash '$SCRIPT'
+  test \"\$(stat -c %Y \"\$conf\")\" = \"\$(date -d 2000-01-01 +%s)\" || exit 3
+"
+The status should be success
+End
+End
