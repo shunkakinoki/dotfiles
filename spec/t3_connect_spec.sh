@@ -437,9 +437,19 @@ When run bash "$SCRIPT"
 The status should be success
 End
 
-It 'accepts the CLI duplicate only for the literal requested path'
+It 'accepts the indented CLI duplicate only for the literal requested path'
 export T3_CONNECT_PROJECT="$T3_TEST_ROOT/project [1]"
 mkdir -p "$T3_CONNECT_PROJECT/.git"
+export MOCK_PROJECT_ERROR
+MOCK_PROJECT_ERROR="$(printf "ERROR\n  An active project already exists for '%s'." "$T3_CONNECT_PROJECT")"
+mock_service_cli_project
+rm -rf "$T3_CONNECT_WORKER_PROJECT"
+When run bash "$SCRIPT"
+The status should be success
+The stderr should equal ''
+End
+
+It 'also accepts a double-quoted duplicate for the requested path'
 export MOCK_PROJECT_ERROR
 MOCK_PROJECT_ERROR="$(printf 'ERROR\nAn active project already exists for "%s".' "$T3_CONNECT_PROJECT")"
 mock_service_cli_project
@@ -451,7 +461,7 @@ End
 
 It 'surfaces a duplicate for a different checkout'
 export MOCK_PROJECT_ERROR
-MOCK_PROJECT_ERROR="$(printf 'ERROR\nAn active project already exists for "%s".' "$T3_CONNECT_WORKER_PROJECT")"
+MOCK_PROJECT_ERROR="$(printf "ERROR\n  An active project already exists for '%s'." "$T3_CONNECT_WORKER_PROJECT")"
 mock_service_cli_project
 When run bash "$SCRIPT"
 The status should be failure
@@ -460,7 +470,7 @@ End
 
 It 'surfaces additional failures after a duplicate'
 export MOCK_PROJECT_ERROR
-MOCK_PROJECT_ERROR="$(printf 'ERROR\nAn active project already exists for "%s".\nERROR access denied' "$T3_CONNECT_PROJECT")"
+MOCK_PROJECT_ERROR="$(printf "ERROR\n  An active project already exists for '%s'.\nERROR access denied" "$T3_CONNECT_PROJECT")"
 mock_service_cli_project
 When run bash "$SCRIPT"
 The status should be failure

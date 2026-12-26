@@ -146,6 +146,7 @@ register_project() {
   output="$("${T3_SERVICE_CLI:?}" project add "$1" --title "$(basename "$1")" 2>&1)" && return
   case "$output" in
   *ProjectAlreadyExistsError*) return 0 ;;
+  $'ERROR\n  '"An active project already exists for '$1'.") return 0 ;;
   esac
   [[ $output =~ ^[[:space:]]*ERROR[[:space:]]+"An active project already exists for \"$1\"."$ ]]
 }
