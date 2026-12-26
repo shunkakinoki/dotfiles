@@ -385,6 +385,10 @@ It 'has spec file for home-manager/services/cliproxyapi/scripts/sync-surplus-mod
 The path "spec/cliproxyapi_sync_surplus_spec.sh" should be exist
 End
 
+It 'has spec file for home-manager/services/cliproxyapi/scripts/sync-proxy-secrets.sh'
+The path "spec/cliproxyapi_proxy_secrets_sync_spec.sh" should be exist
+End
+
 It 'has spec file for home-manager/services/cpa-manager-plus/start.sh'
 The path "spec/cpa_manager_plus_spec.sh" should be exist
 End
@@ -881,6 +885,7 @@ home-manager/services/cliproxyapi/scripts/swap.sh
 home-manager/services/cliproxyapi/scripts/wrapper.sh
 home-manager/services/cliproxyapi/scripts/kamino-tunnel.sh
 home-manager/services/cliproxyapi/scripts/quota.sh
+home-manager/services/cliproxyapi/scripts/sync-proxy-secrets.sh
 home-manager/services/cliproxyapi/scripts/sync-surplus-models.sh
 home-manager/services/code-syncer/sync.sh
 home-manager/services/photo-booth-export/export.sh

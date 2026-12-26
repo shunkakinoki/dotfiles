@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# Sync proxy API keys (SURPLUS_*, BOUNDLESS_*) from Doppler (agents/prd) into
+# $HOME/.config/cliproxyapi/proxy-secrets.env atomically with 0600 permissions.
+# Only replaces the file when filtered output changes so cliproxyapi-env-reload.path
+# does not reload on no-ops.
+set -euo pipefail
+
+DOPPLER_BIN="@doppler@"
+GREP_BIN="@grep@"
+CMP_BIN="@cmp@"
+CHMOD_BIN="@chmod@"
+ENV_BIN="@env@"
+MKDIR_BIN="@mkdir@"
+MV_BIN="@mv@"
+MKTEMP_BIN="@mktemp@"
+RM_BIN="@rm@"
+SED_BIN="@sed@"
+TR_BIN="@tr@"
+HEAD_BIN="@head@"
+FLOCK_BIN="@flock@"
+
+home_dir="${HOME:?HOME must be set}"
+token_file="${CLIPROXY_DOPPLER_TOKEN_FILE:-$home_dir/.config/doppler/agents-prd.token}"
+agenix_env="${AGENTS_PRD_ENV_FILE:-$home_dir/.config/agenix/agents-prd.env}"
+output_dir="${CLIPROXY_PROXY_SECRETS_DIR:-$home_dir/.config/cliproxyapi}"
+output_file="$output_dir/proxy-secrets.env"
+project="${CLIPROXY_DOPPLER_PROJECT:-agents}"
+config="${CLIPROXY_DOPPLER_CONFIG:-prd}"
+
+resolve_token() {
+  local raw=""
+  if [ -n "${DOPPLER_TOKEN:-}" ]; then
+    raw="$DOPPLER_TOKEN"
+  elif [ -r "$token_file" ]; then
+    raw="$(<"$token_file")"
+  elif [ -r "$agenix_env" ]; then
+    raw="$("$SED_BIN" -n 's/^DOPPLER_TOKEN=//p' "$agenix_env" | "$HEAD_BIN" -n 1)"
+  fi
+  raw="$(printf '%s' "$raw" | "$TR_BIN" -d '[:space:]')"
+  raw="${raw%\"}"
+  raw="${raw#\"}"
+  raw="${raw%\'}"
+  raw="${raw#\'}"
+  printf '%s' "$raw"
+}
+
+token="$(resolve_token)"
+if [ -z "$token" ]; then
+  exit 0
+fi
+
+umask 077
+"$MKDIR_BIN" -p "$output_dir"
+"$CHMOD_BIN" 700 "$output_dir"
+
+if [ -n "${CLIPROXY_PROXY_SECRETS_SYNC_LOCK:-}" ]; then
+  lock_file="$CLIPROXY_PROXY_SECRETS_SYNC_LOCK"
+elif [ -n "${XDG_RUNTIME_DIR:-}" ]; then
+  lock_file="$XDG_RUNTIME_DIR/cliproxyapi-proxy-secrets-sync.lock"
+else
+  lock_file="$output_dir/.proxy-secrets-sync.lock"
+fi
+
+# Serialize concurrent runs; skip cleanly if another sync is already active.
+exec 9>"$lock_file"
+if ! "$FLOCK_BIN" -n 9; then
+  exit 0
+fi
+
+raw_file="$("$MKTEMP_BIN" "$output_dir/.proxy-secrets.raw.XXXXXX")"
+tmp_file="$("$MKTEMP_BIN" "$output_dir/.proxy-secrets.env.XXXXXX")"
+cleanup() {
+  "$RM_BIN" -f "$raw_file" "$tmp_file"
+}
+trap cleanup EXIT
+
+"$CHMOD_BIN" 600 "$raw_file" "$tmp_file"
+
+"$ENV_BIN" -u DOPPLER_PROJECT -u DOPPLER_CONFIG DOPPLER_TOKEN="$token" \
+  "$DOPPLER_BIN" secrets download --project "$project" --config "$config" --format env --no-file >"$raw_file"
+
+if [ ! -s "$raw_file" ]; then
+  printf 'cliproxyapi-proxy-secrets-sync: empty doppler payload; keeping existing proxy-secrets.env\n' >&2
+  exit 1
+fi
+
+grep_rc=0
+"$GREP_BIN" -E '^(SURPLUS_|BOUNDLESS_)' "$raw_file" >"$tmp_file" || grep_rc=$?
+if [ "$grep_rc" -eq 1 ]; then
+  exit 0
+elif [ "$grep_rc" -ne 0 ]; then
+  exit "$grep_rc"
+fi
+
+"$CHMOD_BIN" 600 "$tmp_file"
+
+if [ -f "$output_file" ] && "$CMP_BIN" -s "$tmp_file" "$output_file"; then
+  exit 0
+fi
+
+"$MV_BIN" -f "$tmp_file" "$output_file"

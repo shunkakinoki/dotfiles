@@ -188,6 +188,26 @@ let
     builtins.readFile syncSurplusModelsScript
   );
 
+  syncProxySecretsScript = pkgs.replaceVars ./scripts/sync-proxy-secrets.sh {
+    doppler = "${pkgs.doppler}/bin/doppler";
+    grep = "${pkgs.gnugrep}/bin/grep";
+    cmp = "${pkgs.diffutils}/bin/cmp";
+    chmod = "${pkgs.coreutils}/bin/chmod";
+    env = "${pkgs.coreutils}/bin/env";
+    mkdir = "${pkgs.coreutils}/bin/mkdir";
+    mv = "${pkgs.coreutils}/bin/mv";
+    mktemp = "${pkgs.coreutils}/bin/mktemp";
+    rm = "${pkgs.coreutils}/bin/rm";
+    sed = "${pkgs.gnused}/bin/sed";
+    tr = "${pkgs.coreutils}/bin/tr";
+    head = "${pkgs.coreutils}/bin/head";
+    flock =
+      if pkgs.stdenv.hostPlatform.isLinux then
+        "${pkgs.util-linux}/bin/flock"
+      else
+        "${pkgs.flock}/bin/flock";
+  };
+
   kaminoTunnelScript = pkgs.replaceVars ./scripts/kamino-tunnel.sh {
     jq = "${pkgs.jq}/bin/jq";
     flock = "${pkgs.flock}/bin/flock";
@@ -452,16 +472,18 @@ in
     };
 
     # The rendered config is derived from config.template.yaml, ~/dotfiles/.env,
-    # and the host-local removed-models list, so re-render and hot-reload whenever
-    # any of them changes. Watching config.template.yaml directly guarantees that
-    # a template update still re-renders config.yaml even if activation or
-    # sd-switch skips X-Reload-Triggers.
+    # the synced proxy-secrets overlay, and the host-local removed-models list,
+    # so re-render and hot-reload whenever any of them changes. Watching
+    # config.template.yaml directly guarantees that a template update still
+    # re-renders config.yaml even if activation or sd-switch skips
+    # X-Reload-Triggers.
     systemd.user.paths.cliproxyapi-env-reload = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
-      Unit.Description = "Watch CLIProxyAPI render inputs (config.template.yaml, .env, removed-models)";
+      Unit.Description = "Watch CLIProxyAPI render inputs (config.template.yaml, .env, proxy-secrets.env, removed-models)";
       Path = {
         PathChanged = [
           "%h/.cli-proxy-api/config.template.yaml"
           "%h/dotfiles/.env"
+          "%h/.config/cliproxyapi/proxy-secrets.env"
           "%h/.config/cliproxyapi/removed-models"
         ];
         Unit = "cliproxyapi-env-reload.service";
@@ -740,6 +762,44 @@ in
         OnUnitActiveSec = "15min";
         Persistent = true;
         Unit = "cliproxyapi-sync-surplus-models.service";
+      };
+      Install.WantedBy = [ "timers.target" ];
+    };
+
+    systemd.user.services.cliproxyapi-proxy-secrets-sync = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
+      Unit = {
+        Description = "Sync proxy API keys from Doppler (agents/prd) into ~/.config/cliproxyapi/proxy-secrets.env";
+        Wants = [ "network-online.target" ];
+        After = [ "network-online.target" ];
+        X-SwitchMethod = "keep-old";
+      };
+      Service = {
+        Type = "oneshot";
+        Nice = 19;
+        IOSchedulingClass = "best-effort";
+        CPUQuota = "25%";
+        TimeoutStartSec = "90s";
+        UMask = "0077";
+        NoNewPrivileges = true;
+        LimitCORE = 0;
+        LockPersonality = true;
+        RestrictRealtime = true;
+        RestrictSUIDSGID = true;
+        RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6 AF_NETLINK";
+        ExecStart = "${pkgs.bash}/bin/bash ${syncProxySecretsScript}";
+      };
+    };
+
+    systemd.user.timers.cliproxyapi-proxy-secrets-sync = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
+      Unit = {
+        Description = "Periodic sync of proxy API keys from Doppler (agents/prd)";
+        X-SwitchMethod = "keep-old";
+      };
+      Timer = {
+        OnBootSec = "2m";
+        OnUnitActiveSec = "15m";
+        RandomizedDelaySec = "60s";
+        Persistent = true;
       };
       Install.WantedBy = [ "timers.target" ];
     };
