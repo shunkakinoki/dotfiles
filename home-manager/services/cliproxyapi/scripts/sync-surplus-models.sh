@@ -170,8 +170,11 @@ fetch_market_detail() {
 }
 
 healthy_floor_offer_count() {
-  local detail="$1" min_disc="$2" max_disc_excl="${3:-}"
-  "$JQ" -r --argjson min_disc "$min_disc" --arg max_disc_excl "$max_disc_excl" '
+  local detail="$1" min_disc="$2" max_disc_excl="${3:-}" trusted_only="${4:-1}"
+  "$JQ" -r \
+    --argjson min_disc "$min_disc" \
+    --arg max_disc_excl "$max_disc_excl" \
+    --argjson trusted_only "$trusted_only" '
     if (.offers | type) == "array" then
       [
         .offers[]
@@ -180,13 +183,107 @@ healthy_floor_offer_count() {
             and ($max_disc_excl == "" or (.discount_pct // 0) < ($max_disc_excl | tonumber))
             and .healthy == true
             and .available == true
-            and .trusted == true
+            and ($trusted_only == 0 or .trusted == true)
           )
       ] | length
     else
       0
     end
   ' <<<"$detail"
+}
+
+# Return 0 when >=1 live healthy available offer meets min_disc (or detail
+# checks are disabled), 1 when live detail confirms 0 qualifying offers, or 2
+# when detail cannot be fetched or parsed.
+untrusted_model_has_live_floor_seller() {
+  local model="$1" min_disc="$2"
+  local detail has_offers offer_count
+
+  if [ "$MIN_HEALTHY_FLOOR_OFFERS" -eq 0 ]; then
+    return 0
+  fi
+  if ! detail="$(fetch_market_detail "$model" 2>/dev/null)"; then
+    return 2
+  fi
+  has_offers="$("$JQ" -r '(.offers | type) == "array"' <<<"$detail" 2>/dev/null || echo false)"
+  if [ "$has_offers" != "true" ]; then
+    return 2
+  fi
+  if ! offer_count="$(healthy_floor_offer_count "$detail" "$min_disc" "" 0 2>/dev/null)"; then
+    return 2
+  fi
+  if [ "$offer_count" -ge 1 ]; then
+    return 0
+  fi
+  return 1
+}
+
+filter_untrusted_healthy_floor_models() {
+  local candidates="$1" min_disc="$2"
+  local model rc
+  local admitted="[]" skipped="[]"
+
+  while IFS= read -r model; do
+    [ -n "$model" ] || continue
+    rc=0
+    untrusted_model_has_live_floor_seller "$model" "$min_disc" || rc=$?
+    if [ "$rc" -eq 0 ]; then
+      admitted="$("$JQ" -c --arg m "$model" '. + [$m]' <<<"$admitted")"
+    else
+      skipped="$("$JQ" -c --arg m "$model" '. + [$m]' <<<"$skipped")"
+    fi
+  done < <("$JQ" -r '.[]' <<<"$candidates")
+
+  "$JQ" -nc --argjson admitted "$admitted" --argjson skipped "$skipped" \
+    '{admitted: $admitted, skipped: $skipped}'
+}
+
+stale_untrusted_floor_models() {
+  local provider="$1" markets_file="$2" min_disc="$3"
+  local partition stale at_floor model rc
+
+  partition="$("$JQ" -c --slurpfile markets_doc "$markets_file" --argjson min_disc "$min_disc" '
+    def finite_nonneg:
+      (type == "number") and (isnan | not) and (isinfinite | not) and . >= 0;
+    ($markets_doc[0]) as $raw |
+    ((if ($raw | type) == "object" then $raw.markets else $raw end) // []) as $mlist |
+    (reduce $mlist[] as $m ({}; if ($m.model // "") != "" then .[$m.model] = $m else . end)) as $by_id |
+    ([.models[]? | select((.alias // "") == ("untrusted/" + (.name // ""))) | .name] | unique) as $existing |
+    {
+      below_floor: [
+        $existing[] as $id |
+        ($by_id[$id] // null) as $m |
+        select($m != null) |
+        (if ($m | has("best_live_discount_pct")) then ($m.best_live_discount_pct // -1) else ($m.best_discount_pct // $m.best_offer_discount_pct // $m.best_trusted_offer_discount_pct // -1) end) as $disc |
+        select((($disc | finite_nonneg) and $disc >= $min_disc and $disc <= 100) | not) |
+        $id
+      ],
+      at_floor: [
+        $existing[] as $id |
+        ($by_id[$id] // null) as $m |
+        select($m != null) |
+        (if ($m | has("best_live_discount_pct")) then ($m.best_live_discount_pct // -1) else ($m.best_discount_pct // $m.best_offer_discount_pct // $m.best_trusted_offer_discount_pct // -1) end) as $disc |
+        select(($disc | finite_nonneg) and $disc >= $min_disc and $disc <= 100) |
+        $id
+      ]
+    }
+  ' <<<"$provider")"
+
+  stale="$("$JQ" -c '.below_floor' <<<"$partition")"
+  at_floor="$("$JQ" -c '.at_floor' <<<"$partition")"
+
+  if [ "$MIN_HEALTHY_FLOOR_OFFERS" -gt 0 ]; then
+    while IFS= read -r model; do
+      [ -n "$model" ] || continue
+      rc=0
+      untrusted_model_has_live_floor_seller "$model" "$min_disc" || rc=$?
+      if [ "$rc" -eq 1 ]; then
+        stale="$("$JQ" -c --arg m "$model" '. + [$m]' <<<"$stale")"
+      fi
+    done < <("$JQ" -r '.[]' <<<"$at_floor")
+  fi
+
+  "$JQ" -c 'unique' <<<"$stale"
 }
 
 filter_healthy_floor_models() {
@@ -318,7 +415,7 @@ eligible_untrusted_tier_models() {
     | [
         .[]
         | select((.model // "") != "")
-        | (.best_live_discount_pct // .best_discount_pct // .best_offer_discount_pct // .best_trusted_offer_discount_pct // -1) as $disc
+        | (if has("best_live_discount_pct") then (.best_live_discount_pct // -1) else (.best_discount_pct // .best_offer_discount_pct // .best_trusted_offer_discount_pct // -1) end) as $disc
         | select(($disc | finite_nonneg) and $disc >= $min_disc and $disc <= 100)
         | select((.healthy_sellers // .healthy_seller_count // 0) >= 20)
         | select((.best_input_per_1m | finite_nonneg) and (.best_output_per_1m | finite_nonneg))
@@ -379,8 +476,9 @@ ensure_untrusted_payload_filter() {
 }
 
 sync_untrusted_tier() {
-  local provider_name="$1" eligible="$2" compat="$3"
-  local provider eligible_count missing missing_count patch_body
+  local provider_name="$1" min_disc="$2" markets_file="$3" eligible="$4" compat="$5"
+  local provider eligible_count candidate_missing candidate_missing_count offer_check
+  local missing missing_count skipped skipped_count stale stale_count patch_body
 
   provider="$("$JQ" -c --arg name "$provider_name" \
     'first(.["openai-compatibility"][]? | select(.name == $name)) // empty' <<<"$compat")"
@@ -392,53 +490,83 @@ sync_untrusted_tier() {
 
   eligible_count="$("$JQ" -r 'length' <<<"$eligible")"
   if [ "$DRY_RUN" = "1" ]; then
-    echo "Eligible untrusted Surplus models for ${provider_name} (${eligible_count}):"
+    echo "Eligible untrusted Surplus models for ${provider_name} (min${min_disc}, ${eligible_count}):"
     "$JQ" -r '.[] | "  - \(.)"' <<<"$eligible"
   fi
 
-  missing="$("$JQ" -c --argjson eligible "$eligible" '
+  candidate_missing="$("$JQ" -c --argjson eligible "$eligible" '
     ([.models[]? | select((.alias // "") == ("untrusted/" + (.name // ""))) | .name] | unique) as $existing
     | [$eligible[] | select(. as $id | ($existing | index($id)) == null)]
   ' <<<"$provider")"
-  missing_count="$("$JQ" -r 'length' <<<"$missing")"
+  candidate_missing_count="$("$JQ" -r 'length' <<<"$candidate_missing")"
 
-  if [ "$missing_count" -eq 0 ]; then
-    if [ "$eligible_count" -gt 0 ]; then
+  missing="[]"
+  skipped="[]"
+  if [ "$candidate_missing_count" -gt 0 ]; then
+    offer_check="$(filter_untrusted_healthy_floor_models "$candidate_missing" "$min_disc")"
+    missing="$("$JQ" -c '.admitted' <<<"$offer_check")"
+    skipped="$("$JQ" -c '.skipped' <<<"$offer_check")"
+  fi
+  missing_count="$("$JQ" -r 'length' <<<"$missing")"
+  skipped_count="$("$JQ" -r 'length' <<<"$skipped")"
+
+  stale="$(stale_untrusted_floor_models "$provider" "$markets_file" "$min_disc")"
+  stale_count="$("$JQ" -r 'length' <<<"$stale")"
+
+  if [ "$skipped_count" -gt 0 ]; then
+    echo "Skipped ${skipped_count} untrusted Surplus model(s) for ${provider_name} (<1 healthy >=${min_disc}% offers): $("$JQ" -r 'join(", ")' <<<"$skipped")"
+  fi
+
+  if [ "$missing_count" -eq 0 ] && [ "$stale_count" -eq 0 ]; then
+    if [ "$eligible_count" -gt 0 ] && [ "$skipped_count" -eq 0 ]; then
       echo "All ${eligible_count} eligible untrusted Surplus models are already advertised in ${provider_name}."
     fi
     return 0
   fi
 
   if [ "$DRY_RUN" = "1" ]; then
-    echo "Dry run: would add ${missing_count} untrusted model(s) to ${provider_name}:"
-    "$JQ" -r '.[] | "  + untrusted/\(.)"' <<<"$missing"
+    if [ "$stale_count" -gt 0 ]; then
+      echo "Dry run: would remove ${stale_count} stale untrusted model(s) from ${provider_name}:"
+      "$JQ" -r '.[] | "  - untrusted/\(.)"' <<<"$stale"
+    fi
+    if [ "$missing_count" -gt 0 ]; then
+      echo "Dry run: would add ${missing_count} untrusted model(s) to ${provider_name}:"
+      "$JQ" -r '.[] | "  + untrusted/\(.)"' <<<"$missing"
+    fi
     return 0
   fi
 
-  patch_body="$("$JQ" -c --arg name "$provider_name" --argjson missing "$missing" '
+  patch_body="$("$JQ" -c --arg name "$provider_name" --argjson stale "$stale" --argjson missing "$missing" '
     (.models = (
-      (.models // [])
+      [(.models // [])[] | select(
+        ((.alias // "") == ("untrusted/" + (.name // "")) and (.name as $id | ($stale | index($id)) != null)) | not
+      )]
       + [$missing[] | {name: ., alias: ("untrusted/" + .), "force-mapping": true}]
     )) as $updated
     | {name: $name, value: $updated}
   ' <<<"$provider")"
 
   management PATCH /openai-compatibility "$patch_body" >/dev/null
-  echo "Added ${missing_count} untrusted Surplus model(s) to ${provider_name}: $("$JQ" -r 'join(", ")' <<<"$missing")"
+  if [ "$stale_count" -gt 0 ]; then
+    echo "Removed ${stale_count} stale untrusted Surplus model(s) from ${provider_name}: $("$JQ" -r 'join(", ")' <<<"$stale")"
+  fi
+  if [ "$missing_count" -gt 0 ]; then
+    echo "Added ${missing_count} untrusted Surplus model(s) to ${provider_name}: $("$JQ" -r 'join(", ")' <<<"$missing")"
+  fi
 }
 
 sync_untrusted_provider() {
-  local markets="$1" compat="$2"
-  local eligible eligible_min98 eligible_min97
+  local markets="$1" markets_file="$2" compat="$3"
+  local eligible_min99 eligible_min98 eligible_min97
 
-  eligible="$(eligible_untrusted_tier_models "$markets" 96)"
-  sync_untrusted_tier "$UNTRUSTED_PROVIDER_NAME" "$eligible" "$compat"
+  eligible_min99="$(eligible_untrusted_tier_models "$markets" 99)"
+  sync_untrusted_tier "$UNTRUSTED_PROVIDER_NAME" 99 "$markets_file" "$eligible_min99" "$compat"
 
   eligible_min98="$(eligible_untrusted_tier_models "$markets" 98)"
-  sync_untrusted_tier "$UNTRUSTED_MIN98_PROVIDER_NAME" "$eligible_min98" "$compat"
+  sync_untrusted_tier "$UNTRUSTED_MIN98_PROVIDER_NAME" 98 "$markets_file" "$eligible_min98" "$compat"
 
   eligible_min97="$(eligible_untrusted_tier_models "$markets" 97)"
-  sync_untrusted_tier "$UNTRUSTED_MIN97_PROVIDER_NAME" "$eligible_min97" "$compat"
+  sync_untrusted_tier "$UNTRUSTED_MIN97_PROVIDER_NAME" 97 "$markets_file" "$eligible_min97" "$compat"
 }
 
 sync_pi_models_json() {
@@ -709,7 +837,7 @@ main() {
     fi
   done
 
-  sync_untrusted_provider "$markets" "$compat"
+  sync_untrusted_provider "$markets" "$markets_file" "$compat"
 
   if [ "$min99_managed" != "[]" ]; then
     sync_harness_configs "$markets_file" "$min99_managed"

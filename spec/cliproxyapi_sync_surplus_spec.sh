@@ -89,6 +89,16 @@ case "$url" in
   {"model":"qwen3-liquid-new","best_trusted_offer_discount_pct":99.5,"healthy_seller_count":90,"best_input_per_1m":100,"best_output_per_1m":200,"direct_input_per_1m":20000,"direct_output_per_1m":40000,"providers":[{"provider":"groq","trusted":true,"best_discount_pct":99.5,"healthy_seller_count":40}]}
 ]}
 JSON
+  elif [ "${FAKE_UNTRUSTED_PRUNE_SCENARIO:-0}" = "1" ]; then
+    cat <<'JSON'
+{"markets":[
+  {"model":"openai-gpt-oss-120b","best_live_discount_pct":99.9,"best_trusted_offer_discount_pct":99.9,"healthy_seller_count":200,"best_input_per_1m":60,"best_output_per_1m":240,"direct_input_per_1m":35000,"direct_output_per_1m":100000},
+  {"model":"deepseek-v4.1-flash","best_live_discount_pct":98.66,"best_discount_pct":99.99,"best_trusted_offer_discount_pct":83.8,"healthy_seller_count":532,"best_cache_read_per_1m":56,"best_input_per_1m":2809,"best_output_per_1m":10433,"cache_hit_rate_pct":89.7},
+  {"model":"untrusted-dry-detail","best_live_discount_pct":99.2,"best_discount_pct":99.9,"best_trusted_offer_discount_pct":0,"healthy_seller_count":80,"best_cache_read_per_1m":50,"best_input_per_1m":500,"best_output_per_1m":1000},
+  {"model":"untrusted-null-live","best_live_discount_pct":null,"best_discount_pct":99.99,"best_trusted_offer_discount_pct":0,"healthy_seller_count":80,"best_cache_read_per_1m":50,"best_input_per_1m":500,"best_output_per_1m":1000},
+  {"model":"untrusted-detail-error","best_live_discount_pct":99.3,"best_discount_pct":99.9,"best_trusted_offer_discount_pct":0,"healthy_seller_count":80,"best_cache_read_per_1m":50,"best_input_per_1m":500,"best_output_per_1m":1000}
+]}
+JSON
   elif [ "${FAKE_UNTRUSTED_MIN98_SCENARIO:-0}" = "1" ]; then
     cat <<'JSON'
 {"markets":[
@@ -173,6 +183,24 @@ JSON
 ]}
 JSON
   ;;
+*/api/markets/untrusted-dry-detail)
+  cat <<'JSON'
+{"offers":[
+  {"discount_pct":99.2,"healthy":false,"available":false,"trusted":false},
+  {"discount_pct":98.5,"healthy":true,"available":true,"trusted":false}
+]}
+JSON
+  ;;
+*/api/markets/untrusted-detail-error)
+  exit 22
+  ;;
+*/api/markets/deepseek-v4.1-flash)
+  cat <<'JSON'
+{"offers":[
+  {"discount_pct":98.66,"healthy":true,"available":true,"trusted":false}
+]}
+JSON
+  ;;
 */api/markets/*)
   cat <<'JSON'
 {"offers":[
@@ -246,6 +274,29 @@ JSON
   ]},
   {"name":"surplus-bulk-min97","base-url":"https://api.surplusintelligence.ai/min97/v1","models":[]},
   {"name":"surplus-bulk-min96","base-url":"https://api.surplusintelligence.ai/min96/v1","models":[]}
+]}
+JSON
+  elif [ "${FAKE_UNTRUSTED_PRUNE_SCENARIO:-0}" = "1" ]; then
+    cat <<'JSON'
+{"openai-compatibility":[
+  {"name":"surplus-bulk","base-url":"https://api.surplusintelligence.ai/min99/v1","models":[
+    {"name":"openai-gpt-oss-120b","alias":"surplus-bulk"},
+    {"name":"openai-gpt-oss-120b","alias":"openai-gpt-oss-120b"}
+  ]},
+  {"name":"surplus-bulk-untrusted","base-url":"https://api.surplusintelligence.ai/min99/v1","models":[
+    {"name":"openai-gpt-oss-120b","alias":"untrusted/openai-gpt-oss-120b","force-mapping":true},
+    {"name":"deepseek-v4.1-flash","alias":"untrusted/deepseek-v4.1-flash","force-mapping":true},
+    {"name":"untrusted-dry-detail","alias":"untrusted/untrusted-dry-detail","force-mapping":true},
+    {"name":"untrusted-null-live","alias":"untrusted/untrusted-null-live","force-mapping":true},
+    {"name":"untrusted-detail-error","alias":"untrusted/untrusted-detail-error","force-mapping":true}
+  ]},
+  {"name":"surplus-bulk-untrusted-min98","base-url":"https://api.surplusintelligence.ai/min98/v1","models":[
+    {"name":"openai-gpt-oss-120b","alias":"untrusted/openai-gpt-oss-120b","force-mapping":true},
+    {"name":"deepseek-v4.1-flash","alias":"untrusted/deepseek-v4.1-flash","force-mapping":true}
+  ]},
+  {"name":"surplus-bulk-untrusted-min97","base-url":"https://api.surplusintelligence.ai/min97/v1","models":[
+    {"name":"openai-gpt-oss-120b","alias":"untrusted/openai-gpt-oss-120b","force-mapping":true}
+  ]}
 ]}
 JSON
   elif [ "${FAKE_UNTRUSTED_MIN98_SCENARIO:-0}" = "1" ]; then
@@ -580,10 +631,10 @@ YAML
   grep -Fq "name: \"untrusted/*\"" "$1/.cli-proxy-api/config.yaml" && echo "filter_present=true"
 ' _ "$TEMP_SYNC"
 The status should be success
-The output should include 'Added 2 untrusted Surplus model(s) to surplus-bulk-untrusted: glm-5.3-flash, gpt-6-luna'
+The output should include 'Added 1 untrusted Surplus model(s) to surplus-bulk-untrusted: gpt-6-luna'
 The output should include 'Added payload.filter prompt_cache_key rule for untrusted/*'
 The output should include 'has_gpt6=1'
-The output should include 'has_glm53=1'
+The output should include 'has_glm53=0'
 The output should include 'has_low_disc=false'
 The output should include 'has_thin=false'
 The output should include 'has_over_cap=false'
@@ -608,9 +659,9 @@ YAML
 ' _ "$TEMP_SYNC"
 The status should be success
 The output should include 'Dry run: would add payload.filter prompt_cache_key rule for untrusted/*'
-The output should include 'Dry run: would add 2 untrusted model(s) to surplus-bulk-untrusted:'
+The output should include 'Dry run: would add 1 untrusted model(s) to surplus-bulk-untrusted:'
 The output should include '+ untrusted/gpt-6-luna'
-The output should include '+ untrusted/glm-5.3-flash'
+The output should not include '+ untrusted/glm-5.3-flash'
 The output should include 'config_untouched=true'
 The contents of file "$CURL_LOG" should not include 'PATCH '
 End
@@ -628,8 +679,10 @@ payload:
         - "prompt_cache_key"
 YAML
   FAKE_UNTRUSTED_MIN98_SCENARIO=1 HOME="$1" bash "$1/sync-surplus-models.sh" || exit 1
+  min99_patch=$(grep "^BODY .*\"name\":\"surplus-bulk-untrusted\"" "$CURL_LOG" | sed "s/^BODY //")
   min98_patch=$(grep "^BODY .*\"name\":\"surplus-bulk-untrusted-min98\"" "$CURL_LOG" | sed "s/^BODY //")
   min97_patch=$(grep "^BODY .*\"name\":\"surplus-bulk-untrusted-min97\"" "$CURL_LOG" | sed "s/^BODY //")
+  echo "min99_has_gpt6=$(printf "%s" "$min99_patch" | jq -r "[.value.models[].name] | index(\"gpt-6-luna\") != null")"
   echo "min98_has_gpt6=$(printf "%s" "$min98_patch" | jq -r "[.value.models[] | select(.name == \"gpt-6-luna\" and .alias == \"untrusted/gpt-6-luna\" and .[\"force-mapping\"] == true)] | length")"
   echo "min98_has_gemini_lite=$(printf "%s" "$min98_patch" | jq -r "[.value.models[].name] | index(\"gemini-3.1-flash-lite\") != null")"
   echo "min98_has_glm53=$(printf "%s" "$min98_patch" | jq -r "[.value.models[].name] | index(\"glm-5.3-flash\") != null")"
@@ -640,8 +693,10 @@ YAML
   echo "min97_has_glm53=$(printf "%s" "$min97_patch" | jq -r "[.value.models[].name] | index(\"glm-5.3-flash\") != null")"
 ' _ "$TEMP_SYNC"
 The status should be success
+The output should include 'Removed 1 stale untrusted Surplus model(s) from surplus-bulk-untrusted: gpt-6-luna'
 The output should include 'Added 2 untrusted Surplus model(s) to surplus-bulk-untrusted-min98: gemini-3.1-flash-lite, gpt-6-luna'
 The output should include 'Added 3 untrusted Surplus model(s) to surplus-bulk-untrusted-min97: gemini-3.1-flash-lite, glm-5.3-flash, gpt-6-luna'
+The output should include 'min99_has_gpt6=false'
 The output should include 'min98_has_gpt6=1'
 The output should include 'min98_has_gemini_lite=true'
 The output should include 'min98_has_glm53=false'
@@ -650,6 +705,48 @@ The output should include 'min98_has_hydrogen=false'
 The output should include 'min98_has_pricier_cr=false'
 The output should include 'min98_has_negative=false'
 The output should include 'min97_has_glm53=true'
+End
+
+It 'prunes untrusted models without live healthy floor sellers while keeping models on lower tiers and failing open on detail errors'
+When run bash -c '
+  mkdir -p "$1/.cli-proxy-api"
+  cat >"$1/.cli-proxy-api/config.yaml" <<YAML
+payload:
+  filter:
+    - models:
+        - name: "untrusted/*"
+          protocol: "openai"
+      params:
+        - "prompt_cache_key"
+YAML
+  FAKE_UNTRUSTED_PRUNE_SCENARIO=1 HOME="$1" bash "$1/sync-surplus-models.sh" || exit 1
+  min99_patch=$(grep "^BODY .*\"name\":\"surplus-bulk-untrusted\"" "$CURL_LOG" | sed "s/^BODY //")
+  min98_patch=$(grep "^BODY .*\"name\":\"surplus-bulk-untrusted-min98\"" "$CURL_LOG" | sed "s/^BODY //")
+  min97_patch=$(grep "^BODY .*\"name\":\"surplus-bulk-untrusted-min97\"" "$CURL_LOG" | sed "s/^BODY //")
+  echo "min99_has_gpt_oss=$(printf "%s" "$min99_patch" | jq -r "[.value.models[].name] | index(\"openai-gpt-oss-120b\") != null")"
+  echo "min99_has_deepseek=$(printf "%s" "$min99_patch" | jq -r "[.value.models[].name] | index(\"deepseek-v4.1-flash\") != null")"
+  echo "min99_has_dry_detail=$(printf "%s" "$min99_patch" | jq -r "[.value.models[].name] | index(\"untrusted-dry-detail\") != null")"
+  echo "min99_has_null_live=$(printf "%s" "$min99_patch" | jq -r "[.value.models[].name] | index(\"untrusted-null-live\") != null")"
+  echo "min99_has_detail_err=$(printf "%s" "$min99_patch" | jq -r "[.value.models[].name] | index(\"untrusted-detail-error\") != null")"
+  echo "min98_has_deepseek=$(printf "%s" "$min98_patch" | jq -r "[.value.models[].name] | index(\"deepseek-v4.1-flash\") != null")"
+  echo "min98_has_dry_detail=$(printf "%s" "$min98_patch" | jq -r "[.value.models[].name] | index(\"untrusted-dry-detail\") != null")"
+  echo "min98_has_detail_err=$(printf "%s" "$min98_patch" | jq -r "[.value.models[].name] | index(\"untrusted-detail-error\") != null")"
+  echo "min97_has_deepseek=$(printf "%s" "$min97_patch" | jq -r "[.value.models[].name] | index(\"deepseek-v4.1-flash\") != null")"
+' _ "$TEMP_SYNC"
+The status should be success
+The output should include 'Removed 3 stale untrusted Surplus model(s) from surplus-bulk-untrusted: deepseek-v4.1-flash, untrusted-dry-detail, untrusted-null-live'
+The output should include 'Skipped 1 untrusted Surplus model(s) for surplus-bulk-untrusted-min98 (<1 healthy >=98% offers): untrusted-detail-error'
+The output should include 'Added 1 untrusted Surplus model(s) to surplus-bulk-untrusted-min98: untrusted-dry-detail'
+The output should include 'Added 2 untrusted Surplus model(s) to surplus-bulk-untrusted-min97: deepseek-v4.1-flash, untrusted-dry-detail'
+The output should include 'min99_has_gpt_oss=true'
+The output should include 'min99_has_deepseek=false'
+The output should include 'min99_has_dry_detail=false'
+The output should include 'min99_has_null_live=false'
+The output should include 'min99_has_detail_err=true'
+The output should include 'min98_has_deepseek=true'
+The output should include 'min98_has_dry_detail=true'
+The output should include 'min98_has_detail_err=false'
+The output should include 'min97_has_deepseek=true'
 End
 
 It 'runs ensure_untrusted_payload_filter with an empty PATH when binary paths are explicitly resolved'
