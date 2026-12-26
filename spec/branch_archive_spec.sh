@@ -6,6 +6,8 @@ SCRIPT="$PWD/home-manager/services/branch-archive/archive.sh"
 setup() {
   TEST_ROOT=$(mktemp -d)
   REPO="$TEST_ROOT/repo"
+  OWNER="$TEST_ROOT/home/ghq/github.com/org"
+  COPY="$OWNER/repo.corrupt-20200101-000000"
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
   git init -q -b main "$REPO"
@@ -100,6 +102,49 @@ The status should be failure
 The stderr should include 'found 99'
 The output should not include 'Skipping'
 The output should include "Archived 1 branches in $REPO."
+End
+
+damage_repo() {
+  git init -q -b main "$1" || return 1
+  git -C "$1" commit -q --allow-empty -m damaged || return 1
+  damaged=$(git -C "$1" rev-parse HEAD) || return 1
+  object="$1/.git/objects/${damaged:0:2}/${damaged:2}"
+  rm -f "$object" && : >"$object"
+}
+
+It 'archives the active checkout and ignores its timestamped recovery copy during discovery'
+run_auto_discovery() {
+  damage_repo "$COPY" || return 1
+  ln -s "$REPO" "$OWNER/repo" || return 1
+  HOME="$TEST_ROOT/home" bash "$SCRIPT" || return 1
+  git -C "$REPO" show-ref --verify --quiet "refs/archive/heads/agent/idle/$OLD"
+}
+When call run_auto_discovery
+The status should be success
+The stderr should eq ''
+The output should include "Archived 1 branches in $OWNER/repo."
+End
+
+It 'reports corruption in an explicitly supplied timestamped copy'
+run_manual_quarantine() {
+  damage_repo "$COPY" || return 1
+  bash "$SCRIPT" "$COPY"
+}
+When call run_manual_quarantine
+The status should be failure
+The stderr should include 'is corrupt'
+End
+
+It 'reports corruption in discovered repositories with similar names'
+run_similar_names() {
+  damage_repo "$OWNER/repo.corrupt-20200101-00000" || return 1
+  ln -s "$REPO" "$COPY-tools" || return 1
+  HOME="$TEST_ROOT/home" bash "$SCRIPT"
+}
+When call run_similar_names
+The status should be failure
+The stderr should include 'is corrupt'
+The output should include "Archived 1 branches in $COPY-tools."
 End
 
 It 'archives around a branch whose commit a partial clone lacks without fetching it'
