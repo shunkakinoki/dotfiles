@@ -25,6 +25,10 @@ const BACKGROUND_RANK = PRIORITIES.length;
 // fx caps Retry-After at 30 s, and a longer wait can outlast a client's whole
 // retry budget.
 const BACKGROUND_RETRY_AFTER_SECONDS = 15;
+// 402 is the only status after which CLIProxyAPI leaves a provider out for the
+// rest of the request. After a 429 it can send the request back here, to wait
+// again at the end of its class.
+const QUEUE_TIMEOUT_STATUS = 402;
 
 function rankOf(priority) {
 	const rank = PRIORITIES.indexOf(priority);
@@ -35,7 +39,7 @@ export class ConcurrencyGate {
 	constructor({
 		maxConcurrent = 24,
 		maxStartsPerSecond = Number.POSITIVE_INFINITY,
-		queueTimeoutMs = 20000,
+		queueTimeoutMs = 80000,
 		maxQueue = 300,
 	} = {}) {
 		if (!Number.isInteger(maxConcurrent) || maxConcurrent < 1) {
@@ -262,7 +266,7 @@ export function createBoundlessGateServer({
 	upstreamUrl = "https://api.inference.boundless.network",
 	maxConcurrent = 24,
 	maxStartsPerSecond,
-	queueTimeoutMs = 20000,
+	queueTimeoutMs = 80000,
 	maxQueue = 300,
 	upstreamTimeoutMs = 300000,
 } = {}) {
@@ -312,7 +316,7 @@ export function createBoundlessGateServer({
 			if (err instanceof GateRejectedError) {
 				writeJson(
 					res,
-					429,
+					err.code === "queue_timeout" ? QUEUE_TIMEOUT_STATUS : 429,
 					{
 						error: {
 							message: err.message,
@@ -438,7 +442,7 @@ function main() {
 		process.env.BOUNDLESS_UPSTREAM_URL || "https://api.inference.boundless.network";
 	const maxConcurrent = parseIntEnv("BOUNDLESS_MAX_CONCURRENT", 24);
 	const maxStartsPerSecond = parseIntEnv("BOUNDLESS_MAX_STARTS_PER_SECOND", 5);
-	const queueTimeoutMs = parseIntEnv("BOUNDLESS_QUEUE_TIMEOUT_MS", 20000);
+	const queueTimeoutMs = parseIntEnv("BOUNDLESS_QUEUE_TIMEOUT_MS", 80000);
 	const maxQueue = parseIntEnv("BOUNDLESS_MAX_QUEUE", 300);
 	const upstreamTimeoutMs = parseIntEnv("BOUNDLESS_UPSTREAM_TIMEOUT_MS", 300000);
 

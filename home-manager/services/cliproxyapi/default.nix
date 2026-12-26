@@ -313,7 +313,7 @@ in
           "BOUNDLESS_GATE_PORT=8319"
           "BOUNDLESS_MAX_CONCURRENT=24"
           "BOUNDLESS_MAX_STARTS_PER_SECOND=5"
-          "BOUNDLESS_QUEUE_TIMEOUT_MS=20000"
+          "BOUNDLESS_QUEUE_TIMEOUT_MS=80000"
           "BOUNDLESS_MAX_QUEUE=300"
         ];
         Restart = "always";

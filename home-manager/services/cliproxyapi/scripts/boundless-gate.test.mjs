@@ -20,7 +20,7 @@ function close(server) {
 test("ConcurrencyGate enforces exact cap of 24 and strict FIFO wakeup", async () => {
 	const defaults = new ConcurrencyGate();
 	assert.equal(defaults.maxConcurrent, 24);
-	assert.equal(defaults.queueTimeoutMs, 20000);
+	assert.equal(defaults.queueTimeoutMs, 80000);
 	assert.equal(defaults.maxQueue, 300);
 
 	const gate = new ConcurrencyGate({ maxConcurrent: 24, queueTimeoutMs: 5000 });
@@ -158,7 +158,7 @@ test("HTTP proxy caps upstream concurrency at 24, preserves headers/SSE streamin
 	}
 });
 
-test("HTTP proxy returns 429 with Retry-After: 15 for unmarked requests on queue timeout and queue overflow", async () => {
+test("HTTP proxy answers a queue timeout with 402 and a queue overflow with 429", async () => {
 	const openResponses = [];
 	const upstream = http.createServer((_req, res) => {
 		res.writeHead(200, { "content-type": "text/event-stream" });
@@ -207,10 +207,10 @@ test("HTTP proxy returns 429 with Retry-After: 15 for unmarked requests on queue
 		assert.equal(overflowBody.error.code, "queue_full");
 
 		const timedOutRes = await queuedPromise;
-		assert.equal(timedOutRes.status, 429);
-		assert.equal(timedOutRes.headers.get("retry-after"), "15");
+		assert.equal(timedOutRes.status, 402);
 		const timedOutBody = await timedOutRes.json();
 		assert.equal(timedOutBody.error.code, "queue_timeout");
+		assert.match(timedOutBody.error.message, /timed out/i);
 
 		holderController.abort();
 		await holder;
@@ -231,6 +231,8 @@ test("HTTP proxy returns 429 with Retry-After: 15 for unmarked requests on queue
 		assert.equal(h.queued, 0);
 		assert.equal(h.total429, 2);
 	} finally {
+		server.closeAllConnections();
+		upstream.closeAllConnections();
 		await close(server);
 		await close(upstream);
 	}
@@ -344,6 +346,98 @@ test("waiters start by class, first come first served inside each", async () => 
 		"empty-1",
 	]);
 	assert.equal(gate.stats().inFlight, 0);
+});
+
+test("a request that waited 25 s keeps its place, behind executors only", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	const gate = new ConcurrencyGate({ maxConcurrent: 1 });
+	let release = await gate.acquire();
+	const order = [];
+	const wait = (id, priority) =>
+		gate.acquire(undefined, { priority }).then(
+			(rel) => {
+				order.push(id);
+				release = rel;
+			},
+			(err) => order.push(`${id}: ${err.code}`),
+		);
+	const waiters = [wait("old")];
+	t.mock.timers.tick(25_000);
+	waiters.push(wait("new"), wait("executor", "executor"));
+	for (let i = 0; i < waiters.length; i += 1) {
+		await new Promise((resolve) => setImmediate(resolve));
+		release();
+	}
+	await Promise.all(waiters);
+	release();
+	assert.deepEqual(order, ["executor", "old", "new"]);
+	assert.equal(gate.stats().inFlight, 0);
+});
+
+test("a request is refused once, after 80 s", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	const gate = new ConcurrencyGate({ maxConcurrent: 1 });
+	const release = await gate.acquire();
+	let refused = null;
+	const waiter = gate.acquire().catch((err) => {
+		refused = err.code;
+	});
+	t.mock.timers.tick(79_999);
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.equal(refused, null);
+	assert.equal(gate.stats().queued, 1);
+	t.mock.timers.tick(1);
+	await waiter;
+	assert.equal(refused, "queue_timeout");
+	assert.equal(gate.stats().queued, 0);
+	release();
+});
+
+test("a client that hangs up while queued leaves at once and never reaches the upstream", async () => {
+	const seen = [];
+	const held = [];
+	const upstream = http.createServer((req, res) => {
+		seen.push(req.url);
+		req.resume();
+		held.push(() => res.end("{}"));
+	});
+	const upstreamUrl = await listen(upstream);
+	const { server, gate } = createBoundlessGateServer({ upstreamUrl, maxConcurrent: 1 });
+	const gateUrl = await listen(server);
+	const until = async (ready) => {
+		for (let i = 0; i < 200 && !ready(); i += 1) {
+			await new Promise((resolve) => setTimeout(resolve, 5));
+		}
+		assert.ok(ready());
+	};
+	const send = (path, signal) =>
+		fetch(`${gateUrl}${path}`, { method: "POST", body: "{}", signal }).then((r) => r.text());
+
+	try {
+		const holder = send("/holder");
+		await until(() => held.length === 1);
+		const hangUp = new AbortController();
+		const gone = send("/gone", hangUp.signal).catch((err) => err.name);
+		await until(() => gate.stats().queued === 1);
+		const next = send("/next");
+		await until(() => gate.stats().queued === 2);
+
+		hangUp.abort();
+		assert.equal(await gone, "AbortError");
+		await until(() => gate.stats().queued === 1);
+		assert.equal(gate.stats().inFlight, 1);
+
+		held[0]();
+		await until(() => held.length === 2);
+		held[1]();
+		await Promise.all([holder, next]);
+		assert.deepEqual(seen, ["/holder", "/next"]);
+		assert.equal(gate.stats().inFlight, 0);
+	} finally {
+		server.closeAllConnections();
+		await close(server);
+		await close(upstream);
+	}
 });
 
 test("unmarked requests get every slot the other classes leave free", async () => {
