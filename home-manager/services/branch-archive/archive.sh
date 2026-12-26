@@ -118,7 +118,7 @@ if [ "$#" -eq 0 ]; then
 fi
 for repo in "$@"; do
   # Leave recovery copies alone unless an operator names one explicitly.
-  if [ "$auto_discovery" -eq 1 ] && [[ "${repo##*/}" =~ \.corrupt-[0-9]{8}-[0-9]{6}$ ]]; then
+  if [ "$auto_discovery" -eq 1 ] && [[ ${repo##*/} =~ \.corrupt-[0-9]{8}-[0-9]{6}$ ]]; then
     continue
   fi
   # Linked worktrees share their main checkout's refs.
