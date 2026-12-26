@@ -191,6 +191,12 @@ home-manager.lib.homeManagerConfiguration {
           $DRY_RUN_CMD ${pkgs.bash}/bin/bash "${./activate-net-hardening.sh}"
         '';
 
+        # Cap dirty page writeback (64 MiB background / 256 MiB ceiling) to
+        # prevent multi-gigabyte flush bursts on QLC storage.
+        home.activation.configureDirtyFlush = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+          $DRY_RUN_CMD ${pkgs.bash}/bin/bash "${./activate-dirty-flush.sh}"
+        '';
+
         # Keep Home Manager services responsive when a disconnected SSH/Herdr
         # session leaves CPU- or I/O-heavy validation processes behind.
         home.activation.prioritizeManagedUserServices = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
