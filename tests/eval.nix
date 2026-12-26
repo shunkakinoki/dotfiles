@@ -510,6 +510,15 @@ let
         assert cfg.programs.ssh.settings.galactica.data.IdentitiesOnly == "yes";
         assert cfg.home.sessionVariables.CLIPROXY_BASE_URL == "http://127.0.0.1:8318";
         assert cfg.systemd.user.sessionVariables.CLIPROXY_BASE_URL == "http://127.0.0.1:8318";
+        assert
+          cfg.home.sessionVariables.CLIPROXY_ENDPOINTS
+          == "http://127.0.0.1:8317,https://beskar.tail950b36.ts.net:8317,https://kamino1.tail950b36.ts.net:8317";
+        assert
+          cfg.home.sessionVariables.CLIPROXY_UNTRUSTED_ENDPOINTS
+          == "http://127.0.0.1:8317,https://beskar.tail950b36.ts.net:8317,https://kamino1.tail950b36.ts.net:8317";
+        assert cfg.systemd.user.services ? boundless-gate;
+        assert lib.elem "boundless-gate.service" cfg.systemd.user.services.cliproxyapi.Unit.After;
+        assert lib.elem "boundless-gate.service" cfg.systemd.user.services.cliproxyapi.Unit.Wants;
         assert lib.hasInfix "http://127.0.0.1:8318/v1" (
           builtins.readFile cfg.home.file.".pi/agent/models.json".source
         );
@@ -664,6 +673,34 @@ let
         assert lib.hasSuffix "/traces.env.age" (toString cfg.age.secrets."traces.env".file);
         assert !(cfg.systemd.user.services ? kamino7-test-postgres);
         assert !(cfg.systemd.user.timers ? kamino7-test-postgres-reap);
+        assert !(cfg.systemd.user.services ? boundless-gate);
+        assert !(cfg.home.activation ? tailscaleServeRoutes);
+        assert
+          cfg.home.sessionVariables.CLIPROXY_ENDPOINTS
+          == "https://beskar.tail950b36.ts.net:8317,https://kyber.tail950b36.ts.net:8317,https://kamino1.tail950b36.ts.net:8317";
+        assert
+          cfg.home.sessionVariables.CLIPROXY_UNTRUSTED_ENDPOINTS
+          == "https://beskar.tail950b36.ts.net:8317,https://kyber.tail950b36.ts.net:8317,https://kamino1.tail950b36.ts.net:8317";
+        assert
+          let
+            kamino1 = import ../named-hosts/kamino {
+              inherit inputs;
+              name = "kamino1";
+            };
+            k1cfg = kamino1.config;
+          in
+          k1cfg.systemd.user.services ? boundless-gate
+          && lib.elem "boundless-gate.service" k1cfg.systemd.user.services.cliproxyapi.Unit.After
+          && lib.elem "boundless-gate.service" k1cfg.systemd.user.services.cliproxyapi.Unit.Wants
+          && lib.length tailscaleServeRoutes.kamino1 == 1
+          && map (route: route.name) tailscaleServeRoutes.kamino1 == [ "cliproxyapi" ]
+          && lib.hasInfix " 8317 8317" k1cfg.home.activation.tailscaleServeRoutes.data
+          &&
+            k1cfg.home.sessionVariables.CLIPROXY_ENDPOINTS
+            == "http://127.0.0.1:8317,https://beskar.tail950b36.ts.net:8317,https://kyber.tail950b36.ts.net:8317"
+          &&
+            k1cfg.home.sessionVariables.CLIPROXY_UNTRUSTED_ENDPOINTS
+            == "http://127.0.0.1:8317,https://beskar.tail950b36.ts.net:8317,https://kyber.tail950b36.ts.net:8317";
         mkEvalCheck "home-kamino2-identity" kamino.activationPackage;
       eval-home-kamino7 =
         let
@@ -1124,6 +1161,12 @@ let
           cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;
         assert cfg.home.sessionVariables.CLIPROXY_BASE_URL == "http://127.0.0.1:8317";
         assert cfg.systemd.user.sessionVariables.CLIPROXY_BASE_URL == "http://127.0.0.1:8317";
+        assert
+          cfg.home.sessionVariables.CLIPROXY_ENDPOINTS
+          == "http://127.0.0.1:8317,https://kyber.tail950b36.ts.net:8317,https://kamino1.tail950b36.ts.net:8317";
+        assert
+          cfg.home.sessionVariables.CLIPROXY_UNTRUSTED_ENDPOINTS
+          == "http://127.0.0.1:8317,https://kyber.tail950b36.ts.net:8317,https://kamino1.tail950b36.ts.net:8317";
         assert lib.hasInfix "http://127.0.0.1:8317/v1" (
           builtins.readFile cfg.home.file.".pi/agent/models.json".source
         );
@@ -1179,6 +1222,15 @@ let
           cfg.systemd.user.services.t3-connect.Service.Environment;
         assert cfg.home.sessionVariables.CLIPROXY_BASE_URL == "http://127.0.0.1:8318";
         assert cfg.systemd.user.sessionVariables.CLIPROXY_BASE_URL == "http://127.0.0.1:8318";
+        assert
+          cfg.home.sessionVariables.CLIPROXY_ENDPOINTS
+          == "http://127.0.0.1:8317,https://beskar.tail950b36.ts.net:8317,https://kamino1.tail950b36.ts.net:8317";
+        assert
+          cfg.home.sessionVariables.CLIPROXY_UNTRUSTED_ENDPOINTS
+          == "http://127.0.0.1:8317,https://beskar.tail950b36.ts.net:8317,https://kamino1.tail950b36.ts.net:8317";
+        assert cfg.systemd.user.services ? boundless-gate;
+        assert lib.elem "boundless-gate.service" cfg.systemd.user.services.cliproxyapi.Unit.After;
+        assert lib.elem "boundless-gate.service" cfg.systemd.user.services.cliproxyapi.Unit.Wants;
         assert !(cfg.systemd.user.services ? cpa-manager-plus);
         assert !(cfg.systemd.user.services ? hermes-gateway);
         assert lib.hasInfix "http://127.0.0.1:8318/v1" (
@@ -1242,13 +1294,15 @@ let
           toString cfg.systemd.user.services.cliproxyapi-env-reload.Service.ExecStart
           == "/usr/bin/systemctl --user try-reload-or-restart cliproxyapi.service";
         assert !(lib.hasInfix "--slice=orchestration.slice" cfg.programs.fish.shellInit);
-        assert lib.length tailscaleServeRoutes.kyber == 2;
+        assert lib.length tailscaleServeRoutes.kyber == 3;
         assert
           map (route: route.name) tailscaleServeRoutes.kyber == [
             "t3"
             "crabbox"
+            "cliproxyapi"
           ];
         assert lib.hasInfix " 10443 18080" cfg.home.activation.tailscaleServeRoutes.data;
+        assert lib.hasInfix " 8317 8317" cfg.home.activation.tailscaleServeRoutes.data;
         assert !(lib.hasInfix " 443 3773" cfg.home.activation.tailscaleServeRoutes.data);
         assert lib.hasInfix "Environment=T3CODE_TAILSCALE_SERVE=true"
           cfg.xdg.configFile."systemd/user/t3code.service.d/native-runtime.conf".text;

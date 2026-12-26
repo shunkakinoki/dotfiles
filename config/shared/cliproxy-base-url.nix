@@ -15,7 +15,15 @@ let
   publicBaseUrl = "https://cliproxy.shunkakinoki.com";
   beskarLoopbackUrl = "http://127.0.0.1:8317";
   beskarTailnetUrl = "https://beskar.tail950b36.ts.net:8317";
+  kyberTailnetUrl = "https://kyber.tail950b36.ts.net:8317";
+  kamino1TailnetUrl = "https://kamino1.tail950b36.ts.net:8317";
   localFailoverUrl = "http://127.0.0.1:8318";
+
+  isProxyReplica =
+    host:
+    (host.isBeskar or false)
+    || (host.isKyber or false)
+    || ((host.isKamino or false) && (host.nodeName or "") == "kamino1");
 
   usesLocalFailoverProxy =
     host:
@@ -27,6 +35,59 @@ let
       || (host.isGalactica or false)
       || (host.isViper or false)
     );
+
+  failoverUpstreams =
+    host:
+    if host.isKyber or false then
+      [
+        beskarTailnetUrl
+        beskarLoopbackUrl
+        kamino1TailnetUrl
+        publicBaseUrl
+      ]
+    else if (host.isKamino or false) && (host.nodeName or "") == "kamino1" then
+      [
+        beskarTailnetUrl
+        beskarLoopbackUrl
+        kyberTailnetUrl
+        publicBaseUrl
+      ]
+    else
+      [
+        beskarTailnetUrl
+        kyberTailnetUrl
+        kamino1TailnetUrl
+        publicBaseUrl
+      ];
+
+  endpoints =
+    host:
+    if host.isBeskar or false then
+      [
+        beskarLoopbackUrl
+        kyberTailnetUrl
+        kamino1TailnetUrl
+      ]
+    else if host.isKyber or false then
+      [
+        beskarLoopbackUrl
+        beskarTailnetUrl
+        kamino1TailnetUrl
+      ]
+    else if (host.isKamino or false) && (host.nodeName or "") == "kamino1" then
+      [
+        beskarLoopbackUrl
+        beskarTailnetUrl
+        kyberTailnetUrl
+      ]
+    else if usesLocalFailoverProxy host then
+      [
+        beskarTailnetUrl
+        kyberTailnetUrl
+        kamino1TailnetUrl
+      ]
+    else
+      [ ];
 
   baseUrl =
     host:
@@ -57,8 +118,13 @@ in
     publicBaseUrl
     beskarLoopbackUrl
     beskarTailnetUrl
+    kyberTailnetUrl
+    kamino1TailnetUrl
     localFailoverUrl
+    isProxyReplica
     usesLocalFailoverProxy
+    failoverUpstreams
+    endpoints
     baseUrl
     rewriteFile
     ;

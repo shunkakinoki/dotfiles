@@ -39,6 +39,21 @@
       localPort = 18080;
       manager = "activation";
     }
+    {
+      name = "cliproxyapi";
+      httpsPort = 8317;
+      localPort = 8317;
+      manager = "activation";
+    }
+  ];
+
+  kamino1 = [
+    {
+      name = "cliproxyapi";
+      httpsPort = 8317;
+      localPort = 8317;
+      manager = "activation";
+    }
   ];
 
   matic = [
