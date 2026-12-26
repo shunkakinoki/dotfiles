@@ -52,8 +52,8 @@ Before 'setup_sync'
 After 'cleanup_sync'
 
 It 'filters only inference SURPLUS_* and BOUNDLESS_* keys, writes 0600, and trims token file'
-printf '  test-agents-token-123  \n' >"$TEMP_DIR/home/.config/doppler/agents-prd.token"
-chmod 600 "$TEMP_DIR/home/.config/doppler/agents-prd.token"
+printf '  test-dotfiles-token-123  \n' >"$TEMP_DIR/home/.config/doppler/cliproxy-dotfiles-prd.token"
+chmod 600 "$TEMP_DIR/home/.config/doppler/cliproxy-dotfiles-prd.token"
 
 When run bash -c '
       umask 022
@@ -74,15 +74,15 @@ When run bash -c '
       cat "$out"
     '
 The status should be success
-The line 1 of output should equal 'mode=600 token=test-agents-token-123 args=secrets download --project agents --config prd --format env --no-file'
+The line 1 of output should equal 'mode=600 token=test-dotfiles-token-123 args=secrets download --project dotfiles --config prd --format env --no-file'
 The line 2 of output should equal 'SURPLUS_API_KEY=surplus_val_1'
 The line 3 of output should equal 'BOUNDLESS_API_KEY=test-boundless'
 The lines of output should equal 3
 End
 
-It 'reads DOPPLER_TOKEN from agenix agents-prd.env when token file is absent'
-printf 'DOPPLER_TOKEN="test-agenix-token-456"\n' >"$TEMP_DIR/home/.config/agenix/agents-prd.env"
-chmod 600 "$TEMP_DIR/home/.config/agenix/agents-prd.env"
+It 'reads DOPPLER_TOKEN from agenix dotfiles-prd.env when token file is absent'
+printf 'DOPPLER_TOKEN="test-agenix-token-456"\n' >"$TEMP_DIR/home/.config/agenix/dotfiles-prd.env"
+chmod 600 "$TEMP_DIR/home/.config/agenix/dotfiles-prd.env"
 
 When run bash -c '
       unset DOPPLER_TOKEN
@@ -99,8 +99,24 @@ The status should be success
 The output should equal 'token=test-agenix-token-456 content=SURPLUS_BULK_API_KEY=bulk_val'
 End
 
+It 'ignores agenix agents-prd.env so inference spend keys never rely on agents/prd'
+printf 'DOPPLER_TOKEN="agents-token-must-be-ignored"\n' >"$TEMP_DIR/home/.config/agenix/agents-prd.env"
+chmod 600 "$TEMP_DIR/home/.config/agenix/agents-prd.env"
+
+When run bash -c '
+      unset DOPPLER_TOKEN
+      HOME="'"$TEMP_DIR"'/home" \
+      XDG_RUNTIME_DIR="'"$TEMP_DIR"'/runtime" \
+      TEST_STATE_DIR="'"$TEMP_DIR"'" \
+      bash "'"$TEMP_DIR"'/sync-proxy-secrets.sh"
+      [ ! -e "'"$TEMP_DIR"'/seen-token" ] && [ ! -e "'"$TEMP_DIR"'/home/.config/cliproxyapi/proxy-secrets.env" ] && echo "ignored"
+    '
+The status should be success
+The output should equal 'ignored'
+End
+
 It 'prefers DOPPLER_TOKEN from environment over token files'
-printf 'file-token-ignored\n' >"$TEMP_DIR/home/.config/doppler/agents-prd.token"
+printf 'file-token-ignored\n' >"$TEMP_DIR/home/.config/doppler/cliproxy-dotfiles-prd.token"
 
 When run bash -c '
       DOPPLER_TOKEN="env-token-789" \
@@ -117,7 +133,7 @@ End
 
 It 'does not touch proxy-secrets.env when filtered content is unchanged'
 mkdir -p "$TEMP_DIR/home/.config/cliproxyapi"
-printf 'test-agents-token-123\n' >"$TEMP_DIR/home/.config/doppler/agents-prd.token"
+printf 'test-dotfiles-token-123\n' >"$TEMP_DIR/home/.config/doppler/cliproxy-dotfiles-prd.token"
 printf 'SURPLUS_API_KEY=same_val\n' >"$TEMP_DIR/home/.config/cliproxyapi/proxy-secrets.env"
 chmod 600 "$TEMP_DIR/home/.config/cliproxyapi/proxy-secrets.env"
 
@@ -139,7 +155,7 @@ End
 
 It 'atomically replaces proxy-secrets.env when a proxy key changes'
 mkdir -p "$TEMP_DIR/home/.config/cliproxyapi"
-printf 'test-agents-token-123\n' >"$TEMP_DIR/home/.config/doppler/agents-prd.token"
+printf 'test-dotfiles-token-123\n' >"$TEMP_DIR/home/.config/doppler/cliproxy-dotfiles-prd.token"
 printf 'SURPLUS_API_KEY=old_val\n' >"$TEMP_DIR/home/.config/cliproxyapi/proxy-secrets.env"
 chmod 600 "$TEMP_DIR/home/.config/cliproxyapi/proxy-secrets.env"
 
@@ -170,7 +186,7 @@ The output should equal 'noop'
 End
 
 It 'exits cleanly without invoking doppler when another sync holds the lock'
-printf 'test-agents-token-123\n' >"$TEMP_DIR/home/.config/doppler/agents-prd.token"
+printf 'test-dotfiles-token-123\n' >"$TEMP_DIR/home/.config/doppler/cliproxy-dotfiles-prd.token"
 
 When run bash -c '
       unset DOPPLER_TOKEN
@@ -187,7 +203,7 @@ End
 
 It 'preserves existing proxy-secrets.env and fails if doppler returns an empty payload'
 mkdir -p "$TEMP_DIR/home/.config/cliproxyapi"
-printf 'test-agents-token-123\n' >"$TEMP_DIR/home/.config/doppler/agents-prd.token"
+printf 'test-dotfiles-token-123\n' >"$TEMP_DIR/home/.config/doppler/cliproxy-dotfiles-prd.token"
 printf 'SURPLUS_API_KEY=keep_me\n' >"$TEMP_DIR/home/.config/cliproxyapi/proxy-secrets.env"
 chmod 600 "$TEMP_DIR/home/.config/cliproxyapi/proxy-secrets.env"
 

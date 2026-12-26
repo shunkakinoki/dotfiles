@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Sync proxy API keys (SURPLUS_*, BOUNDLESS_*) from Doppler (agents/prd) into
+# Sync proxy API keys (SURPLUS_*, BOUNDLESS_*) from Doppler (dotfiles/prd) into
 # $HOME/.config/cliproxyapi/proxy-secrets.env atomically with 0600 permissions.
+# Only runs on hosts provisioned with a read-only dotfiles/prd token; never
+# falls back to agents/prd so inference spend keys stay out of agents/prd.
 # Only replaces the file when filtered output changes so cliproxyapi-env-reload.path
 # does not reload on no-ops.
 set -euo pipefail
@@ -19,11 +21,11 @@ HEAD_BIN="@head@"
 FLOCK_BIN="@flock@"
 
 home_dir="${HOME:?HOME must be set}"
-token_file="${CLIPROXY_DOPPLER_TOKEN_FILE:-$home_dir/.config/doppler/agents-prd.token}"
-agenix_env="${AGENTS_PRD_ENV_FILE:-$home_dir/.config/agenix/agents-prd.env}"
+token_file="${CLIPROXY_DOPPLER_TOKEN_FILE:-$home_dir/.config/doppler/cliproxy-dotfiles-prd.token}"
+agenix_env="${DOTFILES_PRD_ENV_FILE:-$home_dir/.config/agenix/dotfiles-prd.env}"
 output_dir="${CLIPROXY_PROXY_SECRETS_DIR:-$home_dir/.config/cliproxyapi}"
 output_file="$output_dir/proxy-secrets.env"
-project="${CLIPROXY_DOPPLER_PROJECT:-agents}"
+project="${CLIPROXY_DOPPLER_PROJECT:-dotfiles}"
 config="${CLIPROXY_DOPPLER_CONFIG:-prd}"
 
 resolve_token() {
