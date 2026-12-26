@@ -40,6 +40,7 @@ export class ConcurrencyGate {
 		queueTimeoutMs = 30000,
 		maxQueue = 300,
 		aimdIncreaseAfter = 20,
+		aimdMaxIncreaseAfter = 640,
 		aimdIncreaseStep = 2,
 		aimdDecreaseFactor = 0.75,
 		aimdCooldownMs = 15000,
@@ -53,7 +54,7 @@ export class ConcurrencyGate {
 		const resolvedMin =
 			minConcurrent ?? (hasExplicitBounds ? resolvedMax : 24);
 		const resolvedInitial =
-			initialConcurrent ?? (hasExplicitBounds ? resolvedMax : 48);
+			initialConcurrent ?? (hasExplicitBounds ? resolvedMax : 24);
 
 		if (!Number.isInteger(resolvedMax) || resolvedMax < 1) {
 			throw new RangeError("maxConcurrent must be a positive integer");
@@ -82,6 +83,9 @@ export class ConcurrencyGate {
 		if (!Number.isInteger(aimdIncreaseAfter) || aimdIncreaseAfter < 1) {
 			throw new RangeError("aimdIncreaseAfter must be a positive integer");
 		}
+		if (!Number.isInteger(aimdMaxIncreaseAfter) || aimdMaxIncreaseAfter < aimdIncreaseAfter) {
+			throw new RangeError("aimdMaxIncreaseAfter must be an integer >= aimdIncreaseAfter");
+		}
 		if (!Number.isInteger(aimdIncreaseStep) || aimdIncreaseStep < 1) {
 			throw new RangeError("aimdIncreaseStep must be a positive integer");
 		}
@@ -98,7 +102,9 @@ export class ConcurrencyGate {
 		this.maxStartsPerSecond = maxStartsPerSecond;
 		this.queueTimeoutMs = queueTimeoutMs;
 		this.maxQueue = maxQueue;
-		this.aimdIncreaseAfter = aimdIncreaseAfter;
+		this.aimdBaseIncreaseAfter = aimdIncreaseAfter;
+		this.aimdMaxIncreaseAfter = aimdMaxIncreaseAfter;
+		this.currentIncreaseAfter = aimdIncreaseAfter;
 		this.aimdIncreaseStep = aimdIncreaseStep;
 		this.aimdDecreaseFactor = aimdDecreaseFactor;
 		this.aimdCooldownMs = aimdCooldownMs;
@@ -112,6 +118,7 @@ export class ConcurrencyGate {
 		this.total429 = 0;
 		this.totalUpstream429 = 0;
 		this.okSinceChange = 0;
+		this.probePending = false;
 		this.lastDecreaseAt = Number.NEGATIVE_INFINITY;
 	}
 
@@ -278,11 +285,15 @@ export class ConcurrencyGate {
 			return;
 		}
 		this.okSinceChange += 1;
-		if (this.okSinceChange >= this.aimdIncreaseAfter) {
+		if (this.okSinceChange >= this.currentIncreaseAfter) {
+			if (this.probePending) {
+				this.currentIncreaseAfter = this.aimdBaseIncreaseAfter;
+			}
 			const prev = this.currentLimit;
 			this.currentLimit = Math.min(this.maxConcurrent, this.currentLimit + this.aimdIncreaseStep);
 			this.okSinceChange = 0;
 			if (this.currentLimit !== prev) {
+				this.probePending = true;
 				this.onLimitChange?.("increase", prev, this.currentLimit);
 				this._drain();
 			}
@@ -292,6 +303,13 @@ export class ConcurrencyGate {
 	recordUpstream429() {
 		this.totalUpstream429 += 1;
 		this.okSinceChange = 0;
+		if (this.probePending) {
+			this.probePending = false;
+			this.currentIncreaseAfter = Math.min(
+				this.aimdMaxIncreaseAfter,
+				this.currentIncreaseAfter * 2,
+			);
+		}
 		const now = performance.now();
 		if (
 			this.currentLimit <= this.minConcurrent ||
@@ -319,6 +337,7 @@ export class ConcurrencyGate {
 			currentLimit: this.currentLimit,
 			minConcurrent: this.minConcurrent,
 			maxConcurrent: this.maxConcurrent,
+			probeThreshold: this.currentIncreaseAfter,
 			queuedInteractive: this.queue.filter((entry) => entry.rank === rankOf("interactive"))
 				.length,
 			queuedExecutor: this.queue.filter((entry) => entry.rank === rankOf("executor")).length,
@@ -365,6 +384,7 @@ export function createBoundlessGateServer({
 	maxQueue = 300,
 	upstreamTimeoutMs = 300000,
 	aimdIncreaseAfter,
+	aimdMaxIncreaseAfter,
 	aimdIncreaseStep,
 	aimdDecreaseFactor,
 	aimdCooldownMs,
@@ -381,6 +401,7 @@ export function createBoundlessGateServer({
 		queueTimeoutMs,
 		maxQueue,
 		aimdIncreaseAfter,
+		aimdMaxIncreaseAfter,
 		aimdIncreaseStep,
 		aimdDecreaseFactor,
 		aimdCooldownMs,
@@ -552,7 +573,7 @@ function main() {
 	const upstreamUrl =
 		process.env.BOUNDLESS_UPSTREAM_URL || "https://api.inference.boundless.network";
 	const minConcurrent = parseIntEnv("BOUNDLESS_MIN_CONCURRENT", 24);
-	const initialConcurrent = parseIntEnv("BOUNDLESS_INITIAL_CONCURRENT", 48);
+	const initialConcurrent = parseIntEnv("BOUNDLESS_INITIAL_CONCURRENT", 24);
 	const maxConcurrent = parseIntEnv("BOUNDLESS_MAX_CONCURRENT", 64);
 	const maxStartsPerSecond = parseIntEnv("BOUNDLESS_MAX_STARTS_PER_SECOND", 12);
 	const queueTimeoutMs = parseIntEnv("BOUNDLESS_QUEUE_TIMEOUT_MS", 30000);
