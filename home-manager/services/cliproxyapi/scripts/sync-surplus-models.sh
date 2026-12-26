@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Discover live Trusted Surplus coding/bulk LLMs whose agent-blended price
 # (98% input at 90% cache read + 2% output <= $1.20/1B on /min99; strict 90/10
-# worst-case <= $1.20/1B on /min98) qualifies, and advertise any missing liquid
-# ones in CLIProxyAPI via the management API. Models already managed in a cooled
-# sibling provider (such as surplus-bulk-cooled) are never duplicated into the
-# uncooled pool and any existing cooled duplicates are pruned. Non-duplicate
-# already-advertised models are never removed.
+# worst-case <= $1.20/1B on /min98 and /min97) qualifies, and advertise any
+# missing liquid ones in CLIProxyAPI via the management API. Models already
+# managed in a cooled sibling provider (such as surplus-bulk-cooled) are never
+# duplicated into the uncooled pool and any existing cooled duplicates are
+# pruned. Non-duplicate already-advertised models are never removed.
 # jq programs stay single-quoted.
 # shellcheck disable=SC2016
 set -euo pipefail
@@ -13,6 +13,15 @@ umask 077
 
 JQ="${CLIPROXY_SYNC_JQ:-@jq@}"
 CURL="${CLIPROXY_SYNC_CURL:-@curl@}"
+GREP="${CLIPROXY_SYNC_GREP:-@grep@}"
+AWK="${CLIPROXY_SYNC_AWK:-@awk@}"
+SED="${CLIPROXY_SYNC_SED:-@sed@}"
+MKTEMP="${CLIPROXY_SYNC_MKTEMP:-@mktemp@}"
+DIRNAME="${CLIPROXY_SYNC_DIRNAME:-@dirname@}"
+CAT="${CLIPROXY_SYNC_CAT:-@cat@}"
+MV="${CLIPROXY_SYNC_MV:-@mv@}"
+RM="${CLIPROXY_SYNC_RM:-@rm@}"
+SLEEP="${CLIPROXY_SYNC_SLEEP:-@sleep@}"
 DEFAULT_MANAGEMENT_URL="@management_url@"
 SURPLUS_MARKETS_URL="${CLIPROXY_SURPLUS_MARKETS_URL:-https://api.surplusintelligence.ai/api/markets}"
 PRIMARY_PROVIDER_NAME="surplus-bulk"
@@ -24,19 +33,20 @@ POOL_ALIAS="surplus-bulk"
 TIERS=(
   "surplus-bulk:99:0.01"
   "surplus-bulk-min98:98:0.02"
+  "surplus-bulk-min97:97:0.03"
 )
 DRY_RUN=0
 DETAIL_CACHE_DIR=""
 
 cleanup() {
   if [ -n "$DETAIL_CACHE_DIR" ]; then
-    rm -rf "$DETAIL_CACHE_DIR"
+    "$RM" -rf "$DETAIL_CACHE_DIR"
   fi
 }
 trap cleanup EXIT
 
 usage() {
-  cat <<'EOF'
+  "$CAT" <<'EOF'
 Usage: cliproxy-sync-surplus-models [--dry-run]
 
 Poll the Surplus markets API once and sync eligible coding models (>=10 healthy
@@ -46,6 +56,7 @@ worst-case blended 90% input / 10% output at the tier's discount floor
   - surplus-bulk       (>=99% discount, worst case at 1% of list; skips models
                         managed in surplus-bulk-cooled and prunes duplicates)
   - surplus-bulk-min98 (>=98% discount, worst case at 2% of list)
+  - surplus-bulk-min97 (>=97% discount, worst case at 3% of list)
 
 Options:
   --dry-run   Print eligible models and pending changes without calling PATCH.
@@ -135,7 +146,7 @@ fetch_markets() {
       printf '%s\n' "$markets"
       return 0
     fi
-    [ "$attempt" -eq 3 ] || sleep 2
+    [ "$attempt" -eq 3 ] || "$SLEEP" 2
   done
   die "failed to fetch Surplus markets from $SURPLUS_MARKETS_URL after $attempt attempts"
 }
@@ -145,14 +156,14 @@ fetch_market_detail() {
   encoded="$("$JQ" -rn --arg m "$model" '$m | @uri')"
   cache_file="${DETAIL_CACHE_DIR}/${encoded}.json"
   if [ -f "$cache_file" ]; then
-    cat "$cache_file"
+    "$CAT" "$cache_file"
     return 0
   fi
   if "$CURL" -sS --fail --max-time 15 "${SURPLUS_MARKETS_URL%/}/${encoded}" >"$cache_file"; then
-    cat "$cache_file"
+    "$CAT" "$cache_file"
     return 0
   fi
-  rm -f "$cache_file"
+  "$RM" -f "$cache_file"
   return 1
 }
 
@@ -195,7 +206,7 @@ filter_healthy_floor_models() {
     if [ "$min_disc" -lt 99 ]; then
       is_upper_managed="$("$JQ" -r --arg m "$model" 'index($m) != null' <<<"$upper_managed")"
       if [ "$is_upper_managed" = "true" ]; then
-        max_disc_excl="99"
+        max_disc_excl="$((min_disc + 1))"
       fi
     fi
     if ! offer_count="$(healthy_floor_offer_count "$detail" "$min_disc" "$max_disc_excl" 2>/dev/null)"; then
@@ -290,18 +301,18 @@ ensure_untrusted_payload_filter() {
   local tmp_file
   [ -f "$CLIPROXY_CONFIG_FILE" ] || return 0
   [ -w "$CLIPROXY_CONFIG_FILE" ] || return 0
-  if grep -Fq 'name: "untrusted/*"' "$CLIPROXY_CONFIG_FILE"; then
+  if "$GREP" -Fq 'name: "untrusted/*"' "$CLIPROXY_CONFIG_FILE"; then
     return 0
   fi
-  grep -Eq '^  filter:[[:space:]]*$' "$CLIPROXY_CONFIG_FILE" || return 0
+  "$GREP" -Eq '^  filter:[[:space:]]*$' "$CLIPROXY_CONFIG_FILE" || return 0
 
   if [ "$DRY_RUN" = "1" ]; then
     echo "Dry run: would add payload.filter prompt_cache_key rule for untrusted/* in ${CLIPROXY_CONFIG_FILE}"
     return 0
   fi
 
-  tmp_file="$(mktemp "$(dirname "$CLIPROXY_CONFIG_FILE")/.config.yaml.XXXXXX")"
-  if awk '
+  tmp_file="$("$MKTEMP" "$("$DIRNAME" "$CLIPROXY_CONFIG_FILE")/.config.yaml.XXXXXX")"
+  if "$AWK" '
     {
       print
       if (!inserted && $0 ~ /^  filter:[[:space:]]*$/) {
@@ -314,11 +325,11 @@ ensure_untrusted_payload_filter() {
       }
     }
   ' "$CLIPROXY_CONFIG_FILE" >"$tmp_file"; then
-    cat "$tmp_file" >"$CLIPROXY_CONFIG_FILE"
-    rm -f "$tmp_file"
+    "$CAT" "$tmp_file" >"$CLIPROXY_CONFIG_FILE"
+    "$RM" -f "$tmp_file"
     echo "Added payload.filter prompt_cache_key rule for untrusted/* in ${CLIPROXY_CONFIG_FILE}"
   else
-    rm -f "$tmp_file"
+    "$RM" -f "$tmp_file"
     return 1
   fi
 }
@@ -389,7 +400,7 @@ sync_pi_models_json() {
   local missing missing_count tmp_file
 
   [ -f "$PI_MODELS_FILE" ] || return 0
-  [ -w "$(dirname "$PI_MODELS_FILE")" ] || return 0
+  [ -w "$("$DIRNAME" "$PI_MODELS_FILE")" ] || return 0
 
   missing="$("$JQ" -c --argjson managed "$managed_models" '
     ([.providers.cliproxyapi.models[]?.id]) as $existing |
@@ -411,7 +422,7 @@ sync_pi_models_json() {
     return 0
   fi
 
-  tmp_file="$(mktemp "$(dirname "$PI_MODELS_FILE")/.models.json.XXXXXX")"
+  tmp_file="$("$MKTEMP" "$("$DIRNAME" "$PI_MODELS_FILE")/.models.json.XXXXXX")"
   if "$JQ" --argjson missing "$missing" --argjson markets "$markets" '
     ((if ($markets | type) == "object" then $markets.markets else $markets end) // []) as $mlist |
     (reduce $mlist[] as $m ({}; if ($m.model // "") != "" then .[$m.model] = $m else . end)) as $by_id |
@@ -441,10 +452,10 @@ sync_pi_models_json() {
       }
     ]
   ' "$PI_MODELS_FILE" >"$tmp_file"; then
-    mv -f "$tmp_file" "$PI_MODELS_FILE"
+    "$MV" -f "$tmp_file" "$PI_MODELS_FILE"
     echo "Synced ${missing_count} Surplus model(s) into ${PI_MODELS_FILE}: $("$JQ" -r 'join(", ")' <<<"$missing")"
   else
-    rm -f "$tmp_file"
+    "$RM" -f "$tmp_file"
     return 1
   fi
 }
@@ -454,9 +465,9 @@ sync_opencode_config_jsonc() {
   local clean_json missing missing_count tmp_file
 
   [ -f "$OPENCODE_CONFIG_FILE" ] || return 0
-  [ -w "$(dirname "$OPENCODE_CONFIG_FILE")" ] || return 0
+  [ -w "$("$DIRNAME" "$OPENCODE_CONFIG_FILE")" ] || return 0
 
-  clean_json="$(sed '/^[[:space:]]*\/\//d' "$OPENCODE_CONFIG_FILE")"
+  clean_json="$("$SED" '/^[[:space:]]*\/\//d' "$OPENCODE_CONFIG_FILE")"
   missing="$("$JQ" -c --argjson managed "$managed_models" '
     (.providers // {}) as $p |
     [
@@ -481,7 +492,7 @@ sync_opencode_config_jsonc() {
     return 0
   fi
 
-  tmp_file="$(mktemp "$(dirname "$OPENCODE_CONFIG_FILE")/.opencode.jsonc.XXXXXX")"
+  tmp_file="$("$MKTEMP" "$("$DIRNAME" "$OPENCODE_CONFIG_FILE")/.opencode.jsonc.XXXXXX")"
   if "$JQ" --argjson missing "$missing" '
     reduce $missing[] as $id (.;
       if (.providers.shunkakinoki.models // null) != null and ((.providers.shunkakinoki.models | has($id)) | not) then
@@ -492,10 +503,10 @@ sync_opencode_config_jsonc() {
       else . end
     )
   ' <<<"$clean_json" >"$tmp_file"; then
-    mv -f "$tmp_file" "$OPENCODE_CONFIG_FILE"
+    "$MV" -f "$tmp_file" "$OPENCODE_CONFIG_FILE"
     echo "Synced ${missing_count} Surplus model(s) into ${OPENCODE_CONFIG_FILE}: $("$JQ" -r 'join(", ")' <<<"$missing")"
   else
-    rm -f "$tmp_file"
+    "$RM" -f "$tmp_file"
     return 1
   fi
 }
@@ -510,11 +521,11 @@ main() {
   local markets compat="" tier provider_name cooled_name min_disc multiplier
   local eligible eligible_count provider cooled_models cooled_duplicates duplicate_count
   local candidate_missing candidate_missing_count offer_check missing missing_count skipped skipped_count
-  local min99_managed="[]"
+  local min99_managed="[]" upper_managed="[]"
   local patch_body
   local any_eligible=0 any_changed=0
 
-  DETAIL_CACHE_DIR="$(mktemp -d)"
+  DETAIL_CACHE_DIR="$("$MKTEMP" -d)"
   markets="$(fetch_markets)"
 
   if [ -z "$MANAGEMENT_KEY" ]; then
@@ -594,14 +605,15 @@ main() {
     missing="[]"
     skipped="[]"
     if [ "$candidate_missing_count" -gt 0 ]; then
-      offer_check="$(filter_healthy_floor_models "$candidate_missing" "$min_disc" "$min99_managed")"
+      offer_check="$(filter_healthy_floor_models "$candidate_missing" "$min_disc" "$upper_managed")"
       missing="$("$JQ" -c '.admitted' <<<"$offer_check")"
       skipped="$("$JQ" -c '.skipped' <<<"$offer_check")"
     fi
+    upper_managed="$("$JQ" -c --argjson prev "$upper_managed" --argjson cooled "$cooled_models" --argjson added "$missing" '
+      (($prev + [.models[]?.name] + $cooled + $added) | unique)
+    ' <<<"$provider")"
     if [ "$min_disc" -eq 99 ]; then
-      min99_managed="$("$JQ" -c --argjson cooled "$cooled_models" --argjson added "$missing" '
-        (([.models[]?.name] + $cooled + $added) | unique)
-      ' <<<"$provider")"
+      min99_managed="$upper_managed"
     fi
     missing_count="$("$JQ" -r 'length' <<<"$missing")"
     skipped_count="$("$JQ" -r 'length' <<<"$skipped")"

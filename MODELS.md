@@ -195,12 +195,14 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
    these bounds.
 
 `cliproxy-sync-surplus-models` applies the same rule to live `/api/markets`
-list prices on both floors and verifies live healthy available trusted offer
-depth (`CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS`, default `3`; set to `0` to skip
-detail offer checks) at the tier's discount floor before advertising new
-models. For `/min98/v1`, models already managed on `/min99/v1` require at least
+list prices across `/min99/v1`, `/min98/v1`, and `/min97/v1`, and verifies live
+healthy available trusted offer depth (`CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS`,
+default `3`; set to `0` to skip detail offer checks) at each tier's discount
+floor before advertising new models. For `/min98/v1` and `/min97/v1`, models
+already managed on a higher discount floor require at least
 `CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS` incremental healthy offers strictly below
-`99%` (`[98%, 99%)`) so identical offer pools are never duplicated onto `/min98`.
+the next floor up (`[98%, 99%)` for `/min98/v1`, `[97%, 98%)` for `/min97/v1`)
+so identical offer pools are never duplicated onto lower tiers.
 It skips models already managed in `surplus-bulk-cooled`, prunes any
 cooled-sibling duplicates from `surplus-bulk`, and never removes
 other already-advertised models.

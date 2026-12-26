@@ -5,12 +5,21 @@ Describe 'cliproxyapi/sync-surplus-models.sh'
 SCRIPT="$PWD/home-manager/services/cliproxyapi/scripts/sync-surplus-models.sh"
 
 setup_sync() {
-  unset CLIPROXY_MANAGEMENT_URL CLIPROXY_MANAGEMENT_PASSWORD CLIPROXY_MANAGEMENT_KEY CLIPROXY_SURPLUS_MARKETS_URL CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS CLIPROXY_SYNC_CURL CLIPROXY_SYNC_JQ
+  unset CLIPROXY_MANAGEMENT_URL CLIPROXY_MANAGEMENT_PASSWORD CLIPROXY_MANAGEMENT_KEY CLIPROXY_SURPLUS_MARKETS_URL CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS CLIPROXY_SYNC_CURL CLIPROXY_SYNC_JQ CLIPROXY_SYNC_GREP CLIPROXY_SYNC_AWK CLIPROXY_SYNC_SED CLIPROXY_SYNC_MKTEMP CLIPROXY_SYNC_DIRNAME CLIPROXY_SYNC_CAT CLIPROXY_SYNC_MV CLIPROXY_SYNC_RM CLIPROXY_SYNC_SLEEP
   TEMP_SYNC=$(mktemp -d)
   mkdir -p "$TEMP_SYNC/bin" "$TEMP_SYNC/dotfiles"
   printf '%s\n' 'CLIPROXY_MANAGEMENT_PASSWORD=test-management-key' >"$TEMP_SYNC/dotfiles/.env"
   sed -e "s|@jq@|jq|g" \
     -e "s|@curl@|$TEMP_SYNC/bin/curl|g" \
+    -e "s|@grep@|grep|g" \
+    -e "s|@awk@|awk|g" \
+    -e "s|@sed@|sed|g" \
+    -e "s|@mktemp@|mktemp|g" \
+    -e "s|@dirname@|dirname|g" \
+    -e "s|@cat@|cat|g" \
+    -e "s|@mv@|mv|g" \
+    -e "s|@rm@|rm|g" \
+    -e "s|@sleep@|sleep|g" \
     -e "s|@management_url@|http://127.0.0.1:8317/v0/management|g" \
     "$SCRIPT" >"$TEMP_SYNC/sync-surplus-models.sh"
 
@@ -93,6 +102,7 @@ JSON
   {"model":"qwen3-uncensored-27b","best_trusted_offer_discount_pct":99.9,"healthy_seller_count":80,"best_input_per_1m":50,"best_output_per_1m":100,"direct_input_per_1m":10000,"direct_output_per_1m":20000},
   {"model":"qwen3-embedding-8b","best_trusted_offer_discount_pct":99.9,"healthy_seller_count":80,"best_input_per_1m":50,"best_output_per_1m":100,"direct_input_per_1m":10000,"direct_output_per_1m":20000},
   {"model":"deepseek-v3.2","best_trusted_offer_discount_pct":98.9,"healthy_seller_count":80,"best_input_per_1m":50,"best_output_per_1m":100,"direct_input_per_1m":30000,"direct_output_per_1m":80000},
+  {"model":"gemma-4-e2b","best_trusted_offer_discount_pct":97.6,"healthy_seller_count":80,"best_input_per_1m":50,"best_output_per_1m":100,"direct_input_per_1m":20000,"direct_output_per_1m":60000},
   {"model":"kimi-k2.5","best_trusted_offer_discount_pct":99.5,"healthy_seller_count":5,"best_input_per_1m":50,"best_output_per_1m":100,"direct_input_per_1m":10000,"direct_output_per_1m":20000},
   {"model":"devstral-2-123b","best_trusted_offer_discount_pct":99.5,"healthy_seller_count":80,"best_input_per_1m":1300,"best_output_per_1m":1300,"direct_input_per_1m":10000,"direct_output_per_1m":20000},
   {"model":"venice-image-gen","best_trusted_offer_discount_pct":99.9,"healthy_seller_count":80,"best_input_per_1m":0,"best_output_per_1m":0,"direct_input_per_1m":1000,"direct_output_per_1m":1000}
@@ -125,6 +135,15 @@ JSON
   {"discount_pct":98.9,"healthy":true,"available":true,"trusted":true},
   {"discount_pct":98.5,"healthy":true,"available":true,"trusted":true},
   {"discount_pct":98.1,"healthy":true,"available":true,"trusted":true}
+]}
+JSON
+  ;;
+*/api/markets/gemma-4-e2b)
+  cat <<'JSON'
+{"offers":[
+  {"discount_pct":97.6,"healthy":true,"available":true,"trusted":true},
+  {"discount_pct":97.4,"healthy":true,"available":true,"trusted":true},
+  {"discount_pct":97.1,"healthy":true,"available":true,"trusted":true}
 ]}
 JSON
   ;;
@@ -354,22 +373,26 @@ The output should include '+ palmyra-vision-7b'
 The output should include '+ qwen-3-8-27b'
 The output should include '+ qwen3.6-27b'
 The output should include 'Eligible Surplus models for surplus-bulk-min98 (min98, 2):'
+The output should include 'Eligible Surplus models for surplus-bulk-min97 (min97, 2):'
 The contents of file "$CURL_LOG" should not include 'PATCH '
 End
 
-It 'syncs price-capped models into /min98 only with incremental offers and keeps high-direct models min99-only'
+It 'syncs price-capped models into /min98 and /min97 only with incremental offers and keeps high-direct models min99-only'
 When run bash -c 'FAKE_MULTI_FLOOR=1 HOME="$1" bash "$1/sync-surplus-models.sh"' _ "$TEMP_SYNC"
 The status should be success
 The output should include 'Added 4 Surplus model(s) to surplus-bulk: glm-4.7, palmyra-vision-7b, qwen-3-8-27b, qwen3.6-27b'
 The output should include 'Added 1 Surplus model(s) to surplus-bulk-min98: deepseek-v3.2'
-The output should not include 'min97'
+The output should include 'Added 1 Surplus model(s) to surplus-bulk-min97: gemma-4-e2b'
 The output should not include 'min96'
-The contents of file "$CURL_LOG" should not include '"name":"surplus-bulk-min97"'
 The contents of file "$CURL_LOG" should not include '"name":"surplus-bulk-min96"'
 The contents of file "$CURL_LOG" should include '"name":"surplus-bulk-min98"'
 The contents of file "$CURL_LOG" should include '"base-url":"https://api.surplusintelligence.ai/min98/v1"'
 The contents of file "$CURL_LOG" should include '"name":"deepseek-v3.2","alias":"surplus-bulk"'
 The contents of file "$CURL_LOG" should include '"name":"deepseek-v3.2","alias":"deepseek-v3.2"'
+The contents of file "$CURL_LOG" should include '"name":"surplus-bulk-min97"'
+The contents of file "$CURL_LOG" should include '"base-url":"https://api.surplusintelligence.ai/min97/v1"'
+The contents of file "$CURL_LOG" should include '"name":"gemma-4-e2b","alias":"surplus-bulk"'
+The contents of file "$CURL_LOG" should include '"name":"gemma-4-e2b","alias":"gemma-4-e2b"'
 End
 
 It 'keeps high-direct-price and identical-pool /min99 models out of surplus-bulk-min98 PATCH payloads and fetches markets once'
@@ -586,5 +609,55 @@ The output should include 'Added 1 untrusted Surplus model(s) to surplus-bulk-un
 The output should include 'has_gpt6=1'
 The output should include 'has_glm53=false'
 The output should include 'has_expensive=false'
+End
+
+It 'runs ensure_untrusted_payload_filter with an empty PATH when binary paths are explicitly resolved'
+When run bash -c '
+  mkdir -p "$1/.cli-proxy-api"
+  cat >"$1/.cli-proxy-api/config.yaml" <<YAML
+payload:
+  filter:
+    - models:
+        - name: "openai-gpt-oss-120b"
+          protocol: "openai"
+      params:
+        - "prompt_cache_key"
+YAML
+  bash_bin="$(command -v bash)"
+  jq_bin="$(command -v jq)"
+  grep_bin="$(command -v grep)"
+  awk_bin="$(command -v awk)"
+  sed_bin="$(command -v sed)"
+  mktemp_bin="$(command -v mktemp)"
+  dirname_bin="$(command -v dirname)"
+  cat_bin="$(command -v cat)"
+  mv_bin="$(command -v mv)"
+  rm_bin="$(command -v rm)"
+  sleep_bin="$1/bin/sleep"
+  cat >"$1/bin/curl-abs" <<WRAP
+#!${bash_bin}
+PATH="${PATH}" exec "$1/bin/curl" "\$@"
+WRAP
+  chmod +x "$1/bin/curl-abs"
+  PATH="" \
+    CLIPROXY_SYNC_JQ="$jq_bin" \
+    CLIPROXY_SYNC_CURL="$1/bin/curl-abs" \
+    CLIPROXY_SYNC_GREP="$grep_bin" \
+    CLIPROXY_SYNC_AWK="$awk_bin" \
+    CLIPROXY_SYNC_SED="$sed_bin" \
+    CLIPROXY_SYNC_MKTEMP="$mktemp_bin" \
+    CLIPROXY_SYNC_DIRNAME="$dirname_bin" \
+    CLIPROXY_SYNC_CAT="$cat_bin" \
+    CLIPROXY_SYNC_MV="$mv_bin" \
+    CLIPROXY_SYNC_RM="$rm_bin" \
+    CLIPROXY_SYNC_SLEEP="$sleep_bin" \
+    FAKE_UNTRUSTED_SCENARIO=1 \
+    HOME="$1" \
+    "$bash_bin" "$1/sync-surplus-models.sh" || exit 1
+  "$grep_bin" -Fq "name: \"untrusted/*\"" "$1/.cli-proxy-api/config.yaml" && echo "filter_present=true"
+' _ "$TEMP_SYNC"
+The status should be success
+The output should include 'Added payload.filter prompt_cache_key rule for untrusted/*'
+The output should include 'filter_present=true'
 End
 End
