@@ -1021,7 +1021,7 @@ let
           cfg.systemd.user.services.boundless-gate.Service.Environment;
         assert lib.elem "BOUNDLESS_MAX_STARTS_PER_SECOND=12"
           cfg.systemd.user.services.boundless-gate.Service.Environment;
-        assert lib.elem "BOUNDLESS_QUEUE_TIMEOUT_MS=30000"
+        assert lib.elem "BOUNDLESS_QUEUE_TIMEOUT_MS=80000"
           cfg.systemd.user.services.boundless-gate.Service.Environment;
         assert lib.elem "BOUNDLESS_MAX_QUEUE=300"
           cfg.systemd.user.services.boundless-gate.Service.Environment;

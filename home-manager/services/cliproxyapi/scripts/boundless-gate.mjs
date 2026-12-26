@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import http from "node:http";
 import https from "node:https";
 import { pathToFileURL } from "node:url";
@@ -25,6 +26,11 @@ const BACKGROUND_RANK = PRIORITIES.length;
 // fx caps Retry-After at 30 s, and a longer wait can outlast a client's whole
 // retry budget.
 const BACKGROUND_RETRY_AFTER_SECONDS = 15;
+// When no other provider takes a refused request, CLIProxyAPI sends the same
+// bytes here again, as often as `request-retry` of the boundless provider says.
+// Without this memory each repeat would wait again, at the end of its class.
+const PROXY_REPEATS = 3;
+const PROXY_REPEAT_WINDOW_MS = 60000;
 
 function rankOf(priority) {
 	const rank = PRIORITIES.indexOf(priority);
@@ -37,7 +43,7 @@ export class ConcurrencyGate {
 		minConcurrent,
 		initialConcurrent,
 		maxStartsPerSecond = Number.POSITIVE_INFINITY,
-		queueTimeoutMs = 30000,
+		queueTimeoutMs = 80000,
 		maxQueue = 300,
 		aimdIncreaseAfter = 20,
 		aimdMaxIncreaseAfter = 640,
@@ -374,13 +380,21 @@ function writeJson(res, statusCode, body, extraHeaders = {}) {
 	res.end(payload);
 }
 
+async function readBody(req) {
+	const chunks = [];
+	for await (const chunk of req) {
+		chunks.push(chunk);
+	}
+	return Buffer.concat(chunks);
+}
+
 export function createBoundlessGateServer({
 	upstreamUrl = "https://api.inference.boundless.network",
 	maxConcurrent,
 	minConcurrent,
 	initialConcurrent,
 	maxStartsPerSecond,
-	queueTimeoutMs = 30000,
+	queueTimeoutMs = 80000,
 	maxQueue = 300,
 	upstreamTimeoutMs = 300000,
 	aimdIncreaseAfter,
@@ -412,6 +426,27 @@ export function createBoundlessGateServer({
 		maxSockets: Math.max(gate.maxConcurrent * 2, 128),
 	});
 
+	const timedOut = new Map();
+	const rememberTimeout = (key, error) => {
+		clearTimeout(timedOut.get(key)?.timer);
+		const timer = setTimeout(() => timedOut.delete(key), PROXY_REPEAT_WINDOW_MS);
+		timer.unref();
+		timedOut.set(key, { error, timer, repeatsLeft: PROXY_REPEATS });
+	};
+	const takeRepeat = (key) => {
+		const entry = timedOut.get(key);
+		if (!entry) {
+			return null;
+		}
+		entry.repeatsLeft -= 1;
+		if (entry.repeatsLeft === 0) {
+			clearTimeout(entry.timer);
+			timedOut.delete(key);
+		}
+		gate.total429 += 1;
+		return entry.error;
+	};
+
 	const server = http.createServer(async (req, res) => {
 		const reqUrl = req.url || "/";
 
@@ -426,22 +461,37 @@ export function createBoundlessGateServer({
 				abortController.abort();
 			}
 		};
-		req.once("aborted", onClientAbort);
 		res.once("close", () => {
 			if (!res.writableEnded) {
 				onClientAbort();
 			}
 		});
 
+		// Node does not notice a hang-up while a large body is still unread.
+		let body;
+		try {
+			body = await readBody(req);
+		} catch {
+			return;
+		}
+
 		const priority = req.headers[PRIORITY_HEADER];
+		const requestKey = createHash("sha256").update(reqUrl).update("\n").update(body).digest("hex");
+		const repeat = takeRepeat(requestKey);
 		let release;
 		try {
+			if (repeat) {
+				throw repeat;
+			}
 			release = await gate.acquire(abortController.signal, { priority });
 		} catch (err) {
 			if (err instanceof ClientAbortedError) {
 				return;
 			}
 			if (err instanceof GateRejectedError) {
+				if (err.code === "queue_timeout" && !repeat) {
+					rememberTimeout(requestKey, err);
+				}
 				writeJson(
 					res,
 					429,
@@ -552,12 +602,7 @@ export function createBoundlessGateServer({
 			}
 		});
 
-		req.once("error", () => {
-			upstreamReq.destroy();
-			release();
-		});
-
-		req.pipe(upstreamReq);
+		upstreamReq.end(body);
 	});
 
 	server.on("close", () => {
@@ -576,7 +621,7 @@ function main() {
 	const initialConcurrent = parseIntEnv("BOUNDLESS_INITIAL_CONCURRENT", 24);
 	const maxConcurrent = parseIntEnv("BOUNDLESS_MAX_CONCURRENT", 64);
 	const maxStartsPerSecond = parseIntEnv("BOUNDLESS_MAX_STARTS_PER_SECOND", 12);
-	const queueTimeoutMs = parseIntEnv("BOUNDLESS_QUEUE_TIMEOUT_MS", 30000);
+	const queueTimeoutMs = parseIntEnv("BOUNDLESS_QUEUE_TIMEOUT_MS", 80000);
 	const maxQueue = parseIntEnv("BOUNDLESS_MAX_QUEUE", 300);
 	const upstreamTimeoutMs = parseIntEnv("BOUNDLESS_UPSTREAM_TIMEOUT_MS", 300000);
 
