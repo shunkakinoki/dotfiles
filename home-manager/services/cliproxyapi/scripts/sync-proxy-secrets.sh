@@ -87,7 +87,9 @@ if [ ! -s "$raw_file" ]; then
 fi
 
 grep_rc=0
-"$GREP_BIN" -E '^(SURPLUS_|BOUNDLESS_)' "$raw_file" >"$tmp_file" || grep_rc=$?
+# Exclude SURPLUS_BILLING_* (telemetry/read-only billing keys) so only proxy
+# inference keys enter proxy-secrets.env.
+"$GREP_BIN" -E '^(SURPLUS_(API_KEY|API_KEYS|BULK_|UNTRUSTED_|DEEPSEEK_)|BOUNDLESS_)' "$raw_file" >"$tmp_file" || grep_rc=$?
 if [ "$grep_rc" -eq 1 ]; then
   exit 0
 elif [ "$grep_rc" -ne 0 ]; then

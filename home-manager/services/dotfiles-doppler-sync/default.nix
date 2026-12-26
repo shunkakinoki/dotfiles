@@ -9,7 +9,6 @@ let
     bash = "${pkgs.bash}/bin/bash";
     cmp = "${pkgs.diffutils}/bin/cmp";
     chmod = "${pkgs.coreutils}/bin/chmod";
-    env = "${pkgs.coreutils}/bin/env";
     mv = "${pkgs.coreutils}/bin/mv";
     mktemp = "${pkgs.coreutils}/bin/mktemp";
     rm = "${pkgs.coreutils}/bin/rm";

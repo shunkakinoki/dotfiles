@@ -8,7 +8,6 @@ DOPPLER_BIN="@doppler@"
 BASH_BIN="@bash@"
 CMP_BIN="@cmp@"
 CHMOD_BIN="@chmod@"
-ENV_BIN="@env@"
 MV_BIN="@mv@"
 MKTEMP_BIN="@mktemp@"
 RM_BIN="@rm@"
@@ -63,9 +62,11 @@ trap cleanup EXIT
 
 "$CHMOD_BIN" 600 "$tmp_file"
 
-"$ENV_BIN" -u DOPPLER_PROJECT -u DOPPLER_CONFIG DOPPLER_TOKEN="$token" \
-  "$DOPPLER_BIN" secrets download --project dotfiles --config prd --format env --no-file |
-  "$BASH_BIN" "$filter_script" "$host_name" >"$tmp_file"
+(
+  unset DOPPLER_PROJECT DOPPLER_CONFIG
+  export DOPPLER_TOKEN="$token"
+  exec "$DOPPLER_BIN" secrets download --project dotfiles --config prd --format env --no-file
+) | "$BASH_BIN" "$filter_script" "$host_name" >"$tmp_file"
 
 if [ ! -s "$tmp_file" ]; then
   printf 'dotfiles-doppler-sync: empty env payload; keeping existing .env\n' >&2

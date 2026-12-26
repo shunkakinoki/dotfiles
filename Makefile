@@ -1665,6 +1665,7 @@ doppler-sync: ## Sync Doppler secrets (dotfiles/prd) to .env file with 0600 perm
 	trap 'rm -f "$$tmp"' EXIT; \
 	doppler secrets download --project dotfiles --config prd --format env --no-file \
 		| bash scripts/filter-host-env.sh "$(or $(HOST),$(DETECTED_HOST))" > "$$tmp"; \
+	[ -s "$$tmp" ] || { echo "Empty filtered env payload; keeping existing .env" >&2; exit 1; }; \
 	chmod 600 "$$tmp"; \
 	mv -f "$$tmp" .env; \
 	trap - EXIT
