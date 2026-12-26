@@ -194,6 +194,8 @@ prune_stale_entries() {
       is_ci_run_state "$entry" || continue
       ci_run_owner_is_gone "$entry" || continue
     fi
+    # Preserve Spotlight exclusion markers inside worktree parent directories.
+    [ "${entry##*/}" = ".metadata_never_index" ] && continue
     # Only the parent is resolved: an entry that is a symlink stands for itself.
     physical="${physical_dir%/}/${entry##*/}"
     # A long-lived npx server lazily requires files from its cache directory.
@@ -254,6 +256,11 @@ prune_stale_entries() {
     # The main repository keeps the branch checked out until its stale worktree is pruned.
     # A standalone clone took its git directory with it, so there is nothing to prune.
     if [ -n "$common" ] && [ -d "$common" ]; then
+      # git-annex marks worktree annex directories read-only, which makes
+      # `git worktree prune` abort with Permission denied on stale entries.
+      if [ -d "$common/worktrees" ]; then
+        find "$common/worktrees" -maxdepth 2 -name annex -type d -exec chmod -R u+w {} + 2>/dev/null || true
+      fi
       git --git-dir="$common" worktree prune || status=1
     fi
     if [ "$mode" = markers ] && [ ! -d "$entry" ]; then
@@ -323,8 +330,13 @@ for group in "$HOME/.codex/worktrees"/*/; do
   if [ -L "$group" ] || [ -e "$group/.git" ] || ! compgen -G "$group/*/.git" >/dev/null; then continue; fi
   prune_stale_entries "$group" '*' "$scratch_minutes" pushed
 done
-# Agent worktrees inside this checkout are never removed by their creators.
-for trees in "$HOME/dotfiles/.worktrees" "$HOME/dotfiles/.claude/worktrees"; do
+# Agent worktrees inside checkouts are never removed by their creators.
+for trees in \
+  "$HOME/dotfiles/.worktrees" \
+  "$HOME/dotfiles/.claude/worktrees" \
+  "$HOME/ghq"/*/*/*/.worktrees \
+  "$HOME/ghq"/*/*/*/.claude/worktrees; do
+  [ -d "$trees" ] || continue
   prune_stale_entries "$trees" '*' "$((age_days * 1440))" pushed
 done
 # T3 leaves one checkout per task under <root>/<repo>/<name>, and paused tasks
