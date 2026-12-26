@@ -40,7 +40,7 @@ End
 It 'scrubs daemon-only secrets inherited from systemd EnvironmentFile'
 cat >"$TEMP_HOME/herdr-check" <<'CLI'
 #!/usr/bin/env bash
-printf 'or=%s cf=%s mgmt=%s obj=%s app=%s sp=%s sps=%s sp2=%s m98=%s m98s=%s m98_2=%s m97=%s m97s=%s m97_2=%s su=%s sus=%s su2=%s um98=%s um98s=%s um98_2=%s bot=%s ok=%s\n' \
+printf 'or=%s cf=%s mgmt=%s obj=%s app=%s sp=%s sps=%s sp2=%s m98=%s m98s=%s m98_2=%s m97=%s m97s=%s m97_2=%s su=%s sus=%s su2=%s um98=%s um98s=%s um98_2=%s um97=%s um97s=%s um97_2=%s bot=%s ok=%s\n' \
   "${OPENROUTER_API_KEY:-unset}" \
   "${CLOUDFLARE_AI_GATEWAY_TOKEN:-unset}" \
   "${CLIPROXY_MANAGEMENT_PASSWORD:-unset}" \
@@ -61,6 +61,9 @@ printf 'or=%s cf=%s mgmt=%s obj=%s app=%s sp=%s sps=%s sp2=%s m98=%s m98s=%s m98
   "${SURPLUS_UNTRUSTED_MIN98_API_KEY:-unset}" \
   "${SURPLUS_UNTRUSTED_MIN98_API_KEYS:-unset}" \
   "${SURPLUS_UNTRUSTED_MIN98_API_KEY_2:-unset}" \
+  "${SURPLUS_UNTRUSTED_MIN97_API_KEY:-unset}" \
+  "${SURPLUS_UNTRUSTED_MIN97_API_KEYS:-unset}" \
+  "${SURPLUS_UNTRUSTED_MIN97_API_KEY_2:-unset}" \
   "${BOT_ACCOUNT_SERVICE_01_PASSWORD:-unset}" \
   "${HERDR_TEST_VALUE:-unset}"
 CLI
@@ -87,10 +90,13 @@ When run env -u DOTFILES_ENV_FILE -u HM_PRINT_ENV_FILE \
   SURPLUS_UNTRUSTED_MIN98_API_KEY=leaked-g \
   SURPLUS_UNTRUSTED_MIN98_API_KEYS=leaked-h \
   SURPLUS_UNTRUSTED_MIN98_API_KEY_2=leaked-i \
+  SURPLUS_UNTRUSTED_MIN97_API_KEY=leaked-j \
+  SURPLUS_UNTRUSTED_MIN97_API_KEYS=leaked-k \
+  SURPLUS_UNTRUSTED_MIN97_API_KEY_2=leaked-l \
   BOT_ACCOUNT_SERVICE_01_PASSWORD=leaked-bot \
   bash "$SCRIPT" "$TEMP_HOME/herdr-check"
 The status should be success
-The output should equal 'or=unset cf=unset mgmt=unset obj=unset app=unset sp=unset sps=unset sp2=unset m98=unset m98s=unset m98_2=unset m97=unset m97s=unset m97_2=unset su=unset sus=unset su2=unset um98=unset um98s=unset um98_2=unset bot=unset ok=value with spaces'
+The output should equal 'or=unset cf=unset mgmt=unset obj=unset app=unset sp=unset sps=unset sp2=unset m98=unset m98s=unset m98_2=unset m97=unset m97s=unset m97_2=unset su=unset sus=unset su2=unset um98=unset um98s=unset um98_2=unset um97=unset um97s=unset um97_2=unset bot=unset ok=value with spaces'
 End
 
 Describe 'Herdr package ownership'

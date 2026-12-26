@@ -170,7 +170,9 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
    `SURPLUS_UNTRUSTED_API_KEYS` and suffixed accounts
    `SURPLUS_UNTRUSTED_API_KEY_*`, with `surplus-bulk-untrusted-min98` binding
    `__SURPLUS_UNTRUSTED_MIN98_API_KEY_ENTRIES__` from
-   `SURPLUS_UNTRUSTED_MIN98_API_KEY*` and falling back to
+   `SURPLUS_UNTRUSTED_MIN98_API_KEY*` and `surplus-bulk-untrusted-min97`
+   binding `__SURPLUS_UNTRUSTED_MIN97_API_KEY_ENTRIES__` from
+   `SURPLUS_UNTRUSTED_MIN97_API_KEY*`, both falling back to
    `SURPLUS_UNTRUSTED_API_KEY*` when unset — and are omitted cleanly when unset so
    untrusted spend stays isolated from trusted bulk keys) with `request-retry: 0`, keep at most **1** cross-model `/min99/v1`
    fallback route per concrete model, keep per-model cooling enabled
@@ -417,7 +419,7 @@ above it is cooling down or unavailable.
 | `surplus-bulk`, `surplus-bulk-cooled` | 305 | `/min99/v1` exact bulk IDs and shared `surplus-bulk` alias (`<= $1.00 / 1B` worst case, plus the named over-cap deep pools) |
 | `surplus-bulk-min98` | 304 | Auto-derived `/min98/v1` step-down (`<= $1.00/1B` blended, `<= $1.50/1B` 0%-cache): `openai-gpt-oss-120b`, `gemma-4-e2b`, `mistral-5-nano`, `openai-gpt-oss-20b`, `hy4-flash`, `nvidia-nemotron-3-5-lightning-30b-a3b`, `gemma-3-4b-it`, `nvidia-nemotron-nano-9b-v2`, `nvidia-nemotron-3-nano-30b-a3b`, `glm-4.7-flash`, plus approved exact step-downs (`gpt-6-luna`, `gpt-5.6-luna`, `deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash-1214`, `glm-4.7`, `gemini-3.1-flash-lite`, `gemma-4-26b-a4b-it`, `gemma-4-31b-it`, `qwen3-235b-a22b-2507`, `gemma-3-27b-it`, `openai-gpt-oss-safeguard-20b`) |
 | `surplus-bulk-min97` | 303 | Auto-derived `/min97/v1` step-down (`<= $1.00/1B` blended, `<= $1.50/1B` 0%-cache): `gemma-4-e2b`, `mistral-5-nano`, `openai-gpt-oss-20b`, plus approved exact step-downs (`gpt-6-luna`, `gpt-5.6-luna`, `deepseek-v4.1-flash-1214`, `glm-4.7-flash`, `gemma-4-26b-a4b-it`, `gemma-4-31b-it`, `qwen3-235b-a22b-2507`, `gemma-3-27b-it`, `openai-gpt-oss-safeguard-20b`) |
-| `surplus-bulk-untrusted`, `surplus-bulk-untrusted-min98`, `surplus-bulk-untrusted-min97` | 305-303 | Opt-in `untrusted/<model>` -> `<model>` (`force-mapping: true`) tiers backed by dedicated `SURPLUS_UNTRUSTED_API_KEY` (supports CSV pools `SURPLUS_UNTRUSTED_API_KEYS` and suffixed accounts `SURPLUS_UNTRUSTED_API_KEY_*`, plus optional `SURPLUS_UNTRUSTED_MIN98_API_KEY*` override on `surplus-bulk-untrusted-min98` falling back to `SURPLUS_UNTRUSTED_API_KEY*`; omitted cleanly when unset); `untrusted/deepseek-v4-flash` is on min99 and min98 only, with no trusted route |
+| `surplus-bulk-untrusted`, `surplus-bulk-untrusted-min98`, `surplus-bulk-untrusted-min97` | 305-303 | Opt-in `untrusted/<model>` -> `<model>` (`force-mapping: true`) tiers backed by dedicated `SURPLUS_UNTRUSTED_API_KEY` (supports CSV pools `SURPLUS_UNTRUSTED_API_KEYS` and suffixed accounts `SURPLUS_UNTRUSTED_API_KEY_*`, plus optional `SURPLUS_UNTRUSTED_MIN98_API_KEY*` override on `surplus-bulk-untrusted-min98` and `SURPLUS_UNTRUSTED_MIN97_API_KEY*` override on `surplus-bulk-untrusted-min97`, both falling back to `SURPLUS_UNTRUSTED_API_KEY*`; omitted cleanly when unset); `untrusted/deepseek-v4-flash` is on min99 and min98 only, with no trusted route |
 | `morph-deepseek` | 304 | `morph-dsv41flash-abliterated` -> `deepseek-v4.1-flash-uncensored` only |
 | `surplus-deepseek` | 301 | Disabled; `/min99/v1` `deepseek-v4.1-flash-1214` and `deepseek-v4-flash` aliased to `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1017`, `deepseek-v4-flash` |
 | `surplus-bulk-fallback` | 295 | Disabled; cross-model `/min99/v1` fallback (`qwen3-235b-a22b-2507`) for eligible bulk IDs |
