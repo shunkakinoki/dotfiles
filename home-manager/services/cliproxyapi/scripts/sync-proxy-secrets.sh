@@ -9,7 +9,6 @@ DOPPLER_BIN="@doppler@"
 GREP_BIN="@grep@"
 CMP_BIN="@cmp@"
 CHMOD_BIN="@chmod@"
-ENV_BIN="@env@"
 MKDIR_BIN="@mkdir@"
 MV_BIN="@mv@"
 MKTEMP_BIN="@mktemp@"
@@ -76,8 +75,11 @@ trap cleanup EXIT
 
 "$CHMOD_BIN" 600 "$raw_file" "$tmp_file"
 
-"$ENV_BIN" -u DOPPLER_PROJECT -u DOPPLER_CONFIG DOPPLER_TOKEN="$token" \
-  "$DOPPLER_BIN" secrets download --project "$project" --config "$config" --format env --no-file >"$raw_file"
+(
+  unset DOPPLER_PROJECT DOPPLER_CONFIG
+  export DOPPLER_TOKEN="$token"
+  exec "$DOPPLER_BIN" secrets download --project "$project" --config "$config" --format env --no-file
+) >"$raw_file"
 
 if [ ! -s "$raw_file" ]; then
   printf 'cliproxyapi-proxy-secrets-sync: empty doppler payload; keeping existing proxy-secrets.env\n' >&2
