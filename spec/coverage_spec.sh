@@ -133,6 +133,10 @@ It 'has spec file for home-manager/services/code-syncer/sync.sh'
 The path "spec/code_syncer_spec.sh" should be exist
 End
 
+It 'has spec file for home-manager/services/dotfiles-doppler-sync/sync.sh'
+The path "spec/dotfiles_doppler_sync_spec.sh" should be exist
+End
+
 It 'has spec file for home-manager/modules/local-scripts/clipboard-copy-image.sh'
 The path "spec/clipboard_copy_image_spec.sh" should be exist
 End
@@ -544,6 +548,10 @@ It 'has spec file for named-hosts/kyber/activate-backup-files.sh'
 The path "spec/activate_kyber_spec.sh" should be exist
 End
 
+It 'has spec file for named-hosts/kyber/activate-dirty-flush.sh'
+The path "spec/activate_kyber_spec.sh" should be exist
+End
+
 It 'has behavior tests for named-hosts/beskar/activate-disk-hygiene.sh'
 The path "spec/activate_beskar_spec.sh" should be exist
 End
@@ -888,6 +896,7 @@ home-manager/services/cliproxyapi/scripts/quota.sh
 home-manager/services/cliproxyapi/scripts/sync-proxy-secrets.sh
 home-manager/services/cliproxyapi/scripts/sync-surplus-models.sh
 home-manager/services/code-syncer/sync.sh
+home-manager/services/dotfiles-doppler-sync/sync.sh
 home-manager/services/photo-booth-export/export.sh
 home-manager/services/screenshot-clipboard/copy-latest.sh
 home-manager/services/screenshot-clipboard/ensure-loaded.sh
@@ -934,6 +943,7 @@ named-hosts/kamino/kamino-tailnet-socks.sh
 named-hosts/kamino/nix-gc.sh
 named-hosts/kamino/trim-idle.sh
 named-hosts/kyber/activate-backup-files.sh
+named-hosts/kyber/activate-dirty-flush.sh
 named-hosts/kyber/activate-fish-ssh-compat.sh
 named-hosts/kyber/activate-ip-forwarding.sh
 named-hosts/kyber/activate-net-hardening.sh

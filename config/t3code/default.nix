@@ -31,7 +31,14 @@ in
   # file. The CLIProxy credential is injected at activation time from the shared
   # dotenv (see activate-settings.sh); the template only carries a placeholder.
   home.activation.t3codeSettings = config.lib.dag.entryAfter [ "writeBoundary" ] ''
-    $DRY_RUN_CMD ${applySettings systemctlBin}
+    $DRY_RUN_CMD ${pkgs.bash}/bin/bash "${activateSettings}" \
+      "${./server-settings.json}" \
+      "${pkgs.jq}/bin/jq" \
+      "${config.home.homeDirectory}/dotfiles/.env" \
+      "${stateDir}" \
+      "${systemctlBin}" \
+      "${./grok.sh}" \
+      "${cliproxyBaseUrl}"
   '';
 
   # A switch writes nothing while T3 runs; this applies what it held back. A unit
