@@ -33,7 +33,6 @@ EOF
     -e "s|@bash@|$(command -v bash)|g" \
     -e "s|@cmp@|$(command -v cmp)|g" \
     -e "s|@chmod@|$(command -v chmod)|g" \
-    -e "s|@env@|$(command -v env)|g" \
     -e "s|@mv@|$(command -v mv)|g" \
     -e "s|@mktemp@|$(command -v mktemp)|g" \
     -e "s|@rm@|$(command -v rm)|g" \

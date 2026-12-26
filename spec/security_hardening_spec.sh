@@ -431,49 +431,133 @@ The status should be success
 The output should equal 'ok'
 End
 
-It 'filters host-role secrets cleanly in scripts/filter-host-env.sh'
+It 'filters host-role secrets cleanly with a default-deny allowlist in scripts/filter-host-env.sh'
 When run bash -c '
       input=$(printf "%s\n" \
         "CLIPROXY_API_KEY=shared" \
-        "export CLIPROXY_EXPORT=keep" \
+        "export CLIPROXY_API_KEY_PREVIOUS=prev-shared" \
+        "CLIPROXY_MANAGEMENT_PASSWORD=mgmt" \
+        "ALIYUN_TOKEN_PLAN_API_KEY=aliyun" \
+        "NVIDIA_API_KEY=nvidia" \
+        "SURPLUS_API_KEY=surplus" \
+        "ZAI_API_KEY=zai" \
+        "MORPH_API_KEY=morph" \
         "OBJECTSTORE_SECRET_KEY=r2-secret" \
+        "OBJECTSTORE_ACCESS_KEY=r2-access" \
+        "OBJECTSTORE_BUCKET=bucket" \
+        "OBJECTSTORE_ENDPOINT=https://example.r2.invalid" \
         "HERMES_GATEWAY_TOKEN=hermes-tok" \
         "export HERMES_EXPORT_TOKEN=hermes-exp" \
         "OPENCLAW_GATEWAY_TOKEN=oc-tok" \
         "CPA_MANAGER_ADMIN_KEY=cpa-admin" \
+        "CRABBOX_ACCESS_AUD=aud" \
+        "ROBOREV_REPOS=org/repo" \
+        "ROBOREV_CI_REPOS=org/repo" \
+        "PUSHOVER_API_TOKEN=pushover-tok" \
+        "PUSHOVER_USER_KEY=pushover-user" \
         "GH_FLEET_APP_2_PRIVATE_KEY_B64=app2-pem" \
+        "GH_FLEET_APP_11_ID=11" \
+        "GH_FLEET_APP_11_INSTALLATION_ID=111" \
         "GH_FLEET_APP_11_PRIVATE_KEY_B64=app11-pem" \
         "KAMINO7_TEST_POSTGRES_PASSWORD=pg-secret" \
-        "TEST_POSTGRES_URL=postgresql://postgres:pg-secret@100.64.0.7:5433/postgres")
+        "TEST_POSTGRES_URL=postgresql://postgres:pg-secret@100.64.0.7:5433/postgres" \
+        "SURPLUS_BULK_API_KEY=bulk-dup" \
+        "SURPLUS_BULK_MIN98_API_KEY=bulk-min98" \
+        "SURPLUS_UNTRUSTED_API_KEY=untrusted-dup" \
+        "BOUNDLESS_API_KEY=boundless-dup" \
+        "OPENROUTER_API_KEY=or-key" \
+        "OPENROUTER_BASE_URL=https://openrouter.example/v1" \
+        "CLOUDFLARE_AI_GATEWAY_TOKEN=cf-aig" \
+        "DOPPLER_TOKEN=dp-tok" \
+        "DOPPLER_ADMIN_TOKEN=dp-admin" \
+        "DOPPLER_PROJECT=dotfiles" \
+        "DOPPLER_CONFIG=prd" \
+        "DOPPLER_ENVIRONMENT=prd" \
+        "PULUMI_ACCESS_TOKEN=pul-tok" \
+        "STRIPE_SECRET_KEY=sk-test" \
+        "SOME_ADMIN_KEY=adm-key" \
+        "FIVESIM_API_KEY=fivesim" \
+        "GITHUB_TOKEN=gh-personal" \
+        "BOT_ACCOUNT_PRIMARY_PASSWORD=bot-pw" \
+        "DATABASE_URL=postgres://prod" \
+        "PAPERCLIP_DATABASE_URL=postgres://paperclip" \
+        "BETTER_AUTH_SECRET=ba-sec" \
+        "WIKI_R2_SECRET_ACCESS_KEY=wiki-sec" \
+        "CLAWDBOT_GATEWAY_TOKEN=cb-tok" \
+        "MY_SECRET=junk" \
+        "UNKNOWN_FUTURE_SECRET=should-drop")
+      assert_has() { printf "%s\n" "$1" | grep -Fxq "$2" || { echo "MISSING $3: $2"; exit 1; }; }
+      assert_absent() { ! printf "%s\n" "$1" | grep -Eq "^(export[[:space:]]+)?$2=" || { echo "LEAKED $3: $2"; exit 1; }; }
       k1=$(printf "%s\n" "$input" | bash "'"$PWD"'/scripts/filter-host-env.sh" kamino1)
       k7=$(printf "%s\n" "$input" | bash "'"$PWD"'/scripts/filter-host-env.sh" kamino7)
       k8=$(printf "%s\n" "$input" | bash "'"$PWD"'/scripts/filter-host-env.sh" kamino8)
       bs=$(printf "%s\n" "$input" | bash "'"$PWD"'/scripts/filter-host-env.sh" beskar)
       ky=$(printf "%s\n" "$input" | bash "'"$PWD"'/scripts/filter-host-env.sh" kyber)
-      printf "%s\n" "$k1" | grep -Fxq "CLIPROXY_API_KEY=shared" || { echo "bad k1: $k1"; exit 1; }
-      printf "%s\n" "$k1" | grep -Fxq "export CLIPROXY_EXPORT=keep" || { echo "bad k1 export: $k1"; exit 10; }
-      ! printf "%s\n" "$k1" | grep -Fq "HERMES_EXPORT_TOKEN" || { echo "leaked export on k1: $k1"; exit 11; }
-      printf "%s\n" "$k7" | grep -Fxq "GH_FLEET_APP_11_PRIVATE_KEY_B64=app11-pem" || exit 2
-      ! printf "%s\n" "$k7" | grep -Fq "GH_FLEET_APP_2_PRIVATE_KEY_B64" || exit 3
-      ! printf "%s\n" "$k7" | grep -Fq "OBJECTSTORE_SECRET_KEY" || exit 4
-      printf "%s\n" "$bs" | grep -Fxq "OBJECTSTORE_SECRET_KEY=r2-secret" || exit 5
-      printf "%s\n" "$bs" | grep -Fxq "HERMES_GATEWAY_TOKEN=hermes-tok" || exit 6
-      printf "%s\n" "$bs" | grep -Fxq "export HERMES_EXPORT_TOKEN=hermes-exp" || exit 12
-      printf "%s\n" "$bs" | grep -Fxq "CPA_MANAGER_ADMIN_KEY=cpa-admin" || exit 14
-      printf "%s\n" "$bs" | grep -Fxq "OPENCLAW_GATEWAY_TOKEN=oc-tok" || exit 15
-      ! printf "%s\n" "$bs" | grep -Fq "GH_FLEET_APP_11_PRIVATE_KEY_B64" || exit 7
-      printf "%s\n" "$ky" | grep -Fxq "HERMES_GATEWAY_TOKEN=hermes-tok" || exit 8
-      printf "%s\n" "$ky" | grep -Fxq "GH_FLEET_APP_2_PRIVATE_KEY_B64=app2-pem" || exit 9
-      printf "%s\n" "$k1" | grep -Fxq "TEST_POSTGRES_URL=postgresql://postgres:pg-secret@100.64.0.7:5433/postgres" || exit 16
-      ! printf "%s\n" "$k1" | grep -Fq "KAMINO7_TEST_POSTGRES_PASSWORD" || exit 17
-      printf "%s\n" "$k7" | grep -Fxq "TEST_POSTGRES_URL=postgresql://postgres:pg-secret@100.64.0.7:5433/postgres" || exit 18
-      printf "%s\n" "$k7" | grep -Fxq "KAMINO7_TEST_POSTGRES_PASSWORD=pg-secret" || exit 19
-      printf "%s\n" "$k8" | grep -Fxq "TEST_POSTGRES_URL=postgresql://postgres:pg-secret@100.64.0.7:5433/postgres" || exit 20
-      ! printf "%s\n" "$k8" | grep -Fq "KAMINO7_TEST_POSTGRES_PASSWORD" || exit 21
-      ! printf "%s\n" "$bs" | grep -Fq "TEST_POSTGRES_URL" || exit 22
-      ! printf "%s\n" "$bs" | grep -Fq "KAMINO7_TEST_POSTGRES_PASSWORD" || exit 23
-      ! printf "%s\n" "$ky" | grep -Fq "TEST_POSTGRES_URL" || exit 24
-      ! printf "%s\n" "$ky" | grep -Fq "KAMINO7_TEST_POSTGRES_PASSWORD" || exit 25
+      ma=$(printf "%s\n" "$input" | bash "'"$PWD"'/scripts/filter-host-env.sh" matic)
+      ws=$(printf "%s\n" "$input" | bash "'"$PWD"'/scripts/filter-host-env.sh" example-workstation)
+
+      # Forbidden personal/admin/tier0/proxy-overlay/unknown keys must never land on any fleet host.
+      for pair in "k1:$k1" "k7:$k7" "k8:$k8" "bs:$bs" "ky:$ky" "ma:$ma"; do
+        name="${pair%%:*}"
+        out="${pair#*:}"
+        assert_has "$out" "CLIPROXY_API_KEY=shared" "$name"
+        assert_has "$out" "export CLIPROXY_API_KEY_PREVIOUS=prev-shared" "$name"
+        for bad in \
+          SURPLUS_BULK_API_KEY SURPLUS_BULK_MIN98_API_KEY SURPLUS_UNTRUSTED_API_KEY BOUNDLESS_API_KEY \
+          OPENROUTER_API_KEY OPENROUTER_BASE_URL CLOUDFLARE_AI_GATEWAY_TOKEN \
+          DOPPLER_TOKEN DOPPLER_ADMIN_TOKEN DOPPLER_PROJECT DOPPLER_CONFIG DOPPLER_ENVIRONMENT \
+          PULUMI_ACCESS_TOKEN STRIPE_SECRET_KEY SOME_ADMIN_KEY FIVESIM_API_KEY \
+          GITHUB_TOKEN BOT_ACCOUNT_PRIMARY_PASSWORD DATABASE_URL PAPERCLIP_DATABASE_URL \
+          BETTER_AUTH_SECRET WIKI_R2_SECRET_ACCESS_KEY CLAWDBOT_GATEWAY_TOKEN MY_SECRET \
+          HERMES_EXPORT_TOKEN GH_FLEET_APP_2_PRIVATE_KEY_B64 UNKNOWN_FUTURE_SECRET; do
+          assert_absent "$out" "$bad" "$name"
+        done
+      done
+
+      # beskar-only custody/gateway keys.
+      assert_has "$bs" "MORPH_API_KEY=morph" beskar
+      assert_has "$bs" "OBJECTSTORE_SECRET_KEY=r2-secret" beskar
+      assert_has "$bs" "HERMES_GATEWAY_TOKEN=hermes-tok" beskar
+      assert_has "$bs" "OPENCLAW_GATEWAY_TOKEN=oc-tok" beskar
+      assert_has "$bs" "CPA_MANAGER_ADMIN_KEY=cpa-admin" beskar
+      assert_has "$bs" "ROBOREV_REPOS=org/repo" beskar
+      assert_absent "$bs" "GH_FLEET_APP_11_PRIVATE_KEY_B64" beskar
+      assert_absent "$bs" "TEST_POSTGRES_URL" beskar
+      assert_absent "$bs" "KAMINO7_TEST_POSTGRES_PASSWORD" beskar
+      assert_absent "$bs" "PUSHOVER_API_TOKEN" beskar
+
+      # kyber-only coordinator keys; no beskar gateway/objectstore or fleet app PEMs.
+      assert_has "$ky" "CRABBOX_ACCESS_AUD=aud" kyber
+      for bad in MORPH_API_KEY OBJECTSTORE_SECRET_KEY HERMES_GATEWAY_TOKEN OPENCLAW_GATEWAY_TOKEN CPA_MANAGER_ADMIN_KEY ROBOREV_REPOS TEST_POSTGRES_URL KAMINO7_TEST_POSTGRES_PASSWORD GH_FLEET_APP_11_PRIVATE_KEY_B64 PUSHOVER_API_TOKEN; do
+        assert_absent "$ky" "$bad" kyber
+      done
+
+      # kamino1/kamino8 worker keys vs kamino7 roborev/postgres host keys.
+      assert_has "$k1" "TEST_POSTGRES_URL=postgresql://postgres:pg-secret@100.64.0.7:5433/postgres" k1
+      assert_has "$k8" "TEST_POSTGRES_URL=postgresql://postgres:pg-secret@100.64.0.7:5433/postgres" k8
+      assert_absent "$k1" "KAMINO7_TEST_POSTGRES_PASSWORD" k1
+      assert_absent "$k1" "GH_FLEET_APP_11_PRIVATE_KEY_B64" k1
+      assert_absent "$k1" "OBJECTSTORE_SECRET_KEY" k1
+      assert_absent "$k8" "KAMINO7_TEST_POSTGRES_PASSWORD" k8
+      assert_has "$k7" "TEST_POSTGRES_URL=postgresql://postgres:pg-secret@100.64.0.7:5433/postgres" k7
+      assert_has "$k7" "KAMINO7_TEST_POSTGRES_PASSWORD=pg-secret" k7
+      assert_has "$k7" "ROBOREV_REPOS=org/repo" k7
+      assert_has "$k7" "GH_FLEET_APP_11_PRIVATE_KEY_B64=app11-pem" k7
+      assert_absent "$k7" "OBJECTSTORE_SECRET_KEY" k7
+
+      # matic workstation-role allowlist.
+      assert_has "$ma" "ROBOREV_REPOS=org/repo" matic
+      assert_has "$ma" "PUSHOVER_API_TOKEN=pushover-tok" matic
+      assert_has "$ma" "PUSHOVER_USER_KEY=pushover-user" matic
+      for bad in MORPH_API_KEY OBJECTSTORE_SECRET_KEY HERMES_GATEWAY_TOKEN OPENCLAW_GATEWAY_TOKEN CPA_MANAGER_ADMIN_KEY CRABBOX_ACCESS_AUD TEST_POSTGRES_URL KAMINO7_TEST_POSTGRES_PASSWORD GH_FLEET_APP_11_PRIVATE_KEY_B64; do
+        assert_absent "$ma" "$bad" matic
+      done
+
+      # Generic workstation drops server-only, db, doppler marker/admin, and pulumi keys.
+      assert_has "$ws" "CLIPROXY_API_KEY=shared" ws
+      for bad in TEST_POSTGRES_URL KAMINO7_TEST_POSTGRES_PASSWORD DATABASE_URL DOPPLER_CONFIG DOPPLER_ENVIRONMENT DOPPLER_PROJECT DOPPLER_ADMIN_TOKEN PULUMI_ACCESS_TOKEN; do
+        assert_absent "$ws" "$bad" ws
+      done
       ! grep -Fq "if [ -x scripts/filter-host-env.sh ]" "'"$PWD"'/Makefile" || exit 13
       echo ok
     '

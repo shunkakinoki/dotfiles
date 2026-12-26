@@ -51,7 +51,7 @@ cleanup_sync() {
 Before 'setup_sync'
 After 'cleanup_sync'
 
-It 'filters only SURPLUS_* and BOUNDLESS_* keys, writes 0600, and trims token file'
+It 'filters only inference SURPLUS_* and BOUNDLESS_* keys, writes 0600, and trims token file'
 printf '  test-agents-token-123  \n' >"$TEMP_DIR/home/.config/doppler/agents-prd.token"
 chmod 600 "$TEMP_DIR/home/.config/doppler/agents-prd.token"
 
@@ -61,8 +61,9 @@ When run bash -c '
       HOME="'"$TEMP_DIR"'/home" \
       XDG_RUNTIME_DIR="'"$TEMP_DIR"'/runtime" \
       TEST_STATE_DIR="'"$TEMP_DIR"'" \
-      MOCK_DOPPLER_PAYLOAD="$(printf "%s\n%s\n%s\n%s" \
+      MOCK_DOPPLER_PAYLOAD="$(printf "%s\n%s\n%s\n%s\n%s" \
         "UNRELATED_KEY=ignore_me" \
+        "SURPLUS_BILLING_API_KEY=billing_ignore" \
         "SURPLUS_API_KEY=surplus_val_1" \
         "BOUNDLESS_API_KEY=test-boundless" \
         "OTHER_SECRET=also_ignored")" \
@@ -88,14 +89,14 @@ When run bash -c '
       HOME="'"$TEMP_DIR"'/home" \
       XDG_RUNTIME_DIR="'"$TEMP_DIR"'/runtime" \
       TEST_STATE_DIR="'"$TEMP_DIR"'" \
-      MOCK_DOPPLER_PAYLOAD="SURPLUS_BILLING_API_KEY=billing_val" \
+      MOCK_DOPPLER_PAYLOAD="SURPLUS_BULK_API_KEY=bulk_val" \
       bash "'"$TEMP_DIR"'/sync-proxy-secrets.sh"
       printf "token=%s content=%s\n" \
         "$(cat "'"$TEMP_DIR"'/seen-token")" \
         "$(cat "'"$TEMP_DIR"'/home/.config/cliproxyapi/proxy-secrets.env")"
     '
 The status should be success
-The output should equal 'token=test-agenix-token-456 content=SURPLUS_BILLING_API_KEY=billing_val'
+The output should equal 'token=test-agenix-token-456 content=SURPLUS_BULK_API_KEY=bulk_val'
 End
 
 It 'prefers DOPPLER_TOKEN from environment over token files'
