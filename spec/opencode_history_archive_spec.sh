@@ -697,14 +697,16 @@ The stderr should include 'archived=0 pruned=0 cached=0 skipped_recent=0 skipped
 The path "${pi_root}/proj-a/one.jsonl" should be file
 End
 
-It 'archives fx v1/v2 session transcripts to R2, prunes expired session logs, and retains v2/index.jsonl'
+It 'archives fx v1/v2 session transcripts to R2, prunes expired session dirs, and retains v2/index.jsonl'
 export TRACES_R2_ACCESS_KEY_ID='test-key'
 export TRACES_R2_SECRET_ACCESS_KEY='test-secret'
 export TRACES_R2_ENDPOINT='https://mock.r2.invalid'
 fx_root="${TEST_ROOT}/fx/sessions"
-mkdir -p "${fx_root}/legacy-1" "${fx_root}/v2/sess-a"
+mkdir -p "${fx_root}/legacy-1" "${fx_root}/v2/sess-a/blobs"
 printf '{"type":"event","text":"fx v1"}\n' >"${fx_root}/legacy-1/events.jsonl"
 printf '{"type":"event","text":"fx v2"}\n' >"${fx_root}/v2/sess-a/log.jsonl"
+: >"${fx_root}/v2/sess-a/lock"
+printf 'blob' >"${fx_root}/v2/sess-a/blobs/chunk1"
 printf '{"id":"sess-a"}\n' >"${fx_root}/v2/index.jsonl"
 touch -t 202401050000 "${fx_root}/legacy-1/events.jsonl" "${fx_root}/v2/sess-a/log.jsonl" "${fx_root}/v2/index.jsonl"
 
@@ -717,7 +719,7 @@ The path "${MOCK_R2}/objects/traces/harness-history/testhost/fx/legacy-1/events.
 The path "${MOCK_R2}/objects/traces/harness-history/testhost/fx/v2/sess-a/log.jsonl.zst" should be file
 The path "${MOCK_R2}/objects/traces/harness-history/testhost/fx/v2/index.jsonl.zst" should be file
 The path "${fx_root}/legacy-1/events.jsonl" should not be exist
-The path "${fx_root}/v2/sess-a/log.jsonl" should not be exist
+The path "${fx_root}/v2/sess-a" should not be exist
 The path "${fx_root}/v2/index.jsonl" should be file
 End
 

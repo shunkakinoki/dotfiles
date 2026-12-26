@@ -112,13 +112,13 @@ in
       ExecStart = "${pkgs.bash}/bin/bash ${./submit.sh} ${./sync-cursor.py}";
       NoNewPrivileges = true;
       UMask = "0077";
-      # Lower both cgroup weights (across sibling slices/cgroups under BFQ) and
-      # process scheduling priority (within the unit / non-BFQ schedulers).
+      # Lower cgroup weights (across sibling slices/cgroups under BFQ) and
+      # process CPU priority. Omit IOSchedulingClass=idle because BFQ starves
+      # idle-class directory walks when sibling planner lanes are busy.
       # Kyber holds large multi-client SQLite histories on a QLC SSD where an
       # 8G MemoryHigh and IOWeight=10 throttle scans past the submit timeout.
       Nice = 19;
       CPUWeight = 10;
-      IOSchedulingClass = "idle";
       IOWeight = if (inputs.host.isKyber or false) then 50 else 10;
       # Page cache from the scan counts here and is reclaimed at MemoryHigh.
       MemoryHigh = if (inputs.host.isKyber or false) then "16G" else "8G";
