@@ -1256,6 +1256,20 @@ let
         assert cfg.systemd.user.services.cliproxyapi.Service.UMask == "0077";
         assert cfg.systemd.user.services.cliproxyapi-env-reload.Service.UMask == "0077";
         assert cfg.systemd.user.services.cliproxyapi-env-reload.Service.NoNewPrivileges;
+        assert
+          cfg.systemd.user.services.dotfiles-doppler-sync.Unit.ConditionPathExists
+          == "%h/.config/doppler/dotfiles-prd.token";
+        assert cfg.systemd.user.services.dotfiles-doppler-sync.Service.Nice == 19;
+        assert cfg.systemd.user.services.dotfiles-doppler-sync.Service.IOSchedulingClass == "best-effort";
+        assert cfg.systemd.user.services.dotfiles-doppler-sync.Service.CPUQuota == "25%";
+        assert cfg.systemd.user.services.dotfiles-doppler-sync.Service.TimeoutStartSec == "90s";
+        assert cfg.systemd.user.services.dotfiles-doppler-sync.Service.UMask == "0077";
+        assert cfg.systemd.user.services.dotfiles-doppler-sync.Service.NoNewPrivileges;
+        assert cfg.systemd.user.timers.dotfiles-doppler-sync.Timer.OnBootSec == "2m";
+        assert cfg.systemd.user.timers.dotfiles-doppler-sync.Timer.OnUnitActiveSec == "15m";
+        assert cfg.systemd.user.timers.dotfiles-doppler-sync.Timer.RandomizedDelaySec == "60s";
+        assert cfg.systemd.user.timers.dotfiles-doppler-sync.Timer.Persistent;
+        assert cfg.systemd.user.timers.dotfiles-doppler-sync.Install.WantedBy == [ "timers.target" ];
         assert cfg.systemd.user.services.opencode-history-archive.Service.UMask == "0077";
         assert cfg.systemd.user.services.opencode-history-archive.Service.NoNewPrivileges;
         assert cfg.systemd.user.services.opencode-history-archive.Service.IOSchedulingClass == "idle";
