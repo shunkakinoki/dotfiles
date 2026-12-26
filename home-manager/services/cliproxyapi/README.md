@@ -166,10 +166,13 @@ SURPLUS_API_KEY="..."
 # Supports CSV pools (SURPLUS_UNTRUSTED_API_KEYS) and suffixed accounts (SURPLUS_UNTRUSTED_API_KEY_*).
 # SURPLUS_UNTRUSTED_API_KEYS="first-untrusted-key,second-untrusted-key"
 # SURPLUS_UNTRUSTED_API_KEY="..."
-# Optional dedicated key(s) for surplus-bulk-untrusted-min98 (falls back to
-# SURPLUS_UNTRUSTED_API_KEY* when unset; omitted when both are unset)
+# Optional dedicated key(s) for surplus-bulk-untrusted-min98 and
+# surplus-bulk-untrusted-min97 (fall back to SURPLUS_UNTRUSTED_API_KEY* when
+# unset; omitted when both are unset)
 # SURPLUS_UNTRUSTED_MIN98_API_KEYS="first-untrusted-min98-key,second-untrusted-min98-key"
 # SURPLUS_UNTRUSTED_MIN98_API_KEY="..."
+# SURPLUS_UNTRUSTED_MIN97_API_KEYS="first-untrusted-min97-key,second-untrusted-min97-key"
+# SURPLUS_UNTRUSTED_MIN97_API_KEY="..."
 # SURPLUS_DEEPSEEK_API_KEYS="first-deepseek-key,second-deepseek-key"
 # SURPLUS_DEEPSEEK_API_KEY="..."
 COMMANDCODE_API_KEY="..."
@@ -183,8 +186,9 @@ dedicated pools are configured: `surplus-bulk*` uses `SURPLUS_BULK_API_KEY*`
 `surplus-bulk-min98` and `SURPLUS_BULK_MIN97_API_KEY*` for `surplus-bulk-min97`,
 falling back to the primary bulk pool when unset),
 `surplus-bulk-untrusted*` uses only dedicated `SURPLUS_UNTRUSTED_API_KEY*`
-(with optional `SURPLUS_UNTRUSTED_MIN98_API_KEY*` override for
-`surplus-bulk-untrusted-min98`, falling back to `SURPLUS_UNTRUSTED_API_KEY*`
+(with optional per-tier overrides `SURPLUS_UNTRUSTED_MIN98_API_KEY*` for
+`surplus-bulk-untrusted-min98` and `SURPLUS_UNTRUSTED_MIN97_API_KEY*` for
+`surplus-bulk-untrusted-min97`, falling back to `SURPLUS_UNTRUSTED_API_KEY*`
 when unset; omitted cleanly when unset and never unioned into trusted pools),
 `surplus-deepseek*` uses `SURPLUS_DEEPSEEK_API_KEY*` followed by
 `SURPLUS_BULK_API_KEY*` (falling back to `SURPLUS_API_KEY*` only when neither

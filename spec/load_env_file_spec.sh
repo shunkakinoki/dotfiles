@@ -105,6 +105,11 @@ When call load_with 'SURPLUS_UNTRUSTED_MIN98_API_KEY_2=test-val' bash SURPLUS_UN
 The output should equal '<unset>'
 End
 
+It 'does not export SURPLUS_UNTRUSTED_MIN97_API_KEY_2'
+When call load_with 'SURPLUS_UNTRUSTED_MIN97_API_KEY_2=test-val' bash SURPLUS_UNTRUSTED_MIN97_API_KEY_2
+The output should equal '<unset>'
+End
+
 It 'does not export BOT_ACCOUNT_* mailbox credentials'
 When call load_with 'BOT_ACCOUNT_SERVICE_01_PASSWORD=bot-password' bash BOT_ACCOUNT_SERVICE_01_PASSWORD
 The output should equal '<unset>'

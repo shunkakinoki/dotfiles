@@ -891,6 +891,10 @@ if [ -f "$TEMPLATE" ]; then
   resolve_surplus_tier_pool SURPLUS_UNTRUSTED_MIN98_API_KEY SURPLUS_UNTRUSTED_API_KEY
   surplus_untrusted_min98_prefixes="$_resolved_surplus_prefix"
   surplus_untrusted_min98_source="$_resolved_surplus_source"
+
+  resolve_surplus_tier_pool SURPLUS_UNTRUSTED_MIN97_API_KEY SURPLUS_UNTRUSTED_API_KEY
+  surplus_untrusted_min97_prefixes="$_resolved_surplus_prefix"
+  surplus_untrusted_min97_source="$_resolved_surplus_source"
   unset _resolved_surplus_prefix _resolved_surplus_source
 
   old_umask="$(umask)"
@@ -909,6 +913,7 @@ if [ -f "$TEMPLATE" ]; then
     render_api_key_entries __SURPLUS_DEEPSEEK_API_KEY_ENTRIES__ "${SURPLUS_DEEPSEEK_API_KEYS:-${SURPLUS_DEEPSEEK_API_KEY:-${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}}}" "" "SURPLUS_DEEPSEEK_API_KEY:SURPLUS_BULK_API_KEY" |
     render_api_key_entries __SURPLUS_UNTRUSTED_API_KEY_ENTRIES__ "${SURPLUS_UNTRUSTED_API_KEYS:-${SURPLUS_UNTRUSTED_API_KEY:-}}" "" "SURPLUS_UNTRUSTED_API_KEY" "omit-provider" |
     render_api_key_entries __SURPLUS_UNTRUSTED_MIN98_API_KEY_ENTRIES__ "$surplus_untrusted_min98_source" "" "$surplus_untrusted_min98_prefixes" "omit-provider" |
+    render_api_key_entries __SURPLUS_UNTRUSTED_MIN97_API_KEY_ENTRIES__ "$surplus_untrusted_min97_source" "" "$surplus_untrusted_min97_prefixes" "omit-provider" |
     render_api_key_entries __BOUNDLESS_API_KEY_ENTRIES__ "${BOUNDLESS_API_KEYS:-${BOUNDLESS_API_KEY:-}}" "" "BOUNDLESS_API_KEY" "omit-provider" |
     render_secret_placeholders |
     render_bind_settings |
