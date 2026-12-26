@@ -36,19 +36,15 @@ let
       || (host.isViper or false)
     );
 
+  # Caddy reverse_proxy requires all upstreams in one directive to share a single
+  # scheme, so replica hosts reference their own Tailscale Serve HTTPS endpoint
+  # rather than http://127.0.0.1:8317.
   failoverUpstreams =
     host:
-    if host.isKyber or false then
+    if (host.isKamino or false) && (host.nodeName or "") == "kamino1" then
       [
         beskarTailnetUrl
-        beskarLoopbackUrl
         kamino1TailnetUrl
-        publicBaseUrl
-      ]
-    else if (host.isKamino or false) && (host.nodeName or "") == "kamino1" then
-      [
-        beskarTailnetUrl
-        beskarLoopbackUrl
         kyberTailnetUrl
         publicBaseUrl
       ]
