@@ -330,6 +330,14 @@ for group in "$HOME/.codex/worktrees"/*/; do
   if [ -L "$group" ] || [ -e "$group/.git" ] || ! compgen -G "$group/*/.git" >/dev/null; then continue; fi
   prune_stale_entries "$group" '*' "$scratch_minutes" pushed
 done
+# Nested agent worktrees created inside another worktree must be pruned before
+# their enclosing worktree so the outer directory becomes eligible once idle.
+for trees in \
+  "$HOME/ghq"/*/*/*/.worktrees/*/.worktrees \
+  "$HOME/ghq"/*/*/*/.worktrees/*/.claude/worktrees; do
+  [ -d "$trees" ] || continue
+  prune_stale_entries "$trees" '*' "$((age_days * 1440))" pushed
+done
 # Agent worktrees inside checkouts are never removed by their creators.
 for trees in \
   "$HOME/dotfiles/.worktrees" \
@@ -352,6 +360,14 @@ for group in "$HOME/.gemini/antigravity/worktrees"/*/; do
 done
 # Ad hoc worktrees beside ghq clones are abandoned once their branch is pushed.
 prune_stale_entries "$HOME/ghq" 'wt-*' "$((age_days * 1440))" pushed
+
+# Proactively prune dead worktree registrations left behind when another tool
+# removes a checkout directory directly.
+for repo_git in "$HOME/ghq"/*/*/*/.git "$HOME/dotfiles/.git"; do
+  [ -d "$repo_git/worktrees" ] || continue
+  find "$repo_git/worktrees" -maxdepth 2 -name annex -type d -exec chmod -R u+w {} + 2>/dev/null || true
+  git --git-dir="$repo_git" worktree prune || status=1
+done
 
 # Session databases, transcripts, and shell-history backups are durable data.
 # Their age never authorizes this cache cleaner to delete them.
