@@ -40,15 +40,30 @@ max_file_bytes=$((256 * 1024 * 1024))
 max_total_bytes=$((2 * 1024 * 1024 * 1024))
 max_files=5000
 max_workers="${VM_POOL_SESSIONS_WORKERS:-4}"
-case "$max_workers" in
-  '' | *[!0-9]* | 0) max_workers=4 ;;
-esac
+if [[ $max_workers =~ ^[0-9]+$ ]] && [ "$((10#$max_workers))" -gt 0 ]; then
+  max_workers="$((10#$max_workers))"
+else
+  max_workers=4
+fi
 
 [ ! -L "$root" ] && [ ! -L "$root/.staging" ] && [ ! -L "$state" ] || exit 1
 mkdir -p "$root/.staging" "$(dirname "$state")"
 touch "$state"
 work="$(mktemp -d "$root/.staging/pull.XXXXXXXX")"
-trap 'rm -rf "$work"' EXIT
+slot_pids=()
+slot_vms=()
+
+cleanup() {
+  local pid
+  for pid in $(jobs -pr); do
+    kill "$pid" 2>/dev/null || true
+  done
+  wait 2>/dev/null || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
+trap 'trap "" TERM INT; exit 143' TERM INT
+find "$root/.staging" -mindepth 1 -maxdepth 1 -type d -name 'pull.*' -mtime +0 -exec rm -rf {} + 2>/dev/null || true
 
 rclone_vmpool() {
   rclone --config /dev/null --quiet "$@"
@@ -98,6 +113,10 @@ pull_vm() {
   ' "$vm_work/manifest.json" >"$vm_work/entries" 2>/dev/null; then
     return 1
   fi
+  if jq -e '(.complete == false) or (((.failedFiles // []) | length) > 0) or (((.omittedFiles // []) | length) > 0)' \
+    "$vm_work/manifest.json" >/dev/null 2>&1; then
+    echo "VM Pool sessions for ${vm} manifest marked incomplete; ingesting available files" >&2
+  fi
 
   rm -rf "$vm_work/objects" || return 1
   mkdir -p "$vm_work/objects" || return 1
@@ -139,9 +158,6 @@ pull_vm() {
 mkdir -p "$work/vms" "$work/done"
 ingested=0
 failed=0
-slot_pids=()
-slot_vms=()
-seen_vms="|"
 
 record_vm_result() {
   local vm="$1"
@@ -193,20 +209,19 @@ reap_slots() {
   slot_vms=("${next_vms[@]+"${next_vms[@]}"}")
 }
 
-while IFS= read -r name; do
-  [[ $name =~ ^([A-Za-z0-9_-]+)\.json$ ]] || continue
-  vm="${BASH_REMATCH[1]}"
-  case "$seen_vms" in
-    *"|${vm}|"*) continue ;;
-  esac
-  seen_vms="${seen_vms}${vm}|"
-  grep -qxF "$vm" "$state" && continue
+sed -nE 's/^([A-Za-z0-9_-]+)\.json$/\1/p' "$work/manifests" | LC_ALL=C sort -u >"$work/manifest_vms"
+LC_ALL=C sort -u "$state" >"$work/ingested_vms"
+LC_ALL=C comm -23 "$work/manifest_vms" "$work/ingested_vms" >"$work/pending"
+
+while IFS= read -r vm; do
+  [ -n "$vm" ] || continue
   while [ "${#slot_pids[@]}" -ge "$max_workers" ]; do
     reap_slots 0
   done
   (
     vm_work="$work/vms/$vm"
-    trap 'rm -rf "$vm_work"; [ -f "$work/done/${vm}.ok" ] || : >"$work/done/${vm}.fail"' EXIT
+    trap 'rm -rf "$vm_work"' EXIT
+    trap 'trap "" TERM INT; exit 143' TERM INT
     if pull_vm "$vm" "$vm_work"; then
       : >"$work/done/${vm}.ok"
     else
@@ -215,7 +230,7 @@ while IFS= read -r name; do
   ) &
   slot_pids+=("$!")
   slot_vms+=("$vm")
-done <"$work/manifests"
+done <"$work/pending"
 
 reap_slots 1
 

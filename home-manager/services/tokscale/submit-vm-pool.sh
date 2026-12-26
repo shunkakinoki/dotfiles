@@ -94,9 +94,10 @@ if [ -d "$root/fx-cliproxy/sessions" ]; then
       [ "$(basename "$v2_dir")" = "v2" ] || continue
       vm="$(basename "$(dirname "$v2_dir")")"
       [[ $vm =~ ^[A-Za-z0-9_-]+$ && $session =~ ^[A-Za-z0-9._-]+$ && $session != "." && $session != ".." ]] || continue
-      mkdir -p "$fx_sessions/v2/${vm}-${session}"
-      ln -f "$file" "$fx_sessions/v2/${vm}-${session}/log.jsonl" 2>/dev/null ||
-        cp -pf "$file" "$fx_sessions/v2/${vm}-${session}/log.jsonl"
+      mkdir -p "$fx_sessions/v2/${vm}-${session}" &&
+        { ln -f "$file" "$fx_sessions/v2/${vm}-${session}/log.jsonl" 2>/dev/null ||
+          cp -pf "$file" "$fx_sessions/v2/${vm}-${session}/log.jsonl"; } ||
+        echo "skipping unreadable fx session ${file}" >&2
     done
 fi
 

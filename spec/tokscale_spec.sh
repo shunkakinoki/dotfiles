@@ -616,6 +616,18 @@ The contents of file "$FAKE_HOME/.local/state/vm-pool-sessions/ingested" should 
 The contents of file "$FAKE_HOME/.local/state/vm-pool-sessions/ingested" should not include 'vm_bad'
 End
 
+pull_zero_workers_and_incomplete_manifest() {
+  printf '%s\n' '{"complete":false,"files":[{"path":"claude/projects/-workspace/session-1.jsonl","size":3}],"failedFiles":[{"path":"claude/projects/x.jsonl","reason":"timeout"}],"omittedFiles":[]}' >"$SERVED/manifests/vm_a.json"
+  VM_POOL_SESSIONS_WORKERS=00 pull
+}
+
+It 'falls back from zero-like worker counts and warns on incomplete manifests'
+When call pull_zero_workers_and_incomplete_manifest
+The stdout should include 'ingested=1 failed=0'
+The stderr should include 'manifest marked incomplete; ingesting available files'
+The path "$FAKE_HOME/vm-pool-sessions/claude/projects/vm_a/-workspace/session-1.jsonl" should be file
+End
+
 pull_wrong_size() {
   printf '%s\n' '{"files":[{"path":"claude/projects/-workspace/session-1.jsonl","size":4}]}' >"$SERVED/manifests/vm_a.json"
   pull
