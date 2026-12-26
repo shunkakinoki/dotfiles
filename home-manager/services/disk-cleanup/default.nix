@@ -44,6 +44,14 @@ in
     Install.WantedBy = [ "timers.target" ];
   };
 
+  # Keep macOS Spotlight from indexing ephemeral agent worktree trees.
+  home.file = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
+    ".codex/worktrees/.metadata_never_index".text = "";
+    ".gemini/antigravity/worktrees/.metadata_never_index".text = "";
+    ".herdr/worktrees/.metadata_never_index".text = "";
+    ".t3/worktrees/.metadata_never_index".text = "";
+  };
+
   launchd.agents.disk-cleanup = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
     enable = true;
     config = {
