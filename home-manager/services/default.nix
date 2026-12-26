@@ -20,6 +20,7 @@ let
   bwrapApparmor = ./bwrap-apparmor;
   firewall = ./firewall;
   dockerPostgres = ./docker-postgres;
+  dotfilesDopplerSync = ./dotfiles-doppler-sync;
   dotfilesUpdater = ./dotfiles-updater;
   herdr = ./herdr;
   hermes = ./hermes;
@@ -59,6 +60,7 @@ in
   dockerPostgres
   bwrapApparmor
   firewall
+  dotfilesDopplerSync
   dotfilesUpdater
   herdr
   hermes
