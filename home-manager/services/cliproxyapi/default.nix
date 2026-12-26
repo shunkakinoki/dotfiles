@@ -16,6 +16,16 @@ let
   ingressEnabled = pkgs.stdenv.hostPlatform.isLinux && config.services.cliproxyapi-ingress.enable;
   cliproxyUrl = import ../../../config/shared/cliproxy-base-url.nix;
   isProxyReplica = pkgs.stdenv.hostPlatform.isLinux && cliproxyUrl.isProxyReplica host;
+  proxyReplicaCount = builtins.length cliproxyUrl.proxyReplicaNames;
+  boundlessAccountCap = cliproxyUrl.boundlessAccountConcurrencyCap;
+  boundlessPerReplicaFloor =
+    let
+      floor = boundlessAccountCap / proxyReplicaCount;
+    in
+    assert floor >= 1 && floor * proxyReplicaCount <= boundlessAccountCap;
+    floor;
+  boundlessPerReplicaMax = boundlessAccountCap;
+  boundlessPerReplicaMaxStartsPerSec = lib.max 2 (12 / proxyReplicaCount);
   failoverProxyEnabled = cliproxyUrl.usesLocalFailoverProxy host;
   failoverUpstreamList = lib.concatStringsSep " " (cliproxyUrl.failoverUpstreams host);
   failoverCaddyfile = pkgs.writeText "cliproxyapi-failover.Caddyfile" ''
@@ -315,11 +325,12 @@ in
           };
         };
 
-    # Adaptive concurrency gate (AIMD: min 24, initial 24, max 64) for Boundless
-    # upstream requests. Requests marked "interactive" start first, then
+    # Adaptive concurrency gate for Boundless upstream requests. Partition the
+    # 24-slot account floor evenly across active-active proxy replicas so all
+    # replicas together never stampede Boundless above its 24-slot ceiling,
+    # while AIMD still lets a single busy replica probe up to the full cap when
+    # peers are idle. Requests marked "interactive" start first, then
     # "executor", then all others; each class is FIFO.
-    # Steps down on upstream 429s with exponential probe backoff and additively
-    # probes upward under queue pressure while keeping warm KV prefix caches.
     systemd.user.services.boundless-gate = lib.mkIf isProxyReplica {
       Unit = {
         Description = "Boundless adaptive concurrency gate proxy";
@@ -332,10 +343,10 @@ in
         Environment = [
           "BOUNDLESS_GATE_HOST=127.0.0.1"
           "BOUNDLESS_GATE_PORT=8319"
-          "BOUNDLESS_MIN_CONCURRENT=24"
-          "BOUNDLESS_INITIAL_CONCURRENT=24"
-          "BOUNDLESS_MAX_CONCURRENT=64"
-          "BOUNDLESS_MAX_STARTS_PER_SECOND=12"
+          "BOUNDLESS_MIN_CONCURRENT=${toString boundlessPerReplicaFloor}"
+          "BOUNDLESS_INITIAL_CONCURRENT=${toString boundlessPerReplicaFloor}"
+          "BOUNDLESS_MAX_CONCURRENT=${toString boundlessPerReplicaMax}"
+          "BOUNDLESS_MAX_STARTS_PER_SECOND=${toString boundlessPerReplicaMaxStartsPerSec}"
           "BOUNDLESS_QUEUE_TIMEOUT_MS=80000"
           "BOUNDLESS_MAX_QUEUE=300"
         ];
