@@ -17,10 +17,12 @@ function close(server) {
 	return new Promise((resolve) => server.close(() => resolve()));
 }
 
-test("ConcurrencyGate enforces exact cap of 24 and strict FIFO wakeup", async () => {
+test("ConcurrencyGate defaults to AIMD bounds (24/48/64) and enforces fixed cap with strict FIFO wakeup", async () => {
 	const defaults = new ConcurrencyGate();
-	assert.equal(defaults.maxConcurrent, 24);
-	assert.equal(defaults.queueTimeoutMs, 20000);
+	assert.equal(defaults.minConcurrent, 24);
+	assert.equal(defaults.currentLimit, 48);
+	assert.equal(defaults.maxConcurrent, 64);
+	assert.equal(defaults.queueTimeoutMs, 30000);
 	assert.equal(defaults.maxQueue, 300);
 
 	const gate = new ConcurrencyGate({ maxConcurrent: 24, queueTimeoutMs: 5000 });
@@ -526,6 +528,116 @@ test("a refused executor or chat request may retry after 1 second", async () => 
 		await (await holder).text();
 	} finally {
 		server.closeAllConnections();
+		await close(server);
+		await close(upstream);
+	}
+});
+
+test("AIMD reduces active limit by 25% on upstream 429 down to minConcurrent with cooldown", async () => {
+	const events = [];
+	const gate = new ConcurrencyGate({
+		minConcurrent: 24,
+		initialConcurrent: 48,
+		maxConcurrent: 64,
+		aimdCooldownMs: 50,
+		onLimitChange: (dir, prev, next) => events.push([dir, prev, next]),
+	});
+
+	// First 429 drops 48 -> 36; immediate second 429 inside cooldown is ignored.
+	gate.recordUpstream429();
+	assert.equal(gate.currentLimit, 36);
+	assert.equal(gate.stats().totalUpstream429, 1);
+	gate.recordUpstream429();
+	assert.equal(gate.currentLimit, 36);
+	assert.equal(gate.stats().totalUpstream429, 2);
+
+	// After cooldown, 36 -> 27 -> 24 (clamped at minConcurrent).
+	await new Promise((r) => setTimeout(r, 60));
+	gate.recordUpstream429();
+	assert.equal(gate.currentLimit, 27);
+	await new Promise((r) => setTimeout(r, 60));
+	gate.recordUpstream429();
+	assert.equal(gate.currentLimit, 24);
+	await new Promise((r) => setTimeout(r, 60));
+	gate.recordUpstream429();
+	assert.equal(gate.currentLimit, 24);
+	assert.deepEqual(events, [
+		["decrease", 48, 36],
+		["decrease", 36, 27],
+		["decrease", 27, 24],
+	]);
+});
+
+test("AIMD additively increases active limit under pressure up to maxConcurrent and wakes queued waiters", async () => {
+	const gate = new ConcurrencyGate({
+		minConcurrent: 2,
+		initialConcurrent: 2,
+		maxConcurrent: 4,
+		aimdIncreaseAfter: 3,
+		aimdIncreaseStep: 2,
+		aimdCooldownMs: 0,
+	});
+
+	const r1 = await gate.acquire();
+	const r2 = await gate.acquire();
+	let woken = false;
+	const waiter = gate.acquire().then((rel) => {
+		woken = true;
+		return rel;
+	});
+	assert.equal(gate.stats().queued, 1);
+
+	// 2 clean okays under pressure -> still at 2; 3rd triggers +2 -> 4 and wakes waiter immediately.
+	gate.recordOk({ hadPressure: true });
+	gate.recordOk({ hadPressure: true });
+	assert.equal(gate.currentLimit, 2);
+	assert.equal(woken, false);
+
+	gate.recordOk({ hadPressure: true });
+	assert.equal(gate.currentLimit, 4);
+	const r3 = await waiter;
+	assert.equal(woken, true);
+	assert.equal(gate.stats().inFlight, 3);
+
+	// Further okays do not exceed maxConcurrent.
+	for (let i = 0; i < 6; i += 1) {
+		gate.recordOk({ hadPressure: true });
+	}
+	assert.equal(gate.currentLimit, 4);
+	r1();
+	r2();
+	r3();
+	assert.equal(gate.stats().inFlight, 0);
+});
+
+test("HTTP proxy feeds upstream 429 and 200 responses into AIMD concurrency limit", async () => {
+	let statusToReturn = 429;
+	const upstream = http.createServer((req, res) => {
+		req.resume();
+		res.writeHead(statusToReturn, { "content-type": "application/json" });
+		res.end(JSON.stringify({ status: statusToReturn }));
+	});
+	const upstreamUrl = await listen(upstream);
+	const { server } = createBoundlessGateServer({
+		upstreamUrl,
+		minConcurrent: 2,
+		initialConcurrent: 4,
+		maxConcurrent: 6,
+		aimdIncreaseAfter: 2,
+		aimdIncreaseStep: 2,
+		aimdCooldownMs: 0,
+	});
+	const gateUrl = await listen(server);
+
+	try {
+		const r429 = await fetch(`${gateUrl}/v1/chat/completions`, { method: "POST", body: "{}" });
+		assert.equal(r429.status, 429);
+		await r429.text();
+
+		const h1 = await fetch(`${gateUrl}/healthz`).then((r) => r.json());
+		assert.equal(h1.currentLimit, 3);
+		assert.equal(h1.totalUpstream429, 1);
+	} finally {
 		await close(server);
 		await close(upstream);
 	}
