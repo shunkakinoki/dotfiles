@@ -172,6 +172,15 @@ let
   syncSurplusModelsScript = pkgs.replaceVars ./scripts/sync-surplus-models.sh {
     jq = "${pkgs.jq}/bin/jq";
     curl = "${pkgs.curl}/bin/curl";
+    grep = "${pkgs.gnugrep}/bin/grep";
+    awk = "${pkgs.gawk}/bin/awk";
+    sed = "${pkgs.gnused}/bin/sed";
+    mktemp = "${pkgs.coreutils}/bin/mktemp";
+    dirname = "${pkgs.coreutils}/bin/dirname";
+    cat = "${pkgs.coreutils}/bin/cat";
+    mv = "${pkgs.coreutils}/bin/mv";
+    rm = "${pkgs.coreutils}/bin/rm";
+    sleep = "${pkgs.coreutils}/bin/sleep";
     management_url = "http://127.0.0.1:8317/v0/management";
   };
 
@@ -706,6 +715,8 @@ in
           lib.makeBinPath [
             pkgs.bash
             pkgs.coreutils
+            pkgs.gawk
+            pkgs.gnugrep
             pkgs.gnused
           ]
         }";
