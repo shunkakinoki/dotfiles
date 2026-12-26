@@ -54,7 +54,29 @@ case "$url" in
     echo 'curl: (56) Recv failure: Connection reset by peer' >&2
     exit 56
   fi
-  if [ "${FAKE_COOLED_SCENARIO:-0}" = "1" ]; then
+  if [ "${FAKE_LARGE_MARKETS:-0}" = "1" ]; then
+    jq -nc '
+      {
+        markets: (
+          [
+            {"model":"openai-gpt-oss-120b","best_trusted_offer_discount_pct":99.9,"healthy_seller_count":200,"best_input_per_1m":60,"best_output_per_1m":240,"direct_input_per_1m":35000,"direct_output_per_1m":100000},
+            {"model":"qwen3.6-27b","best_trusted_offer_discount_pct":99.5,"healthy_seller_count":50,"best_cache_read_per_1m":452,"best_input_per_1m":1500,"best_output_per_1m":15000,"direct_input_per_1m":60000,"direct_output_per_1m":200000}
+          ] + [
+            range(0; 400) | {
+              model: ("filler-model-" + tostring),
+              best_trusted_offer_discount_pct: 50,
+              healthy_seller_count: 1,
+              best_input_per_1m: 99999,
+              best_output_per_1m: 99999,
+              direct_input_per_1m: 99999,
+              direct_output_per_1m: 99999,
+              padding: ("x" * 350)
+            }
+          ]
+        )
+      }
+    '
+  elif [ "${FAKE_COOLED_SCENARIO:-0}" = "1" ]; then
     cat <<'JSON'
 {"markets":[
   {"model":"openai-gpt-oss-120b","best_trusted_offer_discount_pct":99.92,"healthy_seller_count":281,"best_input_per_1m":56,"best_output_per_1m":240,"direct_input_per_1m":70000,"direct_output_per_1m":300000},
@@ -659,5 +681,27 @@ WRAP
 The status should be success
 The output should include 'Added payload.filter prompt_cache_key rule for untrusted/*'
 The output should include 'filter_present=true'
+End
+
+It 'syncs pi and opencode configs without hitting MAX_ARG_STRLEN when markets JSON exceeds 150 KiB'
+When run bash -c '
+  mkdir -p "$1/.pi/agent" "$1/.config/opencode"
+  cat >"$1/.pi/agent/models.json" <<JSON
+{"providers":{"cliproxyapi":{"models":[{"id":"openai-gpt-oss-120b","name":"GPT OSS 120B"}]}}}
+JSON
+  cat >"$1/.config/opencode/opencode.jsonc" <<JSON
+{"providers":{"shunkakinoki":{"models":{"openai-gpt-oss-120b":{"name":"GPT OSS 120B"}}},"cliproxyapi":{"models":{"openai-gpt-oss-120b":{"name":"GPT OSS 120B"}}}}}
+JSON
+  payload_bytes=$(FAKE_LARGE_MARKETS=1 "$1/bin/curl" "https://api.surplusintelligence.ai/api/markets" | wc -c | tr -d " ")
+  [ "$payload_bytes" -gt 153600 ] || { echo "payload too small: $payload_bytes"; exit 1; }
+  FAKE_LARGE_MARKETS=1 HOME="$1" bash "$1/sync-surplus-models.sh"
+  jq -r "[.providers.cliproxyapi.models[].id] | sort | join(\",\")" "$1/.pi/agent/models.json"
+  jq -r ".providers.cliproxyapi.models[] | select(.id == \"qwen3.6-27b\") | \"\(.cost.input),\(.cost.output)\"" "$1/.pi/agent/models.json"
+  jq -r "[.providers.shunkakinoki.models | keys[]] | sort | join(\",\")" "$1/.config/opencode/opencode.jsonc"
+' _ "$TEMP_SYNC"
+The status should be success
+The output should include 'Synced 1 Surplus model(s) into'
+The output should include 'openai-gpt-oss-120b,qwen3.6-27b'
+The output should include '0.06,0.2'
 End
 End

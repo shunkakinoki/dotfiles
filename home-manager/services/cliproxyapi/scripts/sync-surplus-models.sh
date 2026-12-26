@@ -371,14 +371,13 @@ sync_untrusted_tier() {
     return 0
   fi
 
-  patch_body="$("$JQ" -nc --arg name "$provider_name" \
-    --argjson provider "$provider" --argjson missing "$missing" '
-    ($provider | .models = (
+  patch_body="$("$JQ" -c --arg name "$provider_name" --argjson missing "$missing" '
+    (.models = (
       (.models // [])
       + [$missing[] | {name: ., alias: ("untrusted/" + .), "force-mapping": true}]
     )) as $updated
     | {name: $name, value: $updated}
-  ')"
+  ' <<<"$provider")"
 
   management PATCH /openai-compatibility "$patch_body" >/dev/null
   echo "Added ${missing_count} untrusted Surplus model(s) to ${provider_name}: $("$JQ" -r 'join(", ")' <<<"$missing")"
@@ -396,7 +395,7 @@ sync_untrusted_provider() {
 }
 
 sync_pi_models_json() {
-  local markets="$1" managed_models="$2"
+  local markets_file="$1" managed_models="$2"
   local missing missing_count tmp_file
 
   [ -f "$PI_MODELS_FILE" ] || return 0
@@ -423,7 +422,8 @@ sync_pi_models_json() {
   fi
 
   tmp_file="$("$MKTEMP" "$("$DIRNAME" "$PI_MODELS_FILE")/.models.json.XXXXXX")"
-  if "$JQ" --argjson missing "$missing" --argjson markets "$markets" '
+  if "$JQ" --argjson missing "$missing" --slurpfile markets_doc "$markets_file" '
+    ($markets_doc[0]) as $markets |
     ((if ($markets | type) == "object" then $markets.markets else $markets end) // []) as $mlist |
     (reduce $mlist[] as $m ({}; if ($m.model // "") != "" then .[$m.model] = $m else . end)) as $by_id |
     .providers.cliproxyapi.models += [
@@ -512,13 +512,13 @@ sync_opencode_config_jsonc() {
 }
 
 sync_harness_configs() {
-  local markets="$1" managed_models="$2"
-  sync_pi_models_json "$markets" "$managed_models"
+  local markets_file="$1" managed_models="$2"
+  sync_pi_models_json "$markets_file" "$managed_models"
   sync_opencode_config_jsonc "$managed_models"
 }
 
 main() {
-  local markets compat="" tier provider_name cooled_name min_disc multiplier
+  local markets markets_file compat="" tier provider_name cooled_name min_disc multiplier
   local eligible eligible_count provider cooled_models cooled_duplicates duplicate_count
   local candidate_missing candidate_missing_count offer_check missing missing_count skipped skipped_count
   local min99_managed="[]" upper_managed="[]"
@@ -527,6 +527,8 @@ main() {
 
   DETAIL_CACHE_DIR="$("$MKTEMP" -d)"
   markets="$(fetch_markets)"
+  markets_file="${DETAIL_CACHE_DIR}/markets.json"
+  printf '%s\n' "$markets" >"$markets_file"
 
   if [ -z "$MANAGEMENT_KEY" ]; then
     if [ "$DRY_RUN" = "1" ]; then
@@ -544,7 +546,7 @@ main() {
     # eligible Surplus models into local harness configs (pi, opencode).
     min99_managed="$(eligible_models_for_tier "$markets" 99 0.01)"
     if [ "$min99_managed" != "[]" ]; then
-      sync_harness_configs "$markets" "$min99_managed"
+      sync_harness_configs "$markets_file" "$min99_managed"
     fi
     return 0
   fi
@@ -554,7 +556,7 @@ main() {
     # back to syncing local harness configs from live Surplus markets.
     min99_managed="$(eligible_models_for_tier "$markets" 99 0.01)"
     if [ "$min99_managed" != "[]" ]; then
-      sync_harness_configs "$markets" "$min99_managed"
+      sync_harness_configs "$markets_file" "$min99_managed"
     fi
     return 0
   fi
@@ -641,14 +643,14 @@ main() {
       continue
     fi
 
-    patch_body="$("$JQ" -nc --arg name "$provider_name" --arg alias "$POOL_ALIAS" \
-      --argjson provider "$provider" --argjson duplicates "$cooled_duplicates" --argjson missing "$missing" '
-      ($provider | .models = (
+    patch_body="$("$JQ" -c --arg name "$provider_name" --arg alias "$POOL_ALIAS" \
+      --argjson duplicates "$cooled_duplicates" --argjson missing "$missing" '
+      (.models = (
         [(.models // [])[] | select(.name as $id | ($duplicates | index($id)) == null)]
         + [$missing[] | {name: ., alias: $alias}, {name: ., alias: .}]
       )) as $updated
       | {name: $name, value: $updated}
-    ')"
+    ' <<<"$provider")"
 
     management PATCH /openai-compatibility "$patch_body" >/dev/null
     any_changed=1
@@ -663,7 +665,7 @@ main() {
   sync_untrusted_provider "$markets" "$compat"
 
   if [ "$min99_managed" != "[]" ]; then
-    sync_harness_configs "$markets" "$min99_managed"
+    sync_harness_configs "$markets_file" "$min99_managed"
   fi
 
   if [ "$any_eligible" -eq 0 ] && [ "$any_changed" -eq 0 ] && [ "$DRY_RUN" = "0" ]; then
