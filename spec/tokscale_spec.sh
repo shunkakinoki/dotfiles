@@ -249,11 +249,11 @@ submit_vm_pool() {
 It 'submits only pulled VM Pool sessions as the VM Pool device'
 When call submit_vm_pool TOKSCALE_VM_POOL_API_TOKEN=vm-pool-token
 The output should include 'pulled'
-The contents of file "$SUBMIT_ENV_LOG" should include 'args=/tokscale/bin.js --no-spinner submit --client claude,codex,opencode,pi'
+The contents of file "$SUBMIT_ENV_LOG" should include 'args=/tokscale/bin.js --no-spinner submit --client claude,codex,opencode,pi,fx'
 The contents of file "$SUBMIT_ENV_LOG" should include "HOME=$FAKE_HOME/.local/state/tokscale-vm-pool"
 The contents of file "$SUBMIT_ENV_LOG" should include 'TOKSCALE_API_TOKEN=vm-pool-token'
 The contents of file "$SUBMIT_ENV_LOG" should include 'TOKSCALE_DEVICE_NAME=VM Pool'
-The contents of file "$SUBMIT_ENV_LOG" should include "TOKSCALE_EXTRA_DIRS=claude:/pool/claude/projects,claude:/pool/claude-cliproxy/projects,codex:/pool/codex-cliproxy/sessions,pi:/pool/pi-cliproxy/sessions,opencode:$FAKE_HOME/.local/state/tokscale-vm-pool/opencode-messages"
+The contents of file "$SUBMIT_ENV_LOG" should include "TOKSCALE_EXTRA_DIRS=claude:/pool/claude/projects,claude:/pool/claude-cliproxy/projects,codex:/pool/codex-cliproxy/sessions,pi:/pool/pi-cliproxy/sessions,opencode:$FAKE_HOME/.local/state/tokscale-vm-pool/opencode-messages,fx:$FAKE_HOME/.local/state/tokscale-vm-pool/fx-sessions"
 The contents of file "$SUBMIT_ENV_LOG" should not include '.claude-host'
 The contents of file "$SUBMIT_ENV_LOG" should not include '.data-host'
 The contents of file "$SUBMIT_ENV_LOG" should not include '.cache-host'
@@ -281,6 +281,25 @@ The line 1 of output should equal './vm_a-ses_a/msg_1.json'
 The line 2 of output should equal './vm_a-ses_a/msg_2.json'
 The line 3 of output should equal "$(printf 'a\tb')"
 The lines of output should equal 3
+End
+
+submit_with_fx_sessions() {
+  mkdir -p "$FAKE_HOME/pool/fx-cliproxy/sessions/vm_a/v2/sess_1" "$FAKE_HOME/pool/fx-cliproxy/sessions/vm_b/v2/sess_1"
+  printf '%s\n' '{"type":"usage","vm":"a"}' >"$FAKE_HOME/pool/fx-cliproxy/sessions/vm_a/v2/sess_1/log.jsonl"
+  printf '%s\n' '{"type":"usage","vm":"b"}' >"$FAKE_HOME/pool/fx-cliproxy/sessions/vm_b/v2/sess_1/log.jsonl"
+  submit_vm_pool TOKSCALE_VM_POOL_API_TOKEN=vm-pool-token VM_POOL_SESSIONS_ROOT="$FAKE_HOME/pool" >/dev/null
+  fx_dir="$FAKE_HOME/.local/state/tokscale-vm-pool/fx-sessions"
+  (cd "$fx_dir" && find . -type f | sort)
+  cat "$fx_dir/v2/vm_a-sess_1/log.jsonl" "$fx_dir/v2/vm_b-sess_1/log.jsonl"
+}
+
+It 'flattens fx sessions into v2/<vm>-<session>/log.jsonl for Tokscale'
+When call submit_with_fx_sessions
+The line 1 of output should equal './v2/vm_a-sess_1/log.jsonl'
+The line 2 of output should equal './v2/vm_b-sess_1/log.jsonl'
+The line 3 of output should equal '{"type":"usage","vm":"a"}'
+The line 4 of output should equal '{"type":"usage","vm":"b"}'
+The lines of output should equal 4
 End
 
 It 'skips the submit without a VM Pool token'
@@ -510,18 +529,20 @@ pull_twice() {
 }
 
 pull_harness_sessions() {
-  mkdir -p "$SERVED/sessions/vm_a/pi-cliproxy/sessions/--workspace--" "$SERVED/sessions/vm_a/opencode/sessions"
+  mkdir -p "$SERVED/sessions/vm_a/pi-cliproxy/sessions/--workspace--" "$SERVED/sessions/vm_a/opencode/sessions" "$SERVED/sessions/vm_a/fx-cliproxy/sessions/v2/sess_1"
   printf '%s\n' '{}' >"$SERVED/sessions/vm_a/pi-cliproxy/sessions/--workspace--/p.jsonl"
   printf '%s\n' '{}' >"$SERVED/sessions/vm_a/opencode/sessions/ses_a.jsonl"
-  printf '%s\n' '{"files":[{"path":"pi-cliproxy/sessions/--workspace--/p.jsonl","size":3},{"path":"opencode/sessions/ses_a.jsonl","size":3}]}' >"$SERVED/manifests/vm_a.json"
+  printf '%s\n' '{}' >"$SERVED/sessions/vm_a/fx-cliproxy/sessions/v2/sess_1/log.jsonl"
+  printf '%s\n' '{"files":[{"path":"pi-cliproxy/sessions/--workspace--/p.jsonl","size":3},{"path":"opencode/sessions/ses_a.jsonl","size":3},{"path":"fx-cliproxy/sessions/v2/sess_1/log.jsonl","size":3}]}' >"$SERVED/manifests/vm_a.json"
   pull
 }
 
-It 'files Pi and OpenCode sessions under each harness root by VM'
+It 'files Pi, OpenCode, and fx sessions under each harness root by VM'
 When call pull_harness_sessions
 The output should include 'ingested=1 failed=0'
 The path "$FAKE_HOME/vm-pool-sessions/pi-cliproxy/sessions/vm_a/--workspace--/p.jsonl" should be file
 The path "$FAKE_HOME/vm-pool-sessions/opencode/sessions/vm_a/ses_a.jsonl" should be file
+The path "$FAKE_HOME/vm-pool-sessions/fx-cliproxy/sessions/vm_a/v2/sess_1/log.jsonl" should be file
 End
 
 It 'copies each harvested VM from R2 and records it'
