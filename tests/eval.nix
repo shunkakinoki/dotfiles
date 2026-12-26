@@ -700,7 +700,19 @@ let
             == "http://127.0.0.1:8317,https://beskar.tail950b36.ts.net:8317,https://kyber.tail950b36.ts.net:8317"
           &&
             k1cfg.home.sessionVariables.CLIPROXY_UNTRUSTED_ENDPOINTS
-            == "http://127.0.0.1:8317,https://beskar.tail950b36.ts.net:8317,https://kyber.tail950b36.ts.net:8317";
+            == "http://127.0.0.1:8317,https://beskar.tail950b36.ts.net:8317,https://kyber.tail950b36.ts.net:8317"
+          && lib.all (lib.hasPrefix "https://") (
+            (import ../config/shared/cliproxy-base-url.nix).failoverUpstreams {
+              isKamino = true;
+              nodeName = "kamino1";
+            }
+          )
+          && lib.all (lib.hasPrefix "https://") (
+            (import ../config/shared/cliproxy-base-url.nix).failoverUpstreams {
+              isKyber = true;
+              nodeName = "kyber";
+            }
+          );
         mkEvalCheck "home-kamino2-identity" kamino.activationPackage;
       eval-home-kamino7 =
         let
