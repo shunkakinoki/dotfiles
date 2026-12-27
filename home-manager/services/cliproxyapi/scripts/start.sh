@@ -572,6 +572,7 @@ render_secret_placeholders() {
   OPENROUTER_API_KEY="${OPENROUTER_API_KEY:-}" \
     OPENROUTER_BYOK_API_KEY="${OPENROUTER_BYOK_API_KEY:-}" \
     OPENROUTER_BASE_URL="${OPENROUTER_BASE_URL:-}" \
+    BOUNDLESS_GATE_UPSTREAM_URL="${BOUNDLESS_GATE_UPSTREAM_URL:-}" \
     CLOUDFLARE_AI_GATEWAY_TOKEN="${CLOUDFLARE_AI_GATEWAY_TOKEN:-}" \
     OPENAI_API_KEY="${OPENAI_API_KEY:-}" \
     CLIPROXY_MANAGEMENT_PASSWORD="${CLIPROXY_MANAGEMENT_PASSWORD:-}" \
@@ -652,6 +653,7 @@ render_secret_placeholders() {
       BEGIN {
         n = 0
         openrouter_base_url = clean_base_url(ENVIRON["OPENROUTER_BASE_URL"], "https://openrouter.ai/api/v1")
+        boundless_gate_upstream_url = clean_base_url(ENVIRON["BOUNDLESS_GATE_UPSTREAM_URL"], "http://127.0.0.1:8319/v1")
         cf_aig_token = clean(ENVIRON["CLOUDFLARE_AI_GATEWAY_TOKEN"])
         inject_cf_aig = (cf_aig_token != "" && index(openrouter_base_url, "https://gateway.ai.cloudflare.com/") == 1)
         cf_aig_header_line = "      cf-aig-authorization: \"Bearer " yaml_escape(cf_aig_token) "\""
@@ -665,6 +667,7 @@ render_secret_placeholders() {
         keys[++n] = "__OPENROUTER_API_KEY__";           vals[n] = clean(ENVIRON["OPENROUTER_API_KEY"])
         keys[++n] = "__OPENROUTER_BYOK_API_KEY__";      vals[n] = clean(ENVIRON["OPENROUTER_BYOK_API_KEY"])
         keys[++n] = "__OPENROUTER_BASE_URL__";          vals[n] = yaml_escape(openrouter_base_url)
+        keys[++n] = "__BOUNDLESS_GATE_UPSTREAM_URL__";  vals[n] = yaml_escape(boundless_gate_upstream_url)
         keys[++n] = "__OPENAI_API_KEY__";               vals[n] = clean(ENVIRON["OPENAI_API_KEY"])
         keys[++n] = "__CLIPROXY_MANAGEMENT_PASSWORD__"; vals[n] = clean(ENVIRON["CLIPROXY_MANAGEMENT_PASSWORD"])
         keys[++n] = "__ZAI_API_KEY__";                  vals[n] = clean(ENVIRON["ZAI_API_KEY"])

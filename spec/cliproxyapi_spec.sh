@@ -3013,7 +3013,7 @@ It 'renders Boundless provider with prompt cache key enabled and generic canonic
 printf '%s\n' 'BOUNDLESS_API_KEY=boundless-test-key' >"$TEMP_HOME/dotfiles/.env"
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
   cp -f "$2/$file" "$1/.cli-proxy-api/config.template.yaml"
-  env -u BOUNDLESS_API_KEY -u BOUNDLESS_API_KEYS HOME="$1" bash "$1/start.sh" render || exit 1
+  env -u BOUNDLESS_API_KEY -u BOUNDLESS_API_KEYS -u BOUNDLESS_GATE_UPSTREAM_URL HOME="$1" bash "$1/start.sh" render || exit 1
   ruby -ryaml -e '\''
     doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
     by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
@@ -3049,6 +3049,23 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     end
   '\'' "$1/.cli-proxy-api/config.yaml" "$file" || exit 1
   if grep -Fq "__BOUNDLESS_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml"; then exit 1; fi
+  if grep -Fq "__BOUNDLESS_GATE_UPSTREAM_URL__" "$1/.cli-proxy-api/config.yaml"; then exit 1; fi
+done' _ "$TEMP_HOME" "$PWD"
+The status should be success
+End
+
+It 'overrides Boundless base-url via BOUNDLESS_GATE_UPSTREAM_URL and trims trailing slashes'
+printf '%s\n' 'BOUNDLESS_API_KEY=boundless-test-key' >"$TEMP_HOME/dotfiles/.env"
+When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
+  cp -f "$2/$file" "$1/.cli-proxy-api/config.template.yaml"
+  env -u BOUNDLESS_API_KEY -u BOUNDLESS_API_KEYS BOUNDLESS_GATE_UPSTREAM_URL="https://gate.example.internal:8319/v1///" HOME="$1" bash "$1/start.sh" render || exit 1
+  ruby -ryaml -e '\''
+    doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
+    by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
+    provider = by_name.fetch("boundless")
+    abort "unexpected base-url: #{provider["base-url"].inspect}" unless provider["base-url"] == "https://gate.example.internal:8319/v1"
+  '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
+  if grep -Fq "__BOUNDLESS_GATE_UPSTREAM_URL__" "$1/.cli-proxy-api/config.yaml"; then exit 1; fi
 done' _ "$TEMP_HOME" "$PWD"
 The status should be success
 End
@@ -3057,7 +3074,7 @@ It 'omits Boundless provider block when credentials are unset'
 printf 'BOUNDLESS_API_KEY=\nBOUNDLESS_API_KEYS=\n' >"$TEMP_HOME/dotfiles/.env"
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
   cp -f "$2/$file" "$1/.cli-proxy-api/config.template.yaml"
-  env -u BOUNDLESS_API_KEY -u BOUNDLESS_API_KEYS HOME="$1" bash "$1/start.sh" render || exit 1
+  env -u BOUNDLESS_API_KEY -u BOUNDLESS_API_KEYS -u BOUNDLESS_GATE_UPSTREAM_URL HOME="$1" bash "$1/start.sh" render || exit 1
   ruby -ryaml -e '\''
     doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
     names = doc.fetch("openai-compatibility").map { |p| p.fetch("name") }
@@ -3065,6 +3082,23 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     abort "neighboring providers should remain" unless names.include?("morph-deepseek") && names.include?("opencode-campaign")
   '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
   if grep -Fq "__BOUNDLESS_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml"; then exit 1; fi
+  if grep -Fq "__BOUNDLESS_GATE_UPSTREAM_URL__" "$1/.cli-proxy-api/config.yaml"; then exit 1; fi
+done' _ "$TEMP_HOME" "$PWD"
+The status should be success
+End
+
+It 'overrides Boundless base-url via BOUNDLESS_GATE_UPSTREAM_URL and trims trailing slashes'
+printf '%s\n' 'BOUNDLESS_API_KEY=boundless-test-key' >"$TEMP_HOME/dotfiles/.env"
+When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
+  cp -f "$2/$file" "$1/.cli-proxy-api/config.template.yaml"
+  env -u BOUNDLESS_API_KEY -u BOUNDLESS_API_KEYS BOUNDLESS_GATE_UPSTREAM_URL="https://gate.example.internal:8319/v1///" HOME="$1" bash "$1/start.sh" render || exit 1
+  ruby -ryaml -e '\''
+    doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
+    by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
+    provider = by_name.fetch("boundless")
+    abort "unexpected base-url: #{provider["base-url"].inspect}" unless provider["base-url"] == "https://gate.example.internal:8319/v1"
+  '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
+  if grep -Fq "__BOUNDLESS_GATE_UPSTREAM_URL__" "$1/.cli-proxy-api/config.yaml"; then exit 1; fi
 done' _ "$TEMP_HOME" "$PWD"
 The status should be success
 End

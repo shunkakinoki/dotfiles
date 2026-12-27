@@ -667,19 +667,11 @@ let
         assert lib.hasSuffix "/traces.env.age" (toString cfg.age.secrets."traces.env".file);
         assert !(cfg.systemd.user.services ? kamino7-test-postgres);
         assert !(cfg.systemd.user.timers ? kamino7-test-postgres-reap);
-        assert cfg.systemd.user.services ? boundless-gate;
-        assert lib.elem "BOUNDLESS_MIN_CONCURRENT=3"
-          cfg.systemd.user.services.boundless-gate.Service.Environment;
-        assert lib.elem "BOUNDLESS_INITIAL_CONCURRENT=3"
-          cfg.systemd.user.services.boundless-gate.Service.Environment;
-        assert lib.elem "BOUNDLESS_MAX_CONCURRENT=24"
-          cfg.systemd.user.services.boundless-gate.Service.Environment;
-        assert lib.elem "BOUNDLESS_MAX_INTERACTIVE_CONCURRENT=6"
-          cfg.systemd.user.services.boundless-gate.Service.Environment;
-        assert lib.elem "BOUNDLESS_MAX_STARTS_PER_SECOND=12"
-          cfg.systemd.user.services.boundless-gate.Service.Environment;
-        assert lib.elem "boundless-gate.service" cfg.systemd.user.services.cliproxyapi.Unit.After;
-        assert lib.elem "boundless-gate.service" cfg.systemd.user.services.cliproxyapi.Unit.Wants;
+        assert !(cfg.systemd.user.services ? boundless-gate);
+        assert !(lib.elem "boundless-gate.service" cfg.systemd.user.services.cliproxyapi.Unit.After);
+        assert !(lib.elem "boundless-gate.service" cfg.systemd.user.services.cliproxyapi.Unit.Wants);
+        assert lib.elem "BOUNDLESS_GATE_UPSTREAM_URL=https://beskar.tail950b36.ts.net:8319/v1"
+          cfg.systemd.user.services.cliproxyapi.Service.Environment;
         assert lib.length tailscaleServeRoutes.kamino2 == 2;
         assert
           map (route: route.name) tailscaleServeRoutes.kamino2 == [
@@ -716,10 +708,10 @@ let
           builtins.length cliproxyUrl.proxyReplicaNames == 8
           && builtins.all (
             rcfg:
-            rcfg.systemd.user.services ? boundless-gate
-            && lib.elem "BOUNDLESS_MIN_CONCURRENT=3" rcfg.systemd.user.services.boundless-gate.Service.Environment
-            && lib.elem "boundless-gate.service" rcfg.systemd.user.services.cliproxyapi.Unit.After
-            && lib.elem "boundless-gate.service" rcfg.systemd.user.services.cliproxyapi.Unit.Wants
+            !(rcfg.systemd.user.services ? boundless-gate)
+            && !(lib.elem "boundless-gate.service" rcfg.systemd.user.services.cliproxyapi.Unit.After)
+            && !(lib.elem "boundless-gate.service" rcfg.systemd.user.services.cliproxyapi.Unit.Wants)
+            && lib.elem "BOUNDLESS_GATE_UPSTREAM_URL=https://beskar.tail950b36.ts.net:8319/v1" rcfg.systemd.user.services.cliproxyapi.Service.Environment
             && lib.hasInfix " 8317 8317" rcfg.home.activation.tailscaleServeRoutes.data
             && lib.hasPrefix "http://127.0.0.1:8317," rcfg.home.sessionVariables.CLIPROXY_ENDPOINTS
           ) replicaConfigs
@@ -1101,11 +1093,13 @@ let
         assert cfg.systemd.user.services.cliproxyapi-backup.Service.IOWeight == 10;
         assert !(cfg.systemd.user.services.cliproxyapi-backup.Service ? IOReadBandwidthMax);
         assert cfg.systemd.user.services ? boundless-gate;
+        assert lib.elem "BOUNDLESS_GATE_HOST=127.0.0.1"
+          cfg.systemd.user.services.boundless-gate.Service.Environment;
         assert lib.elem "BOUNDLESS_GATE_PORT=8319"
           cfg.systemd.user.services.boundless-gate.Service.Environment;
-        assert lib.elem "BOUNDLESS_MIN_CONCURRENT=3"
+        assert lib.elem "BOUNDLESS_MIN_CONCURRENT=12"
           cfg.systemd.user.services.boundless-gate.Service.Environment;
-        assert lib.elem "BOUNDLESS_INITIAL_CONCURRENT=3"
+        assert lib.elem "BOUNDLESS_INITIAL_CONCURRENT=24"
           cfg.systemd.user.services.boundless-gate.Service.Environment;
         assert lib.elem "BOUNDLESS_MAX_CONCURRENT=24"
           cfg.systemd.user.services.boundless-gate.Service.Environment;
@@ -1113,10 +1107,12 @@ let
           cfg.systemd.user.services.boundless-gate.Service.Environment;
         assert lib.elem "BOUNDLESS_MAX_STARTS_PER_SECOND=12"
           cfg.systemd.user.services.boundless-gate.Service.Environment;
-        assert lib.elem "BOUNDLESS_QUEUE_TIMEOUT_MS=80000"
+        assert lib.elem "BOUNDLESS_QUEUE_TIMEOUT_MS=25000"
           cfg.systemd.user.services.boundless-gate.Service.Environment;
-        assert lib.elem "BOUNDLESS_MAX_QUEUE=300"
+        assert lib.elem "BOUNDLESS_MAX_QUEUE=48"
           cfg.systemd.user.services.boundless-gate.Service.Environment;
+        assert lib.elem "BOUNDLESS_GATE_UPSTREAM_URL=http://127.0.0.1:8319/v1"
+          cfg.systemd.user.services.cliproxyapi.Service.Environment;
         assert lib.elem "boundless-gate.service" cfg.systemd.user.services.cliproxyapi.Unit.After;
         assert lib.elem "boundless-gate.service" cfg.systemd.user.services.cliproxyapi.Unit.Wants;
         assert !(cfg.systemd.user.services.cliproxyapi-backup.Service ? IOReadIOPSMax);
@@ -1194,15 +1190,17 @@ let
         assert !(cfg.systemd.user.services.openclaw-state-maintenance.Service ? IOReadIOPSMax);
         assert !(cfg.systemd.user.services.openclaw-state-maintenance.Service ? IOWriteIOPSMax);
         assert !(cfg.systemd.user.services ? openclaw-k3s-proxy);
-        assert lib.length tailscaleServeRoutes.beskar == 4;
+        assert lib.length tailscaleServeRoutes.beskar == 5;
         assert
           map (route: route.name) tailscaleServeRoutes.beskar == [
             "t3"
             "cliproxyapi"
+            "boundless-gate"
             "hermes"
             "openclaw"
           ];
         assert lib.hasInfix " 8317 8317" cfg.home.activation.tailscaleServeRoutes.data;
+        assert lib.hasInfix " 8319 8319" cfg.home.activation.tailscaleServeRoutes.data;
         assert lib.hasInfix " 9443 9120" cfg.home.activation.tailscaleServeRoutes.data;
         assert lib.hasInfix " 18789 18789" cfg.home.activation.tailscaleServeRoutes.data;
         assert !(lib.hasInfix " 443 3773" cfg.home.activation.tailscaleServeRoutes.data);
@@ -1281,9 +1279,11 @@ let
         assert
           cfg.home.sessionVariables.CLIPROXY_UNTRUSTED_ENDPOINTS
           == "http://127.0.0.1:8317,https://beskar.tail950b36.ts.net:8317,https://kamino1.tail950b36.ts.net:8317,https://kamino2.tail950b36.ts.net:8317,https://kamino3.tail950b36.ts.net:8317,https://kamino4.tail950b36.ts.net:8317,https://kamino5.tail950b36.ts.net:8317,https://kamino6.tail950b36.ts.net:8317";
-        assert cfg.systemd.user.services ? boundless-gate;
-        assert lib.elem "boundless-gate.service" cfg.systemd.user.services.cliproxyapi.Unit.After;
-        assert lib.elem "boundless-gate.service" cfg.systemd.user.services.cliproxyapi.Unit.Wants;
+        assert !(cfg.systemd.user.services ? boundless-gate);
+        assert !(lib.elem "boundless-gate.service" cfg.systemd.user.services.cliproxyapi.Unit.After);
+        assert !(lib.elem "boundless-gate.service" cfg.systemd.user.services.cliproxyapi.Unit.Wants);
+        assert lib.elem "BOUNDLESS_GATE_UPSTREAM_URL=https://beskar.tail950b36.ts.net:8319/v1"
+          cfg.systemd.user.services.cliproxyapi.Service.Environment;
         assert !(cfg.systemd.user.services ? cpa-manager-plus);
         assert !(cfg.systemd.user.services ? hermes-gateway);
         assert lib.hasInfix "http://127.0.0.1:8318/v1" (

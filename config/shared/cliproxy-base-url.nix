@@ -14,7 +14,8 @@
 let
   publicBaseUrl = "https://cliproxy.shunkakinoki.com";
   beskarLoopbackUrl = "http://127.0.0.1:8317";
-  tailnetUrlFor = name: "https://${name}.tail950b36.ts.net:8317";
+  tailnetPortUrlFor = name: port: "https://${name}.tail950b36.ts.net:${toString port}";
+  tailnetUrlFor = name: tailnetPortUrlFor name 8317;
   beskarTailnetUrl = tailnetUrlFor "beskar";
   kyberTailnetUrl = tailnetUrlFor "kyber";
   kaminoProxyReplicaNames = [
@@ -34,12 +35,19 @@ let
   allReplicaTailnetUrls = map tailnetUrlFor proxyReplicaNames;
   localFailoverUrl = "http://127.0.0.1:8318";
   boundlessAccountConcurrencyCap = 24;
+  boundlessGateLocalUrl = "http://127.0.0.1:8319/v1";
+  boundlessGateCentralUrl = "${tailnetPortUrlFor "beskar" 8319}/v1";
 
   isKaminoProxyReplica =
     host: (host.isKamino or false) && builtins.elem (host.nodeName or "") kaminoProxyReplicaNames;
 
   isProxyReplica =
     host: (host.isBeskar or false) || (host.isKyber or false) || isKaminoProxyReplica host;
+
+  isBoundlessGateHost = host: host.isBeskar or false;
+
+  boundlessGateUpstreamUrl =
+    host: if isBoundlessGateHost host then boundlessGateLocalUrl else boundlessGateCentralUrl;
 
   selfTailnetUrl =
     host:
@@ -132,6 +140,10 @@ in
     allReplicaTailnetUrls
     localFailoverUrl
     boundlessAccountConcurrencyCap
+    boundlessGateLocalUrl
+    boundlessGateCentralUrl
+    isBoundlessGateHost
+    boundlessGateUpstreamUrl
     isProxyReplica
     usesLocalFailoverProxy
     failoverUpstreams

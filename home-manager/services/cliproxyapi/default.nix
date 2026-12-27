@@ -15,16 +15,9 @@ let
   objectstorePrefix = if host.isBeskar then "beskar/" else "";
   ingressEnabled = pkgs.stdenv.hostPlatform.isLinux && config.services.cliproxyapi-ingress.enable;
   cliproxyUrl = import ../../../config/shared/cliproxy-base-url.nix;
-  isProxyReplica = pkgs.stdenv.hostPlatform.isLinux && cliproxyUrl.isProxyReplica host;
-  proxyReplicaCount = builtins.length cliproxyUrl.proxyReplicaNames;
   boundlessAccountCap = cliproxyUrl.boundlessAccountConcurrencyCap;
-  boundlessPerReplicaFloor =
-    let
-      floor = boundlessAccountCap / proxyReplicaCount;
-    in
-    assert floor >= 1 && floor * proxyReplicaCount <= boundlessAccountCap;
-    floor;
-  boundlessPerReplicaMax = boundlessAccountCap;
+  boundlessGateCfg = config.services.cliproxyapi.boundlessGate;
+  boundlessGateEnabled = pkgs.stdenv.hostPlatform.isLinux && boundlessGateCfg.enable;
   failoverProxyEnabled = cliproxyUrl.usesLocalFailoverProxy host;
   failoverUpstreamList = lib.concatStringsSep " " (cliproxyUrl.failoverUpstreams host);
   failoverCaddyfile = pkgs.writeText "cliproxyapi-failover.Caddyfile" ''
@@ -256,6 +249,23 @@ in
 {
   options.services.cliproxyapi-ingress.enable = lib.mkEnableOption "legacy Caddy public HTTPS ingress for CLIProxyAPI";
 
+  options.services.cliproxyapi.boundlessGate = {
+    enable = lib.mkOption {
+      type = lib.types.bool;
+      default = pkgs.stdenv.hostPlatform.isLinux && cliproxyUrl.isBoundlessGateHost host;
+      description = "Run the local boundless-gate concurrency proxy daemon on this host.";
+    };
+    upstreamUrl = lib.mkOption {
+      type = lib.types.str;
+      default =
+        if config.services.cliproxyapi.boundlessGate.enable then
+          cliproxyUrl.boundlessGateLocalUrl
+        else
+          cliproxyUrl.boundlessGateCentralUrl;
+      description = "Boundless gate upstream base URL passed to CLIProxyAPI via BOUNDLESS_GATE_UPSTREAM_URL.";
+    };
+  };
+
   # One SOCKS tunnel per kamino node named in kamino-tunnels.json. Nix rejects
   # a literal systemd.user.services next to the generated set, hence the import.
   imports = [
@@ -325,14 +335,12 @@ in
           };
         };
 
-    # Adaptive concurrency gate for Boundless upstream requests. Partition the
-    # 24-slot account floor evenly across active-active proxy replicas so all
-    # replicas together never stampede Boundless above its 24-slot ceiling,
-    # while AIMD still lets a single busy replica probe up to the full cap when
-    # peers are idle. Requests marked "interactive" start first (subject to a
-    # work-conserving fair-share cap when non-interactive work is queued), then
-    # "executor", then all others; each class is FIFO.
-    systemd.user.services.boundless-gate = lib.mkIf isProxyReplica {
+    # Centralized adaptive concurrency gate for Boundless upstream requests.
+    # Runs only on the primary proxy host so all proxy replicas share a single
+    # 24-slot concurrency pool without cross-host collisions, and fails fast
+    # when the queue saturates so overflow spills to lower-priority providers.
+    # Always binds loopback; tailnet exposure is handled via tailscale serve.
+    systemd.user.services.boundless-gate = lib.mkIf boundlessGateEnabled {
       Unit = {
         Description = "Boundless adaptive concurrency gate proxy";
         After = [ "network-online.target" ];
@@ -344,13 +352,13 @@ in
         Environment = [
           "BOUNDLESS_GATE_HOST=127.0.0.1"
           "BOUNDLESS_GATE_PORT=8319"
-          "BOUNDLESS_MIN_CONCURRENT=${toString boundlessPerReplicaFloor}"
-          "BOUNDLESS_INITIAL_CONCURRENT=${toString boundlessPerReplicaFloor}"
-          "BOUNDLESS_MAX_CONCURRENT=${toString boundlessPerReplicaMax}"
+          "BOUNDLESS_MIN_CONCURRENT=12"
+          "BOUNDLESS_INITIAL_CONCURRENT=${toString boundlessAccountCap}"
+          "BOUNDLESS_MAX_CONCURRENT=${toString boundlessAccountCap}"
           "BOUNDLESS_MAX_INTERACTIVE_CONCURRENT=6"
           "BOUNDLESS_MAX_STARTS_PER_SECOND=12"
-          "BOUNDLESS_QUEUE_TIMEOUT_MS=80000"
-          "BOUNDLESS_MAX_QUEUE=300"
+          "BOUNDLESS_QUEUE_TIMEOUT_MS=25000"
+          "BOUNDLESS_MAX_QUEUE=48"
         ];
         Restart = "always";
         RestartSec = 2;
@@ -374,11 +382,11 @@ in
           "network.target"
           "docker.service"
         ]
-        ++ lib.optional isProxyReplica "boundless-gate.service";
+        ++ lib.optional boundlessGateEnabled "boundless-gate.service";
         Wants = [
           "docker.service"
         ]
-        ++ lib.optional isProxyReplica "boundless-gate.service";
+        ++ lib.optional boundlessGateEnabled "boundless-gate.service";
         # Config and auth changes hot-reload in the running server. Changes to
         # the start script or image apply on the next explicit restart.
         X-SwitchMethod = "reload";
@@ -405,6 +413,7 @@ in
               pkgs.shadow
             ]
           }:/usr/bin:/usr/sbin"
+          "BOUNDLESS_GATE_UPSTREAM_URL=${boundlessGateCfg.upstreamUrl}"
         ];
         ExecStart = "${dockerStartScript}";
         ExecReload = "${pkgs.bash}/bin/bash ${startScript} render";

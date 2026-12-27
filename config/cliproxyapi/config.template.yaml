@@ -530,7 +530,7 @@ openai-compatibility:
   # globally locking out the sole key for 40s+ when well under hourly spend.
   - name: "boundless"
     priority: 303
-    base-url: "http://127.0.0.1:8319/v1"
+    base-url: "__BOUNDLESS_GATE_UPSTREAM_URL__"
     # The gate starts requests marked "interactive" first, then "executor", then
     # the rest of its queue.
     headers:
