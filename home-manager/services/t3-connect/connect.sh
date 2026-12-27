@@ -144,11 +144,10 @@ for repo in "${GHQ_ROOT:-${HOME}/ghq}"/github.com/*/*; do
 done
 register_project() {
   output="$("${T3_SERVICE_CLI:?}" project add "$1" --title "$(basename "$1")" 2>&1)" && return
-  case "$output" in
-  *ProjectAlreadyExistsError*) return 0 ;;
-  $'ERROR\n  '"An active project already exists for '$1'.") return 0 ;;
-  esac
-  [[ $output =~ ^[[:space:]]*ERROR[[:space:]]+"An active project already exists for \"$1\"."$ ]]
+  [[ $output == 'ProjectAlreadyExistsError: An active project already exists.' ]] && return 0
+  # The CLI can prefix ERROR with a blank line. Keep the checkout literal.
+  local duplicate="An active project already exists for"
+  [[ $output =~ ^[[:space:]]*(ERROR|ProjectAlreadyExistsError:)[[:space:]]+("$duplicate '$1'."|"$duplicate \"$1\".")[[:space:]]*$ ]]
 }
 for project in "${projects[@]}"; do
   [ -e "$project/.git" ] || continue
