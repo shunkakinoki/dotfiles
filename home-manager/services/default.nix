@@ -9,7 +9,6 @@ let
   audioPriority = ./audio-priority;
   branchArchive = ./branch-archive;
   brewUpgrader = ./brew-upgrader;
-  caam = import ./caam;
   ciBoxWarm = ./ci-box-warm;
   cliproxyapi = import ./cliproxyapi;
   cpaManagerPlus = ./cpa-manager-plus;
@@ -28,7 +27,6 @@ let
   kamino7TestPostgres = ./kamino7-test-postgres;
   keydApplicationMapper = ./keyd-application-mapper;
   makeUpdater = ./make-updater;
-  # mempalaceExporter = ./mempalace-exporter;
   moshiHook = ./moshi-hook;
   neversslKeepalive = ./neverssl-keepalive;
   nightShift = ./night-shift;
@@ -36,7 +34,6 @@ let
   qmd = ./qmd;
   openclaw = ./openclaw;
   opencodeHistoryArchive = ./opencode-history-archive;
-  photoBoothExport = import ./photo-booth-export { inherit pkgs; };
   roborev = ./roborev;
   screenshotClipboard = ./screenshot-clipboard;
   sshAgent = ./ssh-agent;
@@ -49,7 +46,6 @@ in
   audioPriority
   branchArchive
   brewUpgrader
-  caam
   ciBoxWarm
   cliproxyapi
   cpaManagerPlus
@@ -68,7 +64,6 @@ in
   kamino7TestPostgres
   keydApplicationMapper
   makeUpdater
-  # mempalaceExporter
   moshiHook
   neversslKeepalive
   nightShift
@@ -76,7 +71,6 @@ in
   qmd
   openclaw
   opencodeHistoryArchive
-  photoBoothExport
   roborev
   screenshotClipboard
   sshAgent

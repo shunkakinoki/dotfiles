@@ -1592,7 +1592,6 @@ fish-test: ## Run fish function tests using fishtape.
 	fish_errors_filtered=$$(mktemp); \
 	trap 'rm -rf "$$fish_home" "$$fish_errors" "$$fish_errors_filtered"' EXIT; \
 	mkdir -p "$$fish_home/.config/fish" "$$fish_home/.local/state" "$$fish_home/.local/share"; \
-	CAAM_ROTATION_ENABLED= \
 	HOME="$$fish_home" \
 	XDG_CONFIG_HOME="$$fish_home/.config" \
 	XDG_STATE_HOME="$$fish_home/.local/state" \

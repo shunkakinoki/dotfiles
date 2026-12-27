@@ -7,7 +7,6 @@ in
   ./antigravity
   ./amp
   ./bun
-  ./caam
   ./cliproxyapi
   ./codex
   ./copilot
