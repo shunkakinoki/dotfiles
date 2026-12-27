@@ -5,7 +5,7 @@ Describe 'cliproxyapi/sync-surplus-models.sh'
 SCRIPT="$PWD/home-manager/services/cliproxyapi/scripts/sync-surplus-models.sh"
 
 setup_sync() {
-  unset CLIPROXY_MANAGEMENT_URL CLIPROXY_MANAGEMENT_PASSWORD CLIPROXY_MANAGEMENT_KEY CLIPROXY_SURPLUS_MARKETS_URL CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS CLIPROXY_SYNC_CURL CLIPROXY_SYNC_JQ CLIPROXY_SYNC_GREP CLIPROXY_SYNC_AWK CLIPROXY_SYNC_SED CLIPROXY_SYNC_MKTEMP CLIPROXY_SYNC_DIRNAME CLIPROXY_SYNC_CAT CLIPROXY_SYNC_MV CLIPROXY_SYNC_RM CLIPROXY_SYNC_SLEEP
+  unset CLIPROXY_MANAGEMENT_URL CLIPROXY_MANAGEMENT_PASSWORD CLIPROXY_MANAGEMENT_KEY CLIPROXY_SURPLUS_MARKETS_URL CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS SURPLUS_REMOVE_MISS_THRESHOLD CLIPROXY_SURPLUS_MISS_STATE_FILE XDG_CACHE_HOME CLIPROXY_SYNC_CURL CLIPROXY_SYNC_JQ CLIPROXY_SYNC_GREP CLIPROXY_SYNC_AWK CLIPROXY_SYNC_SED CLIPROXY_SYNC_MKTEMP CLIPROXY_SYNC_MKDIR CLIPROXY_SYNC_DIRNAME CLIPROXY_SYNC_CAT CLIPROXY_SYNC_MV CLIPROXY_SYNC_RM CLIPROXY_SYNC_SLEEP
   TEMP_SYNC=$(mktemp -d)
   mkdir -p "$TEMP_SYNC/bin" "$TEMP_SYNC/dotfiles"
   printf '%s\n' 'CLIPROXY_MANAGEMENT_PASSWORD=test-management-key' >"$TEMP_SYNC/dotfiles/.env"
@@ -15,6 +15,7 @@ setup_sync() {
     -e "s|@awk@|awk|g" \
     -e "s|@sed@|sed|g" \
     -e "s|@mktemp@|mktemp|g" \
+    -e "s|@mkdir@|mkdir|g" \
     -e "s|@dirname@|dirname|g" \
     -e "s|@cat@|cat|g" \
     -e "s|@mv@|mv|g" \
@@ -679,7 +680,7 @@ payload:
       params:
         - "prompt_cache_key"
 YAML
-  FAKE_UNTRUSTED_MIN98_SCENARIO=1 HOME="$1" bash "$1/sync-surplus-models.sh" || exit 1
+  FAKE_UNTRUSTED_MIN98_SCENARIO=1 SURPLUS_REMOVE_MISS_THRESHOLD=1 HOME="$1" bash "$1/sync-surplus-models.sh" || exit 1
   min99_patch=$(grep "^BODY .*\"name\":\"surplus-bulk-untrusted\"" "$CURL_LOG" | sed "s/^BODY //")
   min98_patch=$(grep "^BODY .*\"name\":\"surplus-bulk-untrusted-min98\"" "$CURL_LOG" | sed "s/^BODY //")
   min97_patch=$(grep "^BODY .*\"name\":\"surplus-bulk-untrusted-min97\"" "$CURL_LOG" | sed "s/^BODY //")
@@ -722,7 +723,7 @@ payload:
       params:
         - "prompt_cache_key"
 YAML
-  FAKE_UNTRUSTED_PRUNE_SCENARIO=1 HOME="$1" bash "$1/sync-surplus-models.sh" || exit 1
+  FAKE_UNTRUSTED_PRUNE_SCENARIO=1 SURPLUS_REMOVE_MISS_THRESHOLD=1 HOME="$1" bash "$1/sync-surplus-models.sh" || exit 1
   min99_patch=$(grep "^BODY .*\"name\":\"surplus-bulk-untrusted\"" "$CURL_LOG" | sed "s/^BODY //")
   min98_patch=$(grep "^BODY .*\"name\":\"surplus-bulk-untrusted-min98\"" "$CURL_LOG" | sed "s/^BODY //")
   min97_patch=$(grep "^BODY .*\"name\":\"surplus-bulk-untrusted-min97\"" "$CURL_LOG" | sed "s/^BODY //")
@@ -770,6 +771,7 @@ YAML
   awk_bin="$(command -v awk)"
   sed_bin="$(command -v sed)"
   mktemp_bin="$(command -v mktemp)"
+  mkdir_bin="$(command -v mkdir)"
   dirname_bin="$(command -v dirname)"
   cat_bin="$(command -v cat)"
   mv_bin="$(command -v mv)"
@@ -787,6 +789,7 @@ WRAP
     CLIPROXY_SYNC_AWK="$awk_bin" \
     CLIPROXY_SYNC_SED="$sed_bin" \
     CLIPROXY_SYNC_MKTEMP="$mktemp_bin" \
+    CLIPROXY_SYNC_MKDIR="$mkdir_bin" \
     CLIPROXY_SYNC_DIRNAME="$dirname_bin" \
     CLIPROXY_SYNC_CAT="$cat_bin" \
     CLIPROXY_SYNC_MV="$mv_bin" \
@@ -823,5 +826,173 @@ The output should include "Synced 1 Surplus model(s) into $TEMP_SYNC/.pi/agent/m
 The output should include "Synced 1 Surplus model(s) into $TEMP_SYNC/.config/opencode/opencode.jsonc: qwen3.6-27b"
 The output should include 'openai-gpt-oss-120b,qwen3.6-27b'
 The output should include '0.06,0.2'
+End
+
+It 'retains untrusted models for 1-2 consecutive misses, removes on the 3rd miss, and still adds newly eligible models immediately'
+When run bash -c '
+  mkdir -p "$1/.cli-proxy-api"
+  cat >"$1/.cli-proxy-api/config.yaml" <<YAML
+payload:
+  filter:
+    - models:
+        - name: "untrusted/*"
+          protocol: "openai"
+      params:
+        - "prompt_cache_key"
+YAML
+  state_file="$1/.cache/cliproxyapi/surplus-model-misses.json"
+  echo "=== tick1 ==="
+  FAKE_UNTRUSTED_MIN98_SCENARIO=1 HOME="$1" bash "$1/sync-surplus-models.sh" || exit 1
+  echo "tick1_min99_patched=$(grep -c "^BODY .*\"name\":\"surplus-bulk-untrusted\"" "$CURL_LOG" || true)"
+  echo "tick1_min98_patched=$(grep -c "^BODY .*\"name\":\"surplus-bulk-untrusted-min98\"" "$CURL_LOG" || true)"
+  echo "tick1_state=$(jq -c . "$state_file")"
+  : >"$CURL_LOG"
+  echo "=== tick2 ==="
+  FAKE_UNTRUSTED_MIN98_SCENARIO=1 HOME="$1" bash "$1/sync-surplus-models.sh" || exit 1
+  echo "tick2_min99_patched=$(grep -c "^BODY .*\"name\":\"surplus-bulk-untrusted\"" "$CURL_LOG" || true)"
+  echo "tick2_state=$(jq -c . "$state_file")"
+  : >"$CURL_LOG"
+  echo "=== tick3 ==="
+  FAKE_UNTRUSTED_MIN98_SCENARIO=1 HOME="$1" bash "$1/sync-surplus-models.sh" || exit 1
+  min99_patch=$(grep "^BODY .*\"name\":\"surplus-bulk-untrusted\"" "$CURL_LOG" | sed "s/^BODY //")
+  echo "tick3_min99_has_gpt6=$(printf "%s" "$min99_patch" | jq -r "[.value.models[].name] | index(\"gpt-6-luna\") != null")"
+  echo "tick3_state=$(jq -c . "$state_file")"
+' _ "$TEMP_SYNC"
+The status should be success
+The output should include 'Retained 1 untrusted Surplus model(s) in surplus-bulk-untrusted (below 3-miss removal threshold): gpt-6-luna (1/3)'
+The output should include 'Added 3 untrusted Surplus model(s) to surplus-bulk-untrusted-min98: gemini-3-flash-preview, gemini-3.1-flash-lite, gpt-6-luna'
+The output should include 'tick1_min99_patched=0'
+The output should include 'tick1_min98_patched=1'
+The output should include 'tick1_state={"surplus-bulk-untrusted":{"gpt-6-luna":1}}'
+The output should include 'Retained 1 untrusted Surplus model(s) in surplus-bulk-untrusted (below 3-miss removal threshold): gpt-6-luna (2/3)'
+The output should include 'tick2_min99_patched=0'
+The output should include 'tick2_state={"surplus-bulk-untrusted":{"gpt-6-luna":2}}'
+The output should include 'Removed 1 stale untrusted Surplus model(s) from surplus-bulk-untrusted: gpt-6-luna'
+The output should include 'tick3_min99_has_gpt6=false'
+The output should include 'tick3_state={}'
+End
+
+It 'resets miss count to 0 when a model recovers so a later transient miss does not trigger immediate removal'
+When run bash -c '
+  mkdir -p "$1/.cli-proxy-api" "$1/.cache/cliproxyapi"
+  cat >"$1/.cli-proxy-api/config.yaml" <<YAML
+payload:
+  filter:
+    - models:
+        - name: "untrusted/*"
+          protocol: "openai"
+      params:
+        - "prompt_cache_key"
+YAML
+  state_file="$1/.cache/cliproxyapi/surplus-model-misses.json"
+  # Tick 1 and 2: gpt-6-luna misses min99 (reaches 2/3)
+  FAKE_UNTRUSTED_MIN98_SCENARIO=1 HOME="$1" bash "$1/sync-surplus-models.sh" >/dev/null || exit 1
+  FAKE_UNTRUSTED_MIN98_SCENARIO=1 HOME="$1" bash "$1/sync-surplus-models.sh" >/dev/null || exit 1
+  echo "before_recovery=$(jq -c . "$state_file")"
+  # Tick 3: gpt-6-luna recovers on min99 (99.2% live discount) -> miss count resets
+  cat >"$1/bin/curl" <<STUB
+#!/usr/bin/env bash
+method="GET" url=""
+while [ "\$#" -gt 0 ]; do
+  case "\$1" in
+  -X) method="\$2"; shift 2 ;;
+  http*) url="\$1"; shift ;;
+  --data-binary) shift 2 ;;
+  *) shift ;;
+  esac
+done
+printf "%s %s\n" "\$method" "\$url" >>"$CURL_LOG"
+case "\$url" in
+*/api/markets)
+  echo '\''{"markets":[{"model":"openai-gpt-oss-120b","best_live_discount_pct":99.9,"best_trusted_offer_discount_pct":99.9,"healthy_seller_count":200,"best_input_per_1m":60,"best_output_per_1m":240,"direct_input_per_1m":35000,"direct_output_per_1m":100000},{"model":"gpt-6-luna","best_live_discount_pct":99.2,"best_trusted_offer_discount_pct":0,"healthy_seller_count":45,"best_cache_read_per_1m":10,"best_input_per_1m":100,"best_output_per_1m":500}]}'\''
+  ;;
+*/api/markets/*)
+  echo '\''{"offers":[{"discount_pct":99.5,"healthy":true,"available":true,"trusted":false}]}'\''
+  ;;
+*/openai-compatibility)
+  if [ "\$method" = "PATCH" ]; then
+    echo '\''{"status":"ok"}'\''
+  else
+    echo '\''{"openai-compatibility":[{"name":"surplus-bulk","base-url":"https://api.surplusintelligence.ai/min99/v1","models":[{"name":"openai-gpt-oss-120b","alias":"surplus-bulk"},{"name":"openai-gpt-oss-120b","alias":"openai-gpt-oss-120b"}]},{"name":"surplus-bulk-untrusted","base-url":"https://api.surplusintelligence.ai/min99/v1","models":[{"name":"openai-gpt-oss-120b","alias":"untrusted/openai-gpt-oss-120b","force-mapping":true},{"name":"gpt-6-luna","alias":"untrusted/gpt-6-luna","force-mapping":true}]}]}'\''
+  fi
+  ;;
+esac
+STUB
+  chmod +x "$1/bin/curl"
+  : >"$CURL_LOG"
+  HOME="$1" bash "$1/sync-surplus-models.sh" || exit 1
+  echo "after_recovery=$(jq -c . "$state_file")"
+  echo "recovery_patches=$(grep -c "^PATCH " "$CURL_LOG" || true)"
+  # Tick 4: gpt-6-luna misses again -> starts back at 1/3, not removed
+  cat >"$1/bin/curl" <<STUB
+#!/usr/bin/env bash
+method="GET" url=""
+while [ "\$#" -gt 0 ]; do
+  case "\$1" in
+  -X) method="\$2"; shift 2 ;;
+  http*) url="\$1"; shift ;;
+  --data-binary) shift 2 ;;
+  *) shift ;;
+  esac
+done
+printf "%s %s\n" "\$method" "\$url" >>"$CURL_LOG"
+case "\$url" in
+*/api/markets)
+  echo '\''{"markets":[{"model":"openai-gpt-oss-120b","best_live_discount_pct":99.9,"best_trusted_offer_discount_pct":99.9,"healthy_seller_count":200,"best_input_per_1m":60,"best_output_per_1m":240,"direct_input_per_1m":35000,"direct_output_per_1m":100000},{"model":"gpt-6-luna","best_live_discount_pct":98.5,"best_trusted_offer_discount_pct":0,"healthy_seller_count":45,"best_cache_read_per_1m":10,"best_input_per_1m":100,"best_output_per_1m":500}]}'\''
+  ;;
+*/api/markets/*)
+  echo '\''{"offers":[{"discount_pct":99.5,"healthy":true,"available":true,"trusted":false}]}'\''
+  ;;
+*/openai-compatibility)
+  if [ "\$method" = "PATCH" ]; then
+    echo '\''{"status":"ok"}'\''
+  else
+    echo '\''{"openai-compatibility":[{"name":"surplus-bulk","base-url":"https://api.surplusintelligence.ai/min99/v1","models":[{"name":"openai-gpt-oss-120b","alias":"surplus-bulk"},{"name":"openai-gpt-oss-120b","alias":"openai-gpt-oss-120b"}]},{"name":"surplus-bulk-untrusted","base-url":"https://api.surplusintelligence.ai/min99/v1","models":[{"name":"openai-gpt-oss-120b","alias":"untrusted/openai-gpt-oss-120b","force-mapping":true},{"name":"gpt-6-luna","alias":"untrusted/gpt-6-luna","force-mapping":true}]}]}'\''
+  fi
+  ;;
+esac
+STUB
+  chmod +x "$1/bin/curl"
+  : >"$CURL_LOG"
+  HOME="$1" bash "$1/sync-surplus-models.sh" || exit 1
+  echo "after_new_miss=$(jq -c . "$state_file")"
+  echo "new_miss_patches=$(grep -c "^PATCH " "$CURL_LOG" || true)"
+' _ "$TEMP_SYNC"
+The status should be success
+The output should include 'before_recovery={"surplus-bulk-untrusted":{"gpt-6-luna":2}}'
+The output should include 'after_recovery={}'
+The output should include 'recovery_patches=0'
+The output should include 'Retained 1 untrusted Surplus model(s) in surplus-bulk-untrusted (below 3-miss removal threshold): gpt-6-luna (1/3)'
+The output should include 'after_new_miss={"surplus-bulk-untrusted":{"gpt-6-luna":1}}'
+The output should include 'new_miss_patches=0'
+End
+
+It 'does not mutate the miss state file in --dry-run'
+When run bash -c '
+  mkdir -p "$1/.cli-proxy-api" "$1/.cache/cliproxyapi"
+  cat >"$1/.cli-proxy-api/config.yaml" <<YAML
+payload:
+  filter:
+    - models:
+        - name: "untrusted/*"
+          protocol: "openai"
+      params:
+        - "prompt_cache_key"
+YAML
+  state_file="$1/.cache/cliproxyapi/surplus-model-misses.json"
+  printf "%s\n" "{\"surplus-bulk-untrusted\":{\"gpt-6-luna\":1}}" >"$state_file"
+  FAKE_UNTRUSTED_MIN98_SCENARIO=1 HOME="$1" bash "$1/sync-surplus-models.sh" --dry-run || exit 1
+  echo "state_after_dry_run=$(jq -c . "$state_file")"
+' _ "$TEMP_SYNC"
+The status should be success
+The output should include 'Dry run: would retain 1 untrusted Surplus model(s) in surplus-bulk-untrusted (below 3-miss removal threshold): gpt-6-luna (2/3)'
+The output should include 'state_after_dry_run={"surplus-bulk-untrusted":{"gpt-6-luna":1}}'
+The contents of file "$CURL_LOG" should not include 'PATCH '
+End
+
+It 'rejects non-positive SURPLUS_REMOVE_MISS_THRESHOLD values'
+When run bash -c 'SURPLUS_REMOVE_MISS_THRESHOLD=0 HOME="$1" bash "$1/sync-surplus-models.sh"' _ "$TEMP_SYNC"
+The status should be failure
+The stderr should include 'SURPLUS_REMOVE_MISS_THRESHOLD must be a positive integer: 0'
 End
 End

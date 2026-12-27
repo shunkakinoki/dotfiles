@@ -18,6 +18,7 @@ GREP="${CLIPROXY_SYNC_GREP:-@grep@}"
 AWK="${CLIPROXY_SYNC_AWK:-@awk@}"
 SED="${CLIPROXY_SYNC_SED:-@sed@}"
 MKTEMP="${CLIPROXY_SYNC_MKTEMP:-@mktemp@}"
+MKDIR="${CLIPROXY_SYNC_MKDIR:-@mkdir@}"
 DIRNAME="${CLIPROXY_SYNC_DIRNAME:-@dirname@}"
 CAT="${CLIPROXY_SYNC_CAT:-@cat@}"
 MV="${CLIPROXY_SYNC_MV:-@mv@}"
@@ -69,6 +70,8 @@ Environment:
   CLIPROXY_MANAGEMENT_PASSWORD     Management API bearer token (or CLIPROXY_MANAGEMENT_KEY).
   CLIPROXY_SURPLUS_MARKETS_URL     Override the Surplus markets endpoint.
   CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS Minimum live healthy offers at the tier floor (default: 3).
+  SURPLUS_REMOVE_MISS_THRESHOLD    Consecutive misses required before removing an untrusted model (default: 3).
+  CLIPROXY_SURPLUS_MISS_STATE_FILE Override the miss-tracking state file path.
 EOF
 }
 
@@ -101,6 +104,8 @@ fi
 MANAGEMENT_URL="${CLIPROXY_MANAGEMENT_URL:-$DEFAULT_MANAGEMENT_URL}"
 MANAGEMENT_KEY="${CLIPROXY_MANAGEMENT_PASSWORD:-${CLIPROXY_MANAGEMENT_KEY:-}}"
 MIN_HEALTHY_FLOOR_OFFERS="${CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS:-3}"
+REMOVE_MISS_THRESHOLD="${SURPLUS_REMOVE_MISS_THRESHOLD:-3}"
+MISS_STATE_FILE="${CLIPROXY_SURPLUS_MISS_STATE_FILE:-${XDG_CACHE_HOME:-${HOME}/.cache}/cliproxyapi/surplus-model-misses.json}"
 PI_MODELS_FILE="${CLIPROXY_SYNC_PI_MODELS_FILE:-${HOME}/.pi/agent/models.json}"
 OPENCODE_CONFIG_FILE="${CLIPROXY_SYNC_OPENCODE_CONFIG_FILE:-${HOME}/.config/opencode/opencode.jsonc}"
 CLIPROXY_CONFIG_FILE="${CLIPROXY_SYNC_CONFIG_FILE:-${HOME}/.cli-proxy-api/config.yaml}"
@@ -110,6 +115,15 @@ case "$MIN_HEALTHY_FLOOR_OFFERS" in
   die "CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS must be a non-negative integer: $MIN_HEALTHY_FLOOR_OFFERS"
   ;;
 esac
+
+case "$REMOVE_MISS_THRESHOLD" in
+'' | *[!0-9]*)
+  die "SURPLUS_REMOVE_MISS_THRESHOLD must be a positive integer: $REMOVE_MISS_THRESHOLD"
+  ;;
+esac
+if [ "$REMOVE_MISS_THRESHOLD" -lt 1 ]; then
+  die "SURPLUS_REMOVE_MISS_THRESHOLD must be a positive integer: $REMOVE_MISS_THRESHOLD"
+fi
 
 # Keys go to curl through a config file descriptor, never through argv.
 curl_bearer() {
@@ -238,9 +252,30 @@ filter_untrusted_healthy_floor_models() {
     '{admitted: $admitted, skipped: $skipped}'
 }
 
-stale_untrusted_floor_models() {
+read_miss_state() {
+  if [ -f "$MISS_STATE_FILE" ] && [ -r "$MISS_STATE_FILE" ]; then
+    "$JQ" -c 'if type == "object" then . else {} end' "$MISS_STATE_FILE" 2>/dev/null || echo '{}'
+    return 0
+  fi
+  echo '{}'
+}
+
+write_miss_state() {
+  local state_json="$1" state_dir tmp_file
+  state_dir="$("$DIRNAME" "$MISS_STATE_FILE")"
+  "$MKDIR" -p "$state_dir"
+  tmp_file="$("$MKTEMP" "${state_dir}/.surplus-model-misses.json.XXXXXX")"
+  if printf '%s\n' "$state_json" >"$tmp_file"; then
+    "$MV" -f "$tmp_file" "$MISS_STATE_FILE"
+  else
+    "$RM" -f "$tmp_file"
+    return 1
+  fi
+}
+
+classify_untrusted_floor_models() {
   local provider="$1" markets_file="$2" min_disc="$3"
-  local partition stale at_floor model rc
+  local partition stale healthy at_floor model rc
 
   partition="$("$JQ" -c --slurpfile markets_doc "$markets_file" --argjson min_disc "$min_disc" '
     def finite_nonneg:
@@ -250,6 +285,7 @@ stale_untrusted_floor_models() {
     (reduce $mlist[] as $m ({}; if ($m.model // "") != "" then .[$m.model] = $m else . end)) as $by_id |
     ([.models[]? | select((.alias // "") == ("untrusted/" + (.name // ""))) | .name] | unique) as $existing |
     {
+      existing: $existing,
       below_floor: [
         $existing[] as $id |
         ($by_id[$id] // null) as $m |
@@ -271,6 +307,7 @@ stale_untrusted_floor_models() {
 
   stale="$("$JQ" -c '.below_floor' <<<"$partition")"
   at_floor="$("$JQ" -c '.at_floor' <<<"$partition")"
+  healthy="[]"
 
   if [ "$MIN_HEALTHY_FLOOR_OFFERS" -gt 0 ]; then
     while IFS= read -r model; do
@@ -279,11 +316,71 @@ stale_untrusted_floor_models() {
       untrusted_model_has_live_floor_seller "$model" "$min_disc" || rc=$?
       if [ "$rc" -eq 1 ]; then
         stale="$("$JQ" -c --arg m "$model" '. + [$m]' <<<"$stale")"
+      elif [ "$rc" -eq 0 ]; then
+        healthy="$("$JQ" -c --arg m "$model" '. + [$m]' <<<"$healthy")"
       fi
     done < <("$JQ" -r '.[]' <<<"$at_floor")
+  else
+    healthy="$at_floor"
   fi
 
-  "$JQ" -c 'unique' <<<"$stale"
+  "$JQ" -nc \
+    --argjson existing "$("$JQ" -c '.existing' <<<"$partition")" \
+    --argjson stale "$stale" \
+    --argjson healthy "$healthy" \
+    '{existing: $existing, stale: ($stale | unique), healthy: ($healthy | unique)}'
+}
+
+apply_removal_hysteresis() {
+  local prev_state="$1" provider_name="$2" existing="$3" stale_candidates="$4" healthy_models="$5" added_models="$6" threshold="$7"
+  "$JQ" -nc \
+    --argjson prev_state "$prev_state" \
+    --arg provider "$provider_name" \
+    --argjson existing "$existing" \
+    --argjson stale_candidates "$stale_candidates" \
+    --argjson healthy_models "$healthy_models" \
+    --argjson added_models "$added_models" \
+    --argjson threshold "$threshold" '
+    (($prev_state[$provider] // {}) | if type == "object" then . else {} end) as $tier_prev |
+    (
+      reduce ($tier_prev | keys_unsorted[]) as $m ({};
+        if (($existing | index($m)) != null)
+           and (($stale_candidates | index($m)) == null)
+           and (($healthy_models | index($m)) == null)
+           and (($added_models | index($m)) == null)
+           and (($tier_prev[$m] | type) == "number")
+           and (($tier_prev[$m] | floor) >= 1)
+        then
+          .[$m] = ($tier_prev[$m] | floor)
+        else
+          .
+        end
+      )
+    ) as $carried |
+    (
+      reduce $stale_candidates[] as $m ({confirmed: [], retained: [], tier_next: $carried};
+        ((($tier_prev[$m] // 0) | if (type == "number" and . >= 0) then floor else 0 end) + 1) as $count |
+        if $count >= $threshold then
+          .confirmed += [$m]
+        else
+          .retained += [{model: $m, misses: $count}] |
+          .tier_next[$m] = $count
+        end
+      )
+    ) as $result |
+    (
+      if ($result.tier_next | length) > 0 then
+        $prev_state + {($provider): $result.tier_next}
+      else
+        $prev_state | del(.[$provider])
+      end
+    ) as $next_state |
+    {
+      confirmed_stale: ($result.confirmed | unique),
+      retained: ($result.retained | sort_by(.model)),
+      next_state: $next_state
+    }
+  '
 }
 
 filter_healthy_floor_models() {
@@ -478,7 +575,8 @@ ensure_untrusted_payload_filter() {
 sync_untrusted_tier() {
   local provider_name="$1" min_disc="$2" markets_file="$3" eligible="$4" compat="$5"
   local provider eligible_count candidate_missing candidate_missing_count offer_check
-  local missing missing_count skipped skipped_count stale stale_count patch_body
+  local missing missing_count skipped skipped_count floor_status existing stale_candidates healthy_models
+  local prev_state hysteresis stale stale_count retained retained_count next_state patch_body
 
   provider="$("$JQ" -c --arg name "$provider_name" \
     'first(.["openai-compatibility"][]? | select(.name == $name)) // empty' <<<"$compat")"
@@ -510,15 +608,36 @@ sync_untrusted_tier() {
   missing_count="$("$JQ" -r 'length' <<<"$missing")"
   skipped_count="$("$JQ" -r 'length' <<<"$skipped")"
 
-  stale="$(stale_untrusted_floor_models "$provider" "$markets_file" "$min_disc")"
+  floor_status="$(classify_untrusted_floor_models "$provider" "$markets_file" "$min_disc")"
+  existing="$("$JQ" -c '.existing' <<<"$floor_status")"
+  stale_candidates="$("$JQ" -c '.stale' <<<"$floor_status")"
+  healthy_models="$("$JQ" -c '.healthy' <<<"$floor_status")"
+
+  prev_state="$(read_miss_state)"
+  hysteresis="$(apply_removal_hysteresis "$prev_state" "$provider_name" "$existing" "$stale_candidates" "$healthy_models" "$missing" "$REMOVE_MISS_THRESHOLD")"
+  stale="$("$JQ" -c '.confirmed_stale' <<<"$hysteresis")"
   stale_count="$("$JQ" -r 'length' <<<"$stale")"
+  retained="$("$JQ" -c '.retained' <<<"$hysteresis")"
+  retained_count="$("$JQ" -r 'length' <<<"$retained")"
+  next_state="$("$JQ" -c '.next_state' <<<"$hysteresis")"
 
   if [ "$skipped_count" -gt 0 ]; then
     echo "Skipped ${skipped_count} untrusted Surplus model(s) for ${provider_name} (<1 healthy >=${min_disc}% offers): $("$JQ" -r 'join(", ")' <<<"$skipped")"
   fi
 
+  if [ "$retained_count" -gt 0 ]; then
+    if [ "$DRY_RUN" = "1" ]; then
+      echo "Dry run: would retain ${retained_count} untrusted Surplus model(s) in ${provider_name} (below ${REMOVE_MISS_THRESHOLD}-miss removal threshold): $("$JQ" -r --argjson t "$REMOVE_MISS_THRESHOLD" '[.[] | "\(.model) (\(.misses)/\($t))"] | join(", ")' <<<"$retained")"
+    else
+      echo "Retained ${retained_count} untrusted Surplus model(s) in ${provider_name} (below ${REMOVE_MISS_THRESHOLD}-miss removal threshold): $("$JQ" -r --argjson t "$REMOVE_MISS_THRESHOLD" '[.[] | "\(.model) (\(.misses)/\($t))"] | join(", ")' <<<"$retained")"
+    fi
+  fi
+
   if [ "$missing_count" -eq 0 ] && [ "$stale_count" -eq 0 ]; then
-    if [ "$eligible_count" -gt 0 ] && [ "$skipped_count" -eq 0 ]; then
+    if [ "$DRY_RUN" != "1" ] && [ "$next_state" != "$prev_state" ]; then
+      write_miss_state "$next_state"
+    fi
+    if [ "$eligible_count" -gt 0 ] && [ "$skipped_count" -eq 0 ] && [ "$retained_count" -eq 0 ]; then
       echo "All ${eligible_count} eligible untrusted Surplus models are already advertised in ${provider_name}."
     fi
     return 0
@@ -547,6 +666,9 @@ sync_untrusted_tier() {
   ' <<<"$provider")"
 
   management PATCH /openai-compatibility "$patch_body" >/dev/null
+  if [ "$next_state" != "$prev_state" ]; then
+    write_miss_state "$next_state"
+  fi
   if [ "$stale_count" -gt 0 ]; then
     echo "Removed ${stale_count} stale untrusted Surplus model(s) from ${provider_name}: $("$JQ" -r 'join(", ")' <<<"$stale")"
   fi
