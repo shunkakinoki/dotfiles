@@ -104,11 +104,12 @@ JSON
 {"markets":[
   {"model":"openai-gpt-oss-120b","best_live_discount_pct":99.9,"best_trusted_offer_discount_pct":99.9,"healthy_seller_count":200,"best_input_per_1m":60,"best_output_per_1m":240,"direct_input_per_1m":35000,"direct_output_per_1m":100000},
   {"model":"gpt-6-luna","best_live_discount_pct":98.88,"best_trusted_offer_discount_pct":0,"healthy_seller_count":45,"best_cache_read_per_1m":112,"best_input_per_1m":1120,"best_output_per_1m":5600,"direct_input_per_1m":100000,"direct_output_per_1m":500000},
+  {"model":"gemini-3-flash-preview","best_live_discount_pct":98.5,"best_trusted_offer_discount_pct":0,"healthy_seller_count":2200,"best_cache_read_per_1m":700,"best_input_per_1m":3500,"best_output_per_1m":19000,"cache_hit_rate_pct":80.0,"direct_input_per_1m":500000,"direct_output_per_1m":3000000},
   {"model":"gemini-3.1-flash-lite","best_live_discount_pct":98.21,"best_trusted_offer_discount_pct":0,"healthy_seller_count":1679,"best_cache_read_per_1m":447,"best_input_per_1m":4475,"best_output_per_1m":26850,"cache_hit_rate_pct":34.9,"direct_input_per_1m":250000,"direct_output_per_1m":1500000},
   {"model":"glm-5.3-flash","best_live_discount_pct":97.5,"best_trusted_offer_discount_pct":0,"healthy_seller_count":25,"best_cache_read_per_1m":13,"best_input_per_1m":65,"best_output_per_1m":217,"direct_input_per_1m":65000,"direct_output_per_1m":217000},
   {"model":"expensive-market-real","best_live_discount_pct":98.5,"best_trusted_offer_discount_pct":0,"healthy_seller_count":40,"best_cache_read_per_1m":50,"best_input_per_1m":7500,"best_output_per_1m":2000},
   {"model":"gemini-4-hydrogen","best_live_discount_pct":98.2,"best_trusted_offer_discount_pct":0,"healthy_seller_count":1898,"best_cache_read_per_1m":1350,"best_input_per_1m":27000,"best_output_per_1m":135000},
-  {"model":"pricier-cache-read","best_live_discount_pct":98.5,"best_trusted_offer_discount_pct":0,"healthy_seller_count":40,"best_cache_read_per_1m":1200,"best_input_per_1m":500,"best_output_per_1m":500},
+  {"model":"pricier-cache-read","best_live_discount_pct":98.5,"best_trusted_offer_discount_pct":0,"healthy_seller_count":40,"best_cache_read_per_1m":1350,"best_input_per_1m":500,"best_output_per_1m":500},
   {"model":"negative-price","best_live_discount_pct":98.5,"best_trusted_offer_discount_pct":0,"healthy_seller_count":40,"best_cache_read_per_1m":5,"best_input_per_1m":-10,"best_output_per_1m":10}
 ]}
 JSON
@@ -608,7 +609,7 @@ The output should include 'glm-4.7,openai-gpt-oss-120b,palmyra-vision-7b,qwen-3-
 The contents of file "$CURL_LOG" should not include 'PATCH '
 End
 
-It 'auto-refreshes surplus-bulk-untrusted for qualifying <= $1/1B untrusted LLMs and ensures payload.filter covers untrusted/*'
+It 'auto-refreshes surplus-bulk-untrusted for qualifying <= $1.20/1B untrusted LLMs and ensures payload.filter covers untrusted/*'
 When run bash -c '
   mkdir -p "$1/.cli-proxy-api"
   cat >"$1/.cli-proxy-api/config.yaml" <<YAML
@@ -666,7 +667,7 @@ The output should include 'config_untouched=true'
 The contents of file "$CURL_LOG" should not include 'PATCH '
 End
 
-It 'syncs surplus-bulk-untrusted-min98 and min97 under 93% agent-blended <= $1/1B and market-real <= $3.50/1B'
+It 'syncs surplus-bulk-untrusted-min98 and min97 under 93% agent-blended <= $1.20/1B and market-real <= $3.50/1B'
 When run bash -c '
   mkdir -p "$1/.cli-proxy-api"
   cat >"$1/.cli-proxy-api/config.yaml" <<YAML
@@ -684,6 +685,7 @@ YAML
   min97_patch=$(grep "^BODY .*\"name\":\"surplus-bulk-untrusted-min97\"" "$CURL_LOG" | sed "s/^BODY //")
   echo "min99_has_gpt6=$(printf "%s" "$min99_patch" | jq -r "[.value.models[].name] | index(\"gpt-6-luna\") != null")"
   echo "min98_has_gpt6=$(printf "%s" "$min98_patch" | jq -r "[.value.models[] | select(.name == \"gpt-6-luna\" and .alias == \"untrusted/gpt-6-luna\" and .[\"force-mapping\"] == true)] | length")"
+  echo "min98_has_gemini_flash=$(printf "%s" "$min98_patch" | jq -r "[.value.models[].name] | index(\"gemini-3-flash-preview\") != null")"
   echo "min98_has_gemini_lite=$(printf "%s" "$min98_patch" | jq -r "[.value.models[].name] | index(\"gemini-3.1-flash-lite\") != null")"
   echo "min98_has_glm53=$(printf "%s" "$min98_patch" | jq -r "[.value.models[].name] | index(\"glm-5.3-flash\") != null")"
   echo "min98_has_market_real=$(printf "%s" "$min98_patch" | jq -r "[.value.models[].name] | index(\"expensive-market-real\") != null")"
@@ -694,10 +696,11 @@ YAML
 ' _ "$TEMP_SYNC"
 The status should be success
 The output should include 'Removed 1 stale untrusted Surplus model(s) from surplus-bulk-untrusted: gpt-6-luna'
-The output should include 'Added 2 untrusted Surplus model(s) to surplus-bulk-untrusted-min98: gemini-3.1-flash-lite, gpt-6-luna'
-The output should include 'Added 3 untrusted Surplus model(s) to surplus-bulk-untrusted-min97: gemini-3.1-flash-lite, glm-5.3-flash, gpt-6-luna'
+The output should include 'Added 3 untrusted Surplus model(s) to surplus-bulk-untrusted-min98: gemini-3-flash-preview, gemini-3.1-flash-lite, gpt-6-luna'
+The output should include 'Added 4 untrusted Surplus model(s) to surplus-bulk-untrusted-min97: gemini-3-flash-preview, gemini-3.1-flash-lite, glm-5.3-flash, gpt-6-luna'
 The output should include 'min99_has_gpt6=false'
 The output should include 'min98_has_gpt6=1'
+The output should include 'min98_has_gemini_flash=true'
 The output should include 'min98_has_gemini_lite=true'
 The output should include 'min98_has_glm53=false'
 The output should include 'min98_has_market_real=false'
