@@ -30,6 +30,12 @@ in
       manager = "activation";
     }
     {
+      name = "boundless-gate";
+      httpsPort = 8319;
+      localPort = 8319;
+      manager = "activation";
+    }
+    {
       name = "hermes";
       httpsPort = 9443;
       localPort = 9120;
