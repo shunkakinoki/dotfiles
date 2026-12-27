@@ -6,7 +6,7 @@ max_workers = 2
 # to lightweight pi (~170MB RSS, 1 process) so high-concurrency CI workers stay
 # clear of CPU saturation, with explicit cross-harness/cross-model fallbacks.
 default_agent = 'pi'
-default_model = 'cliproxyapi/deepseek-v4.1-flash'
+default_model = 'cliproxyapi/deepseek-v4.1-flash-free'
 default_backup_agent = 'opencode'
 default_backup_model = 'shunkakinoki/free'
 review_backup_agent = 'opencode'
@@ -21,7 +21,7 @@ classify_backup_model = 'shunkakinoki/free'
 [review.subagents.pi-deepseek]
 agent = 'pi'
 provider = 'cliproxyapi'
-model = 'deepseek-v4.1-flash'
+model = 'deepseek-v4.1-flash-free'
 review_type = 'default'
 allow_failure = true
 
@@ -42,7 +42,7 @@ model = 'shunkakinoki/free'
 [review.subagents.pi-glm]
 agent = 'pi'
 provider = 'cliproxyapi'
-model = 'glm-5.3-flash'
+model = 'mimo-v2.5-free'
 review_type = 'default'
 allow_failure = true
 
@@ -70,7 +70,7 @@ allow_failure = true
 [[review.subagents.pi-security.fallbacks]]
 agent = 'pi'
 provider = 'cliproxyapi'
-model = 'deepseek-v4.1-flash'
+model = 'nemotron-3-ultra-free'
 
 [[review.subagents.pi-security.fallbacks]]
 agent = 'pi'
@@ -84,14 +84,14 @@ model = 'shunkakinoki/free'
 [review.panels.full]
 members = ['pi-deepseek', 'pi-glm', 'pi-security']
 synthesis_agent = 'pi'
-synthesis_model = 'cliproxyapi/gpt-6-luna'
+synthesis_model = 'cliproxyapi/deepseek-v4.1-flash-free'
 synthesis_backup_agent = 'opencode'
 synthesis_backup_model = 'shunkakinoki/free'
 
 [[review.panels.full.synthesis_fallbacks]]
 agent = 'pi'
 provider = 'cliproxyapi'
-model = 'deepseek-v4.1-flash'
+model = 'qwen3-235b-a22b-2507'
 
 [[review.panels.full.synthesis_fallbacks]]
 agent = 'pi'

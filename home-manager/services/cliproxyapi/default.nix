@@ -329,7 +329,8 @@ in
     # 24-slot account floor evenly across active-active proxy replicas so all
     # replicas together never stampede Boundless above its 24-slot ceiling,
     # while AIMD still lets a single busy replica probe up to the full cap when
-    # peers are idle. Requests marked "interactive" start first, then
+    # peers are idle. Requests marked "interactive" start first (subject to a
+    # work-conserving fair-share cap when non-interactive work is queued), then
     # "executor", then all others; each class is FIFO.
     systemd.user.services.boundless-gate = lib.mkIf isProxyReplica {
       Unit = {
@@ -346,6 +347,7 @@ in
           "BOUNDLESS_MIN_CONCURRENT=${toString boundlessPerReplicaFloor}"
           "BOUNDLESS_INITIAL_CONCURRENT=${toString boundlessPerReplicaFloor}"
           "BOUNDLESS_MAX_CONCURRENT=${toString boundlessPerReplicaMax}"
+          "BOUNDLESS_MAX_INTERACTIVE_CONCURRENT=6"
           "BOUNDLESS_MAX_STARTS_PER_SECOND=12"
           "BOUNDLESS_QUEUE_TIMEOUT_MS=80000"
           "BOUNDLESS_MAX_QUEUE=300"

@@ -890,3 +890,132 @@ test("AIMD uses +2 below 18, +1 at 18+, and keeps probe backoff across 24 -> 22 
 		assert.equal(gate.stats().probeThreshold, expectedThreshold);
 	}
 });
+
+test("interactive traffic is capped at maxInteractiveConcurrent when non-interactive requests are queued", async () => {
+	const gate = new ConcurrencyGate({
+		maxConcurrent: 4,
+		maxInteractiveConcurrent: 2,
+		queueTimeoutMs: 5000,
+	});
+	assert.equal(gate.stats().maxInteractiveConcurrent, 2);
+
+	// Fill all 4 slots: 2 interactive + 2 background.
+	const rInt1 = await gate.acquire(undefined, { priority: "interactive" });
+	const rInt2 = await gate.acquire(undefined, { priority: "interactive" });
+	const rBg1 = await gate.acquire();
+	const rBg2 = await gate.acquire();
+	assert.equal(gate.stats().inFlight, 4);
+	assert.equal(gate.stats().interactiveInFlight, 2);
+
+	// Queue interactive, background, and executor requests while full.
+	const order = [];
+	const releases = [];
+	const wait = (id, priority) =>
+		gate.acquire(undefined, { priority }).then((rel) => {
+			order.push(id);
+			releases.push(rel);
+		});
+
+	const waiters = [
+		wait("chat-3", "interactive"),
+		wait("bg-3"),
+		wait("exec-1", "executor"),
+		wait("chat-4", "interactive"),
+	];
+	assert.equal(gate.stats().queuedInteractive, 2);
+	assert.equal(gate.stats().queuedExecutor, 1);
+
+	// Releasing a background slot leaves interactiveInFlight == 2 (at cap), so executor runs before chat-3.
+	rBg1();
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.deepEqual(order, ["exec-1"]);
+	assert.equal(gate.stats().interactiveInFlight, 2);
+
+	// Releasing the second background slot still has interactiveInFlight == 2, so bg-3 runs before chat-3.
+	rBg2();
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.deepEqual(order, ["exec-1", "bg-3"]);
+	assert.equal(gate.stats().interactiveInFlight, 2);
+
+	// Releasing an interactive slot drops interactiveInFlight to 1 (< 2), so chat-3 runs.
+	rInt1();
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.deepEqual(order, ["exec-1", "bg-3", "chat-3"]);
+	assert.equal(gate.stats().interactiveInFlight, 2);
+
+	// Releasing the executor slot while only interactive remains queued lets chat-4 run (work-conserving).
+	releases[0]();
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.deepEqual(order, ["exec-1", "bg-3", "chat-3", "chat-4"]);
+	assert.equal(gate.stats().interactiveInFlight, 3);
+
+	await Promise.all(waiters);
+	rInt2();
+	for (const rel of releases.slice(1)) {
+		rel();
+	}
+	assert.equal(gate.stats().inFlight, 0);
+	assert.equal(gate.stats().interactiveInFlight, 0);
+});
+
+test("interactive traffic bursts above maxInteractiveConcurrent up to currentLimit when no non-interactive work is queued", async () => {
+	const gate = new ConcurrencyGate({
+		maxConcurrent: 24,
+		maxInteractiveConcurrent: 6,
+		queueTimeoutMs: 5000,
+	});
+	const releases = [];
+	for (let i = 0; i < 24; i += 1) {
+		releases.push(await gate.acquire(undefined, { priority: "interactive" }));
+	}
+	assert.equal(gate.stats().inFlight, 24);
+	assert.equal(gate.stats().interactiveInFlight, 24);
+	assert.equal(gate.stats().maxInteractiveConcurrent, 6);
+	assert.equal(gate.stats().queued, 0);
+
+	// Queue 2 more interactive requests; releasing slots lets them proceed even though interactiveInFlight > 6.
+	const woken = [];
+	const w1 = gate.acquire(undefined, { priority: "interactive" }).then((rel) => {
+		woken.push(1);
+		return rel;
+	});
+	const w2 = gate.acquire(undefined, { priority: "interactive" }).then((rel) => {
+		woken.push(2);
+		return rel;
+	});
+	releases[0]();
+	releases[1]();
+	const extra = await Promise.all([w1, w2]);
+	assert.deepEqual(woken, [1, 2]);
+	assert.equal(gate.stats().interactiveInFlight, 24);
+
+	for (const rel of releases.slice(2)) {
+		rel();
+	}
+	for (const rel of extra) {
+		rel();
+	}
+	assert.equal(gate.stats().inFlight, 0);
+	assert.equal(gate.stats().interactiveInFlight, 0);
+});
+
+test("default aimdMaxIncreaseAfter caps probe threshold backoff at 160", () => {
+	const gate = new ConcurrencyGate({
+		minConcurrent: 24,
+		initialConcurrent: 24,
+		maxConcurrent: 64,
+		aimdCooldownMs: 0,
+	});
+	assert.equal(gate.aimdMaxIncreaseAfter, 160);
+
+	for (const expectedThreshold of [20, 40, 80, 160, 160]) {
+		assert.equal(gate.stats().probeThreshold, expectedThreshold);
+		for (let i = 0; i < expectedThreshold; i += 1) {
+			gate.recordOk({ hadPressure: true });
+		}
+		assert.equal(gate.currentLimit, 25);
+		gate.recordUpstream429();
+		assert.equal(gate.currentLimit, 24);
+	}
+	assert.equal(gate.stats().probeThreshold, 160);
+});
