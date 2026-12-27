@@ -21,7 +21,7 @@ tools = [
   "serena-agent>=2.1.0",
   "transformers>=5.27.1",
   "vllm>=0.35.0",
-  "vllm-mlx>=0.6.0",
+  "vllm-mlx>=0.7.0",
 ]
 # Hermes gateway runtime deps - installed into hermes venv via uv pip install
 hermes = [

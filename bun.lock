@@ -25,7 +25,7 @@
         "@railway/cli": "5.80.0",
         "@redwoodjs/agent-ci": "^0.18.1",
         "@schpet/linear-cli": "^4.2.2",
-        "@sentry/cli": "^4.8.0",
+        "@sentry/cli": "^4.9.0",
         "@tobilu/qmd": "^2.9.0",
         "@traces-sh/traces": "^0.6.49",
         "@upstash/context7-mcp": "^4.9.15",
@@ -39,7 +39,7 @@
         "chrome-devtools-mcp": "^1.17.0",
         "cline": "^3.0.77",
         "command-code": "^1.100.1",
-        "droid": "^1.37.0",
+        "droid": "^1.38.0",
         "frog": "1.1.0",
         "hunkdiff": "^0.26.0",
         "mcp-remote": "^0.19.0",
@@ -1841,7 +1841,7 @@
 
     "@sec-ant/readable-stream": ["@sec-ant/readable-stream@0.4.1", "", {}, "sha512-831qok9r2t8AlxLko40y2ebgSDhenenCatLVeW/uBtnHPyhHOvG0C7TvfgecV+wHzIm5KUICgzmVpWS+IMEAeg=="],
 
-    "@sentry/cli": ["@sentry/cli@4.8.0", "", { "optionalDependencies": { "@sentry/cli-sqlite-wasm": "0.8.59" }, "bin": { "sentry": "dist/bin.cjs", "sentry-cli": "dist/bin.cjs" } }, "sha512-1asM3YziFrAdG/Kc39047U4cELuUFkh9yGu7sY+vGnx3kkliiGchDi6lSVewRBpiJTqImTI7me7uOw5b0tv0Ww=="],
+    "@sentry/cli": ["@sentry/cli@4.9.0", "", { "optionalDependencies": { "@sentry/cli-sqlite-wasm": "0.8.59" }, "bin": { "sentry": "dist/bin.cjs", "sentry-cli": "dist/bin.cjs" } }, "sha512-MSSV7nyi+/Nl6oE6ZVMidqoDGmN0Zvi+wsNs+n9vimboSQciAzjoIWx6BehoMdOlqBXV0H1WCBwZJaCQxo57RQ=="],
 
     "@sentry/cli-sqlite-wasm": ["@sentry/cli-sqlite-wasm@0.8.59", "", { "dependencies": { "node-sqlite3-wasm": "0.8.59" } }, "sha512-HIRpw5de8VcIpySK4nhkYCQgyGG6uT4LFaSLjExffzNS9Zpm8HJMQj7wzrgku6Y4J2fWFxGJeEE1TmLWpxWXiw=="],
 
