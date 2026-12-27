@@ -93,9 +93,9 @@ When run grep -F 'ciEnabled = if inputs.host.isKamino && inputs.host.nodeName ==
 The output should include 'ciEnabled = if inputs.host.isKamino && inputs.host.nodeName == "kamino7" then "true" else "false";'
 End
 
-It 'allocates thirty-two review workers on kamino7 and eight elsewhere'
-When run grep -F 'maxWorkers = if inputs.host.isKamino && inputs.host.nodeName == "kamino7" then "32" else "8";' "$PWD/config/roborev/default.nix"
-The output should include 'maxWorkers = if inputs.host.isKamino && inputs.host.nodeName == "kamino7" then "32" else "8";'
+It 'allocates forty-eight review workers on kamino7 and eight elsewhere'
+When run grep -F 'maxWorkers = if inputs.host.isKamino && inputs.host.nodeName == "kamino7" then "48" else "8";' "$PWD/config/roborev/default.nix"
+The output should include 'maxWorkers = if inputs.host.isKamino && inputs.host.nodeName == "kamino7" then "48" else "8";'
 End
 
 It 'runs roborev daemon run'
