@@ -184,14 +184,14 @@
           });
         }
         // (
-          # t3code 0.1.17 pins one pnpm deps hash, but fetchPnpmDeps resolves
+          # t3code 0.1.18 pins one pnpm deps hash, but fetchPnpmDeps resolves
           # platform-specific optional packages, so it only reproduces on the
           # system upstream generated it from. Every x86_64-linux build fails on
           # the fixed-output mismatch; other systems keep the upstream hash.
           # https://github.com/numtide/llm-agents.nix
           let
             pnpmDepsHashes = {
-              x86_64-linux = "sha256-31IUuLbrxYU+VN0UNEYZW5T/OO4bX1FKWqDoFSC21mk=";
+              x86_64-linux = "sha256-ul3f2RUJv1IAAahNXsbMv+61jFeVPOMlS8peDknwl4c=";
             };
             hash = pnpmDepsHashes.${prev.stdenv.hostPlatform.system} or null;
             t3code = prev.llm-agents.t3code.overrideAttrs (
