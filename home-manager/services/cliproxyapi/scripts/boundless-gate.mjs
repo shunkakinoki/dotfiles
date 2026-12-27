@@ -137,6 +137,7 @@ export class ConcurrencyGate {
 		this.totalOk = 0;
 		this.totalQueued = 0;
 		this.total429 = 0;
+		this.totalRepeat429 = 0;
 		this.totalUpstream429 = 0;
 		this.okSinceChange = 0;
 		this.probePending = false;
@@ -395,6 +396,7 @@ export class ConcurrencyGate {
 			totalOk: this.totalOk,
 			totalQueued: this.totalQueued,
 			total429: this.total429,
+			totalRepeat429: this.totalRepeat429,
 			totalUpstream429: this.totalUpstream429,
 		};
 	}
@@ -408,6 +410,18 @@ function parseIntEnv(name, fallback) {
 	const parsed = Number.parseInt(raw, 10);
 	if (!Number.isFinite(parsed)) {
 		throw new RangeError(`Invalid integer for ${name}: ${raw}`);
+	}
+	return parsed;
+}
+
+function parseFloatEnv(name, fallback) {
+	const raw = process.env[name];
+	if (raw === undefined || raw === "") {
+		return fallback;
+	}
+	const parsed = Number.parseFloat(raw);
+	if (!Number.isFinite(parsed)) {
+		throw new RangeError(`Invalid number for ${name}: ${raw}`);
 	}
 	return parsed;
 }
@@ -493,6 +507,7 @@ export function createBoundlessGateServer({
 			timedOut.delete(key);
 		}
 		gate.total429 += 1;
+		gate.totalRepeat429 += 1;
 		return entry.error;
 	};
 
@@ -677,6 +692,8 @@ function main() {
 	const queueTimeoutMs = parseIntEnv("BOUNDLESS_QUEUE_TIMEOUT_MS", 80000);
 	const maxQueue = parseIntEnv("BOUNDLESS_MAX_QUEUE", 300);
 	const upstreamTimeoutMs = parseIntEnv("BOUNDLESS_UPSTREAM_TIMEOUT_MS", 300000);
+	const aimdMaxIncreaseAfter = parseIntEnv("BOUNDLESS_AIMD_MAX_INCREASE_AFTER", 160);
+	const aimdDecreaseFactor = parseFloatEnv("BOUNDLESS_AIMD_DECREASE_FACTOR", 0.9);
 
 	const { server } = createBoundlessGateServer({
 		upstreamUrl,
@@ -688,6 +705,8 @@ function main() {
 		queueTimeoutMs,
 		maxQueue,
 		upstreamTimeoutMs,
+		aimdMaxIncreaseAfter,
+		aimdDecreaseFactor,
 		onLimitChange: (direction, prev, next) => {
 			process.stderr.write(
 				`boundless-gate AIMD ${direction}: currentLimit ${prev} -> ${next} (min=${minConcurrent}, max=${maxConcurrent})\n`,
@@ -706,7 +725,7 @@ function main() {
 
 	server.listen(port, host, () => {
 		process.stderr.write(
-			`boundless-gate listening on http://${host}:${port} -> ${upstreamUrl} (minConcurrent=${minConcurrent}, initialConcurrent=${initialConcurrent}, maxConcurrent=${maxConcurrent}, maxInteractiveConcurrent=${maxInteractiveConcurrent}, maxStartsPerSecond=${maxStartsPerSecond}, queueTimeoutMs=${queueTimeoutMs}, maxQueue=${maxQueue})\n`,
+			`boundless-gate listening on http://${host}:${port} -> ${upstreamUrl} (minConcurrent=${minConcurrent}, initialConcurrent=${initialConcurrent}, maxConcurrent=${maxConcurrent}, maxInteractiveConcurrent=${maxInteractiveConcurrent}, maxStartsPerSecond=${maxStartsPerSecond}, queueTimeoutMs=${queueTimeoutMs}, maxQueue=${maxQueue}, aimdMaxIncreaseAfter=${aimdMaxIncreaseAfter}, aimdDecreaseFactor=${aimdDecreaseFactor})\n`,
 		);
 	});
 }

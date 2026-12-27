@@ -357,8 +357,10 @@ in
           "BOUNDLESS_MAX_CONCURRENT=${toString boundlessAccountCap}"
           "BOUNDLESS_MAX_INTERACTIVE_CONCURRENT=6"
           "BOUNDLESS_MAX_STARTS_PER_SECOND=12"
-          "BOUNDLESS_QUEUE_TIMEOUT_MS=25000"
-          "BOUNDLESS_MAX_QUEUE=48"
+          "BOUNDLESS_QUEUE_TIMEOUT_MS=10000"
+          "BOUNDLESS_MAX_QUEUE=24"
+          "BOUNDLESS_AIMD_MAX_INCREASE_AFTER=40"
+          "BOUNDLESS_AIMD_DECREASE_FACTOR=0.96"
         ];
         Restart = "always";
         RestartSec = 2;
@@ -393,6 +395,7 @@ in
         X-Reload-Triggers = [
           "${config.home.file.".cli-proxy-api/config.template.yaml".source}"
           "${claudeModels}"
+          "${config.home.file.".config/cliproxyapi/boundless-gate-upstream-url".source}"
         ]
         ++ lib.optional objectstoreEnabled "${kaminoMapping}";
       };
@@ -500,11 +503,18 @@ in
     # config.template.yaml directly guarantees that a template update still
     # re-renders config.yaml even if activation or sd-switch skips
     # X-Reload-Triggers.
+    home.file.".config/cliproxyapi/boundless-gate-upstream-url" =
+      lib.mkIf pkgs.stdenv.hostPlatform.isLinux
+        {
+          text = "${boundlessGateCfg.upstreamUrl}\n";
+        };
+
     systemd.user.paths.cliproxyapi-env-reload = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
       Unit.Description = "Watch CLIProxyAPI render inputs (config.template.yaml, .env, proxy-secrets.env, removed-models)";
       Path = {
         PathChanged = [
           "%h/.cli-proxy-api/config.template.yaml"
+          "%h/.config/cliproxyapi/boundless-gate-upstream-url"
           "%h/dotfiles/.env"
           "%h/.config/cliproxyapi/proxy-secrets.env"
           "%h/.config/cliproxyapi/removed-models"
