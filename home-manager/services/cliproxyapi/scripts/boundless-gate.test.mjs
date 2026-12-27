@@ -693,38 +693,38 @@ test("a refused executor or chat request may retry after 1 second", async () => 
 	}
 });
 
-test("AIMD reduces active limit by 25% on upstream 429 down to minConcurrent with cooldown", async () => {
+test("AIMD reduces active limit by 10% on upstream 429 down to minConcurrent with cooldown", async () => {
 	const events = [];
 	const gate = new ConcurrencyGate({
-		minConcurrent: 24,
-		initialConcurrent: 48,
-		maxConcurrent: 64,
+		minConcurrent: 18,
+		initialConcurrent: 24,
+		maxConcurrent: 24,
 		aimdCooldownMs: 50,
 		onLimitChange: (dir, prev, next) => events.push([dir, prev, next]),
 	});
 
-	// First 429 drops 48 -> 36; immediate second 429 inside cooldown is ignored.
+	// First 429 drops 24 -> 22; immediate second 429 inside cooldown is ignored.
 	gate.recordUpstream429();
-	assert.equal(gate.currentLimit, 36);
+	assert.equal(gate.currentLimit, 22);
 	assert.equal(gate.stats().totalUpstream429, 1);
 	gate.recordUpstream429();
-	assert.equal(gate.currentLimit, 36);
+	assert.equal(gate.currentLimit, 22);
 	assert.equal(gate.stats().totalUpstream429, 2);
 
-	// After cooldown, 36 -> 27 -> 24 (clamped at minConcurrent).
+	// After cooldown, 22 -> 20 -> 18 (clamped at minConcurrent).
 	await new Promise((r) => setTimeout(r, 60));
 	gate.recordUpstream429();
-	assert.equal(gate.currentLimit, 27);
+	assert.equal(gate.currentLimit, 20);
 	await new Promise((r) => setTimeout(r, 60));
 	gate.recordUpstream429();
-	assert.equal(gate.currentLimit, 24);
+	assert.equal(gate.currentLimit, 18);
 	await new Promise((r) => setTimeout(r, 60));
 	gate.recordUpstream429();
-	assert.equal(gate.currentLimit, 24);
+	assert.equal(gate.currentLimit, 18);
 	assert.deepEqual(events, [
-		["decrease", 48, 36],
-		["decrease", 36, 27],
-		["decrease", 27, 24],
+		["decrease", 24, 22],
+		["decrease", 22, 20],
+		["decrease", 20, 18],
 	]);
 });
 
@@ -814,7 +814,7 @@ test("AIMD backs off probe threshold exponentially on consecutive failed probes 
 		aimdCooldownMs: 0,
 	});
 
-	// Consecutive failed probes at 24 -> 26 double threshold: 20 -> 40 -> 80 -> 160 -> 320 -> 640 (capped).
+	// Consecutive failed probes at 24 -> 25 (+1 above high-limit threshold) double threshold: 20 -> 40 -> 80 -> 160 -> 320 -> 640 (capped).
 	for (const expectedThreshold of [20, 40, 80, 160, 320, 640]) {
 		assert.equal(gate.stats().probeThreshold, expectedThreshold);
 		for (let i = 0; i < expectedThreshold - 1; i += 1) {
@@ -822,7 +822,7 @@ test("AIMD backs off probe threshold exponentially on consecutive failed probes 
 		}
 		assert.equal(gate.currentLimit, 24);
 		gate.recordOk({ hadPressure: true });
-		assert.equal(gate.currentLimit, 26);
+		assert.equal(gate.currentLimit, 25);
 
 		// Burst of 3 upstream 429s from the failed probe only doubles threshold once.
 		gate.recordUpstream429();
@@ -832,14 +832,61 @@ test("AIMD backs off probe threshold exponentially on consecutive failed probes 
 	}
 	assert.equal(gate.stats().probeThreshold, 640);
 
-	// Now a probe at 640 holds clean for another 640 okays -> threshold resets to 20 and advances 26 -> 28.
+	// Now a probe at 640 holds clean for another 640 okays -> threshold resets to 20 and advances 25 -> 26.
+	for (let i = 0; i < 640; i += 1) {
+		gate.recordOk({ hadPressure: true });
+	}
+	assert.equal(gate.currentLimit, 25);
 	for (let i = 0; i < 640; i += 1) {
 		gate.recordOk({ hadPressure: true });
 	}
 	assert.equal(gate.currentLimit, 26);
-	for (let i = 0; i < 640; i += 1) {
-		gate.recordOk({ hadPressure: true });
-	}
-	assert.equal(gate.currentLimit, 28);
 	assert.equal(gate.stats().probeThreshold, 20);
+});
+
+test("AIMD uses +2 below 18, +1 at 18+, and keeps probe backoff across 24 -> 22 -> 23 -> 24 ceiling cycles", () => {
+	const gate = new ConcurrencyGate({
+		minConcurrent: 3,
+		initialConcurrent: 14,
+		maxConcurrent: 24,
+		aimdIncreaseAfter: 20,
+		aimdMaxIncreaseAfter: 640,
+		aimdCooldownMs: 0,
+	});
+
+	// Below 18: ramps by +2 (14 -> 16 -> 18).
+	for (const expected of [16, 18]) {
+		for (let i = 0; i < 20; i += 1) {
+			gate.recordOk({ hadPressure: true });
+		}
+		assert.equal(gate.currentLimit, expected);
+	}
+
+	// At and above 18: ramps by +1 (18 -> 19 -> 20 -> 21 -> 22 -> 23 -> 24).
+	for (const expected of [19, 20, 21, 22, 23, 24]) {
+		for (let i = 0; i < 20; i += 1) {
+			gate.recordOk({ hadPressure: true });
+		}
+		assert.equal(gate.currentLimit, expected);
+	}
+
+	// Repeated 429s at 24 drop gently to 22 and exponentially back off probe threshold
+	// without resetting at intermediate 22 -> 23 -> 24 recovery steps.
+	for (const expectedThreshold of [40, 80, 160, 320, 640]) {
+		gate.recordUpstream429();
+		assert.equal(gate.currentLimit, 22);
+		assert.equal(gate.stats().probeThreshold, expectedThreshold);
+
+		for (let i = 0; i < expectedThreshold; i += 1) {
+			gate.recordOk({ hadPressure: true });
+		}
+		assert.equal(gate.currentLimit, 23);
+		assert.equal(gate.stats().probeThreshold, expectedThreshold);
+
+		for (let i = 0; i < expectedThreshold; i += 1) {
+			gate.recordOk({ hadPressure: true });
+		}
+		assert.equal(gate.currentLimit, 24);
+		assert.equal(gate.stats().probeThreshold, expectedThreshold);
+	}
 });
