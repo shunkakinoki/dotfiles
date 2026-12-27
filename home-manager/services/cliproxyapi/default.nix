@@ -770,7 +770,7 @@ in
       Unit.Description = "Periodically sync eligible Surplus coding models into CLIProxyAPI, pi, and opencode";
       Timer = {
         OnBootSec = "3min";
-        OnUnitActiveSec = "15min";
+        OnUnitActiveSec = "2min";
         Persistent = true;
         Unit = "cliproxyapi-sync-surplus-models.service";
       };

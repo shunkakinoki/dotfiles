@@ -428,7 +428,7 @@ eligible_untrusted_tier_models() {
           else 0.5 end) as $live_rate
         | select(($live_rate | finite_nonneg) and $live_rate <= 1)
         | select(
-            blended_99_1($best_in; $best_cr; $best_out; agent_share($best_in; $best_cr; $live_rate)) <= 1000
+            blended_99_1($best_in; $best_cr; $best_out; agent_share($best_in; $best_cr; $live_rate)) <= 1200
             and blended_99_1($best_in; $best_cr; $best_out; 0.99 * market_rate($best_in; $best_cr; $live_rate)) <= 3500
           )
         | select((.model // "") == "palmyra-vision-7b" or ((.model // "") | test("(image|video|t2v|i2v|vision|\\bvl\\b|uncensored|embed|tts|asr|audio|speech|whisper|realtime|e2ee|thinking-only|flux|dall-e|sora|veo|midjourney|moderation|rerank|transcribe)"; "i") | not))
