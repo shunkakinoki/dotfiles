@@ -680,6 +680,8 @@ let
           cfg.systemd.user.services.boundless-gate.Service.Environment;
         assert lib.elem "BOUNDLESS_MAX_CONCURRENT=24"
           cfg.systemd.user.services.boundless-gate.Service.Environment;
+        assert lib.elem "BOUNDLESS_MAX_INTERACTIVE_CONCURRENT=6"
+          cfg.systemd.user.services.boundless-gate.Service.Environment;
         assert lib.elem "BOUNDLESS_MAX_STARTS_PER_SECOND=12"
           cfg.systemd.user.services.boundless-gate.Service.Environment;
         assert lib.elem "boundless-gate.service" cfg.systemd.user.services.cliproxyapi.Unit.After;
@@ -1112,6 +1114,8 @@ let
         assert lib.elem "BOUNDLESS_INITIAL_CONCURRENT=3"
           cfg.systemd.user.services.boundless-gate.Service.Environment;
         assert lib.elem "BOUNDLESS_MAX_CONCURRENT=24"
+          cfg.systemd.user.services.boundless-gate.Service.Environment;
+        assert lib.elem "BOUNDLESS_MAX_INTERACTIVE_CONCURRENT=6"
           cfg.systemd.user.services.boundless-gate.Service.Environment;
         assert lib.elem "BOUNDLESS_MAX_STARTS_PER_SECOND=12"
           cfg.systemd.user.services.boundless-gate.Service.Environment;

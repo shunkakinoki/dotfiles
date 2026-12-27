@@ -43,13 +43,26 @@ End
 
 Describe 'CI timing defaults'
 It 'keeps the desktop worker default in valid TOML'
-When run grep -F 'max_workers = 2' "$PWD/config/roborev/config.template.toml"
-The output should include 'max_workers = 2'
+When run grep -F 'max_workers = 8' "$PWD/config/roborev/config.template.toml"
+The output should include 'max_workers = 8'
 End
 
 It 'pins the default agent to pi'
 When run grep -F "default_agent = 'pi'" "$PWD/config/roborev/config.template.toml"
 The output should include "default_agent = 'pi'"
+End
+
+It 'routes default, panel subagents, and synthesis through zero-Boundless free and Surplus models'
+When run cat "$PWD/config/roborev/config.template.toml"
+The output should include "default_model = 'cliproxyapi/deepseek-v4.1-flash-free'"
+The output should include "model = 'deepseek-v4.1-flash-free'"
+The output should include "model = 'mimo-v2.5-free'"
+The output should include "model = 'nvidia-nemotron-3-super-120b'"
+The output should include "model = 'nemotron-3-ultra-free'"
+The output should include "synthesis_model = 'cliproxyapi/deepseek-v4.1-flash-free'"
+The output should not include "deepseek-v4.1-flash'"
+The output should not include "glm-5.3-flash"
+The output should not include "gpt-6-luna"
 End
 
 It 'polls promptly without canceling running reviews'
