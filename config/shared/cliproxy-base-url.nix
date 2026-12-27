@@ -14,16 +14,43 @@
 let
   publicBaseUrl = "https://cliproxy.shunkakinoki.com";
   beskarLoopbackUrl = "http://127.0.0.1:8317";
-  beskarTailnetUrl = "https://beskar.tail950b36.ts.net:8317";
-  kyberTailnetUrl = "https://kyber.tail950b36.ts.net:8317";
-  kamino1TailnetUrl = "https://kamino1.tail950b36.ts.net:8317";
+  tailnetUrlFor = name: "https://${name}.tail950b36.ts.net:8317";
+  beskarTailnetUrl = tailnetUrlFor "beskar";
+  kyberTailnetUrl = tailnetUrlFor "kyber";
+  kaminoProxyReplicaNames = [
+    "kamino1"
+    "kamino2"
+    "kamino3"
+    "kamino4"
+    "kamino5"
+    "kamino6"
+  ];
+  kamino1TailnetUrl = tailnetUrlFor "kamino1";
+  proxyReplicaNames = [
+    "beskar"
+    "kyber"
+  ]
+  ++ kaminoProxyReplicaNames;
+  allReplicaTailnetUrls = map tailnetUrlFor proxyReplicaNames;
   localFailoverUrl = "http://127.0.0.1:8318";
+  boundlessAccountConcurrencyCap = 24;
+
+  isKaminoProxyReplica =
+    host: (host.isKamino or false) && builtins.elem (host.nodeName or "") kaminoProxyReplicaNames;
 
   isProxyReplica =
+    host: (host.isBeskar or false) || (host.isKyber or false) || isKaminoProxyReplica host;
+
+  selfTailnetUrl =
     host:
-    (host.isBeskar or false)
-    || (host.isKyber or false)
-    || ((host.isKamino or false) && (host.nodeName or "") == "kamino1");
+    if host.isBeskar or false then
+      beskarTailnetUrl
+    else if host.isKyber or false then
+      kyberTailnetUrl
+    else if isKaminoProxyReplica host then
+      tailnetUrlFor host.nodeName
+    else
+      null;
 
   usesLocalFailoverProxy =
     host:
@@ -38,50 +65,34 @@ let
 
   # Caddy reverse_proxy requires all upstreams in one directive to share a single
   # scheme, so replica hosts reference their own Tailscale Serve HTTPS endpoint
-  # rather than http://127.0.0.1:8317.
+  # rather than http://127.0.0.1:8317. beskar stays first because it is the sole
+  # OAuth custody host; non-beskar replicas fall back to themselves before peers.
   failoverUpstreams =
     host:
-    if (host.isKamino or false) && (host.nodeName or "") == "kamino1" then
-      [
-        beskarTailnetUrl
-        kamino1TailnetUrl
-        kyberTailnetUrl
-        publicBaseUrl
-      ]
-    else
-      [
-        beskarTailnetUrl
-        kyberTailnetUrl
-        kamino1TailnetUrl
-        publicBaseUrl
-      ];
+    let
+      selfUrl = selfTailnetUrl host;
+      nonBeskarReplicas = builtins.filter (url: url != beskarTailnetUrl) allReplicaTailnetUrls;
+      orderedReplicas =
+        if selfUrl != null && selfUrl != beskarTailnetUrl then
+          [
+            beskarTailnetUrl
+            selfUrl
+          ]
+          ++ builtins.filter (url: url != selfUrl) nonBeskarReplicas
+        else
+          allReplicaTailnetUrls;
+    in
+    orderedReplicas ++ [ publicBaseUrl ];
 
   endpoints =
     host:
-    if host.isBeskar or false then
-      [
-        beskarLoopbackUrl
-        kyberTailnetUrl
-        kamino1TailnetUrl
-      ]
-    else if host.isKyber or false then
-      [
-        beskarLoopbackUrl
-        beskarTailnetUrl
-        kamino1TailnetUrl
-      ]
-    else if (host.isKamino or false) && (host.nodeName or "") == "kamino1" then
-      [
-        beskarLoopbackUrl
-        beskarTailnetUrl
-        kyberTailnetUrl
-      ]
+    if isProxyReplica host then
+      let
+        selfUrl = selfTailnetUrl host;
+      in
+      [ beskarLoopbackUrl ] ++ builtins.filter (url: url != selfUrl) allReplicaTailnetUrls
     else if usesLocalFailoverProxy host then
-      [
-        beskarTailnetUrl
-        kyberTailnetUrl
-        kamino1TailnetUrl
-      ]
+      allReplicaTailnetUrls
     else
       [ ];
 
@@ -116,7 +127,11 @@ in
     beskarTailnetUrl
     kyberTailnetUrl
     kamino1TailnetUrl
+    kaminoProxyReplicaNames
+    proxyReplicaNames
+    allReplicaTailnetUrls
     localFailoverUrl
+    boundlessAccountConcurrencyCap
     isProxyReplica
     usesLocalFailoverProxy
     failoverUpstreams
