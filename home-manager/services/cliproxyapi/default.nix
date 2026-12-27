@@ -187,6 +187,7 @@ let
     awk = "${pkgs.gawk}/bin/awk";
     sed = "${pkgs.gnused}/bin/sed";
     mktemp = "${pkgs.coreutils}/bin/mktemp";
+    mkdir = "${pkgs.coreutils}/bin/mkdir";
     dirname = "${pkgs.coreutils}/bin/dirname";
     cat = "${pkgs.coreutils}/bin/cat";
     mv = "${pkgs.coreutils}/bin/mv";
