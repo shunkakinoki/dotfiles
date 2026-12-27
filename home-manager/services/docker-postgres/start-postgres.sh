@@ -7,7 +7,7 @@ HOST_PORT="5432"
 CONTAINER_PORT="5432"
 DATA_VOLUME="${POSTGRES_DATA_VOLUME:-postgres-data}"
 PASSWORD_FILE="${POSTGRES_PASSWORD_FILE:-${XDG_STATE_HOME:-$HOME/.local/state}/docker-postgres/password}"
-MAX_RETRIES=60
+MAX_RETRIES="${DOCKER_WAIT_RETRIES:-60}"
 RETRY_INTERVAL=5
 # Keep in sync with RestartPreventExitStatus in default.nix.
 MIGRATION_REQUIRED_STATUS=78
@@ -28,6 +28,10 @@ wait_for_docker() {
     log "Docker not ready (attempt $attempt/$MAX_RETRIES), retrying in ${RETRY_INTERVAL}s..."
     sleep "$RETRY_INTERVAL"
   done
+  if [ "${DOCKER_SKIP_IF_UNAVAILABLE:-0}" = "1" ]; then
+    log "Docker daemon not running after $((MAX_RETRIES * RETRY_INTERVAL))s; skipping PostgreSQL auto-start"
+    exit 0
+  fi
   log "ERROR: Docker daemon did not become available after $((MAX_RETRIES * RETRY_INTERVAL))s"
   return 1
 }

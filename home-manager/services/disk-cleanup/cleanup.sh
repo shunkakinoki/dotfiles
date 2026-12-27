@@ -372,6 +372,34 @@ done
 # Session databases, transcripts, and shell-history backups are durable data.
 # Their age never authorizes this cache cleaner to delete them.
 
+prune_launchd_logs() {
+  [ "$platform" = Darwin ] || return 0
+  local log_dir="${DISK_CLEANUP_LAUNCHD_LOG_DIR:-$HOME/Library/Logs}"
+  [ -d "$log_dir" ] || return 0
+  local cap_bytes=$((${DISK_CLEANUP_LAUNCHD_LOG_CAP_MB:-10} * 1024 * 1024))
+  local keep_bytes=$((1024 * 1024))
+  local max_age_days="${DISK_CLEANUP_LAUNCHD_LOG_MAX_AGE_DAYS:-14}"
+  local log_file size tmp
+
+  # Remove stale logs from retired launchd agents.
+  find "$log_dir" -maxdepth 1 -type f -name '*.log' -mtime "+$max_age_days" -delete 2>/dev/null || true
+
+  # Copy-truncate oversized active logs in place so open launchd file descriptors keep writing.
+  for log_file in "$log_dir"/*.log; do
+    [ -f "$log_file" ] && [ ! -L "$log_file" ] || continue
+    size=$(wc -c <"$log_file" 2>/dev/null | tr -d '[:space:]')
+    if [ -n "$size" ] && [ "$size" -gt "$cap_bytes" ]; then
+      tmp=$(mktemp)
+      if tail -c "$keep_bytes" "$log_file" >"$tmp" 2>/dev/null; then
+        cat "$tmp" >"$log_file" 2>/dev/null || status=1
+      fi
+      rm -f "$tmp"
+    fi
+  done
+}
+
+prune_launchd_logs
+
 if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
   docker builder prune --force --filter until=24h || status=1
   docker image prune --all --force --filter until=168h || status=1

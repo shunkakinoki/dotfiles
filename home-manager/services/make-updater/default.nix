@@ -31,8 +31,9 @@ in
             pkgs.gnumake
             pkgs.jq
             pkgs.neovim
+            pkgs.nix
           ]
-        }:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin";
+        }:/nix/var/nix/profiles/default/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin";
       };
       StartInterval = 10800;
       StandardOutPath = "${config.home.homeDirectory}/Library/Logs/make-updater.log";
