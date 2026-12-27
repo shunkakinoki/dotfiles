@@ -34,6 +34,8 @@ lib.mkIf enabled {
       ];
       EnvironmentVariables = {
         PATH = "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin";
+        DOCKER_WAIT_RETRIES = "6";
+        DOCKER_SKIP_IF_UNAVAILABLE = "1";
       };
       RunAtLoad = true;
       StandardOutPath = "${config.home.homeDirectory}/Library/Logs/docker-postgres.log";
