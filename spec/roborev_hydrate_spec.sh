@@ -43,8 +43,8 @@ End
 
 Describe 'CI timing defaults'
 It 'keeps the desktop worker default in valid TOML'
-When run grep -F 'max_workers = 2' "$PWD/config/roborev/config.template.toml"
-The output should include 'max_workers = 2'
+When run grep -F 'max_workers = 8' "$PWD/config/roborev/config.template.toml"
+The output should include 'max_workers = 8'
 End
 
 It 'pins the default agent to pi'
