@@ -34,6 +34,7 @@ let
   qmd = ./qmd;
   openclaw = ./openclaw;
   opencodeHistoryArchive = ./opencode-history-archive;
+  photoBoothExport = import ./photo-booth-export { inherit pkgs; };
   roborev = ./roborev;
   screenshotClipboard = ./screenshot-clipboard;
   sshAgent = ./ssh-agent;
@@ -71,6 +72,7 @@ in
   qmd
   openclaw
   opencodeHistoryArchive
+  photoBoothExport
   roborev
   screenshotClipboard
   sshAgent
