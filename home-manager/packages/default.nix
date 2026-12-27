@@ -42,7 +42,6 @@ with pkgs;
   croc
   curl
   curlie
-  pkgs.llm-agents.cursor-agent
   dasel
   delta
   devin
