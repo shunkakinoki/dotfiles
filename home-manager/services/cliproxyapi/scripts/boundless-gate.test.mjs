@@ -1019,3 +1019,46 @@ test("default aimdMaxIncreaseAfter caps probe threshold backoff at 160", () => {
 	}
 	assert.equal(gate.stats().probeThreshold, 160);
 });
+
+test("AIMD supports custom decrease factor and max increase threshold and tracks repeat 429s separately", async () => {
+	const gate = new ConcurrencyGate({
+		minConcurrent: 12,
+		initialConcurrent: 24,
+		maxConcurrent: 24,
+		aimdMaxIncreaseAfter: 40,
+		aimdDecreaseFactor: 0.96,
+		aimdCooldownMs: 0,
+	});
+	gate.recordUpstream429();
+	assert.equal(gate.currentLimit, 23);
+	gate.recordOk({ hadPressure: true });
+	assert.equal(gate.stats().totalRepeat429, 0);
+
+	const upstream = http.createServer((_req, res) => {
+		res.writeHead(200, { "content-type": "application/json" });
+		setTimeout(() => res.end("{}"), 250);
+	});
+	const upstreamUrl = await listen(upstream);
+	const { server } = createBoundlessGateServer({
+		upstreamUrl,
+		maxConcurrent: 1,
+		queueTimeoutMs: 40,
+		maxQueue: 1,
+	});
+	const gateUrl = await listen(server);
+	try {
+		const holder = fetch(`${gateUrl}/v1/chat/completions`, { method: "POST", body: "a" });
+		await new Promise((r) => setTimeout(r, 10));
+		const first = await fetch(`${gateUrl}/v1/chat/completions`, { method: "POST", body: "b" });
+		assert.equal(first.status, 429);
+		const repeat = await fetch(`${gateUrl}/v1/chat/completions`, { method: "POST", body: "b" });
+		assert.equal(repeat.status, 429);
+		const health = await fetch(`${gateUrl}/healthz`).then((r) => r.json());
+		assert.equal(health.total429, 2);
+		assert.equal(health.totalRepeat429, 1);
+		await holder;
+	} finally {
+		await close(server);
+		await close(upstream);
+	}
+});

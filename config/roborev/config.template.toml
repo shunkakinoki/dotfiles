@@ -104,8 +104,8 @@ model = 'shunkakinoki/free'
 
 [ci]
 enabled = true
-# Poll frequently so early-merging PRs enter the full panel promptly.
-poll_interval = "30s"
+# Poll every 5s so fast-merging PRs enter the full panel before merge.
+poll_interval = "5s"
 synthesis_backup_agent = 'opencode'
 # Review maintainer pushes immediately so restacked heads do not wait behind
 # the default per-PR throttle.

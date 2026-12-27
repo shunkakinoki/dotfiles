@@ -908,6 +908,19 @@ if [ -f "$TEMPLATE" ]; then
   surplus_untrusted_min97_source="$_resolved_surplus_source"
   unset _resolved_surplus_prefix _resolved_surplus_source
 
+  # Read the declarative gate URL file so ExecReload picks up topology shifts
+  # without waiting for a service restart to refresh Service.Environment.
+  boundless_gate_upstream_url_file="${HOME}/.config/cliproxyapi/boundless-gate-upstream-url"
+  if [ -f "$boundless_gate_upstream_url_file" ] && [ -r "$boundless_gate_upstream_url_file" ]; then
+    file_boundless_gate_url=""
+    IFS= read -r file_boundless_gate_url <"$boundless_gate_upstream_url_file" || true
+    if [ -n "$file_boundless_gate_url" ]; then
+      BOUNDLESS_GATE_UPSTREAM_URL="$file_boundless_gate_url"
+    fi
+    unset file_boundless_gate_url
+  fi
+  unset boundless_gate_upstream_url_file
+
   old_umask="$(umask)"
   umask 077
   RENDERED_CONFIG="$CONFIG.rendered"
