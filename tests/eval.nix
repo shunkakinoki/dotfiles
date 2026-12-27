@@ -684,9 +684,14 @@ let
           cfg.systemd.user.services.boundless-gate.Service.Environment;
         assert lib.elem "boundless-gate.service" cfg.systemd.user.services.cliproxyapi.Unit.After;
         assert lib.elem "boundless-gate.service" cfg.systemd.user.services.cliproxyapi.Unit.Wants;
-        assert lib.length tailscaleServeRoutes.kamino2 == 1;
-        assert map (route: route.name) tailscaleServeRoutes.kamino2 == [ "cliproxyapi" ];
+        assert lib.length tailscaleServeRoutes.kamino2 == 2;
+        assert
+          map (route: route.name) tailscaleServeRoutes.kamino2 == [
+            "t3"
+            "cliproxyapi"
+          ];
         assert lib.hasInfix " 8317 8317" cfg.home.activation.tailscaleServeRoutes.data;
+        assert !(lib.hasInfix " 443 3773" cfg.home.activation.tailscaleServeRoutes.data);
         assert
           cfg.home.sessionVariables.CLIPROXY_ENDPOINTS
           == "http://127.0.0.1:8317,https://beskar.tail950b36.ts.net:8317,https://kyber.tail950b36.ts.net:8317,https://kamino1.tail950b36.ts.net:8317,https://kamino3.tail950b36.ts.net:8317,https://kamino4.tail950b36.ts.net:8317,https://kamino5.tail950b36.ts.net:8317,https://kamino6.tail950b36.ts.net:8317";
@@ -724,8 +729,12 @@ let
           ) replicaConfigs
           && builtins.all (
             name:
-            lib.length tailscaleServeRoutes.${name} == 1
-            && map (route: route.name) tailscaleServeRoutes.${name} == [ "cliproxyapi" ]
+            lib.length tailscaleServeRoutes.${name} == 2
+            &&
+              map (route: route.name) tailscaleServeRoutes.${name} == [
+                "t3"
+                "cliproxyapi"
+              ]
           ) replicaNames
           && lib.all (lib.hasPrefix "https://") k1Upstreams
           && lib.elemAt k1Upstreams 0 == "https://beskar.tail950b36.ts.net:8317"

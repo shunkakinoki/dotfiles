@@ -2,6 +2,12 @@ let
   cliproxyUrl = import ../../../config/shared/cliproxy-base-url.nix;
   kaminoProxyRoutes = [
     {
+      name = "t3";
+      httpsPort = 443;
+      localPort = 3773;
+      manager = "t3-service";
+    }
+    {
       name = "cliproxyapi";
       httpsPort = 8317;
       localPort = 8317;
