@@ -48,7 +48,8 @@ export class ConcurrencyGate {
 		aimdIncreaseAfter = 20,
 		aimdMaxIncreaseAfter = 640,
 		aimdIncreaseStep = 2,
-		aimdDecreaseFactor = 0.75,
+		aimdHighLimitThreshold = 18,
+		aimdDecreaseFactor = 0.9,
 		aimdCooldownMs = 15000,
 		onLimitChange = null,
 	} = {}) {
@@ -95,6 +96,9 @@ export class ConcurrencyGate {
 		if (!Number.isInteger(aimdIncreaseStep) || aimdIncreaseStep < 1) {
 			throw new RangeError("aimdIncreaseStep must be a positive integer");
 		}
+		if (!Number.isInteger(aimdHighLimitThreshold) || aimdHighLimitThreshold < 1) {
+			throw new RangeError("aimdHighLimitThreshold must be a positive integer");
+		}
 		if (!(aimdDecreaseFactor > 0 && aimdDecreaseFactor < 1)) {
 			throw new RangeError("aimdDecreaseFactor must be between 0 and 1");
 		}
@@ -112,6 +116,7 @@ export class ConcurrencyGate {
 		this.aimdMaxIncreaseAfter = aimdMaxIncreaseAfter;
 		this.currentIncreaseAfter = aimdIncreaseAfter;
 		this.aimdIncreaseStep = aimdIncreaseStep;
+		this.aimdHighLimitThreshold = aimdHighLimitThreshold;
 		this.aimdDecreaseFactor = aimdDecreaseFactor;
 		this.aimdCooldownMs = aimdCooldownMs;
 		this.onLimitChange = onLimitChange;
@@ -125,6 +130,7 @@ export class ConcurrencyGate {
 		this.totalUpstream429 = 0;
 		this.okSinceChange = 0;
 		this.probePending = false;
+		this.last429Limit = null;
 		this.lastDecreaseAt = Number.NEGATIVE_INFINITY;
 	}
 
@@ -292,11 +298,17 @@ export class ConcurrencyGate {
 		}
 		this.okSinceChange += 1;
 		if (this.okSinceChange >= this.currentIncreaseAfter) {
-			if (this.probePending) {
+			if (
+				this.probePending &&
+				(this.last429Limit === null || this.currentLimit >= this.last429Limit)
+			) {
 				this.currentIncreaseAfter = this.aimdBaseIncreaseAfter;
+				this.last429Limit = null;
 			}
 			const prev = this.currentLimit;
-			this.currentLimit = Math.min(this.maxConcurrent, this.currentLimit + this.aimdIncreaseStep);
+			const step =
+				this.currentLimit >= this.aimdHighLimitThreshold ? 1 : this.aimdIncreaseStep;
+			this.currentLimit = Math.min(this.maxConcurrent, this.currentLimit + step);
 			this.okSinceChange = 0;
 			if (this.currentLimit !== prev) {
 				this.probePending = true;
@@ -311,6 +323,7 @@ export class ConcurrencyGate {
 		this.okSinceChange = 0;
 		if (this.probePending) {
 			this.probePending = false;
+			this.last429Limit = this.currentLimit;
 			this.currentIncreaseAfter = Math.min(
 				this.aimdMaxIncreaseAfter,
 				this.currentIncreaseAfter * 2,
@@ -324,9 +337,10 @@ export class ConcurrencyGate {
 			return;
 		}
 		const prev = this.currentLimit;
+		this.last429Limit = prev;
 		const reduced = Math.min(
 			this.currentLimit - 1,
-			Math.floor(this.currentLimit * this.aimdDecreaseFactor),
+			Math.round(this.currentLimit * this.aimdDecreaseFactor),
 		);
 		this.currentLimit = Math.max(this.minConcurrent, reduced);
 		this.lastDecreaseAt = now;
@@ -400,6 +414,7 @@ export function createBoundlessGateServer({
 	aimdIncreaseAfter,
 	aimdMaxIncreaseAfter,
 	aimdIncreaseStep,
+	aimdHighLimitThreshold,
 	aimdDecreaseFactor,
 	aimdCooldownMs,
 	onLimitChange,
@@ -417,6 +432,7 @@ export function createBoundlessGateServer({
 		aimdIncreaseAfter,
 		aimdMaxIncreaseAfter,
 		aimdIncreaseStep,
+		aimdHighLimitThreshold,
 		aimdDecreaseFactor,
 		aimdCooldownMs,
 		onLimitChange,
