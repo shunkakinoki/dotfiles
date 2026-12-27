@@ -180,6 +180,12 @@ The output should include "$TEMP_HOME/ghq/github.com/org/repo1|install-hook --bi
 The output should include "$TEMP_HOME/ghq/github.com/org/repo2|install-hook --binary $TEMP_HOME/.local/bin/roborev"
 End
 
+It 'skips native hook installation when CI polling is disabled'
+When run bash -c 'HOME="'"$TEMP_HOME"'" bash "'"$PREPROCESSED_DESKTOP_SCRIPT"'" >/dev/null 2>&1'
+The status should be success
+The path "$TEMP_HOME/roborev-hook.log" should not be exist
+End
+
 It 'restricts config file permissions to the owner'
 When run bash -c 'HOME="'"$TEMP_HOME"'" bash "'"$PREPROCESSED_SCRIPT"'" >/dev/null 2>&1; stat -c "%a" "'"$TEMP_HOME"'/.roborev/config.toml" 2>/dev/null || stat -f "%OLp" "'"$TEMP_HOME"'/.roborev/config.toml"'
 The output should eq '600'

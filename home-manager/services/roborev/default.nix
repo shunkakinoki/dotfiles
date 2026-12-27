@@ -7,17 +7,15 @@
 }:
 let
   inherit (inputs.host)
-    isBeskar
     isGalactica
     isKamino
-    isMatic
     ;
   isKamino7 = isKamino && inputs.host.nodeName == "kamino7";
   homeDir = config.home.homeDirectory;
   roborevBin = "${homeDir}/.local/bin/roborev";
   dataDir = "${homeDir}/.roborev";
   serverAddr = "127.0.0.1:7373";
-  enabled = isGalactica || isBeskar || isMatic || isKamino7;
+  enabled = isGalactica || isKamino7;
 in
 lib.mkIf enabled {
   home.activation.roborevSetup = config.lib.dag.entryAfter [ "writeBoundary" ] ''
@@ -51,18 +49,12 @@ lib.mkIf enabled {
     };
   };
 
-  systemd.user.services.roborev = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
+  systemd.user.services.roborev = lib.mkIf (pkgs.stdenv.hostPlatform.isLinux && isKamino7) {
     Unit = {
       Description = "roborev code review daemon";
       Documentation = [ "https://github.com/roborev-dev/roborev" ];
       After = [ "network.target" ];
-    }
-    // lib.optionalAttrs isKamino7 {
       ConditionFileIsExecutable = roborevBin;
-      StartLimitIntervalSec = 300;
-      StartLimitBurst = 3;
-    }
-    // lib.optionalAttrs isBeskar {
       StartLimitIntervalSec = 300;
       StartLimitBurst = 3;
     };
@@ -71,22 +63,11 @@ lib.mkIf enabled {
       Type = "simple";
       # Isolate quota-throttled background workers from interactive app.slice PSI metrics.
       Slice = "background.slice";
-      ExecStart = "${pkgs.bash}/bin/bash ${./start.sh} ${roborevBin} ${serverAddr}";
-      Restart = "on-failure";
-      RestartSec = 5;
-      Environment = [
-        "HOME=${homeDir}"
-        "ROBOREV_DATA_DIR=${dataDir}"
-        "PATH=${homeDir}/.local/bin:${homeDir}/.bun/bin:/etc/profiles/per-user/${config.home.username}/bin:${homeDir}/.nix-profile/bin:${pkgs.procps}/bin:${pkgs.util-linux}/bin:/run/current-system/sw/bin:/usr/local/bin:/usr/bin:/bin"
-      ];
-      NoNewPrivileges = true;
-      UMask = "0077";
-    }
-    // lib.optionalAttrs isKamino7 {
       ExecStartPre = [
         # Reclaim daemon port and prevent split-brain from CLI-autostarted orphan daemons
         "-${pkgs.procps}/bin/pkill -KILL -f '[r]oborev daemon run'"
       ];
+      ExecStart = "${pkgs.bash}/bin/bash ${./start.sh} ${roborevBin} ${serverAddr}";
       Restart = "always";
       RestartSec = 30;
       KillMode = "control-group";
@@ -94,42 +75,13 @@ lib.mkIf enabled {
       TasksMax = 8192;
       MemoryHigh = "42G";
       MemoryMax = "45G";
-    }
-    // lib.optionalAttrs isBeskar {
-      ExecStartPre = [
-        # Reclaim daemon port from orphaned processes
-        "-${pkgs.procps}/bin/pkill -KILL -f '[r]oborev daemon run'"
-        # Rotate opencode DB when it exceeds 500MB (accumulated session data from reviews)
-        "-${pkgs.bash}/bin/bash -c 'db=${homeDir}/.local/share/opencode/opencode-stable.db; [ -f \"$db\" ] && sz=$(stat -c%%s \"$db\" 2>/dev/null || echo 0) && [ \"$sz\" -gt 524288000 ] && mv \"$db\" \"$db.rotated-$(date +%%Y%%m%%dT%%H%%M%%S)\" && rm -f \"$db\"-wal \"$db\"-shm'"
+      Environment = [
+        "HOME=${homeDir}"
+        "ROBOREV_DATA_DIR=${dataDir}"
+        "PATH=${homeDir}/.local/bin:${homeDir}/.bun/bin:/etc/profiles/per-user/${config.home.username}/bin:${homeDir}/.nix-profile/bin:${pkgs.procps}/bin:${pkgs.util-linux}/bin:/run/current-system/sw/bin:/usr/local/bin:/usr/bin:/bin"
       ];
-      RestartSec = 30;
-      KillMode = "control-group";
-      TimeoutStopSec = 30;
-      TasksMax = 2048;
-      CPUQuota = "1600%";
-      # At most two review workers run at a time, including queued panel members.
-      # Never set IO*Max here: a capped task can hold the ext4 journal lock while
-      # its I/O is throttled, which stalls every writer on the filesystem.
-      IOAccounting = true;
-      # The config template caps review workers at two on every host.
-      # MemoryHigh throttles via reclaim before MemoryMax kills the cgroup.
-      MemoryHigh = "24G";
-      MemoryMax = "32G";
-    }
-    // lib.optionalAttrs isMatic {
-      # Keep review-worker housekeeping from inflating executor load. Load
-      # average counts runnable threads regardless of weight, so only a quota
-      # (throttled tasks leave the run queue) keeps it below the executor
-      # floor's load5 <= nproc gate. Review workers mostly wait on model APIs
-      # and fit in the available executor headroom.
-      Nice = 10;
-      CPUWeight = 20;
-      IOWeight = 20;
-      CPUQuota = "250%";
-      IOSchedulingClass = "idle";
-      IOAccounting = true;
-      MemoryHigh = "12G";
-      MemoryMax = "16G";
+      NoNewPrivileges = true;
+      UMask = "0077";
     };
     Install = {
       WantedBy = [ "default.target" ];

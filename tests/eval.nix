@@ -276,11 +276,7 @@ let
       assert cfg.users.users.shunkakinoki.openssh.authorizedKeys.keys == allPeerKeysOf "matic";
       assert sshAuthorizedKeys.matic == allPeerKeysOf "matic";
       assert hm.home.activation ? importGpgKey;
-      assert hm.systemd.user.services.roborev.Service.CPUQuota == "250%";
-      assert hm.systemd.user.services.roborev.Service.CPUWeight == 20;
-      assert hm.systemd.user.services.roborev.Service.IOWeight == 20;
-      assert hasNoHardIoCaps hm.systemd.user.services.roborev.Service;
-      assert hm.systemd.user.services.roborev.Service.Nice == 10;
+      assert !(hm.systemd.user.services ? roborev);
       assert hm.home.file.".bun/bin/bun".force;
       assert lib.hasSuffix "-bun-1.5.0/bin/bun" (toString hm.home.file.".bun/bin/bun".source);
       # Executor seats need the server back after an unattended reboot.
@@ -764,6 +760,7 @@ let
         assert !(roborev.Service ? CPUQuota);
         assert roborev.Service.MemoryHigh == "42G";
         assert roborev.Service.MemoryMax == "45G";
+        assert hasNoHardIoCaps roborev.Service;
         assert roborev.Service.TasksMax == 8192;
         assert !(cfg.age.secrets ? "agents-prd.env");
         assert cfg.systemd.user.services ? kamino7-test-postgres;
@@ -1101,7 +1098,7 @@ let
         assert lib.hasInfix "-start.sh " (lib.head herdr.Service.ExecStart);
         assert lib.hasSuffix "/bin/herdr" (lib.head herdr.Service.ExecStart);
         assert herdr.Install.WantedBy == [ "default.target" ];
-        assert hasNoHardIoCaps cfg.systemd.user.services.roborev.Service;
+        assert !(cfg.systemd.user.services ? roborev);
         assert cfg.systemd.user.services ? cliproxyapi-backup-auth;
         assert cfg.systemd.user.services.cliproxyapi-backup.Service.IOAccounting;
         assert cfg.systemd.user.services.cliproxyapi-backup.Service.IOWeight == 10;
