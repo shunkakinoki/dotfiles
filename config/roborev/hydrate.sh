@@ -112,6 +112,10 @@ trap - EXIT
 
 echo "Generated roborev config at $CONFIG" >&2
 
+if [ "$ROBOREV_CI_ENABLED" != "true" ]; then
+  exit 0
+fi
+
 ROBOREV_BIN="${HOME}/.local/bin/roborev"
 if [ ! -x "$ROBOREV_BIN" ]; then
   echo "Warning: RoboRev binary not found; skipping Git hook installation" >&2

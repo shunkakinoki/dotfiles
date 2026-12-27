@@ -83,9 +83,14 @@ End
 End
 
 Describe 'home-manager/services/roborev/default.nix'
-It 'enables on galactica, beskar, matic, and kamino7'
-When run bash -c "grep 'isGalactica || isBeskar || isMatic || isKamino7' '$PWD/home-manager/services/roborev/default.nix'"
-The output should include 'isGalactica || isBeskar || isMatic || isKamino7'
+It 'enables on galactica and kamino7 only'
+When run bash -c "grep 'isGalactica || isKamino7' '$PWD/home-manager/services/roborev/default.nix'"
+The output should include 'isGalactica || isKamino7'
+End
+
+It 'gates the Linux systemd service to kamino7'
+When run grep -F 'systemd.user.services.roborev = lib.mkIf (pkgs.stdenv.hostPlatform.isLinux && isKamino7)' "$PWD/home-manager/services/roborev/default.nix"
+The output should include 'systemd.user.services.roborev = lib.mkIf (pkgs.stdenv.hostPlatform.isLinux && isKamino7)'
 End
 
 It 'selects CI polling by host'
@@ -143,29 +148,20 @@ When run grep -F '127.0.0.1:7373' "$PWD/home-manager/services/roborev/default.ni
 The output should include '127.0.0.1:7373'
 End
 
-It 'bounds Beskar worker resources and restart behavior'
-When run grep -E 'optionalAttrs isBeskar|RestartSec = 5|StartLimitIntervalSec = 300|StartLimitBurst = 3|RestartSec = 30|TimeoutStopSec = 30|TasksMax = 2048|CPUQuota = "1600%"|MemoryHigh = "24G"|MemoryMax = "32G"' "$PWD/home-manager/services/roborev/default.nix"
-The output should include 'optionalAttrs isBeskar'
-The output should include 'RestartSec = 5'
+It 'gives kamino7 dedicated RoboRev host resources without a CPU quota cap'
+When run grep -E 'ConditionFileIsExecutable = roborevBin|StartLimitIntervalSec = 300|StartLimitBurst = 3|Restart = "always"|RestartSec = 30|TimeoutStopSec = 60|MemoryHigh = "42G"|MemoryMax = "45G"|TasksMax = 8192' "$PWD/home-manager/services/roborev/default.nix"
+The output should include 'ConditionFileIsExecutable = roborevBin'
 The output should include 'StartLimitIntervalSec = 300'
 The output should include 'StartLimitBurst = 3'
+The output should include 'Restart = "always"'
 The output should include 'RestartSec = 30'
-The output should include 'TimeoutStopSec = 30'
-The output should include 'TasksMax = 2048'
-The output should include 'CPUQuota = "1600%"'
-The output should include 'MemoryHigh = "24G"'
-The output should include 'MemoryMax = "32G"'
-End
-
-It 'gives kamino7 dedicated RoboRev host resources without a CPU quota cap'
-When run grep -E 'ConditionFileIsExecutable = roborevBin|MemoryHigh = "42G"|MemoryMax = "45G"|TasksMax = 8192' "$PWD/home-manager/services/roborev/default.nix"
-The output should include 'ConditionFileIsExecutable = roborevBin'
+The output should include 'TimeoutStopSec = 60'
 The output should include 'MemoryHigh = "42G"'
 The output should include 'MemoryMax = "45G"'
 The output should include 'TasksMax = 8192'
 End
 
-It 'reclaims the Kyber daemon port from escaped RoboRev processes'
+It 'reclaims the daemon port from escaped RoboRev processes'
 When run grep -F -- "-\${pkgs.procps}/bin/pkill -KILL -f '[r]oborev daemon run'" "$PWD/home-manager/services/roborev/default.nix"
 The output should include "-\${pkgs.procps}/bin/pkill -KILL -f '[r]oborev daemon run'"
 End
@@ -174,15 +170,6 @@ It 'assigns the Linux roborev service to background.slice'
 When run bash -c "sed -n '/systemd\.user\.services\.roborev =/,/Install = {/p' '$PWD/home-manager/services/roborev/default.nix' | sed -n '/^    Service = {/,/^    }/p'"
 The status should be success
 The output should include 'Slice = "background.slice";'
-End
-
-It 'bounds Matic worker IO scheduling, IO accounting, and memory'
-When run bash -c "sed -n '/optionalAttrs isMatic {/,/^    };/p' '$PWD/home-manager/services/roborev/default.nix'"
-The status should be success
-The output should include 'IOSchedulingClass = "idle";'
-The output should include 'IOAccounting = true;'
-The output should include 'MemoryHigh = "12G";'
-The output should include 'MemoryMax = "16G";'
 End
 
 It 'sets no hard IO caps on any host'
