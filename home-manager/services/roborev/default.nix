@@ -42,9 +42,9 @@ lib.mkIf enabled {
       EnvironmentVariables = {
         HOME = homeDir;
         ROBOREV_DATA_DIR = dataDir;
-        PATH = "${
+        PATH = "${homeDir}/.local/bin:${homeDir}/.bun/bin:${
           lib.makeBinPath [ pkgs.llm-agents.agentsview ]
-        }:${homeDir}/.local/bin:${homeDir}/.bun/bin:/etc/profiles/per-user/${config.home.username}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin";
+        }:/etc/profiles/per-user/${config.home.username}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin";
       };
       StandardOutPath = "${config.home.homeDirectory}/Library/Logs/roborev.log";
       StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/roborev.error.log";
@@ -80,9 +80,9 @@ lib.mkIf enabled {
       Environment = [
         "HOME=${homeDir}"
         "ROBOREV_DATA_DIR=${dataDir}"
-        "PATH=${
+        "PATH=${homeDir}/.local/bin:${homeDir}/.bun/bin:${
           lib.makeBinPath [ pkgs.llm-agents.agentsview ]
-        }:${homeDir}/.local/bin:${homeDir}/.bun/bin:/etc/profiles/per-user/${config.home.username}/bin:${homeDir}/.nix-profile/bin:${pkgs.procps}/bin:${pkgs.util-linux}/bin:/run/current-system/sw/bin:/usr/local/bin:/usr/bin:/bin"
+        }:/etc/profiles/per-user/${config.home.username}/bin:${homeDir}/.nix-profile/bin:${pkgs.procps}/bin:${pkgs.util-linux}/bin:/run/current-system/sw/bin:/usr/local/bin:/usr/bin:/bin"
       ];
       NoNewPrivileges = true;
       UMask = "0077";
