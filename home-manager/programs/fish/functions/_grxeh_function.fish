@@ -14,5 +14,5 @@ function _grxeh_function --description "Run Grok headlessly with a prompted inpu
     return 1
   end
 
-  _caam_exec_function grok --always-approve --single "$prompt"
+  grok --always-approve --single "$prompt"
 end

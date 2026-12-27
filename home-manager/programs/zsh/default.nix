@@ -62,8 +62,6 @@
       # Local binaries must be available to non-interactive zsh commands too.
       export PATH="$HOME/.bun/bin:$HOME/.bun/install/global/node_modules/.bin:$HOME/.cargo/bin:$HOME/.local/bin:$PATH"
 
-      export CAAM_ROTATION_ENABLED=1
-
       # Non-interactive `zsh -c` reads only .zshenv, so .env must load here.
       if [ -f "$HOME/.config/shell/load-env-file.sh" ]; then
           . "$HOME/.config/shell/load-env-file.sh"

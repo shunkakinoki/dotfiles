@@ -5,19 +5,12 @@
   ...
 }:
 let
-  caamClaudeSnapshot = pkgs.writeShellScriptBin "caam-claude-snapshot" (
-    builtins.readFile ./hooks/caam-snapshot.sh
-  );
   mergeMoshiHooks = import ../shared/merge-moshi-hooks.nix { inherit pkgs; };
   settings =
     mergeMoshiHooks "claude-settings.json" ./settings.json
       ../../generated/hooks/moshi/claude/settings.json;
 in
 {
-  # CAAM isolates HOME for each profile, so hooks invoked by a CAAM-launched
-  # Claude session must resolve from PATH rather than ~/.claude/hooks.
-  home.packages = [ caamClaudeSnapshot ];
-
   # Use activation script for settings.json instead of symlink
   # git-ai install-hooks needs write access, which breaks with Nix store symlinks
   home.activation.claudeConfig = config.lib.dag.entryAfter [ "writeBoundary" ] ''
@@ -29,11 +22,6 @@ in
   # so its fallbacks land on unapproved models.
   home.file.".claude/t3-pstack-models.md".source = ./t3-pstack-models.md;
   home.file.".claude-cliproxy/t3-pstack-models.md".source = ./t3-pstack-models.md;
-
-  home.file.".claude/hooks/auto-switch.sh" = {
-    source = ./hooks/auto-switch.sh;
-    executable = true;
-  };
 
   home.file.".claude/hooks/pushover.sh" = {
     source = ./hooks/pushover.sh;

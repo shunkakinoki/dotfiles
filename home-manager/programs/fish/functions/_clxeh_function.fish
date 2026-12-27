@@ -14,5 +14,5 @@ function _clxeh_function --description "Run Claude Code headlessly with a prompt
     return 1
   end
 
-  _caam_exec_function claude --dangerously-skip-permissions --print -- "$prompt"
+  claude --dangerously-skip-permissions --print -- "$prompt"
 end

@@ -14,5 +14,5 @@ function _cltxeh_function --description "Run Claude Code headlessly with a promp
     return 1
   end
 
-  _caam_exec_function claude --dangerously-skip-permissions --worktree --tmux --print -- "$prompt"
+  claude --dangerously-skip-permissions --worktree --tmux --print -- "$prompt"
 end

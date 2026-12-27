@@ -41,24 +41,12 @@ It 'has spec file for config/claude/hooks/atuin-history.sh'
 The path "spec/atuin_history_spec.sh" should be exist
 End
 
-It 'has spec file for config/claude/hooks/auto-switch.sh'
-The path "spec/auto_switch_spec.sh" should be exist
-End
-
-It 'has spec file for config/claude/hooks/caam-snapshot.sh'
-The path "spec/caam_snapshot_spec.sh" should be exist
-End
-
 It 'has spec file for config/claude/hooks/security.sh'
 The path "spec/security_spec.sh" should be exist
 End
 
 It 'has spec file for config/claude/hooks/statusline.sh'
 The path "spec/statusline_spec.sh" should be exist
-End
-
-It 'has spec file for config/claude/hooks/auto-switch.sh'
-The path "spec/auto_switch_spec.sh" should be exist
 End
 
 It 'has spec file for config/hyprland/scripts/record-screen.sh'
@@ -77,16 +65,8 @@ It 'has spec file for home-manager/programs/cass/hydrate.sh'
 The path "spec/cass_spec.sh" should be exist
 End
 
-It 'has spec file for home-manager/services/caam/setup.sh'
-The path "spec/caam_sync_service_spec.sh" should be exist
-End
-
 It 'has spec file for home-manager/services/herdr/start.sh'
 The path "spec/herdr_service_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/caam/sync.sh'
-The path "spec/caam_sync_service_spec.sh" should be exist
 End
 
 It 'has spec file for home-manager/services/audio-priority/enforce.sh'
@@ -143,10 +123,6 @@ End
 
 It 'has spec file for home-manager/modules/local-scripts/clipboard-copy-file.sh'
 The path "spec/clipboard_copy_file_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/photo-booth-export/export.sh'
-The path "spec/photo_booth_export_spec.sh" should be exist
 End
 
 It 'has spec file for home-manager/services/screenshot-clipboard/watch.sh'
@@ -279,10 +255,6 @@ End
 
 It 'has spec file for home-manager/modules/cargo-globals/install-cargo-globals.sh'
 The path "spec/cargo_globals_spec.sh" should be exist
-End
-
-It 'has spec file for config/caam/hydrate.sh'
-The path "spec/caam_config_spec.sh" should be exist
 End
 
 It 'has spec file for config/handy/hydrate.sh'
@@ -737,13 +709,10 @@ It 'covers all non-spec shell scripts in the repository'
 covered_scripts="config/antigravity/activate.sh
 config/antigravity/agy-cliproxy.sh
 config/antigravity/agy.sh
-config/caam/hydrate.sh
 config/factory/activate-settings.sh
 config/claude/activate.sh
 config/claude/hooks/notify.sh
 config/claude/hooks/pushover.sh
-config/claude/hooks/auto-switch.sh
-config/claude/hooks/caam-snapshot.sh
 config/claude/hooks/security.sh
 config/claude/hooks/atuin-history.sh
 config/claude/hooks/statusline.sh
@@ -873,8 +842,6 @@ home-manager/programs/starship/starship-prompt.sh
 home-manager/services/audio-priority/enforce.sh
 home-manager/services/branch-archive/archive.sh
 home-manager/services/brew-upgrader/upgrade.sh
-home-manager/services/caam/setup.sh
-home-manager/services/caam/sync.sh
 home-manager/services/ci-box-warm/run.sh
 home-manager/services/cpa-manager-plus/docker-start.sh
 home-manager/services/cpa-manager-plus/start.sh
@@ -897,7 +864,6 @@ home-manager/services/cliproxyapi/scripts/sync-proxy-secrets.sh
 home-manager/services/cliproxyapi/scripts/sync-surplus-models.sh
 home-manager/services/code-syncer/sync.sh
 home-manager/services/dotfiles-doppler-sync/sync.sh
-home-manager/services/photo-booth-export/export.sh
 home-manager/services/screenshot-clipboard/copy-latest.sh
 home-manager/services/screenshot-clipboard/ensure-loaded.sh
 home-manager/services/screenshot-clipboard/watch.sh
@@ -910,7 +876,6 @@ home-manager/services/docker/setup-docker.sh
 home-manager/services/dotfiles-updater/update.sh
 home-manager/services/k3s/activate.sh
 home-manager/services/make-updater/update.sh
-home-manager/services/mempalace-exporter/export.sh
 home-manager/services/neverssl-keepalive/keepalive.sh
 home-manager/services/night-shift/apply-night-shift.sh
 home-manager/services/opencode-history-archive/archive.sh

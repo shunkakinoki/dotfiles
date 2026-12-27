@@ -1,5 +1,4 @@
 set fn (status dirname)/../../home-manager/programs/fish/functions
-source $fn/_caam_exec_function.fish
 source $fn/_grxeh_function.fish
 
 set log1 (mktemp)
