@@ -25,7 +25,6 @@ let
     assert floor >= 1 && floor * proxyReplicaCount <= boundlessAccountCap;
     floor;
   boundlessPerReplicaMax = boundlessAccountCap;
-  boundlessPerReplicaMaxStartsPerSec = lib.max 2 (12 / proxyReplicaCount);
   failoverProxyEnabled = cliproxyUrl.usesLocalFailoverProxy host;
   failoverUpstreamList = lib.concatStringsSep " " (cliproxyUrl.failoverUpstreams host);
   failoverCaddyfile = pkgs.writeText "cliproxyapi-failover.Caddyfile" ''
@@ -346,7 +345,7 @@ in
           "BOUNDLESS_MIN_CONCURRENT=${toString boundlessPerReplicaFloor}"
           "BOUNDLESS_INITIAL_CONCURRENT=${toString boundlessPerReplicaFloor}"
           "BOUNDLESS_MAX_CONCURRENT=${toString boundlessPerReplicaMax}"
-          "BOUNDLESS_MAX_STARTS_PER_SECOND=${toString boundlessPerReplicaMaxStartsPerSec}"
+          "BOUNDLESS_MAX_STARTS_PER_SECOND=12"
           "BOUNDLESS_QUEUE_TIMEOUT_MS=80000"
           "BOUNDLESS_MAX_QUEUE=300"
         ];
