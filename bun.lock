@@ -14,7 +14,7 @@
         "@google/gemini-cli": "^0.74.1",
         "@google/jules": "0.1.42",
         "@googleworkspace/cli": "^0.22.5",
-        "@higgsfield/cli": "^1.2.2",
+        "@higgsfield/cli": "^1.2.5",
         "@oh-my-pi/pi-coding-agent": "^19.8.6",
         "@oh-my-pi/pi-natives": "^19.8.6",
         "@oh-my-pi/swarm-extension": "^13.17.0",
