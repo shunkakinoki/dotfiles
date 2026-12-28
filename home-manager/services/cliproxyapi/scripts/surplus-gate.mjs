@@ -1,0 +1,816 @@
+import { readFileSync, statSync } from "node:fs";
+import http from "node:http";
+import https from "node:https";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const ROUTE_RE = /^\/(trusted|untrusted)\/(min99|min98|min97)(\/.*)?$/;
+const MAX_ERROR_BODY_BYTES = 65536;
+
+// Exact Surplus bulk provider names in CLIProxyAPI config.yaml mapped to their
+// strict (trustTier:discountTier) pool key. Trusted and untrusted pools never
+// share keys or candidates.
+const PROVIDER_TO_POOL_KEY = {
+	"surplus-bulk": "trusted:min99",
+	"surplus-bulk-cooled": "trusted:min99",
+	"surplus-bulk-min98": "trusted:min98",
+	"surplus-bulk-min97": "trusted:min97",
+	"surplus-bulk-untrusted": "untrusted:min99",
+	"surplus-bulk-untrusted-min98": "untrusted:min98",
+	"surplus-bulk-untrusted-min97": "untrusted:min97",
+};
+
+// Exclude non-coding media/audio/vision/embedding models from failover pools.
+const NON_CODING_MODEL_RE =
+	/^(?:voxtral|whisper|tts|embed|flux|palmyra-vision)-|(?:image|video|t2v|i2v|vision|\bvl\b|uncensored|embed|tts|asr|audio|speech|whisper|realtime|e2ee|thinking-only|flux|dall-e|sora|veo|midjourney|moderation|rerank|transcribe)/i;
+
+// Pre-stream 503 capacity/supply patterns from Surplus upstream that warrant
+// trying another healthy model in the same trust tier.
+const RETRYABLE_CAPACITY_503_RE =
+	/\b(?:no_capacity|no_offers|no_healthy_sellers|no_healthy_trusted_sellers|minimum_discount_not_met|minimum_discount_supply_cooldown|insufficient_capacity|at_capacity|capacity|overloaded)\b/i;
+
+const NON_RETRYABLE_503_RE = /\b(?:secret_masking_failed|maintenance|shutting_down)\b/i;
+
+function unquoteYamlScalar(raw) {
+	let value = raw.trim();
+	if (value.startsWith('"') && value.endsWith('"') && value.length >= 2) {
+		return value.slice(1, -1);
+	}
+	if (value.startsWith("'") && value.endsWith("'") && value.length >= 2) {
+		return value.slice(1, -1);
+	}
+	const commentIdx = value.indexOf(" #");
+	if (commentIdx !== -1) {
+		value = value.slice(0, commentIdx).trim();
+	}
+	return value;
+}
+
+export function isEligibleCodingModel(model) {
+	return typeof model === "string" && model.length > 0 && !NON_CODING_MODEL_RE.test(model);
+}
+
+export function parseSurplusPoolsFromConfigYaml(yamlText) {
+	const pools = new Map();
+	if (typeof yamlText !== "string" || yamlText.length === 0) {
+		return pools;
+	}
+
+	const lines = yamlText.split(/\r?\n/);
+	let inCompat = false;
+	let currentProvider = null;
+	let currentDisabled = false;
+	let inModels = false;
+	let currentModels = [];
+
+	const flushProvider = () => {
+		if (!currentProvider || currentDisabled) {
+			return;
+		}
+		const poolKey = PROVIDER_TO_POOL_KEY[currentProvider];
+		if (!poolKey) {
+			return;
+		}
+		let list = pools.get(poolKey);
+		if (!list) {
+			list = [];
+			pools.set(poolKey, list);
+		}
+		for (const model of currentModels) {
+			if (isEligibleCodingModel(model) && !list.includes(model)) {
+				list.push(model);
+			}
+		}
+	};
+
+	for (const line of lines) {
+		if (/^[^\s#]/.test(line)) {
+			if (inCompat) {
+				flushProvider();
+			}
+			inCompat = /^openai-compatibility\s*:/.test(line);
+			currentProvider = null;
+			currentDisabled = false;
+			inModels = false;
+			currentModels = [];
+			continue;
+		}
+		if (!inCompat) {
+			continue;
+		}
+
+		const providerMatch = line.match(/^  - name:\s*(.+)$/);
+		if (providerMatch) {
+			flushProvider();
+			currentProvider = unquoteYamlScalar(providerMatch[1]);
+			currentDisabled = false;
+			inModels = false;
+			currentModels = [];
+			continue;
+		}
+		if (!currentProvider) {
+			continue;
+		}
+
+		if (/^    disabled:\s*true(?:\s|$|#)/.test(line)) {
+			currentDisabled = true;
+			continue;
+		}
+		if (/^    models:\s*(?:\[\])?(?:\s|#|$)/.test(line)) {
+			inModels = !/^    models:\s*\[\]/.test(line);
+			continue;
+		}
+		if (/^    [^\s#]/.test(line)) {
+			inModels = false;
+			continue;
+		}
+		if (inModels) {
+			const modelMatch = line.match(/^      - name:\s*(.+)$/);
+			if (modelMatch) {
+				const model = unquoteYamlScalar(modelMatch[1]);
+				if (model) {
+					currentModels.push(model);
+				}
+			}
+		}
+	}
+
+	if (inCompat) {
+		flushProvider();
+	}
+
+	return pools;
+}
+
+export function parseSurplusRoute(reqUrl) {
+	const raw = reqUrl || "/";
+	const queryIdx = raw.indexOf("?");
+	const pathname = queryIdx === -1 ? raw : raw.slice(0, queryIdx);
+	const search = queryIdx === -1 ? "" : raw.slice(queryIdx);
+	const match = pathname.match(ROUTE_RE);
+	if (!match) {
+		return null;
+	}
+	const trustTier = match[1];
+	const discountTier = match[2];
+	const rest = match[3] || "/";
+	return {
+		trustTier,
+		discountTier,
+		poolKey: `${trustTier}:${discountTier}`,
+		upstreamPath: `/${discountTier}${rest}${search}`,
+	};
+}
+
+export function isRetryableCapacity503(statusCode, bodyText) {
+	if (statusCode !== 503) {
+		return false;
+	}
+	const text = typeof bodyText === "string" ? bodyText : "";
+	if (NON_RETRYABLE_503_RE.test(text)) {
+		return false;
+	}
+	return RETRYABLE_CAPACITY_503_RE.test(text);
+}
+
+export class SurplusPoolStore {
+	constructor({
+		configPath = join(homedir(), ".cli-proxy-api", "config.yaml"),
+		staticPools = null,
+		reloadIntervalMs = 5000,
+		cooldownMs = 30000,
+		now = () => Date.now(),
+	} = {}) {
+		if (!Number.isFinite(reloadIntervalMs) || reloadIntervalMs < 0) {
+			throw new RangeError("reloadIntervalMs must be a non-negative number");
+		}
+		if (!Number.isFinite(cooldownMs) || cooldownMs < 0) {
+			throw new RangeError("cooldownMs must be a non-negative number");
+		}
+		this.configPath = configPath;
+		this.reloadIntervalMs = reloadIntervalMs;
+		this.cooldownMs = cooldownMs;
+		this.now = now;
+		this.staticMode = staticPools !== null;
+		this.pools = new Map();
+		this.cooldowns = new Map();
+		this.cursors = new Map();
+		this.lastStatCheckAt = Number.NEGATIVE_INFINITY;
+		this.lastMtimeMs = null;
+		this.lastSize = null;
+
+		if (staticPools !== null) {
+			for (const [poolKey, models] of Object.entries(staticPools)) {
+				const clean = [];
+				for (const model of models) {
+					if (isEligibleCodingModel(model) && !clean.includes(model)) {
+						clean.push(model);
+					}
+				}
+				this.pools.set(poolKey, clean);
+			}
+		} else {
+			this.reload(true);
+		}
+	}
+
+	reload(force = false) {
+		if (this.staticMode || !this.configPath) {
+			return;
+		}
+		const currentNow = this.now();
+		if (!force && currentNow - this.lastStatCheckAt < this.reloadIntervalMs) {
+			return;
+		}
+		this.lastStatCheckAt = currentNow;
+		try {
+			const st = statSync(this.configPath);
+			if (!force && st.mtimeMs === this.lastMtimeMs && st.size === this.lastSize) {
+				return;
+			}
+			const content = readFileSync(this.configPath, "utf8");
+			const parsed = parseSurplusPoolsFromConfigYaml(content);
+			this.pools = parsed;
+			this.lastMtimeMs = st.mtimeMs;
+			this.lastSize = st.size;
+		} catch {
+			// Keep the last-known-good pool if config.yaml is absent or mid-write.
+		}
+	}
+
+	_cooldownKey(poolKey, model) {
+		return `${poolKey}:${model}`;
+	}
+
+	_pruneExpired(currentNow) {
+		for (const [key, expiresAt] of this.cooldowns.entries()) {
+			if (expiresAt <= currentNow) {
+				this.cooldowns.delete(key);
+			}
+		}
+	}
+
+	markCooled(poolKey, model) {
+		if (this.cooldownMs <= 0 || !poolKey || !model) {
+			return;
+		}
+		const currentNow = this.now();
+		this._pruneExpired(currentNow);
+		this.cooldowns.set(this._cooldownKey(poolKey, model), currentNow + this.cooldownMs);
+	}
+
+	isCooled(poolKey, model) {
+		if (this.cooldownMs <= 0 || !poolKey || !model) {
+			return false;
+		}
+		const currentNow = this.now();
+		const expiresAt = this.cooldowns.get(this._cooldownKey(poolKey, model));
+		if (expiresAt === undefined) {
+			return false;
+		}
+		if (expiresAt <= currentNow) {
+			this.cooldowns.delete(this._cooldownKey(poolKey, model));
+			return false;
+		}
+		return true;
+	}
+
+	getPool(poolKey) {
+		this.reload(false);
+		return this.pools.get(poolKey) ?? [];
+	}
+
+	// Select up to `limit` distinct healthy fallback models strictly from the
+	// same `(trustTier:discountTier)` pool, rotating with a per-pool cursor so
+	// concurrent 503s distribute across healthy models instead of stampeding one.
+	selectFallbacks(poolKey, excludeModel, limit) {
+		if (limit <= 0) {
+			return [];
+		}
+		const pool = this.getPool(poolKey);
+		if (pool.length === 0) {
+			return [];
+		}
+		const currentNow = this.now();
+		this._pruneExpired(currentNow);
+
+		const healthy = [];
+		for (const model of pool) {
+			if (model === excludeModel) {
+				continue;
+			}
+			if (!this.isCooled(poolKey, model)) {
+				healthy.push(model);
+			}
+		}
+		if (healthy.length === 0) {
+			return [];
+		}
+
+		const cursor = this.cursors.get(poolKey) ?? 0;
+		const start = cursor % healthy.length;
+		this.cursors.set(poolKey, (start + 1) % healthy.length);
+
+		const count = Math.min(limit, healthy.length);
+		const selected = [];
+		for (let i = 0; i < count; i += 1) {
+			selected.push(healthy[(start + i) % healthy.length]);
+		}
+		return selected;
+	}
+
+	snapshot() {
+		this.reload(false);
+		const currentNow = this.now();
+		this._pruneExpired(currentNow);
+		const pools = {};
+		for (const [poolKey, models] of this.pools.entries()) {
+			pools[poolKey] = models.length;
+		}
+		const cooled = {};
+		for (const [key, expiresAt] of this.cooldowns.entries()) {
+			cooled[key] = Math.max(0, expiresAt - currentNow);
+		}
+		return { pools, cooled };
+	}
+}
+
+function parseIntEnv(name, fallback) {
+	const raw = process.env[name];
+	if (raw === undefined || raw === "") {
+		return fallback;
+	}
+	const parsed = Number.parseInt(raw, 10);
+	if (!Number.isFinite(parsed)) {
+		throw new RangeError(`Invalid integer for ${name}: ${raw}`);
+	}
+	return parsed;
+}
+
+function writeJson(res, statusCode, body, extraHeaders = {}) {
+	if (res.headersSent || res.writableEnded) {
+		return;
+	}
+	const payload = JSON.stringify(body);
+	res.writeHead(statusCode, {
+		"content-type": "application/json",
+		"content-length": Buffer.byteLength(payload),
+		...extraHeaders,
+	});
+	res.end(payload);
+}
+
+async function readBody(req) {
+	const chunks = [];
+	for await (const chunk of req) {
+		chunks.push(chunk);
+	}
+	return Buffer.concat(chunks);
+}
+
+function readBoundedResponse(upstreamRes, maxBytes) {
+	return new Promise((resolve, reject) => {
+		const chunks = [];
+		let total = 0;
+		let exceeded = false;
+		const onData = (chunk) => {
+			total += chunk.length;
+			if (total > maxBytes) {
+				exceeded = true;
+				upstreamRes.pause();
+				upstreamRes.removeListener("data", onData);
+				upstreamRes.removeListener("end", onEnd);
+				upstreamRes.removeListener("error", onError);
+				resolve({ exceeded: true, buffer: Buffer.concat(chunks) });
+				return;
+			}
+			chunks.push(chunk);
+		};
+		const onEnd = () => {
+			resolve({ exceeded: false, buffer: Buffer.concat(chunks) });
+		};
+		const onError = (err) => {
+			reject(err);
+		};
+		upstreamRes.on("data", onData);
+		upstreamRes.once("end", onEnd);
+		upstreamRes.once("error", onError);
+	});
+}
+
+function stripHopByHopHeaders(headers) {
+	const clean = { ...headers };
+	delete clean.connection;
+	delete clean["keep-alive"];
+	delete clean["proxy-connection"];
+	delete clean["transfer-encoding"];
+	return clean;
+}
+
+function parseJsonRequestModel(method, body) {
+	if (method !== "POST" || body.length === 0) {
+		return null;
+	}
+	try {
+		const parsed = JSON.parse(body.toString("utf8"));
+		if (
+			parsed &&
+			typeof parsed === "object" &&
+			!Array.isArray(parsed) &&
+			typeof parsed.model === "string" &&
+			parsed.model.length > 0
+		) {
+			return parsed;
+		}
+	} catch {
+		return null;
+	}
+	return null;
+}
+
+export function createSurplusGateServer({
+	upstreamUrl = "https://api.surplusintelligence.ai",
+	configPath = join(homedir(), ".cli-proxy-api", "config.yaml"),
+	staticPools = null,
+	maxFallbacks = 3,
+	cooldownMs = 30000,
+	reloadIntervalMs = 5000,
+	upstreamTimeoutMs = 300000,
+	now = () => Date.now(),
+} = {}) {
+	if (!Number.isInteger(maxFallbacks) || maxFallbacks < 0) {
+		throw new RangeError("maxFallbacks must be a non-negative integer");
+	}
+
+	const upstreamOrigin = new URL(upstreamUrl);
+	const isHttps = upstreamOrigin.protocol === "https:";
+	const transport = isHttps ? https : http;
+	const agent = new transport.Agent({
+		keepAlive: true,
+		maxSockets: 256,
+	});
+	const store = new SurplusPoolStore({
+		configPath,
+		staticPools,
+		reloadIntervalMs,
+		cooldownMs,
+		now,
+	});
+
+	const stats = {
+		totalRequests: 0,
+		totalDirectOk: 0,
+		totalRetryable503: 0,
+		totalFailoverSuccess: 0,
+		totalFailoverExhausted: 0,
+		totalSkippedCooledPrimary: 0,
+	};
+
+	const sendUpstreamAttempt = ({
+		method,
+		targetUrl,
+		reqHeaders,
+		payload,
+		signal,
+	}) =>
+		new Promise((resolve, reject) => {
+			if (signal.aborted) {
+				reject(new Error("Client aborted"));
+				return;
+			}
+			const headers = stripHopByHopHeaders(reqHeaders);
+			headers.host = targetUrl.host;
+			if (payload.length > 0 || method === "POST" || method === "PUT" || method === "PATCH") {
+				headers["content-length"] = String(payload.length);
+			} else {
+				delete headers["content-length"];
+			}
+
+			let settled = false;
+			const upstreamReq = transport.request(
+				targetUrl,
+				{
+					method,
+					headers,
+					agent,
+				},
+				(upstreamRes) => {
+					if (settled) {
+						upstreamRes.resume();
+						return;
+					}
+					settled = true;
+					signal.removeEventListener("abort", onAbort);
+					resolve({ upstreamReq, upstreamRes });
+				},
+			);
+
+			upstreamReq.setTimeout(upstreamTimeoutMs, () => {
+				upstreamReq.destroy(new Error("Upstream request timed out"));
+			});
+
+			const onAbort = () => {
+				upstreamReq.destroy();
+				if (!settled) {
+					settled = true;
+					reject(new Error("Client aborted"));
+				}
+			};
+			signal.addEventListener("abort", onAbort, { once: true });
+
+			upstreamReq.once("error", (err) => {
+				signal.removeEventListener("abort", onAbort);
+				if (!settled) {
+					settled = true;
+					reject(err);
+				}
+			});
+
+			upstreamReq.end(payload);
+		});
+
+	const pipeUpstreamToClient = (upstreamRes, res, signal, extraHeaders = {}) => {
+		const statusCode = upstreamRes.statusCode ?? 502;
+		const resHeaders = {
+			...stripHopByHopHeaders(upstreamRes.headers),
+			...extraHeaders,
+		};
+		res.writeHead(statusCode, resHeaders);
+		res.flushHeaders();
+
+		const onAbort = () => {
+			upstreamRes.destroy();
+		};
+		if (signal.aborted) {
+			upstreamRes.destroy();
+			return;
+		}
+		signal.addEventListener("abort", onAbort, { once: true });
+		upstreamRes.once("end", () => {
+			signal.removeEventListener("abort", onAbort);
+		});
+		upstreamRes.once("close", () => {
+			signal.removeEventListener("abort", onAbort);
+		});
+		upstreamRes.once("error", (err) => {
+			signal.removeEventListener("abort", onAbort);
+			if (!res.writableEnded) {
+				res.destroy(err);
+			}
+		});
+
+		upstreamRes.pipe(res);
+	};
+
+	const server = http.createServer(async (req, res) => {
+		const reqUrl = req.url || "/";
+		if (req.method === "GET" && (reqUrl === "/healthz" || reqUrl.startsWith("/healthz?"))) {
+			const snap = store.snapshot();
+			writeJson(res, 200, {
+				ok: true,
+				maxFallbacks,
+				cooldownMs,
+				...snap,
+				stats: { ...stats },
+			});
+			return;
+		}
+
+		stats.totalRequests += 1;
+
+		const abortController = new AbortController();
+		res.once("close", () => {
+			if (!res.writableEnded && !abortController.signal.aborted) {
+				abortController.abort();
+			}
+		});
+
+		let body;
+		try {
+			body = await readBody(req);
+		} catch {
+			return;
+		}
+		if (abortController.signal.aborted) {
+			return;
+		}
+
+		const route = parseSurplusRoute(reqUrl);
+		const targetUrl = new URL(route ? route.upstreamPath : reqUrl, upstreamOrigin);
+		const parsedBody = route ? parseJsonRequestModel(req.method, body) : null;
+
+		if (!route || !parsedBody) {
+			try {
+				const { upstreamRes } = await sendUpstreamAttempt({
+					method: req.method,
+					targetUrl,
+					reqHeaders: req.headers,
+					payload: body,
+					signal: abortController.signal,
+				});
+				pipeUpstreamToClient(upstreamRes, res, abortController.signal);
+			} catch (err) {
+				if (abortController.signal.aborted) {
+					return;
+				}
+				writeJson(res, 502, {
+					error: {
+						message: `Upstream request failed: ${err instanceof Error ? err.message : String(err)}`,
+						type: "upstream_error",
+					},
+				});
+			}
+			return;
+		}
+
+		const requestedModel = parsedBody.model;
+		const fallbacks = store.selectFallbacks(route.poolKey, requestedModel, maxFallbacks);
+		const primaryCooled = store.isCooled(route.poolKey, requestedModel);
+		let attemptModels;
+		let skippedCooledPrimary = false;
+		if (primaryCooled && fallbacks.length > 0) {
+			attemptModels = fallbacks;
+			skippedCooledPrimary = true;
+			stats.totalSkippedCooledPrimary += 1;
+		} else {
+			attemptModels = [requestedModel, ...fallbacks];
+		}
+
+		let lastFailure = null;
+		let failoverCount = 0;
+
+		for (let i = 0; i < attemptModels.length; i += 1) {
+			if (abortController.signal.aborted) {
+				return;
+			}
+			const attemptModel = attemptModels[i];
+			const isFallback = attemptModel !== requestedModel;
+			const hasMoreAttempts = i + 1 < attemptModels.length;
+			const payload = isFallback
+				? Buffer.from(JSON.stringify({ ...parsedBody, model: attemptModel }), "utf8")
+				: body;
+
+			let upstreamRes;
+			try {
+				({ upstreamRes } = await sendUpstreamAttempt({
+					method: req.method,
+					targetUrl,
+					reqHeaders: req.headers,
+					payload,
+					signal: abortController.signal,
+				}));
+			} catch (err) {
+				if (abortController.signal.aborted) {
+					return;
+				}
+				writeJson(res, 502, {
+					error: {
+						message: `Upstream request failed: ${err instanceof Error ? err.message : String(err)}`,
+						type: "upstream_error",
+					},
+				});
+				return;
+			}
+
+			const statusCode = upstreamRes.statusCode ?? 502;
+			if (statusCode === 503) {
+				let buffered;
+				try {
+					buffered = await readBoundedResponse(upstreamRes, MAX_ERROR_BODY_BYTES);
+				} catch (err) {
+					if (abortController.signal.aborted) {
+						return;
+					}
+					writeJson(res, 502, {
+						error: {
+							message: `Upstream response failed: ${err instanceof Error ? err.message : String(err)}`,
+							type: "upstream_error",
+						},
+					});
+					return;
+				}
+
+				if (buffered.exceeded) {
+					const resHeaders = stripHopByHopHeaders(upstreamRes.headers);
+					res.writeHead(statusCode, resHeaders);
+					res.write(buffered.buffer);
+					upstreamRes.resume();
+					upstreamRes.pipe(res);
+					return;
+				}
+
+				const bodyText = buffered.buffer.toString("utf8");
+				if (isRetryableCapacity503(statusCode, bodyText)) {
+					stats.totalRetryable503 += 1;
+					store.markCooled(route.poolKey, attemptModel);
+					lastFailure = {
+						statusCode,
+						headers: upstreamRes.headers,
+						buffer: buffered.buffer,
+					};
+					if (hasMoreAttempts) {
+						failoverCount += 1;
+						continue;
+					}
+					// Exhausted all fallback candidates.
+					stats.totalFailoverExhausted += 1;
+					const exhaustedHeaders = {
+						...stripHopByHopHeaders(lastFailure.headers),
+						"content-length": String(lastFailure.buffer.length),
+						"x-surplus-requested-model": requestedModel,
+						"x-surplus-failover-attempts": String(
+							skippedCooledPrimary ? attemptModels.length : failoverCount,
+						),
+						"x-surplus-failover-exhausted": "true",
+					};
+					res.writeHead(lastFailure.statusCode, exhaustedHeaders);
+					res.end(lastFailure.buffer);
+					return;
+				}
+
+				// Non-capacity 503: return directly without failing over.
+				const passthroughHeaders = {
+					...stripHopByHopHeaders(upstreamRes.headers),
+					"content-length": String(buffered.buffer.length),
+					"x-surplus-served-model": attemptModel,
+				};
+				if (isFallback) {
+					passthroughHeaders["x-surplus-failover-from"] = requestedModel;
+					passthroughHeaders["x-surplus-failover-attempts"] = String(
+						skippedCooledPrimary ? i + 1 : failoverCount,
+					);
+				}
+				res.writeHead(statusCode, passthroughHeaders);
+				res.end(buffered.buffer);
+				return;
+			}
+
+			// Non-503 response (2xx stream, 4xx, etc.): stream immediately with
+			// zero body buffering.
+			const extraHeaders = {
+				"x-surplus-served-model": attemptModel,
+			};
+			if (isFallback) {
+				const attemptsUsed = skippedCooledPrimary ? i + 1 : failoverCount;
+				extraHeaders["x-surplus-failover-from"] = requestedModel;
+				extraHeaders["x-surplus-failover-attempts"] = String(attemptsUsed);
+				if (statusCode >= 200 && statusCode < 400) {
+					stats.totalFailoverSuccess += 1;
+				}
+			} else if (statusCode >= 200 && statusCode < 400) {
+				stats.totalDirectOk += 1;
+			}
+			pipeUpstreamToClient(upstreamRes, res, abortController.signal, extraHeaders);
+			return;
+		}
+	});
+
+	server.on("close", () => {
+		agent.destroy();
+	});
+
+	return { server, store, stats };
+}
+
+function main() {
+	const host = process.env.SURPLUS_GATE_HOST || "127.0.0.1";
+	const port = parseIntEnv("SURPLUS_GATE_PORT", 8320);
+	const upstreamUrl =
+		process.env.SURPLUS_UPSTREAM_URL || "https://api.surplusintelligence.ai";
+	const configPath =
+		process.env.SURPLUS_GATE_CONFIG_PATH ||
+		join(homedir(), ".cli-proxy-api", "config.yaml");
+	const maxFallbacks = parseIntEnv("SURPLUS_GATE_MAX_FALLBACKS", 3);
+	const cooldownMs = parseIntEnv("SURPLUS_GATE_COOLDOWN_MS", 30000);
+	const reloadIntervalMs = parseIntEnv("SURPLUS_GATE_RELOAD_INTERVAL_MS", 5000);
+	const upstreamTimeoutMs = parseIntEnv("SURPLUS_GATE_UPSTREAM_TIMEOUT_MS", 300000);
+
+	const { server } = createSurplusGateServer({
+		upstreamUrl,
+		configPath,
+		maxFallbacks,
+		cooldownMs,
+		reloadIntervalMs,
+		upstreamTimeoutMs,
+	});
+
+	const shutdown = () => {
+		server.close(() => {
+			process.exit(0);
+		});
+		setTimeout(() => process.exit(0), 5000).unref();
+	};
+	process.on("SIGINT", shutdown);
+	process.on("SIGTERM", shutdown);
+
+	server.listen(port, host, () => {
+		process.stderr.write(
+			`surplus-gate listening on http://${host}:${port} -> ${upstreamUrl} (maxFallbacks=${maxFallbacks}, cooldownMs=${cooldownMs}, reloadIntervalMs=${reloadIntervalMs}, configPath=${configPath})\n`,
+		);
+	});
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+	main();
+}

@@ -1115,6 +1115,18 @@ let
           cfg.systemd.user.services.cliproxyapi.Service.Environment;
         assert lib.elem "boundless-gate.service" cfg.systemd.user.services.cliproxyapi.Unit.After;
         assert lib.elem "boundless-gate.service" cfg.systemd.user.services.cliproxyapi.Unit.Wants;
+        assert cfg.systemd.user.services ? surplus-gate;
+        assert lib.elem "SURPLUS_GATE_HOST=127.0.0.1"
+          cfg.systemd.user.services.surplus-gate.Service.Environment;
+        assert lib.elem "SURPLUS_GATE_PORT=8320" cfg.systemd.user.services.surplus-gate.Service.Environment;
+        assert lib.elem "SURPLUS_GATE_MAX_FALLBACKS=3"
+          cfg.systemd.user.services.surplus-gate.Service.Environment;
+        assert lib.elem "SURPLUS_GATE_COOLDOWN_MS=30000"
+          cfg.systemd.user.services.surplus-gate.Service.Environment;
+        assert lib.elem "SURPLUS_GATE_UPSTREAM_URL=http://127.0.0.1:8320"
+          cfg.systemd.user.services.cliproxyapi.Service.Environment;
+        assert lib.elem "surplus-gate.service" cfg.systemd.user.services.cliproxyapi.Unit.After;
+        assert lib.elem "surplus-gate.service" cfg.systemd.user.services.cliproxyapi.Unit.Wants;
         assert !(cfg.systemd.user.services.cliproxyapi-backup.Service ? IOReadIOPSMax);
         assert !(cfg.systemd.user.services ? cliproxyapi-ingress);
         assert !(cfg.systemd.user.services ? cliproxyapi-failover-proxy);
@@ -1339,6 +1351,8 @@ let
         assert
           cfg.systemd.user.paths.cliproxyapi-env-reload.Path.PathChanged == [
             "%h/.cli-proxy-api/config.template.yaml"
+            "%h/.config/cliproxyapi/boundless-gate-upstream-url"
+            "%h/.config/cliproxyapi/surplus-gate-upstream-url"
             "%h/dotfiles/.env"
             "%h/.config/cliproxyapi/proxy-secrets.env"
             "%h/.config/cliproxyapi/removed-models"
