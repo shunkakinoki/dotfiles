@@ -167,89 +167,80 @@ fetch_markets() {
   die "failed to fetch Surplus markets from $SURPLUS_MARKETS_URL after $attempt attempts"
 }
 
-fetch_market_detail() {
-  local model="$1" encoded cache_file
-  encoded="$("$JQ" -rn --arg m "$model" '$m | @uri')"
-  cache_file="${DETAIL_CACHE_DIR}/${encoded}.json"
-  if [ -f "$cache_file" ]; then
-    "$CAT" "$cache_file"
-    return 0
-  fi
-  if "$CURL" -sS --fail --max-time 15 "${SURPLUS_MARKETS_URL%/}/${encoded}" >"$cache_file"; then
-    "$CAT" "$cache_file"
-    return 0
-  fi
-  "$RM" -f "$cache_file"
-  return 1
+# Download each model's market detail at most once per run. Encoding every name
+# in one jq call, and never starting jq per model, matters: this runs every two
+# minutes on every host, and each start costs tens of milliseconds of CPU.
+fetch_market_details() {
+  local models="$1" model encoded cache_file
+  while IFS=$'\t' read -r model encoded; do
+    [ -n "$model" ] || continue
+    cache_file="${DETAIL_CACHE_DIR}/details/${encoded}.json"
+    [ ! -e "$cache_file" ] || continue
+    if "$CURL" -sS --fail --max-time 15 "${SURPLUS_MARKETS_URL%/}/${encoded}" >"${DETAIL_CACHE_DIR}/detail.part" 2>/dev/null; then
+      # Terminates the last line, so jq never joins it to the next file.
+      printf '\n' >>"${DETAIL_CACHE_DIR}/detail.part"
+      "$MV" -f "${DETAIL_CACHE_DIR}/detail.part" "$cache_file"
+    fi
+  done < <("$JQ" -r '.[] | select(. != "") | [., @uri] | @tsv' <<<"$models")
 }
 
-healthy_floor_offer_count() {
-  local detail="$1" min_disc="$2" max_disc_excl="${3:-}" trusted_only="${4:-1}"
-  "$JQ" -r \
+# Print {model: count} of live healthy available offers at or above min_disc.
+# Models in capped_models count only offers below min_disc + 1. The count is
+# null when the detail cannot be fetched, parsed, or lists no offers array.
+healthy_floor_offer_counts() {
+  local models="$1" min_disc="$2" capped_models="$3" trusted_only="$4"
+  local -a detail_files
+  fetch_market_details "$models"
+  detail_files=("${DETAIL_CACHE_DIR}/details/"*.json)
+  # An unmatched glob stays literal; /dev/null keeps jq off standard input.
+  [ -e "${detail_files[0]}" ] || detail_files=(/dev/null)
+  "$JQ" -Rnc \
+    --argjson models "$models" \
     --argjson min_disc "$min_disc" \
-    --arg max_disc_excl "$max_disc_excl" \
+    --argjson capped "$capped_models" \
     --argjson trusted_only "$trusted_only" '
-    if (.offers | type) == "array" then
-      [
-        .offers[]
-        | select(
-            (.discount_pct // 0) >= $min_disc
-            and ($max_disc_excl == "" or (.discount_pct // 0) < ($max_disc_excl | tonumber))
-            and .healthy == true
-            and .available == true
-            and ($trusted_only == 0 or .trusted == true)
-          )
-      ] | length
-    else
-      0
-    end
-  ' <<<"$detail"
-}
-
-# Return 0 when >=1 live healthy available offer meets min_disc (or detail
-# checks are disabled), 1 when live detail confirms 0 qualifying offers, or 2
-# when detail cannot be fetched or parsed.
-untrusted_model_has_live_floor_seller() {
-  local model="$1" min_disc="$2"
-  local detail has_offers offer_count
-
-  if [ "$MIN_HEALTHY_FLOOR_OFFERS" -eq 0 ]; then
-    return 0
-  fi
-  if ! detail="$(fetch_market_detail "$model" 2>/dev/null)"; then
-    return 2
-  fi
-  has_offers="$("$JQ" -r '(.offers | type) == "array"' <<<"$detail" 2>/dev/null || echo false)"
-  if [ "$has_offers" != "true" ]; then
-    return 2
-  fi
-  if ! offer_count="$(healthy_floor_offer_count "$detail" "$min_disc" "" 0 2>/dev/null)"; then
-    return 2
-  fi
-  if [ "$offer_count" -ge 1 ]; then
-    return 0
-  fi
-  return 1
+    (reduce inputs as $line ({};
+      .[input_filename | split("/") | last | rtrimstr(".json")] += $line
+    )) as $details |
+    reduce ($models[] | select(. != "")) as $model ({};
+      (try ($details[$model | @uri] | fromjson | .offers) catch null) as $offers |
+      .[$model] = (
+        if ($offers | type) == "array" then
+          (($capped | index($model)) != null) as $is_capped |
+          try ([
+            $offers[]
+            | select(
+                (.discount_pct // 0) >= $min_disc
+                and (($is_capped | not) or (.discount_pct // 0) < ($min_disc + 1))
+                and .healthy == true
+                and .available == true
+                and ($trusted_only == 0 or .trusted == true)
+              )
+          ] | length) catch null
+        else
+          null
+        end
+      )
+    )
+  ' "${detail_files[@]}"
 }
 
 filter_untrusted_healthy_floor_models() {
   local candidates="$1" min_disc="$2"
-  local model rc
-  local admitted="[]" skipped="[]"
+  local counts="{}" required=0
 
-  while IFS= read -r model; do
-    [ -n "$model" ] || continue
-    rc=0
-    untrusted_model_has_live_floor_seller "$model" "$min_disc" || rc=$?
-    if [ "$rc" -eq 0 ]; then
-      admitted="$("$JQ" -c --arg m "$model" '. + [$m]' <<<"$admitted")"
-    else
-      skipped="$("$JQ" -c --arg m "$model" '. + [$m]' <<<"$skipped")"
-    fi
-  done < <("$JQ" -r '.[]' <<<"$candidates")
-
-  "$JQ" -nc --argjson admitted "$admitted" --argjson skipped "$skipped" \
-    '{admitted: $admitted, skipped: $skipped}'
+  if [ "$MIN_HEALTHY_FLOOR_OFFERS" -gt 0 ]; then
+    required=1
+    counts="$(healthy_floor_offer_counts "$candidates" "$min_disc" "[]" 0)"
+  fi
+  "$JQ" -c --argjson candidates "$candidates" --argjson required "$required" '
+    . as $counts |
+    ($candidates | map(select(. != ""))) as $models |
+    {
+      admitted: [$models[] | select(($counts[.] // 0) >= $required)],
+      skipped: [$models[] | select((($counts[.] // 0) >= $required) | not)]
+    }
+  ' <<<"$counts"
 }
 
 read_miss_state() {
@@ -275,7 +266,7 @@ write_miss_state() {
 
 classify_untrusted_floor_models() {
   local provider="$1" markets_file="$2" min_disc="$3"
-  local partition stale healthy at_floor model rc
+  local partition counts
 
   partition="$("$JQ" -c --slurpfile markets_doc "$markets_file" --argjson min_disc "$min_disc" '
     def finite_nonneg:
@@ -305,30 +296,19 @@ classify_untrusted_floor_models() {
     }
   ' <<<"$provider")"
 
-  stale="$("$JQ" -c '.below_floor' <<<"$partition")"
-  at_floor="$("$JQ" -c '.at_floor' <<<"$partition")"
-  healthy="[]"
-
+  counts="null"
   if [ "$MIN_HEALTHY_FLOOR_OFFERS" -gt 0 ]; then
-    while IFS= read -r model; do
-      [ -n "$model" ] || continue
-      rc=0
-      untrusted_model_has_live_floor_seller "$model" "$min_disc" || rc=$?
-      if [ "$rc" -eq 1 ]; then
-        stale="$("$JQ" -c --arg m "$model" '. + [$m]' <<<"$stale")"
-      elif [ "$rc" -eq 0 ]; then
-        healthy="$("$JQ" -c --arg m "$model" '. + [$m]' <<<"$healthy")"
-      fi
-    done < <("$JQ" -r '.[]' <<<"$at_floor")
-  else
-    healthy="$at_floor"
+    counts="$(healthy_floor_offer_counts "$("$JQ" -c '.at_floor' <<<"$partition")" "$min_disc" "[]" 0)"
   fi
 
-  "$JQ" -nc \
-    --argjson existing "$("$JQ" -c '.existing' <<<"$partition")" \
-    --argjson stale "$stale" \
-    --argjson healthy "$healthy" \
-    '{existing: $existing, stale: ($stale | unique), healthy: ($healthy | unique)}'
+  # A model whose detail is unknown (null count) is neither stale nor healthy.
+  "$JQ" -c --argjson counts "$counts" '
+    {
+      existing: .existing,
+      stale: ((.below_floor + [.at_floor[] | select($counts != null and $counts[.] == 0)]) | unique),
+      healthy: ([.at_floor[] | select($counts == null or ($counts[.] // 0) >= 1)] | unique)
+    }
+  ' <<<"$partition"
 }
 
 apply_removal_hysteresis() {
@@ -385,38 +365,22 @@ apply_removal_hysteresis() {
 
 filter_healthy_floor_models() {
   local candidates="$1" min_disc="$2" upper_managed="${3:-[]}"
-  local model detail offer_count is_upper_managed max_disc_excl
-  local admitted="[]" skipped="[]"
+  local counts="{}"
 
-  while IFS= read -r model; do
-    [ -n "$model" ] || continue
-    if [ "$MIN_HEALTHY_FLOOR_OFFERS" -eq 0 ]; then
-      admitted="$("$JQ" -c --arg m "$model" '. + [$m]' <<<"$admitted")"
-      continue
-    fi
-    if ! detail="$(fetch_market_detail "$model" 2>/dev/null)"; then
-      skipped="$("$JQ" -c --arg m "$model" '. + [$m]' <<<"$skipped")"
-      continue
-    fi
-    max_disc_excl=""
-    if [ "$min_disc" -lt 99 ]; then
-      is_upper_managed="$("$JQ" -r --arg m "$model" 'index($m) != null' <<<"$upper_managed")"
-      if [ "$is_upper_managed" = "true" ]; then
-        max_disc_excl="$((min_disc + 1))"
-      fi
-    fi
-    if ! offer_count="$(healthy_floor_offer_count "$detail" "$min_disc" "$max_disc_excl" 2>/dev/null)"; then
-      offer_count=0
-    fi
-    if [ "$offer_count" -ge "$MIN_HEALTHY_FLOOR_OFFERS" ]; then
-      admitted="$("$JQ" -c --arg m "$model" '. + [$m]' <<<"$admitted")"
-    else
-      skipped="$("$JQ" -c --arg m "$model" '. + [$m]' <<<"$skipped")"
-    fi
-  done < <("$JQ" -r '.[]' <<<"$candidates")
-
-  "$JQ" -nc --argjson admitted "$admitted" --argjson skipped "$skipped" \
-    '{admitted: $admitted, skipped: $skipped}'
+  if [ "$min_disc" -ge 99 ]; then
+    upper_managed="[]"
+  fi
+  if [ "$MIN_HEALTHY_FLOOR_OFFERS" -gt 0 ]; then
+    counts="$(healthy_floor_offer_counts "$candidates" "$min_disc" "$upper_managed" 1)"
+  fi
+  "$JQ" -c --argjson candidates "$candidates" --argjson required "$MIN_HEALTHY_FLOOR_OFFERS" '
+    . as $counts |
+    ($candidates | map(select(. != ""))) as $models |
+    {
+      admitted: [$models[] | select(($counts[.] // 0) >= $required)],
+      skipped: [$models[] | select((($counts[.] // 0) >= $required) | not)]
+    }
+  ' <<<"$counts"
 }
 
 eligible_models_for_tier() {
@@ -823,6 +787,7 @@ main() {
   local any_eligible=0 any_changed=0
 
   DETAIL_CACHE_DIR="$("$MKTEMP" -d)"
+  "$MKDIR" -p "${DETAIL_CACHE_DIR}/details"
   markets="$(fetch_markets)"
   markets_file="${DETAIL_CACHE_DIR}/markets.json"
   printf '%s\n' "$markets" >"$markets_file"
