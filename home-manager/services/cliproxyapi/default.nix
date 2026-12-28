@@ -408,8 +408,9 @@ in
         Environment = [
           "SURPLUS_GATE_HOST=127.0.0.1"
           "SURPLUS_GATE_PORT=8320"
-          "SURPLUS_GATE_MAX_FALLBACKS=3"
+          "SURPLUS_GATE_MAX_FALLBACKS=5"
           "SURPLUS_GATE_COOLDOWN_MS=30000"
+          "SURPLUS_GATE_MAX_COOLDOWN_MS=300000"
         ];
         Restart = "always";
         RestartSec = 2;

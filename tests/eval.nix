@@ -1119,9 +1119,11 @@ let
         assert lib.elem "SURPLUS_GATE_HOST=127.0.0.1"
           cfg.systemd.user.services.surplus-gate.Service.Environment;
         assert lib.elem "SURPLUS_GATE_PORT=8320" cfg.systemd.user.services.surplus-gate.Service.Environment;
-        assert lib.elem "SURPLUS_GATE_MAX_FALLBACKS=3"
+        assert lib.elem "SURPLUS_GATE_MAX_FALLBACKS=5"
           cfg.systemd.user.services.surplus-gate.Service.Environment;
         assert lib.elem "SURPLUS_GATE_COOLDOWN_MS=30000"
+          cfg.systemd.user.services.surplus-gate.Service.Environment;
+        assert lib.elem "SURPLUS_GATE_MAX_COOLDOWN_MS=300000"
           cfg.systemd.user.services.surplus-gate.Service.Environment;
         assert lib.elem "SURPLUS_GATE_UPSTREAM_URL=http://127.0.0.1:8320"
           cfg.systemd.user.services.cliproxyapi.Service.Environment;

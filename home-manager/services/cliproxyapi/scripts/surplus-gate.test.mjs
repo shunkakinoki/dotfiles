@@ -508,3 +508,144 @@ test("hot-reloads pools from config.yaml and reports live stats on /healthz", as
 		rmSync(dir, { recursive: true, force: true });
 	}
 });
+
+test("exponential per-(poolKey, model) cooldown doubles on consecutive 503s up to maxCooldownMs and resets on 200 OK", async () => {
+	let clock = 5_000_000;
+	let failM1 = true;
+
+	const upstream = http.createServer((req, res) => {
+		let raw = "";
+		req.on("data", (chunk) => {
+			raw += chunk;
+		});
+		req.on("end", () => {
+			const parsed = JSON.parse(raw);
+			if (parsed.model === "m1" && failM1) {
+				res.writeHead(503, { "content-type": "application/json" });
+				res.end(JSON.stringify({ error: { code: "no_capacity" } }));
+				return;
+			}
+			res.writeHead(200, { "content-type": "application/json" });
+			res.end(JSON.stringify({ model: parsed.model, ok: true }));
+		});
+	});
+
+	const upstreamUrl = await listen(upstream);
+	const { server, store } = createSurplusGateServer({
+		upstreamUrl,
+		staticPools: {
+			"untrusted:min99": ["m1", "m2"],
+		},
+		cooldownMs: 30000,
+		maxCooldownMs: 300000,
+		now: () => clock,
+	});
+	const gateUrl = await listen(server);
+
+	const postM1 = () =>
+		fetch(`${gateUrl}/untrusted/min99/v1/chat/completions`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ model: "m1", messages: [] }),
+		});
+
+	try {
+		const expectedDurations = [30000, 60000, 120000, 240000, 300000, 300000];
+		for (let i = 0; i < expectedDurations.length; i += 1) {
+			const expectedMs = expectedDurations[i];
+			const res = await postM1();
+			assert.equal(res.status, 200);
+			assert.equal(res.headers.get("x-surplus-served-model"), "m2");
+
+			const health = await (await fetch(`${gateUrl}/healthz`)).json();
+			assert.equal(health.maxCooldownMs, 300000);
+			assert.equal(health.cooled["untrusted:min99:m1"], expectedMs);
+			assert.equal(health.cooldownStreaks["untrusted:min99:m1"], i + 1);
+			assert.equal(health.cooldownStreakCount, 1);
+			assert.equal(health.maxCooldownStreak, i + 1);
+
+			// Still cooled 1ms before expiry.
+			clock += expectedMs - 1;
+			assert.equal(store.isCooled("untrusted:min99", "m1"), true);
+
+			// Expires at exact boundary, allowing the next probe.
+			clock += 1;
+			assert.equal(store.isCooled("untrusted:min99", "m1"), false);
+		}
+
+		// A 200 OK from m1 immediately clears the streak back to 0.
+		failM1 = false;
+		const okRes = await postM1();
+		assert.equal(okRes.status, 200);
+		assert.equal(okRes.headers.get("x-surplus-served-model"), "m1");
+		assert.equal(okRes.headers.get("x-surplus-failover-from"), null);
+
+		const healthAfterOk = await (await fetch(`${gateUrl}/healthz`)).json();
+		assert.deepEqual(healthAfterOk.cooldownStreaks, {});
+		assert.equal(healthAfterOk.cooldownStreakCount, 0);
+		assert.equal(healthAfterOk.maxCooldownStreak, 0);
+
+		// Next 503 starts fresh at base cooldownMs (30s), not capped 300s.
+		failM1 = true;
+		const postResetRes = await postM1();
+		assert.equal(postResetRes.status, 200);
+		assert.equal(postResetRes.headers.get("x-surplus-served-model"), "m2");
+
+		const healthAfterReset = await (await fetch(`${gateUrl}/healthz`)).json();
+		assert.equal(healthAfterReset.cooled["untrusted:min99:m1"], 30000);
+		assert.equal(healthAfterReset.cooldownStreaks["untrusted:min99:m1"], 1);
+		assert.equal(healthAfterReset.maxCooldownStreak, 1);
+	} finally {
+		await close(server);
+		await close(upstream);
+	}
+});
+
+test("default maxFallbacks=5 recovers when 5 models return 503 capacity and the 5th fallback succeeds", async () => {
+	const seenModels = [];
+	const upstream = http.createServer((req, res) => {
+		let raw = "";
+		req.on("data", (chunk) => {
+			raw += chunk;
+		});
+		req.on("end", () => {
+			const parsed = JSON.parse(raw);
+			seenModels.push(parsed.model);
+			if (parsed.model !== "m6") {
+				res.writeHead(503, { "content-type": "application/json" });
+				res.end(JSON.stringify({ error: { code: "no_capacity" } }));
+				return;
+			}
+			res.writeHead(200, { "content-type": "application/json" });
+			res.end(JSON.stringify({ model: parsed.model, ok: true }));
+		});
+	});
+
+	const upstreamUrl = await listen(upstream);
+	const { server } = createSurplusGateServer({
+		upstreamUrl,
+		staticPools: {
+			"untrusted:min99": ["m1", "m2", "m3", "m4", "m5", "m6"],
+		},
+	});
+	const gateUrl = await listen(server);
+
+	try {
+		const health = await (await fetch(`${gateUrl}/healthz`)).json();
+		assert.equal(health.maxFallbacks, 5);
+
+		const res = await fetch(`${gateUrl}/untrusted/min99/v1/chat/completions`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ model: "m1", messages: [] }),
+		});
+		assert.equal(res.status, 200);
+		assert.equal(res.headers.get("x-surplus-served-model"), "m6");
+		assert.equal(res.headers.get("x-surplus-failover-from"), "m1");
+		assert.equal(res.headers.get("x-surplus-failover-attempts"), "5");
+		assert.deepEqual(seenModels, ["m1", "m2", "m3", "m4", "m5", "m6"]);
+	} finally {
+		await close(server);
+		await close(upstream);
+	}
+});
