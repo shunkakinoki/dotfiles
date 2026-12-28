@@ -18,6 +18,8 @@ let
   boundlessAccountCap = cliproxyUrl.boundlessAccountConcurrencyCap;
   boundlessGateCfg = config.services.cliproxyapi.boundlessGate;
   boundlessGateEnabled = pkgs.stdenv.hostPlatform.isLinux && boundlessGateCfg.enable;
+  surplusGateCfg = config.services.cliproxyapi.surplusGate;
+  surplusGateEnabled = pkgs.stdenv.hostPlatform.isLinux && surplusGateCfg.enable;
   failoverProxyEnabled = cliproxyUrl.usesLocalFailoverProxy host;
   failoverUpstreamList = lib.concatStringsSep " " (cliproxyUrl.failoverUpstreams host);
   failoverCaddyfile = pkgs.writeText "cliproxyapi-failover.Caddyfile" ''
@@ -266,6 +268,20 @@ in
     };
   };
 
+  options.services.cliproxyapi.surplusGate = {
+    enable = lib.mkOption {
+      type = lib.types.bool;
+      default = pkgs.stdenv.hostPlatform.isLinux;
+      description = "Run the local surplus-gate 503 capacity failover proxy daemon on this host.";
+    };
+    upstreamUrl = lib.mkOption {
+      type = lib.types.str;
+      default =
+        if config.services.cliproxyapi.surplusGate.enable then cliproxyUrl.surplusGateLocalUrl else "";
+      description = "Surplus gate upstream base URL passed to CLIProxyAPI via SURPLUS_GATE_UPSTREAM_URL.";
+    };
+  };
+
   # One SOCKS tunnel per kamino node named in kamino-tunnels.json. Nix rejects
   # a literal systemd.user.services next to the generated set, hence the import.
   imports = [
@@ -376,6 +392,39 @@ in
       Install.WantedBy = [ "default.target" ];
     };
 
+    # Local in-proxy Surplus 503 capacity failover daemon. Intercepts pre-stream
+    # 503 capacity/supply refusals and fails over to another healthy model within
+    # the same strict trust tier (trusted vs untrusted) using the host's live
+    # CLIProxyAPI config pool. Always binds loopback.
+    systemd.user.services.surplus-gate = lib.mkIf surplusGateEnabled {
+      Unit = {
+        Description = "Surplus 503 capacity failover proxy";
+        After = [ "network-online.target" ];
+        Wants = [ "network-online.target" ];
+      };
+      Service = {
+        Type = "simple";
+        ExecStart = "${pkgs.nodejs}/bin/node ${./scripts/surplus-gate.mjs}";
+        Environment = [
+          "SURPLUS_GATE_HOST=127.0.0.1"
+          "SURPLUS_GATE_PORT=8320"
+          "SURPLUS_GATE_MAX_FALLBACKS=3"
+          "SURPLUS_GATE_COOLDOWN_MS=30000"
+        ];
+        Restart = "always";
+        RestartSec = 2;
+        LimitNOFILE = 65536;
+        UMask = "0077";
+        NoNewPrivileges = true;
+        LimitCORE = 0;
+        LockPersonality = true;
+        RestrictRealtime = true;
+        RestrictSUIDSGID = true;
+        RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6";
+      };
+      Install.WantedBy = [ "default.target" ];
+    };
+
     # Linux systemd
     systemd.user.services.cliproxyapi = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
       Unit = {
@@ -384,11 +433,13 @@ in
           "network.target"
           "docker.service"
         ]
-        ++ lib.optional boundlessGateEnabled "boundless-gate.service";
+        ++ lib.optional boundlessGateEnabled "boundless-gate.service"
+        ++ lib.optional surplusGateEnabled "surplus-gate.service";
         Wants = [
           "docker.service"
         ]
-        ++ lib.optional boundlessGateEnabled "boundless-gate.service";
+        ++ lib.optional boundlessGateEnabled "boundless-gate.service"
+        ++ lib.optional surplusGateEnabled "surplus-gate.service";
         # Config and auth changes hot-reload in the running server. Changes to
         # the start script or image apply on the next explicit restart.
         X-SwitchMethod = "reload";
@@ -396,6 +447,7 @@ in
           "${config.home.file.".cli-proxy-api/config.template.yaml".source}"
           "${claudeModels}"
           "${config.home.file.".config/cliproxyapi/boundless-gate-upstream-url".source}"
+          "${config.home.file.".config/cliproxyapi/surplus-gate-upstream-url".source}"
         ]
         ++ lib.optional objectstoreEnabled "${kaminoMapping}";
       };
@@ -417,6 +469,7 @@ in
             ]
           }:/usr/bin:/usr/sbin"
           "BOUNDLESS_GATE_UPSTREAM_URL=${boundlessGateCfg.upstreamUrl}"
+          "SURPLUS_GATE_UPSTREAM_URL=${surplusGateCfg.upstreamUrl}"
         ];
         ExecStart = "${dockerStartScript}";
         ExecReload = "${pkgs.bash}/bin/bash ${startScript} render";
@@ -509,12 +562,19 @@ in
           text = "${boundlessGateCfg.upstreamUrl}\n";
         };
 
+    home.file.".config/cliproxyapi/surplus-gate-upstream-url" =
+      lib.mkIf pkgs.stdenv.hostPlatform.isLinux
+        {
+          text = "${surplusGateCfg.upstreamUrl}\n";
+        };
+
     systemd.user.paths.cliproxyapi-env-reload = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
       Unit.Description = "Watch CLIProxyAPI render inputs (config.template.yaml, .env, proxy-secrets.env, removed-models)";
       Path = {
         PathChanged = [
           "%h/.cli-proxy-api/config.template.yaml"
           "%h/.config/cliproxyapi/boundless-gate-upstream-url"
+          "%h/.config/cliproxyapi/surplus-gate-upstream-url"
           "%h/dotfiles/.env"
           "%h/.config/cliproxyapi/proxy-secrets.env"
           "%h/.config/cliproxyapi/removed-models"

@@ -37,6 +37,7 @@ let
   boundlessAccountConcurrencyCap = 24;
   boundlessGateLocalUrl = "http://127.0.0.1:8319/v1";
   boundlessGateCentralUrl = "${tailnetPortUrlFor "beskar" 8319}/v1";
+  surplusGateLocalUrl = "http://127.0.0.1:8320";
 
   isKaminoProxyReplica =
     host: (host.isKamino or false) && builtins.elem (host.nodeName or "") kaminoProxyReplicaNames;
@@ -142,6 +143,7 @@ in
     boundlessAccountConcurrencyCap
     boundlessGateLocalUrl
     boundlessGateCentralUrl
+    surplusGateLocalUrl
     isBoundlessGateHost
     boundlessGateUpstreamUrl
     isProxyReplica

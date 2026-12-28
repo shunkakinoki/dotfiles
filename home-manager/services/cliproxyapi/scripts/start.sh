@@ -573,6 +573,7 @@ render_secret_placeholders() {
     OPENROUTER_BYOK_API_KEY="${OPENROUTER_BYOK_API_KEY:-}" \
     OPENROUTER_BASE_URL="${OPENROUTER_BASE_URL:-}" \
     BOUNDLESS_GATE_UPSTREAM_URL="${BOUNDLESS_GATE_UPSTREAM_URL:-}" \
+    SURPLUS_GATE_UPSTREAM_URL="${SURPLUS_GATE_UPSTREAM_URL:-}" \
     CLOUDFLARE_AI_GATEWAY_TOKEN="${CLOUDFLARE_AI_GATEWAY_TOKEN:-}" \
     OPENAI_API_KEY="${OPENAI_API_KEY:-}" \
     CLIPROXY_MANAGEMENT_PASSWORD="${CLIPROXY_MANAGEMENT_PASSWORD:-}" \
@@ -612,6 +613,15 @@ render_secret_placeholders() {
       }
       function is_openrouter_provider(name) {
         return (name == "openrouter" || index(name, "openrouter-") == 1)
+      }
+      function surplus_gate_trust_tier(name) {
+        if (name == "surplus-bulk" || name == "surplus-bulk-cooled" || name == "surplus-bulk-min98" || name == "surplus-bulk-min97") {
+          return "trusted"
+        }
+        if (name == "surplus-bulk-untrusted" || name == "surplus-bulk-untrusted-min98" || name == "surplus-bulk-untrusted-min97") {
+          return "untrusted"
+        }
+        return ""
       }
       function flush_trailing_to_entry(    i) {
         for (i = 1; i <= tc_n; i++) {
@@ -654,10 +664,12 @@ render_secret_placeholders() {
         n = 0
         openrouter_base_url = clean_base_url(ENVIRON["OPENROUTER_BASE_URL"], "https://openrouter.ai/api/v1")
         boundless_gate_upstream_url = clean_base_url(ENVIRON["BOUNDLESS_GATE_UPSTREAM_URL"], "http://127.0.0.1:8319/v1")
+        surplus_gate_upstream_url = clean_base_url(ENVIRON["SURPLUS_GATE_UPSTREAM_URL"], "")
         cf_aig_token = clean(ENVIRON["CLOUDFLARE_AI_GATEWAY_TOKEN"])
         inject_cf_aig = (cf_aig_token != "" && index(openrouter_base_url, "https://gateway.ai.cloudflare.com/") == 1)
         cf_aig_header_line = "      cf-aig-authorization: \"Bearer " yaml_escape(cf_aig_token) "\""
         in_compat = 0
+        current_compat_provider = ""
         in_openrouter = 0
         has_headers = 0
         in_headers = 0
@@ -698,18 +710,30 @@ render_secret_placeholders() {
             line = replace_lit(line, keys[i], vals[i])
           }
         }
-        if (inject_cf_aig) {
-          if (line ~ /^[^ #]/) {
+        if (line ~ /^[^ #]/) {
+          if (inject_cf_aig) {
             flush_openrouter_entry()
-            in_compat = (line ~ /^openai-compatibility:/)
-            print line
-            next
           }
+          in_compat = (line ~ /^openai-compatibility:/)
+          current_compat_provider = ""
+          print line
+          next
+        }
+        if (in_compat && line ~ /^  - name: "/) {
+          current_compat_provider = line
+          sub(/^  - name: "/, "", current_compat_provider)
+          sub(/".*/, "", current_compat_provider)
+        }
+        if (surplus_gate_upstream_url != "" && in_compat) {
+          trust_tier = surplus_gate_trust_tier(current_compat_provider)
+          if (trust_tier != "" && line ~ /^    base-url: "https:\/\/api\.surplusintelligence\.ai\/min9[789]\/v1"/) {
+            line = replace_lit(line, "https://api.surplusintelligence.ai/", yaml_escape(surplus_gate_upstream_url) "/" trust_tier "/")
+          }
+        }
+        if (inject_cf_aig) {
           if (in_compat && line ~ /^  - name: "/) {
             flush_openrouter_entry()
-            provider = line
-            sub(/^  - name: "/, "", provider)
-            sub(/".*/, "", provider)
+            provider = current_compat_provider
             if (is_openrouter_provider(provider)) {
               in_openrouter = 1
               has_headers = 0
@@ -920,6 +944,17 @@ if [ -f "$TEMPLATE" ]; then
     unset file_boundless_gate_url
   fi
   unset boundless_gate_upstream_url_file
+
+  surplus_gate_upstream_url_file="${HOME}/.config/cliproxyapi/surplus-gate-upstream-url"
+  if [ -f "$surplus_gate_upstream_url_file" ] && [ -r "$surplus_gate_upstream_url_file" ]; then
+    file_surplus_gate_url=""
+    IFS= read -r file_surplus_gate_url <"$surplus_gate_upstream_url_file" || true
+    if [ -n "$file_surplus_gate_url" ]; then
+      SURPLUS_GATE_UPSTREAM_URL="$file_surplus_gate_url"
+    fi
+    unset file_surplus_gate_url
+  fi
+  unset surplus_gate_upstream_url_file
 
   old_umask="$(umask)"
   umask 077

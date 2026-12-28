@@ -3103,6 +3103,36 @@ done' _ "$TEMP_HOME" "$PWD"
 The status should be success
 End
 
+It 'routes trusted and untrusted Surplus bulk tiers through SURPLUS_GATE_UPSTREAM_URL with strict trust prefixes while keeping non-bulk providers direct'
+printf '%s\n' \
+  'SURPLUS_BULK_API_KEY=surplus-canonical-test-key' \
+  'SURPLUS_UNTRUSTED_API_KEY=surplus-untrusted-test-key' >"$TEMP_HOME/dotfiles/.env"
+When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
+  cp -f "$2/$file" "$1/.cli-proxy-api/config.template.yaml"
+  env -u SURPLUS_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_UNTRUSTED_API_KEY -u SURPLUS_UNTRUSTED_API_KEYS SURPLUS_GATE_UPSTREAM_URL="http://127.0.0.1:8320///" HOME="$1" bash "$1/start.sh" render || exit 1
+  ruby -ryaml -e '\''
+    doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
+    by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
+    expected = {
+      "surplus-bulk" => "http://127.0.0.1:8320/trusted/min99/v1",
+      "surplus-bulk-cooled" => "http://127.0.0.1:8320/trusted/min99/v1",
+      "surplus-bulk-min98" => "http://127.0.0.1:8320/trusted/min98/v1",
+      "surplus-bulk-min97" => "http://127.0.0.1:8320/trusted/min97/v1",
+      "surplus-bulk-untrusted" => "http://127.0.0.1:8320/untrusted/min99/v1",
+      "surplus-bulk-untrusted-min98" => "http://127.0.0.1:8320/untrusted/min98/v1",
+      "surplus-bulk-untrusted-min97" => "http://127.0.0.1:8320/untrusted/min97/v1",
+      "surplus-deepseek" => "https://api.surplusintelligence.ai/min99/v1",
+      "surplus" => "https://api.surplusintelligence.ai/v1"
+    }
+    expected.each do |name, url|
+      actual = by_name.fetch(name).fetch("base-url")
+      abort "#{name}: expected #{url}, got #{actual.inspect}" unless actual == url
+    end
+  '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
+done' _ "$TEMP_HOME" "$PWD"
+The status should be success
+End
+
 It 'renders surplus-bulk-untrusted step-down tiers with dedicated SURPLUS_UNTRUSTED_API_KEY* pool, untrusted/* force-mapping aliases, and prompt_cache_key filter'
 printf '%s\n' \
   'SURPLUS_BULK_API_KEY=surplus-canonical-test-key' \
