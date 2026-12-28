@@ -55,7 +55,7 @@
         "tokscale": "^4.28.0",
         "turbo": "^2.11.17",
         "typescript": "^7.1.2",
-        "vite": "^8.4.4",
+        "vite": "^8.4.5",
         "vite-plus": "^1.11.1",
         "xcodebuildmcp": "^2.7.0",
       },
