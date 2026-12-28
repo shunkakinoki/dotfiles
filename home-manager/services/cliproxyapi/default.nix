@@ -18,6 +18,8 @@ let
   boundlessAccountCap = cliproxyUrl.boundlessAccountConcurrencyCap;
   boundlessGateCfg = config.services.cliproxyapi.boundlessGate;
   boundlessGateEnabled = pkgs.stdenv.hostPlatform.isLinux && boundlessGateCfg.enable;
+  boundlessGatePrimaryUrl = boundlessGateCfg.primaryUrl;
+  boundlessGateIsRelay = boundlessGatePrimaryUrl != null && boundlessGatePrimaryUrl != "";
   surplusGateCfg = config.services.cliproxyapi.surplusGate;
   surplusGateEnabled = pkgs.stdenv.hostPlatform.isLinux && surplusGateCfg.enable;
   failoverProxyEnabled = cliproxyUrl.usesLocalFailoverProxy host;
@@ -254,8 +256,14 @@ in
   options.services.cliproxyapi.boundlessGate = {
     enable = lib.mkOption {
       type = lib.types.bool;
-      default = pkgs.stdenv.hostPlatform.isLinux && cliproxyUrl.isBoundlessGateHost host;
+      default = pkgs.stdenv.hostPlatform.isLinux;
       description = "Run the local boundless-gate concurrency proxy daemon on this host.";
+    };
+    primaryUrl = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default =
+        if cliproxyUrl.isBoundlessGateHost host then null else cliproxyUrl.boundlessGateCentralUrl;
+      description = "Optional central boundless-gate URL to relay to before falling back to local AIMD gating.";
     };
     upstreamUrl = lib.mkOption {
       type = lib.types.str;
@@ -351,11 +359,13 @@ in
           };
         };
 
-    # Centralized adaptive concurrency gate for Boundless upstream requests.
-    # Runs only on the primary proxy host so all proxy replicas share a single
-    # 24-slot concurrency pool without cross-host collisions, and fails fast
-    # when the queue saturates so overflow spills to lower-priority providers.
-    # Always binds loopback; tailnet exposure is handled via tailscale serve.
+    # Adaptive concurrency gate for Boundless upstream requests.
+    # On the central gate host, enforces the shared 24-slot fleet concurrency
+    # pool directly against the upstream API. On worker hosts, runs in
+    # relay-with-fallback mode: forwards to the central gate while healthy and
+    # automatically fails over to a conservative local AIMD pool (min=2,
+    # init=4, max=8) if the central gate is unreachable or returns 502/503/504,
+    # eliminating any single-host proxy failure point. Always binds loopback.
     systemd.user.services.boundless-gate = lib.mkIf boundlessGateEnabled {
       Unit = {
         Description = "Boundless adaptive concurrency gate proxy";
@@ -368,11 +378,25 @@ in
         Environment = [
           "BOUNDLESS_GATE_HOST=127.0.0.1"
           "BOUNDLESS_GATE_PORT=8319"
+        ]
+        ++ lib.optionals boundlessGateIsRelay [
+          "BOUNDLESS_GATE_PRIMARY_URL=${boundlessGatePrimaryUrl}"
+          "BOUNDLESS_GATE_PRIMARY_CONNECT_TIMEOUT_MS=3000"
+          "BOUNDLESS_GATE_PRIMARY_BREAKER_MS=15000"
+          "BOUNDLESS_MIN_CONCURRENT=2"
+          "BOUNDLESS_INITIAL_CONCURRENT=4"
+          "BOUNDLESS_MAX_CONCURRENT=8"
+          "BOUNDLESS_MAX_INTERACTIVE_CONCURRENT=2"
+          "BOUNDLESS_MAX_STARTS_PER_SECOND=4"
+        ]
+        ++ lib.optionals (!boundlessGateIsRelay) [
           "BOUNDLESS_MIN_CONCURRENT=12"
           "BOUNDLESS_INITIAL_CONCURRENT=${toString boundlessAccountCap}"
           "BOUNDLESS_MAX_CONCURRENT=${toString boundlessAccountCap}"
           "BOUNDLESS_MAX_INTERACTIVE_CONCURRENT=6"
           "BOUNDLESS_MAX_STARTS_PER_SECOND=12"
+        ]
+        ++ [
           "BOUNDLESS_QUEUE_TIMEOUT_MS=10000"
           "BOUNDLESS_MAX_QUEUE=24"
           "BOUNDLESS_AIMD_MAX_INCREASE_AFTER=40"

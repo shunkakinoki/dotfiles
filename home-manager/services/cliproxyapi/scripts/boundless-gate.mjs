@@ -449,6 +449,9 @@ async function readBody(req) {
 
 export function createBoundlessGateServer({
 	upstreamUrl = "https://api.inference.boundless.network",
+	primaryUrl = null,
+	primaryConnectTimeoutMs = 3000,
+	primaryBreakerMs = 15000,
 	maxConcurrent,
 	minConcurrent,
 	initialConcurrent,
@@ -464,10 +467,22 @@ export function createBoundlessGateServer({
 	aimdDecreaseFactor,
 	aimdCooldownMs,
 	onLimitChange,
+	onPrimaryStateChange,
 } = {}) {
+	if (!Number.isFinite(primaryConnectTimeoutMs) || primaryConnectTimeoutMs <= 0) {
+		throw new RangeError("primaryConnectTimeoutMs must be a positive number");
+	}
+	if (!Number.isFinite(primaryBreakerMs) || primaryBreakerMs < 0) {
+		throw new RangeError("primaryBreakerMs must be a non-negative number");
+	}
 	const upstreamOrigin = new URL(upstreamUrl);
 	const isHttps = upstreamOrigin.protocol === "https:";
 	const transport = isHttps ? https : http;
+	const normalizedPrimaryUrl =
+		typeof primaryUrl === "string" && primaryUrl.trim() !== "" ? primaryUrl.trim() : null;
+	const primaryOrigin = normalizedPrimaryUrl ? new URL(normalizedPrimaryUrl) : null;
+	const primaryIsHttps = primaryOrigin?.protocol === "https:";
+	const primaryTransport = primaryIsHttps ? https : http;
 	const gate = new ConcurrencyGate({
 		maxConcurrent,
 		minConcurrent,
@@ -487,6 +502,275 @@ export function createBoundlessGateServer({
 	const agent = new transport.Agent({
 		keepAlive: true,
 		maxSockets: Math.max(gate.maxConcurrent * 2, 128),
+	});
+	const primaryAgent = primaryOrigin
+		? new primaryTransport.Agent({
+				keepAlive: true,
+				maxSockets: 128,
+			})
+		: null;
+
+	let closed = false;
+	let primaryHealthy = primaryOrigin ? true : null;
+	let primaryOpenUntil = 0;
+	let totalPrimaryFailovers = 0;
+	let probePromise = null;
+	let probeTimer = null;
+
+	const clearProbeTimer = () => {
+		if (probeTimer !== null) {
+			clearTimeout(probeTimer);
+			probeTimer = null;
+		}
+	};
+
+	const schedulePrimaryProbe = (delayMs) => {
+		if (!primaryOrigin || closed) {
+			return;
+		}
+		clearProbeTimer();
+		probeTimer = setTimeout(() => {
+			probeTimer = null;
+			if (!closed && primaryHealthy === false) {
+				void probePrimaryHealth();
+			}
+		}, delayMs);
+		probeTimer.unref();
+	};
+
+	const tripPrimaryBreaker = (reason) => {
+		if (!primaryOrigin) {
+			return;
+		}
+		const wasHealthy = primaryHealthy === true;
+		primaryHealthy = false;
+		primaryOpenUntil = performance.now() + primaryBreakerMs;
+		schedulePrimaryProbe(primaryBreakerMs);
+		if (wasHealthy) {
+			onPrimaryStateChange?.("unhealthy", reason);
+		}
+	};
+
+	const probePrimaryHealth = () => {
+		if (!primaryOrigin || closed) {
+			return Promise.resolve(false);
+		}
+		if (probePromise) {
+			return probePromise;
+		}
+		probePromise = new Promise((resolve) => {
+			let done = false;
+			const finish = (healthy, reason) => {
+				if (done) {
+					return;
+				}
+				done = true;
+				clearTimeout(timer);
+				probePromise = null;
+				if (closed) {
+					resolve(false);
+					return;
+				}
+				if (healthy) {
+					const wasUnhealthy = primaryHealthy === false;
+					primaryHealthy = true;
+					primaryOpenUntil = 0;
+					clearProbeTimer();
+					if (wasUnhealthy) {
+						onPrimaryStateChange?.("healthy", reason);
+					}
+					resolve(true);
+				} else {
+					primaryHealthy = false;
+					primaryOpenUntil = performance.now() + primaryBreakerMs;
+					schedulePrimaryProbe(primaryBreakerMs);
+					resolve(false);
+				}
+			};
+
+			const healthUrl = new URL("/healthz", primaryOrigin);
+			const probeReq = primaryTransport.request(
+				healthUrl,
+				{
+					method: "GET",
+					headers: { host: healthUrl.host },
+					agent: primaryAgent,
+				},
+				(probeRes) => {
+					const status = probeRes.statusCode ?? 502;
+					probeRes.resume();
+					probeRes.once("end", () => {
+						if (status === 200) {
+							finish(true, "healthz_ok");
+						} else {
+							finish(false, `healthz HTTP ${status}`);
+						}
+					});
+					probeRes.once("error", (err) => {
+						finish(false, err.message);
+					});
+				},
+			);
+
+			const timer = setTimeout(() => {
+				probeReq.destroy(new Error("Primary health probe timed out"));
+				finish(false, "healthz_timeout");
+			}, primaryConnectTimeoutMs);
+			timer.unref();
+
+			probeReq.once("error", (err) => {
+				finish(false, err.message);
+			});
+			probeReq.end();
+		});
+		return probePromise;
+	};
+
+	const shouldUsePrimary = async (signal) => {
+		if (!primaryOrigin) {
+			return false;
+		}
+		if (primaryHealthy) {
+			return true;
+		}
+		if (performance.now() < primaryOpenUntil) {
+			return false;
+		}
+		if (signal.aborted) {
+			return false;
+		}
+		return new Promise((resolve) => {
+			const onAbort = () => resolve(false);
+			signal.addEventListener("abort", onAbort, { once: true });
+			probePrimaryHealth().then((healthy) => {
+				signal.removeEventListener("abort", onAbort);
+				resolve(healthy);
+			});
+		});
+	};
+
+	const relayToPrimary = (req, res, body, reqUrl, abortController) =>
+		new Promise((resolve) => {
+			let settled = false;
+			let connectTimer = null;
+			const clearConnectTimer = () => {
+				if (connectTimer !== null) {
+					clearTimeout(connectTimer);
+					connectTimer = null;
+				}
+			};
+			const finish = (handled) => {
+				if (settled) {
+					return;
+				}
+				settled = true;
+				clearConnectTimer();
+				abortController.signal.removeEventListener("abort", onAbort);
+				resolve(handled);
+			};
+			const failover = (reason) => {
+				if (settled) {
+					return;
+				}
+				tripPrimaryBreaker(reason);
+				finish(false);
+			};
+
+			const targetUrl = new URL(reqUrl, primaryOrigin);
+			const headers = { ...req.headers };
+			delete headers.connection;
+			delete headers["keep-alive"];
+			delete headers["proxy-connection"];
+			headers.host = targetUrl.host;
+
+			const primaryReq = primaryTransport.request(
+				targetUrl,
+				{
+					method: req.method,
+					headers,
+					agent: primaryAgent,
+				},
+				(primaryRes) => {
+					clearConnectTimer();
+					const statusCode = primaryRes.statusCode ?? 502;
+					if (
+						!res.headersSent &&
+						(statusCode === 502 || statusCode === 503 || statusCode === 504)
+					) {
+						primaryRes.resume();
+						failover(`primary HTTP ${statusCode}`);
+						return;
+					}
+
+					const resHeaders = { ...primaryRes.headers };
+					delete resHeaders.connection;
+					delete resHeaders["keep-alive"];
+					res.writeHead(statusCode, resHeaders);
+					res.flushHeaders();
+
+					primaryRes.once("end", () => finish(true));
+					primaryRes.once("close", () => finish(true));
+					primaryRes.once("error", (err) => {
+						if (!res.writableEnded) {
+							res.destroy(err);
+						}
+						finish(true);
+					});
+
+					primaryRes.pipe(res);
+				},
+			);
+
+			primaryReq.once("socket", (socket) => {
+				if (!socket.connecting) {
+					return;
+				}
+				const connectEvent = primaryIsHttps ? "secureConnect" : "connect";
+				connectTimer = setTimeout(() => {
+					primaryReq.destroy(new Error("Primary connect timed out"));
+				}, primaryConnectTimeoutMs);
+				connectTimer.unref();
+				socket.once(connectEvent, clearConnectTimer);
+				socket.once("close", clearConnectTimer);
+			});
+
+			primaryReq.setTimeout(upstreamTimeoutMs, () => {
+				primaryReq.destroy(new Error("Primary request timed out"));
+			});
+
+			const onAbort = () => {
+				primaryReq.destroy();
+				finish(true);
+			};
+			if (abortController.signal.aborted) {
+				onAbort();
+				return;
+			}
+			abortController.signal.addEventListener("abort", onAbort, { once: true });
+
+			primaryReq.once("error", (err) => {
+				if (abortController.signal.aborted) {
+					finish(true);
+					return;
+				}
+				if (!res.headersSent) {
+					failover(err.code || err.message || "primary_error");
+					return;
+				}
+				if (!res.writableEnded) {
+					res.destroy(err);
+				}
+				finish(true);
+			});
+
+			primaryReq.end(body);
+		});
+
+	const healthStats = () => ({
+		...gate.stats(),
+		primaryUrl: primaryOrigin ? primaryOrigin.origin : null,
+		primaryHealthy,
+		totalPrimaryFailovers,
 	});
 
 	const timedOut = new Map();
@@ -515,7 +799,7 @@ export function createBoundlessGateServer({
 		const reqUrl = req.url || "/";
 
 		if (req.method === "GET" && (reqUrl === "/healthz" || reqUrl.startsWith("/healthz?"))) {
-			writeJson(res, 200, gate.stats());
+			writeJson(res, 200, healthStats());
 			return;
 		}
 
@@ -537,6 +821,20 @@ export function createBoundlessGateServer({
 			body = await readBody(req);
 		} catch {
 			return;
+		}
+
+		if (primaryOrigin) {
+			const usePrimary = await shouldUsePrimary(abortController.signal);
+			if (abortController.signal.aborted) {
+				return;
+			}
+			if (usePrimary) {
+				const handled = await relayToPrimary(req, res, body, reqUrl, abortController);
+				if (handled || abortController.signal.aborted) {
+					return;
+				}
+			}
+			totalPrimaryFailovers += 1;
 		}
 
 		const priority = req.headers[PRIORITY_HEADER];
@@ -670,7 +968,10 @@ export function createBoundlessGateServer({
 	});
 
 	server.on("close", () => {
+		closed = true;
+		clearProbeTimer();
 		agent.destroy();
+		primaryAgent?.destroy();
 	});
 
 	return { server, gate };
@@ -681,6 +982,9 @@ function main() {
 	const port = parseIntEnv("BOUNDLESS_GATE_PORT", 8319);
 	const upstreamUrl =
 		process.env.BOUNDLESS_UPSTREAM_URL || "https://api.inference.boundless.network";
+	const primaryUrl = process.env.BOUNDLESS_GATE_PRIMARY_URL || null;
+	const primaryConnectTimeoutMs = parseIntEnv("BOUNDLESS_GATE_PRIMARY_CONNECT_TIMEOUT_MS", 3000);
+	const primaryBreakerMs = parseIntEnv("BOUNDLESS_GATE_PRIMARY_BREAKER_MS", 15000);
 	const minConcurrent = parseIntEnv("BOUNDLESS_MIN_CONCURRENT", 24);
 	const initialConcurrent = parseIntEnv("BOUNDLESS_INITIAL_CONCURRENT", 24);
 	const maxConcurrent = parseIntEnv("BOUNDLESS_MAX_CONCURRENT", 64);
@@ -697,6 +1001,9 @@ function main() {
 
 	const { server } = createBoundlessGateServer({
 		upstreamUrl,
+		primaryUrl,
+		primaryConnectTimeoutMs,
+		primaryBreakerMs,
 		minConcurrent,
 		initialConcurrent,
 		maxConcurrent,
@@ -712,6 +1019,11 @@ function main() {
 				`boundless-gate AIMD ${direction}: currentLimit ${prev} -> ${next} (min=${minConcurrent}, max=${maxConcurrent})\n`,
 			);
 		},
+		onPrimaryStateChange: (state, reason) => {
+			process.stderr.write(
+				`boundless-gate primary ${state} (${reason}): primaryUrl=${primaryUrl}\n`,
+			);
+		},
 	});
 
 	const shutdown = () => {
@@ -724,8 +1036,11 @@ function main() {
 	process.on("SIGTERM", shutdown);
 
 	server.listen(port, host, () => {
+		const primarySummary = primaryUrl
+			? ` primary=${primaryUrl} (connectTimeoutMs=${primaryConnectTimeoutMs}, breakerMs=${primaryBreakerMs}) fallback->`
+			: " ->";
 		process.stderr.write(
-			`boundless-gate listening on http://${host}:${port} -> ${upstreamUrl} (minConcurrent=${minConcurrent}, initialConcurrent=${initialConcurrent}, maxConcurrent=${maxConcurrent}, maxInteractiveConcurrent=${maxInteractiveConcurrent}, maxStartsPerSecond=${maxStartsPerSecond}, queueTimeoutMs=${queueTimeoutMs}, maxQueue=${maxQueue}, aimdMaxIncreaseAfter=${aimdMaxIncreaseAfter}, aimdDecreaseFactor=${aimdDecreaseFactor})\n`,
+			`boundless-gate listening on http://${host}:${port}${primarySummary} ${upstreamUrl} (minConcurrent=${minConcurrent}, initialConcurrent=${initialConcurrent}, maxConcurrent=${maxConcurrent}, maxInteractiveConcurrent=${maxInteractiveConcurrent}, maxStartsPerSecond=${maxStartsPerSecond}, queueTimeoutMs=${queueTimeoutMs}, maxQueue=${maxQueue}, aimdMaxIncreaseAfter=${aimdMaxIncreaseAfter}, aimdDecreaseFactor=${aimdDecreaseFactor})\n`,
 		);
 	});
 }
