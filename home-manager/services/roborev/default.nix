@@ -71,7 +71,7 @@ lib.mkIf enabled {
       ];
       ExecStart = "${pkgs.bash}/bin/bash ${./start.sh} ${roborevBin} ${serverAddr}";
       Restart = "always";
-      RestartSec = 30;
+      RestartSec = 5;
       KillMode = "control-group";
       TimeoutStopSec = 60;
       TasksMax = 8192;
