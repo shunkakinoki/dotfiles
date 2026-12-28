@@ -36,7 +36,7 @@
     "@traces-sh/traces": "^0.6.49",
     "@upstash/context7-mcp": "^4.9.15",
     "@vercel/before-and-after": "0.0.4",
-    "@xai-official/grok": "1.0.116",
+    "@xai-official/grok": "1.0.117",
     "acpx": "^0.27.1",
     "agent-browser": "^0.45.1",
     "agent-desktop": "^1.4.1",
