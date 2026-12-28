@@ -180,6 +180,7 @@ export class SurplusPoolStore {
 		staticPools = null,
 		reloadIntervalMs = 5000,
 		cooldownMs = 30000,
+		maxCooldownMs = Math.max(cooldownMs, 300000),
 		now = () => Date.now(),
 	} = {}) {
 		if (!Number.isFinite(reloadIntervalMs) || reloadIntervalMs < 0) {
@@ -188,13 +189,18 @@ export class SurplusPoolStore {
 		if (!Number.isFinite(cooldownMs) || cooldownMs < 0) {
 			throw new RangeError("cooldownMs must be a non-negative number");
 		}
+		if (!Number.isFinite(maxCooldownMs) || maxCooldownMs < 0) {
+			throw new RangeError("maxCooldownMs must be a non-negative number");
+		}
 		this.configPath = configPath;
 		this.reloadIntervalMs = reloadIntervalMs;
 		this.cooldownMs = cooldownMs;
+		this.maxCooldownMs = Math.max(cooldownMs, maxCooldownMs);
 		this.now = now;
 		this.staticMode = staticPools !== null;
 		this.pools = new Map();
 		this.cooldowns = new Map();
+		this.cooldownStreaks = new Map();
 		this.cursors = new Map();
 		this.lastStatCheckAt = Number.NEGATIVE_INFINITY;
 		this.lastMtimeMs = null;
@@ -253,11 +259,26 @@ export class SurplusPoolStore {
 
 	markCooled(poolKey, model) {
 		if (this.cooldownMs <= 0 || !poolKey || !model) {
-			return;
+			return 0;
 		}
 		const currentNow = this.now();
 		this._pruneExpired(currentNow);
-		this.cooldowns.set(this._cooldownKey(poolKey, model), currentNow + this.cooldownMs);
+		const key = this._cooldownKey(poolKey, model);
+		const nextStreak = (this.cooldownStreaks.get(key) ?? 0) + 1;
+		const exponent = Math.min(nextStreak - 1, 30);
+		const durationMs = Math.min(this.maxCooldownMs, this.cooldownMs * 2 ** exponent);
+		this.cooldownStreaks.set(key, nextStreak);
+		this.cooldowns.set(key, currentNow + durationMs);
+		return durationMs;
+	}
+
+	markHealthy(poolKey, model) {
+		if (!poolKey || !model) {
+			return;
+		}
+		const key = this._cooldownKey(poolKey, model);
+		this.cooldownStreaks.delete(key);
+		this.cooldowns.delete(key);
 	}
 
 	isCooled(poolKey, model) {
@@ -332,7 +353,23 @@ export class SurplusPoolStore {
 		for (const [key, expiresAt] of this.cooldowns.entries()) {
 			cooled[key] = Math.max(0, expiresAt - currentNow);
 		}
-		return { pools, cooled };
+		const cooldownStreaks = {};
+		let maxCooldownStreak = 0;
+		for (const [key, streak] of this.cooldownStreaks.entries()) {
+			if (streak > 0) {
+				cooldownStreaks[key] = streak;
+				if (streak > maxCooldownStreak) {
+					maxCooldownStreak = streak;
+				}
+			}
+		}
+		return {
+			pools,
+			cooled,
+			cooldownStreaks,
+			cooldownStreakCount: Object.keys(cooldownStreaks).length,
+			maxCooldownStreak,
+		};
 	}
 }
 
@@ -433,8 +470,9 @@ export function createSurplusGateServer({
 	upstreamUrl = "https://api.surplusintelligence.ai",
 	configPath = join(homedir(), ".cli-proxy-api", "config.yaml"),
 	staticPools = null,
-	maxFallbacks = 3,
+	maxFallbacks = 5,
 	cooldownMs = 30000,
+	maxCooldownMs = Math.max(cooldownMs, 300000),
 	reloadIntervalMs = 5000,
 	upstreamTimeoutMs = 300000,
 	now = () => Date.now(),
@@ -455,6 +493,7 @@ export function createSurplusGateServer({
 		staticPools,
 		reloadIntervalMs,
 		cooldownMs,
+		maxCooldownMs,
 		now,
 	});
 
@@ -571,6 +610,7 @@ export function createSurplusGateServer({
 				ok: true,
 				maxFallbacks,
 				cooldownMs,
+				maxCooldownMs: store.maxCooldownMs,
 				...snap,
 				stats: { ...stats },
 			});
@@ -748,6 +788,9 @@ export function createSurplusGateServer({
 
 			// Non-503 response (2xx stream, 4xx, etc.): stream immediately with
 			// zero body buffering.
+			if (statusCode >= 200 && statusCode < 300) {
+				store.markHealthy(route.poolKey, attemptModel);
+			}
 			const extraHeaders = {
 				"x-surplus-served-model": attemptModel,
 			};
@@ -781,8 +824,12 @@ function main() {
 	const configPath =
 		process.env.SURPLUS_GATE_CONFIG_PATH ||
 		join(homedir(), ".cli-proxy-api", "config.yaml");
-	const maxFallbacks = parseIntEnv("SURPLUS_GATE_MAX_FALLBACKS", 3);
+	const maxFallbacks = parseIntEnv("SURPLUS_GATE_MAX_FALLBACKS", 5);
 	const cooldownMs = parseIntEnv("SURPLUS_GATE_COOLDOWN_MS", 30000);
+	const maxCooldownMs = parseIntEnv(
+		"SURPLUS_GATE_MAX_COOLDOWN_MS",
+		Math.max(cooldownMs, 300000),
+	);
 	const reloadIntervalMs = parseIntEnv("SURPLUS_GATE_RELOAD_INTERVAL_MS", 5000);
 	const upstreamTimeoutMs = parseIntEnv("SURPLUS_GATE_UPSTREAM_TIMEOUT_MS", 300000);
 
@@ -791,6 +838,7 @@ function main() {
 		configPath,
 		maxFallbacks,
 		cooldownMs,
+		maxCooldownMs,
 		reloadIntervalMs,
 		upstreamTimeoutMs,
 	});
@@ -806,7 +854,7 @@ function main() {
 
 	server.listen(port, host, () => {
 		process.stderr.write(
-			`surplus-gate listening on http://${host}:${port} -> ${upstreamUrl} (maxFallbacks=${maxFallbacks}, cooldownMs=${cooldownMs}, reloadIntervalMs=${reloadIntervalMs}, configPath=${configPath})\n`,
+			`surplus-gate listening on http://${host}:${port} -> ${upstreamUrl} (maxFallbacks=${maxFallbacks}, cooldownMs=${cooldownMs}, maxCooldownMs=${maxCooldownMs}, reloadIntervalMs=${reloadIntervalMs}, configPath=${configPath})\n`,
 		);
 	});
 }
