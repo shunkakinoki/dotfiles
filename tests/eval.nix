@@ -461,6 +461,8 @@ let
         assert !cfg.programs.git.iniContent.commit.gpgSign;
         assert !cfg.nix.gc.automatic;
         assert !(cfg.xdg.configFile ? "nix/nix.conf");
+        assert !cfg.programs.fish.generateCompletions;
+        assert !cfg.programs.man.generateCaches;
         assert !cfg.programs.atuin.enable;
         assert !(cfg.home.activation ? atuinLogin);
         assert !(cfg.systemd.user.timers ? atuin-push);

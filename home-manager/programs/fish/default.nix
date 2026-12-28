@@ -1,5 +1,6 @@
 {
   config,
+  inputs,
   pkgs,
   lib,
   ...
@@ -7,6 +8,10 @@
 {
   programs.fish = {
     enable = true;
+    # Worker hosts run agents, not interactive shells. Completions from man pages
+    # build one derivation per package there, plus a `man -k` index on every
+    # package change.
+    generateCompletions = !inputs.host.isKamino;
     shellInit = ''
       # Local binaries should be available before login/interactive-only PATH setup.
       # ~/.bun/bin (real native bun) must precede the global node_modules/.bin so a
