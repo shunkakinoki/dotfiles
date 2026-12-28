@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import http from "node:http";
+import net from "node:net";
 import test from "node:test";
 import { ConcurrencyGate, createBoundlessGateServer } from "./boundless-gate.mjs";
 
@@ -1060,5 +1061,357 @@ test("AIMD supports custom decrease factor and max increase threshold and tracks
 	} finally {
 		await close(server);
 		await close(upstream);
+	}
+});
+
+test("relay mode forwards cleanly to primaryUrl preserving headers, priority, SSE, and 429 pass-through", async () => {
+	const primarySeen = [];
+	let fallbackCalls = 0;
+	let primaryMode = "sse";
+
+	const primary = http.createServer((req, res) => {
+		if (req.url === "/healthz") {
+			res.writeHead(200, { "content-type": "application/json" });
+			res.end(JSON.stringify({ ok: true }));
+			return;
+		}
+		let body = "";
+		req.on("data", (chunk) => {
+			body += chunk;
+		});
+		req.on("end", () => {
+			primarySeen.push({
+				url: req.url,
+				auth: req.headers.authorization,
+				priority: req.headers["x-request-priority"],
+				body,
+			});
+			if (primaryMode === "429") {
+				res.writeHead(429, {
+					"content-type": "application/json",
+					"retry-after": "15",
+				});
+				res.end(JSON.stringify({ error: { code: "queue_full" } }));
+				return;
+			}
+			res.writeHead(200, {
+				"content-type": "text/event-stream",
+				"cache-control": "no-cache",
+				"x-upstream-tag": "central-primary",
+			});
+			res.write(`data: ${JSON.stringify({ via: "primary", body })}\n\n`);
+			res.end("data: [DONE]\n\n");
+		});
+	});
+
+	const fallbackUpstream = http.createServer((req, res) => {
+		fallbackCalls += 1;
+		req.resume();
+		res.writeHead(200, { "content-type": "application/json" });
+		res.end(JSON.stringify({ via: "fallback" }));
+	});
+
+	const primaryUrl = await listen(primary);
+	const upstreamUrl = await listen(fallbackUpstream);
+	const { server } = createBoundlessGateServer({
+		upstreamUrl,
+		primaryUrl: `${primaryUrl}/v1`,
+		primaryConnectTimeoutMs: 500,
+		primaryBreakerMs: 500,
+		minConcurrent: 2,
+		initialConcurrent: 4,
+		maxConcurrent: 8,
+	});
+	const gateUrl = await listen(server);
+
+	try {
+		const res = await fetch(`${gateUrl}/v1/chat/completions`, {
+			method: "POST",
+			headers: {
+				authorization: "Bearer test-key",
+				"x-request-priority": "interactive",
+				"content-type": "application/json",
+			},
+			body: JSON.stringify({ prompt: "hello" }),
+		});
+		assert.equal(res.status, 200);
+		assert.equal(res.headers.get("x-upstream-tag"), "central-primary");
+		const text = await res.text();
+		assert.match(text, /"via":"primary"/);
+		assert.match(text, /data: \[DONE\]/);
+
+		// Central 429 must pass straight through without failing over to local upstream.
+		primaryMode = "429";
+		const res429 = await fetch(`${gateUrl}/v1/chat/completions`, {
+			method: "POST",
+			body: "{}",
+		});
+		assert.equal(res429.status, 429);
+		assert.equal(res429.headers.get("retry-after"), "15");
+		await res429.text();
+
+		assert.equal(fallbackCalls, 0);
+		assert.equal(primarySeen.length, 2);
+		assert.equal(primarySeen[0].auth, "Bearer test-key");
+		assert.equal(primarySeen[0].priority, "interactive");
+
+		const health = await fetch(`${gateUrl}/healthz`).then((r) => r.json());
+		assert.equal(health.ok, true);
+		assert.equal(health.primaryUrl, primaryUrl);
+		assert.equal(health.primaryHealthy, true);
+		assert.equal(health.totalPrimaryFailovers, 0);
+	} finally {
+		await close(server);
+		await close(primary);
+		await close(fallbackUpstream);
+	}
+});
+
+test("relay mode trips circuit breaker on ECONNREFUSED and 502 and fails over with zero dropped requests", async () => {
+	const stateEvents = [];
+	const fallbackSeen = [];
+
+	const fallbackUpstream = http.createServer((req, res) => {
+		fallbackSeen.push({
+			url: req.url,
+			priority: req.headers["x-request-priority"],
+		});
+		req.resume();
+		res.writeHead(200, { "content-type": "application/json" });
+		res.end(JSON.stringify({ via: "local-fallback" }));
+	});
+	const upstreamUrl = await listen(fallbackUpstream);
+
+	// 1) Primary port refuses connections (ECONNREFUSED).
+	const closedPrimary = http.createServer();
+	const deadPrimaryUrl = await listen(closedPrimary);
+	await close(closedPrimary);
+
+	const { server: serverRefused } = createBoundlessGateServer({
+		upstreamUrl,
+		primaryUrl: deadPrimaryUrl,
+		primaryConnectTimeoutMs: 500,
+		primaryBreakerMs: 5000,
+		minConcurrent: 2,
+		initialConcurrent: 4,
+		maxConcurrent: 8,
+		onPrimaryStateChange: (state, reason) => stateEvents.push({ state, reason }),
+	});
+	const refusedGateUrl = await listen(serverRefused);
+
+	try {
+		const r1 = await fetch(`${refusedGateUrl}/v1/chat/completions`, {
+			method: "POST",
+			headers: { "x-request-priority": "executor" },
+			body: "{}",
+		});
+		assert.equal(r1.status, 200);
+		assert.deepEqual(await r1.json(), { via: "local-fallback" });
+
+		// Second request inside breaker window goes directly to local fallback.
+		const r2 = await fetch(`${refusedGateUrl}/v1/chat/completions`, {
+			method: "POST",
+			body: "{}",
+		});
+		assert.equal(r2.status, 200);
+		assert.deepEqual(await r2.json(), { via: "local-fallback" });
+
+		const h = await fetch(`${refusedGateUrl}/healthz`).then((r) => r.json());
+		assert.equal(h.primaryUrl, deadPrimaryUrl);
+		assert.equal(h.primaryHealthy, false);
+		assert.equal(h.totalPrimaryFailovers, 2);
+		assert.equal(h.totalOk, 2);
+		assert.equal(fallbackSeen.length, 2);
+		// Priority header must still be stripped when talking to local upstream.
+		assert.equal(fallbackSeen[0].priority, undefined);
+		assert.equal(stateEvents.length, 1);
+		assert.equal(stateEvents[0].state, "unhealthy");
+	} finally {
+		await close(serverRefused);
+	}
+
+	// 2) Primary returns 502 Bad Gateway (e.g. reverse proxy when central gate dies).
+	let primaryAttempts = 0;
+	const badGatewayPrimary = http.createServer((req, res) => {
+		primaryAttempts += 1;
+		req.resume();
+		res.writeHead(502, { "content-type": "text/plain" });
+		res.end("bad gateway");
+	});
+	const badGatewayUrl = await listen(badGatewayPrimary);
+	const { server: server502 } = createBoundlessGateServer({
+		upstreamUrl,
+		primaryUrl: badGatewayUrl,
+		primaryConnectTimeoutMs: 500,
+		primaryBreakerMs: 5000,
+		minConcurrent: 2,
+		initialConcurrent: 4,
+		maxConcurrent: 8,
+	});
+	const gate502Url = await listen(server502);
+
+	try {
+		const r1 = await fetch(`${gate502Url}/v1/chat/completions`, { method: "POST", body: "{}" });
+		assert.equal(r1.status, 200);
+		assert.deepEqual(await r1.json(), { via: "local-fallback" });
+
+		const r2 = await fetch(`${gate502Url}/v1/chat/completions`, { method: "POST", body: "{}" });
+		assert.equal(r2.status, 200);
+		assert.deepEqual(await r2.json(), { via: "local-fallback" });
+
+		// Only the first request hit primary; the second bypassed it while breaker was open.
+		assert.equal(primaryAttempts, 1);
+		const h = await fetch(`${gate502Url}/healthz`).then((r) => r.json());
+		assert.equal(h.primaryHealthy, false);
+		assert.equal(h.totalPrimaryFailovers, 2);
+	} finally {
+		await close(server502);
+		await close(badGatewayPrimary);
+		await close(fallbackUpstream);
+	}
+});
+
+test("relay mode trips circuit breaker on primary connect timeout and fails over cleanly", async () => {
+	const fallbackUpstream = http.createServer((req, res) => {
+		req.resume();
+		res.writeHead(200, { "content-type": "application/json" });
+		res.end(JSON.stringify({ via: "local-after-timeout" }));
+	});
+	const upstreamUrl = await listen(fallbackUpstream);
+
+	// Accept TCP sockets but never answer TLS ClientHello so secureConnect times out.
+	const sockets = new Set();
+	const hangingTlsServer = net.createServer((socket) => {
+		sockets.add(socket);
+		socket.once("close", () => sockets.delete(socket));
+	});
+	const hangingPort = await new Promise((resolve, reject) => {
+		hangingTlsServer.once("error", reject);
+		hangingTlsServer.listen(0, "127.0.0.1", () => resolve(hangingTlsServer.address().port));
+	});
+
+	const { server } = createBoundlessGateServer({
+		upstreamUrl,
+		primaryUrl: `https://127.0.0.1:${hangingPort}`,
+		primaryConnectTimeoutMs: 120,
+		primaryBreakerMs: 5000,
+		minConcurrent: 2,
+		initialConcurrent: 4,
+		maxConcurrent: 8,
+	});
+	const gateUrl = await listen(server);
+
+	try {
+		const startedAt = performance.now();
+		const res = await fetch(`${gateUrl}/v1/chat/completions`, {
+			method: "POST",
+			body: "{}",
+		});
+		const elapsedMs = performance.now() - startedAt;
+		assert.equal(res.status, 200);
+		assert.deepEqual(await res.json(), { via: "local-after-timeout" });
+		assert.ok(elapsedMs < 2000, `failover took too long: ${elapsedMs}ms`);
+
+		const h = await fetch(`${gateUrl}/healthz`).then((r) => r.json());
+		assert.equal(h.primaryHealthy, false);
+		assert.equal(h.totalPrimaryFailovers, 1);
+	} finally {
+		for (const socket of sockets) {
+			socket.destroy();
+		}
+		await close(server);
+		await new Promise((resolve) => hangingTlsServer.close(() => resolve()));
+		await close(fallbackUpstream);
+	}
+});
+
+test("relay mode automatically probes primary /healthz after breaker window and returns to primary", async () => {
+	let primaryHealthyFlag = false;
+	let primaryReqCount = 0;
+	let primaryHealthChecks = 0;
+	let fallbackReqCount = 0;
+	const stateEvents = [];
+
+	const primary = http.createServer((req, res) => {
+		if (req.url === "/healthz") {
+			primaryHealthChecks += 1;
+			res.writeHead(primaryHealthyFlag ? 200 : 503, { "content-type": "application/json" });
+			res.end(JSON.stringify({ ok: primaryHealthyFlag }));
+			return;
+		}
+		req.resume();
+		if (!primaryHealthyFlag) {
+			res.writeHead(503, { "content-type": "text/plain" });
+			res.end("service unavailable");
+			return;
+		}
+		primaryReqCount += 1;
+		res.writeHead(200, { "content-type": "application/json" });
+		res.end(JSON.stringify({ via: "primary-recovered" }));
+	});
+
+	const fallbackUpstream = http.createServer((req, res) => {
+		fallbackReqCount += 1;
+		req.resume();
+		res.writeHead(200, { "content-type": "application/json" });
+		res.end(JSON.stringify({ via: "fallback" }));
+	});
+
+	const primaryUrl = await listen(primary);
+	const upstreamUrl = await listen(fallbackUpstream);
+	const { server } = createBoundlessGateServer({
+		upstreamUrl,
+		primaryUrl,
+		primaryConnectTimeoutMs: 500,
+		primaryBreakerMs: 120,
+		minConcurrent: 2,
+		initialConcurrent: 4,
+		maxConcurrent: 8,
+		onPrimaryStateChange: (state, reason) => stateEvents.push({ state, reason }),
+	});
+	const gateUrl = await listen(server);
+
+	try {
+		// 1) Primary returns 503 -> trips breaker, fails over to local upstream.
+		const r1 = await fetch(`${gateUrl}/v1/chat/completions`, { method: "POST", body: "{}" });
+		assert.equal(r1.status, 200);
+		assert.deepEqual(await r1.json(), { via: "fallback" });
+		assert.equal(fallbackReqCount, 1);
+
+		const hDown = await fetch(`${gateUrl}/healthz`).then((r) => r.json());
+		assert.equal(hDown.primaryHealthy, false);
+		assert.equal(hDown.totalPrimaryFailovers, 1);
+
+		// 2) Bring primary back online and wait for breaker window + probe recovery.
+		primaryHealthyFlag = true;
+		for (let i = 0; i < 60; i += 1) {
+			const h = await fetch(`${gateUrl}/healthz`).then((r) => r.json());
+			if (h.primaryHealthy === true) {
+				break;
+			}
+			await new Promise((r) => setTimeout(r, 20));
+		}
+
+		const hUp = await fetch(`${gateUrl}/healthz`).then((r) => r.json());
+		assert.equal(hUp.primaryHealthy, true);
+		assert.ok(primaryHealthChecks >= 1);
+
+		// 3) Next request routes back to primary seamlessly.
+		const r2 = await fetch(`${gateUrl}/v1/chat/completions`, { method: "POST", body: "{}" });
+		assert.equal(r2.status, 200);
+		assert.deepEqual(await r2.json(), { via: "primary-recovered" });
+		assert.equal(primaryReqCount, 1);
+		assert.equal(fallbackReqCount, 1);
+
+		const hFinal = await fetch(`${gateUrl}/healthz`).then((r) => r.json());
+		assert.equal(hFinal.totalPrimaryFailovers, 1);
+		assert.deepEqual(
+			stateEvents.map((e) => e.state),
+			["unhealthy", "healthy"],
+		);
+	} finally {
+		await close(server);
+		await close(primary);
+		await close(fallbackUpstream);
 	}
 });
