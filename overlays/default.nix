@@ -230,16 +230,16 @@
   (_: prev: {
     boat-cli = prev.stdenvNoCC.mkDerivation rec {
       pname = "boat-cli";
-      version = "1.0.207";
+      version = "1.0.210";
       src = prev.fetchurl {
         url = "https://github.com/ariana-dot-dev/agent-server/releases/download/boat-cli-v${version}/boat-${
           if prev.stdenv.hostPlatform.isDarwin then "darwin" else "linux"
         }-${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "x64"}";
         sha256 =
           {
-            "aarch64-darwin" = "0i43cbi0r5nl7nhfc1858z5yn9kfmd2pkxggy9bw7vgblb6lrz4c";
-            "aarch64-linux" = "1pz4xdzwabz09bnydhbch9sdfq42g7zw6v3kxdpfib8584sdyl6f";
-            "x86_64-linux" = "02jwpqi0f4fvmk0ajjn7qmas89dvfnamvfc2zhhq1mx45qll405l";
+            "aarch64-darwin" = "1fafxy1n75bpccc6igpa910pwn6dxrvgqkyyr22iy7fjzapf486k";
+            "aarch64-linux" = "0r0b5905zl5jk2sxskkkahl1rqw1jkq3586vk8r65l9s30imhha3";
+            "x86_64-linux" = "0jxw7s7gcc4pq0mnqm7fnlzc156gbmvifka9ia6k337lmrjw1wmx";
           }
           .${prev.stdenv.hostPlatform.system};
       };
@@ -252,20 +252,20 @@
 
     blacksmith-testbox-cli = prev.stdenvNoCC.mkDerivation rec {
       pname = "blacksmith-testbox-cli";
-      version = "0.7.247";
+      version = "0.7.248";
       src = prev.fetchurl {
         url = "https://clireleases.blacksmith.sh/cli/v${version}/${
           if prev.stdenv.hostPlatform.isDarwin then "darwin" else "linux"
         }/${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "amd64"}/blacksmith";
         sha256 =
           if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isx86_64 then
-            "d2238c75db6e58418d3507cfa36562550dee355b4bf980d5f4e497fcc9da5416"
+            "5b955a4d6f4f89f7fa796417039098466b39fc9ffe028be787103555ed92aeff"
           else if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isAarch64 then
-            "c51a7194634768702a44bc029a5fd487dc39558b2052bc2675596f710c00e74f"
+            "91a0ecc523ab86ee1ca79e31a4264cab1a4e4b9440068734e97cedb23be4f500"
           else if prev.stdenv.hostPlatform.isDarwin && prev.stdenv.hostPlatform.isAarch64 then
-            "3bdc975641cea03f27ce0afff9ea342fc27b8bc6b90b5999995e3e677fc5d6d7"
+            "be5f6800234f4c53e0f31999b794b9d3038b0bad571fdc26b2a8949ce6b7f80a"
           else
-            "012f0bf4044263eff96ebc5145a4d92c253b6b5f52c2363a049baea50fdcd3a8";
+            "759bd7993d9abe9de80a4dcaaed848cc56e4369eb079f7b06cf1925c7a5cd6cf";
       };
       dontUnpack = true;
       installPhase = ''
@@ -361,20 +361,20 @@
 
     moshi-hook = prev.stdenv.mkDerivation rec {
       pname = "moshi-hook";
-      version = "0.4.92";
+      version = "0.4.93";
       src = prev.fetchurl {
         url = "https://cdn.getmoshi.app/hook/v${version}/moshi-hook_${
           if prev.stdenv.hostPlatform.isDarwin then "Darwin" else "Linux"
         }_${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "x86_64"}.tar.gz";
         sha256 =
           if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isx86_64 then
-            "c3aa46cd35b2573ff578f814af2f2e63d5e60e640b5c172a7cca068cc9b5ec47"
+            "8cb8ddb5c5ecc21fc1dcdcdb2de3e425a84b5348f3090dbaf535eb24c0f4a78a"
           else if prev.stdenv.hostPlatform.isLinux && prev.stdenv.hostPlatform.isAarch64 then
-            "11cc0c6c8a1049f1bf4bee152ccadc9eb9550a7f8e1128d5ee8fda06fc310188"
+            "d99dd97739ec8bc00d7e768fd782fab5fed1545df925158793c0cf0a77d432e0"
           else if prev.stdenv.hostPlatform.isDarwin && prev.stdenv.hostPlatform.isAarch64 then
-            "0ef72b2aa1f819c65ba22788a3c1c3c09f3e6600aac15513732bc02d427599f5"
+            "c34eb86c92f40c1826eed26ae244f42abec716ae998fccfa57add0423adc635f"
           else
-            "ff292d450e227b2fc3db7bf4aafb32b8d34530cf010014eecb9e6b03384c5855";
+            "ee3d3875a8bef369534493196c44134c3f4b84d610af2cd6a2aa7112ff52b5fb";
       };
       sourceRoot = ".";
       dontConfigure = true;
