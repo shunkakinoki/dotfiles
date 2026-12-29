@@ -5,9 +5,14 @@ set -euo pipefail
 CONTAINER_NAME="${KAMINO7_TEST_POSTGRES_CONTAINER:-kamino7-test-postgres}"
 MAX_AGE="${KAMINO7_TEST_POSTGRES_REAP_AGE:-2 hours}"
 
-if ! docker ps --format '{{.Names}}' | grep -qx "$CONTAINER_NAME"; then
-  exit 0
-fi
+CONTAINERS="$(docker ps --format '{{.Names}}')"
+grep -qx "$CONTAINER_NAME" <<<"$CONTAINERS" || {
+  status=$?
+  if (( status == 1 )); then
+    exit 0
+  fi
+  exit "$status"
+}
 
 DBS="$(
   docker exec "$CONTAINER_NAME" psql -U postgres -Atc "
@@ -19,11 +24,13 @@ DBS="$(
         WHERE a.datname = d.datname AND a.pid <> pg_backend_pid()
       )
       AND (pg_stat_file('base/' || d.oid || '/PG_VERSION', true)).modification < now() - interval '${MAX_AGE}';
-  " 2>/dev/null || true
+  "
 )"
 
+status=0
 for db in $DBS; do
   if [[ $db =~ ^etest_[a-zA-Z0-9_]+$ ]]; then
-    docker exec "$CONTAINER_NAME" psql -U postgres -c "DROP DATABASE IF EXISTS \"$db\" WITH (FORCE);" >/dev/null 2>&1 || true
+    docker exec "$CONTAINER_NAME" psql -U postgres -c "DROP DATABASE IF EXISTS \"$db\" WITH (FORCE);" >/dev/null || status=$?
   fi
 done
+exit "$status"
