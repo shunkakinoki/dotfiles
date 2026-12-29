@@ -92,8 +92,8 @@ follows one cost rule, except the named over-cap `/min99/v1` deep pools below,
 which the cross-model fallback tiers and DeepSeek spillover route to: the **worst-case blended price** (90% input + 10% output
 at the tier's discount floor) must be **`<= $1.00 / 1B`**. Surplus only accepts
 whole-number floors, so `/min99/v1` is the tightest tier; `/min99/v1`,
-`/min98/v1`, and `/min97/v1` are used. `scripts/llm-update.sh` automatically
-derives the `/min98/v1` and `/min97/v1` model lists from `surplus-bulk` +
+`/min98/v1`, `/min97/v1`, and `/min96/v1` are used. `scripts/llm-update.sh` automatically
+derives the `/min98/v1`, `/min97/v1`, and `/min96/v1` model lists from `surplus-bulk` +
 `surplus-bulk-cooled` and `config/tokscale/custom-pricing.json` so every
 step-down model satisfies agent-blended cost (`98%` input at `50%` cache read +
 `2%` output) `<= $1.00 / 1B` and `0%`-cache (`98/2`) cost `<= $1.50 / 1B`.
@@ -105,12 +105,13 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
 
 1. Try the exact model on `/min99/v1` (`surplus-bulk` / `surplus-bulk-cooled`,
    priority `305`), then automatically step down to `/min98/v1`
-   (`surplus-bulk-min98`, priority `304`) and `/min97/v1`
-   (`surplus-bulk-min97`, priority `303`) for models whose exact pricing proves
+   (`surplus-bulk-min98`, priority `304`), `/min97/v1`
+   (`surplus-bulk-min97`, priority `303`), and `/min96/v1`
+   (`surplus-bulk-min96`, priority `302`) for models whose exact pricing proves
    `<= $1.00 / 1B` agent-blended and `<= $1.50 / 1B` `0%`-cache (`98/2`).
    Cross-model fallbacks run strictly below same-model step-down (`<= 295`).
 2. Keep native Claude, Grok, and flagship GPT models out of the bulk catalog.
-   Trusted Surplus bulk tiers (`surplus-bulk`, `surplus-bulk-min98`, `surplus-bulk-min97`) also carry plain `<model>` routes for every `surplus-bulk-untrusted*` model (except Boundless-owned `deepseek-v4.1-flash` and untrusted-only `deepseek-v4-flash`), including `gpt-6-luna` and `gpt-5.6-luna`, while `untrusted/<model>` stays exclusively on `surplus-bulk-untrusted*`.
+   Trusted Surplus bulk tiers (`surplus-bulk`, `surplus-bulk-min98`, `surplus-bulk-min97`, `surplus-bulk-min96`) also carry plain `<model>` routes for every `surplus-bulk-untrusted*` model (except Boundless-owned `deepseek-v4.1-flash` and untrusted-only `deepseek-v4-flash`), including `gpt-6-luna` and `gpt-5.6-luna`, while `untrusted/<model>` stays exclusively on `surplus-bulk-untrusted*`.
 3. Admit each model only on floors where the cost rule holds:
    - **`/min99/v1` within the cap**: `openai-gpt-oss-120b` (`$0.93`),
      `openai-gpt-oss-20b` (`$0.42`), `gemma-4-e2b` (`$0.44`),
@@ -161,8 +162,10 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
    capped by `SURPLUS_BULK_PRIMARY_MAX_KEYS`, default `1`, with optional
    explicit `SURPLUS_BULK_PRIMARY_API_KEYS` override, and per-tier pools
    `__SURPLUS_BULK_MIN98_API_KEY_ENTRIES__` / `SURPLUS_BULK_MIN98_API_KEY*` on
-   `surplus-bulk-min98` and `__SURPLUS_BULK_MIN97_API_KEY_ENTRIES__` /
-   `SURPLUS_BULK_MIN97_API_KEY*` on `surplus-bulk-min97` falling back to the
+   `surplus-bulk-min98`, `__SURPLUS_BULK_MIN97_API_KEY_ENTRIES__` /
+   `SURPLUS_BULK_MIN97_API_KEY*` on `surplus-bulk-min97`, and
+   `__SURPLUS_BULK_MIN96_API_KEY_ENTRIES__` / `SURPLUS_BULK_MIN96_API_KEY*` on
+   `surplus-bulk-min96` falling back to the
    primary bulk pool when unset so each discount floor can carry its own daily
    cap without exhausting `/min99/v1`; opt-in `surplus-bulk-untrusted*` tiers
    instead bind the dedicated `__SURPLUS_UNTRUSTED_API_KEY_ENTRIES__` pool
@@ -170,9 +173,11 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
    `SURPLUS_UNTRUSTED_API_KEYS` and suffixed accounts
    `SURPLUS_UNTRUSTED_API_KEY_*`, with `surplus-bulk-untrusted-min98` binding
    `__SURPLUS_UNTRUSTED_MIN98_API_KEY_ENTRIES__` from
-   `SURPLUS_UNTRUSTED_MIN98_API_KEY*` and `surplus-bulk-untrusted-min97`
+   `SURPLUS_UNTRUSTED_MIN98_API_KEY*`, `surplus-bulk-untrusted-min97`
    binding `__SURPLUS_UNTRUSTED_MIN97_API_KEY_ENTRIES__` from
-   `SURPLUS_UNTRUSTED_MIN97_API_KEY*`, both falling back to
+   `SURPLUS_UNTRUSTED_MIN97_API_KEY*`, and `surplus-bulk-untrusted-min96`
+   binding `__SURPLUS_UNTRUSTED_MIN96_API_KEY_ENTRIES__` from
+   `SURPLUS_UNTRUSTED_MIN96_API_KEY*`, all falling back to
    `SURPLUS_UNTRUSTED_API_KEY*` when unset — and are omitted cleanly when unset so
    untrusted spend stays isolated from trusted bulk keys) with `request-retry: 0`, keep at most **1** cross-model `/min99/v1`
    fallback route per concrete model, keep per-model cooling enabled
@@ -197,7 +202,7 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
    these bounds.
 
 `cliproxy-sync-surplus-models` applies the same rule to live `/api/markets`
-list prices across `/min99/v1`, `/min98/v1`, and `/min97/v1`, and verifies live
+list prices across `/min99/v1`, `/min98/v1`, `/min97/v1`, and `/min96/v1`, and verifies live
 healthy available trusted offer depth (`CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS`,
 default `3`; set to `0` to skip detail offer checks) at each tier's discount
 floor before advertising new models. For `/min98/v1` and `/min97/v1`, models
