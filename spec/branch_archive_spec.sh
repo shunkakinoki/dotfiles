@@ -78,6 +78,60 @@ The output should include "archive refs/archive/heads/agent/idle/$OLD"
 The output should include 'branch.agent/idle.remote origin'
 End
 
+It 'keeps locked source and archive refs with their config and archives other idle branches'
+run_ref_locked() {
+  git -C "$REPO" branch agent/other "$OLD" || return 1
+  git -C "$REPO" config branch.agent/other.remote origin || return 1
+  git -C "$REPO" branch agent/busy "$OLD" || return 1
+  mkdir -p "$REPO/.git/refs/archive/heads/agent/busy" || return 1
+  echo foreign >"$REPO/.git/refs/archive/heads/agent/busy/$OLD.lock"
+  : >"$REPO/.git/refs/heads/agent/idle.lock"
+  bash "$SCRIPT" "$REPO" || return 1
+  git -C "$REPO" for-each-ref --format='%(refname) %(objectname)' refs/heads refs/archive
+  git -C "$REPO" config --get-regexp '^branch\.'
+}
+When call run_ref_locked
+The status should be success
+The stderr should eq ''
+The output should include 'Kept locked ref refs/heads/agent/idle'
+The output should include "Kept locked ref refs/archive/heads/agent/busy/$OLD"
+The output should include "refs/heads/agent/idle $OLD"
+The output should include "refs/heads/agent/busy $OLD"
+The output should not include "refs/archive/heads/agent/idle/$OLD $OLD"
+The output should not include "refs/archive/heads/agent/busy/$OLD $OLD"
+The output should include 'branch.agent/idle.remote origin'
+The output should include "Archived 1 branches in $REPO."
+The output should not include 'refs/heads/agent/other'
+The output should include "refs/archive/heads/agent/other/$OLD $OLD"
+The output should not include 'branch.agent/other.remote origin'
+The file "$REPO/.git/refs/heads/agent/idle.lock" should be empty file
+The contents of file "$REPO/.git/refs/archive/heads/agent/busy/$OLD.lock" should eq 'foreign'
+End
+
+It 'reports an unexpected ref update failure even when a lock exists'
+run_failed_update() {
+  : >"$REPO/.git/refs/heads/agent/idle.lock"
+  git() {
+    case "$*" in
+    *update-ref*)
+      echo "fatal: cannot lock ref 'refs/heads/agent/idle': unexpected failure" >&2
+      return 2
+      ;;
+    *) command git "$@" ;;
+    esac
+  }
+  export -f git
+  bash "$SCRIPT" "$REPO"
+  rc=$?
+  unset -f git
+  return "$rc"
+}
+When call run_failed_update
+The status should be failure
+The stderr should include 'unexpected failure'
+The output should not include 'Kept locked ref'
+End
+
 It 'skips a .git directory that holds only a leftover lock'
 run_lock_only() {
   mkdir -p "$TEST_ROOT/stray/.git"

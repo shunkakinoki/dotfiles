@@ -18,7 +18,8 @@ export GIT_NO_LAZY_FETCH=1
 export GIT_ALLOW_PROTOCOL=none
 
 archive_repo() {
-  local repo="$1" refs dates name sha date worktree transaction="" archived=() missing=0
+  local repo="$1" refs dates name sha date worktree updates=() missing=0
+  local error i ref
   refs=$(git -C "$repo" for-each-ref refs/heads \
     --format='%(objectname):%(refname:strip=2):%(worktreepath)') || return 1
   if [ -n "$refs" ]; then
@@ -37,10 +38,8 @@ archive_repo() {
       [ "$date" -lt "$cutoff" ] || continue
       case "$name" in main | master) continue ;; esac
       # Keying the archive by tip keeps an earlier branch of the same name.
-      transaction+="update refs/archive/heads/$name/$sha $sha"$'\n'
       # The observed tip guards the delete, so a branch that moves mid-run is kept.
-      transaction+="delete refs/heads/$name $sha"$'\n'
-      archived+=("$name")
+      updates+=("update refs/archive/heads/$name/$sha $sha"$'\n'"delete refs/heads/$name $sha")
     done < <(awk '
       FNR == NR { split($0, at, ":"); date[at[1]] = at[2]; next }
       { sha = $0; sub(/:.*/, "", sha); print sha ":" date[sha] substr($0, length(sha) + 1) }
@@ -49,10 +48,30 @@ archive_repo() {
   if [ "$missing" -gt 0 ]; then
     echo "Kept $missing branches in $repo whose commit is missing."
   fi
-  if [ "${#archived[@]}" -gt 0 ]; then
-    printf '%s' "$transaction" | git -C "$repo" update-ref --stdin || return 1
-    echo "Archived ${#archived[@]} branches in $repo."
-  fi
+  # A lock aborts the entire transaction. Retry without both operations for
+  # that branch, keeping the other deletes guarded by their original tips.
+  while [ "${#updates[@]}" -gt 0 ]; do
+    if error=$(printf '%s\n' "${updates[@]}" | LC_ALL=C git -C "$repo" update-ref --stdin 2>&1); then
+      [ -z "$error" ] || printf '%s\n' "$error" >&2
+      echo "Archived ${#updates[@]} branches in $repo."
+      break
+    fi
+    ref=${error#"fatal: cannot lock ref '"}
+    ref=${ref%%"':"*}
+    if [[ $error == "fatal: cannot lock ref '$ref': Unable to create '"*"/$ref.lock': File exists."* ]]; then
+      for i in "${!updates[@]}"; do
+        case "${updates[i]}" in
+        "update $ref "* | *$'\n'"delete $ref "*)
+          echo "Kept locked ref $ref in $repo; retrying next run."
+          unset 'updates[i]'
+          continue 2
+          ;;
+        esac
+      done
+    fi
+    printf '%s\n' "$error" >&2
+    return 1
+  done
   drop_orphan_branch_config "$repo"
 }
 
