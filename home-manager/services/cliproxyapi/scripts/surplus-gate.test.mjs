@@ -649,3 +649,137 @@ test("default maxFallbacks=5 recovers when 5 models return 503 capacity and the 
 		await close(upstream);
 	}
 });
+
+test("tracks upstream 429, 402, 404, and retryable 503 counters in stats and rolling 10-minute recent10m window", async () => {
+	let clock = 10_000_000;
+
+	const upstream = http.createServer((req, res) => {
+		if (req.method === "GET") {
+			res.writeHead(429, { "content-type": "application/json" });
+			res.end(JSON.stringify({ error: { code: "rate_limit_exceeded" } }));
+			return;
+		}
+		let raw = "";
+		req.on("data", (chunk) => {
+			raw += chunk;
+		});
+		req.on("end", () => {
+			const parsed = JSON.parse(raw);
+			if (parsed.model === "m-429") {
+				res.writeHead(429, { "content-type": "application/json" });
+				res.end(JSON.stringify({ error: { code: "rate_limit_exceeded" } }));
+				return;
+			}
+			if (parsed.model === "m-402") {
+				res.writeHead(402, { "content-type": "application/json" });
+				res.end(JSON.stringify({ error: { code: "insufficient_credits" } }));
+				return;
+			}
+			if (parsed.model === "m-404") {
+				res.writeHead(404, { "content-type": "application/json" });
+				res.end(JSON.stringify({ error: { code: "minimum_discount_not_met" } }));
+				return;
+			}
+			if (parsed.model === "m-503") {
+				res.writeHead(503, { "content-type": "application/json" });
+				res.end(JSON.stringify({ error: { code: "no_capacity" } }));
+				return;
+			}
+			res.writeHead(200, { "content-type": "application/json" });
+			res.end(JSON.stringify({ model: parsed.model, ok: true }));
+		});
+	});
+
+	const upstreamUrl = await listen(upstream);
+	const { server } = createSurplusGateServer({
+		upstreamUrl,
+		staticPools: {
+			"untrusted:min99": ["m-429", "m-402", "m-404", "m-503", "m-ok"],
+		},
+		maxFallbacks: 1,
+		cooldownMs: 30000,
+		now: () => clock,
+	});
+	const gateUrl = await listen(server);
+
+	const postModel = (model) =>
+		fetch(`${gateUrl}/untrusted/min99/v1/chat/completions`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ model, messages: [] }),
+		});
+
+	try {
+		const initialHealth = await (await fetch(`${gateUrl}/healthz`)).json();
+		assert.equal(initialHealth.stats.totalUpstream429, 0);
+		assert.equal(initialHealth.stats.totalUpstream402, 0);
+		assert.equal(initialHealth.stats.totalUpstream404MinDiscount, 0);
+		assert.deepEqual(initialHealth.recent10m, {
+			upstream429: 0,
+			upstream402: 0,
+			upstream404MinDiscount: 0,
+			retryable503: 0,
+		});
+
+		assert.equal((await postModel("m-429")).status, 429);
+		assert.equal((await postModel("m-402")).status, 402);
+		assert.equal((await postModel("m-404")).status, 404);
+		assert.equal((await postModel("m-503")).status, 200);
+		// Pass-through GET 429 also increments upstream429.
+		assert.equal((await fetch(`${gateUrl}/untrusted/min99/v1/models`)).status, 429);
+
+		const h1 = await (await fetch(`${gateUrl}/healthz`)).json();
+		assert.equal(h1.stats.totalUpstream429, 2);
+		assert.equal(h1.stats.totalUpstream402, 1);
+		assert.equal(h1.stats.totalUpstream404MinDiscount, 1);
+		assert.equal(h1.stats.totalRetryable503, 1);
+		assert.deepEqual(h1.recent10m, {
+			upstream429: 2,
+			upstream402: 1,
+			upstream404MinDiscount: 1,
+			retryable503: 1,
+		});
+
+		// Advance 5 minutes and add one more 402.
+		clock += 300_000;
+		assert.equal((await postModel("m-402")).status, 402);
+
+		const h2 = await (await fetch(`${gateUrl}/healthz`)).json();
+		assert.equal(h2.stats.totalUpstream402, 2);
+		assert.deepEqual(h2.recent10m, {
+			upstream429: 2,
+			upstream402: 2,
+			upstream404MinDiscount: 1,
+			retryable503: 1,
+		});
+
+		// Advance another 5 minutes (10 minutes total since first batch):
+		// first batch expires, only the second 402 remains in recent10m.
+		clock += 300_000;
+		const h3 = await (await fetch(`${gateUrl}/healthz`)).json();
+		assert.equal(h3.stats.totalUpstream429, 2);
+		assert.equal(h3.stats.totalUpstream402, 2);
+		assert.equal(h3.stats.totalUpstream404MinDiscount, 1);
+		assert.equal(h3.stats.totalRetryable503, 1);
+		assert.deepEqual(h3.recent10m, {
+			upstream429: 0,
+			upstream402: 1,
+			upstream404MinDiscount: 0,
+			retryable503: 0,
+		});
+
+		// Advance another 5 minutes: recent10m drops to all zeros while totals persist.
+		clock += 300_000;
+		const h4 = await (await fetch(`${gateUrl}/healthz`)).json();
+		assert.equal(h4.stats.totalUpstream402, 2);
+		assert.deepEqual(h4.recent10m, {
+			upstream429: 0,
+			upstream402: 0,
+			upstream404MinDiscount: 0,
+			retryable503: 0,
+		});
+	} finally {
+		await close(server);
+		await close(upstream);
+	}
+});

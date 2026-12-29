@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 
 const ROUTE_RE = /^\/(trusted|untrusted)\/(min99|min98|min97)(\/.*)?$/;
 const MAX_ERROR_BODY_BYTES = 65536;
+const RECENT_WINDOW_SECONDS = 600;
 
 // Exact Surplus bulk provider names in CLIProxyAPI config.yaml mapped to their
 // strict (trustTier:discountTier) pool key. Trusted and untrusted pools never
@@ -504,6 +505,67 @@ export function createSurplusGateServer({
 		totalFailoverSuccess: 0,
 		totalFailoverExhausted: 0,
 		totalSkippedCooledPrimary: 0,
+		totalUpstream429: 0,
+		totalUpstream402: 0,
+		totalUpstream404MinDiscount: 0,
+	};
+
+	const recentBuckets = new Map();
+
+	const pruneRecentBuckets = (currentSec) => {
+		const minSec = currentSec - RECENT_WINDOW_SECONDS + 1;
+		for (const sec of recentBuckets.keys()) {
+			if (sec < minSec) {
+				recentBuckets.delete(sec);
+			}
+		}
+	};
+
+	const recordRecent = (field) => {
+		const bucketSec = Math.floor(now() / 1000);
+		pruneRecentBuckets(bucketSec);
+		let bucket = recentBuckets.get(bucketSec);
+		if (!bucket) {
+			bucket = {
+				upstream429: 0,
+				upstream402: 0,
+				upstream404MinDiscount: 0,
+				retryable503: 0,
+			};
+			recentBuckets.set(bucketSec, bucket);
+		}
+		bucket[field] += 1;
+	};
+
+	const snapshotRecent10m = () => {
+		const bucketSec = Math.floor(now() / 1000);
+		pruneRecentBuckets(bucketSec);
+		const totals = {
+			upstream429: 0,
+			upstream402: 0,
+			upstream404MinDiscount: 0,
+			retryable503: 0,
+		};
+		for (const bucket of recentBuckets.values()) {
+			totals.upstream429 += bucket.upstream429;
+			totals.upstream402 += bucket.upstream402;
+			totals.upstream404MinDiscount += bucket.upstream404MinDiscount;
+			totals.retryable503 += bucket.retryable503;
+		}
+		return totals;
+	};
+
+	const recordUpstreamStatus = (statusCode) => {
+		if (statusCode === 429) {
+			stats.totalUpstream429 += 1;
+			recordRecent("upstream429");
+		} else if (statusCode === 402) {
+			stats.totalUpstream402 += 1;
+			recordRecent("upstream402");
+		} else if (statusCode === 404) {
+			stats.totalUpstream404MinDiscount += 1;
+			recordRecent("upstream404MinDiscount");
+		}
 	};
 
 	const sendUpstreamAttempt = ({
@@ -613,6 +675,7 @@ export function createSurplusGateServer({
 				maxCooldownMs: store.maxCooldownMs,
 				...snap,
 				stats: { ...stats },
+				recent10m: snapshotRecent10m(),
 			});
 			return;
 		}
@@ -649,6 +712,7 @@ export function createSurplusGateServer({
 					payload: body,
 					signal: abortController.signal,
 				});
+				recordUpstreamStatus(upstreamRes.statusCode ?? 502);
 				pipeUpstreamToClient(upstreamRes, res, abortController.signal);
 			} catch (err) {
 				if (abortController.signal.aborted) {
@@ -743,6 +807,7 @@ export function createSurplusGateServer({
 				const bodyText = buffered.buffer.toString("utf8");
 				if (isRetryableCapacity503(statusCode, bodyText)) {
 					stats.totalRetryable503 += 1;
+					recordRecent("retryable503");
 					store.markCooled(route.poolKey, attemptModel);
 					lastFailure = {
 						statusCode,
@@ -788,6 +853,7 @@ export function createSurplusGateServer({
 
 			// Non-503 response (2xx stream, 4xx, etc.): stream immediately with
 			// zero body buffering.
+			recordUpstreamStatus(statusCode);
 			if (statusCode >= 200 && statusCode < 300) {
 				store.markHealthy(route.poolKey, attemptModel);
 			}
