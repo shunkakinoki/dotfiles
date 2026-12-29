@@ -484,7 +484,100 @@ The file "$HOME/install-called" should not be exist
 The file "$XDG_STATE_HOME/dotfiles-updater/installed-commit" should not be exist
 End
 
+Describe 'legacy profile realization'
+setup_profile() {
+  export AUTOMATED_UPDATE=true HOST=kamino000 NIX_CONFIG='max-jobs = 8'
+  unset NIX_PROFILE
+  MARKER="$XDG_STATE_HOME/dotfiles-updater/installed-commit"
+  mkdir -p "$(dirname "$MARKER")" "$HOME/current" "$HOME/generation" "$HOME/packages"
+  echo previous >"$MARKER"
+  touch "$HOME/current/manifest.nix"
+  ln -s "$HOME/current" "$HOME/.nix-profile"
+  ln -s "$HOME/packages" "$HOME/generation/home-path"
+  cat >"$WORK/stub/df" <<'DF'
+#!/usr/bin/env bash
+printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\nroot 400000000 345000000 55000000 86%% /\n'
+DF
+  cat >"$WORK/stub/nix" <<'NIX'
+#!/usr/bin/env bash
+case "$*" in
+  *'path-info --recursive '*) exit 0 ;;
+  *'path-info '*) echo "$HOME/generation" ;;
+  *) exit 2 ;;
+esac
+NIX
+  cat >"$WORK/stub/nix-env" <<'NIX_ENV'
+#!/usr/bin/env bash
+set -eu
+[[ $1 == --profile && $2 != "$HOME/.nix-profile" && $2 -ef "$HOME/current" ]]
+[[ $3 == -i && $4 == "$HOME/packages" ]]
+[[ $NIX_CONFIG == $'max-jobs = 8\nmax-jobs = 0' ]]
+echo "$2" >"$HOME/probe"
+case "$PROFILE_RESULT" in
+  unavailable)
+    echo "error: Unable to start any build; either increase '--max-jobs' or enable remote builds." >&2
+    exit 1 ;;
+  incompatible)
+    echo 'error: Unable to start any build; remote machines may not have all required system features.' >&2
+    exit 1 ;;
+  conflict) echo 'error: package collision' >&2; exit 17 ;;
+  ready) touch "$HOME/ready" ;;
+esac
+NIX_ENV
+  cat >"$WORK/stub/make" <<'MAKE'
+#!/usr/bin/env bash
+echo "$1" >>"$HOME/actions"
+if [[ $1 == install && ! -f $HOME/ready ]]; then
+  echo 'error: cannot build user-environment.drv with local builds disabled' >&2
+  exit 1
+fi
+[[ $NIX_CONFIG == $'max-jobs = 8\nmax-jobs = 0' ]] || exit 1
+[[ $1 != install || -e $(cat "$HOME/probe") ]]
+MAKE
+  chmod +x "$WORK/stub/nix" "$WORK/stub/nix-env" "$WORK/stub/make"
+}
+Before 'setup_profile'
+
+Describe 'no available builder'
+Parameters
+  unavailable
+  incompatible
+End
+It "defers before activation when the builder is $1"
+When run env PROFILE_RESULT="$1" bash "$SCRIPT"
+The status should be success
+The output should include 'Changes detected'
+The error should include 'cannot realize the user environment with local builds disabled'
+The file "$HOME/actions" should not be exist
+The contents of file "$MARKER" should equal 'previous'
+The path "$(cat "$HOME/probe")" should not be exist
+End
+End
+
+It 'propagates unrelated profile errors without starting activation'
+When run env PROFILE_RESULT=conflict bash "$SCRIPT"
+The status should eq 17
+The output should include 'Changes detected'
+The error should include 'package collision'
+The error should not include 'Deferring'
+The file "$HOME/actions" should not be exist
+The contents of file "$MARKER" should equal 'previous'
+End
+
+It 'installs and syncs only after the isolated profile succeeds'
+When run env PROFILE_RESULT=ready bash "$SCRIPT"
+The status should be success
+The output should include 'with local Nix builds disabled'
+The error should include 'From '
+The contents of file "$HOME/actions" should equal "$(printf 'install\ndotagents-switch-sync')"
+The contents of file "$MARKER" should equal "$(checkout_head)"
+The path "$(cat "$HOME/probe")" should not be exist
+End
+End
+
 It 'applies a store-resident activation with local Nix builds disabled below the build threshold'
+mkdir -p "$HOME/.nix-profile"
+touch "$HOME/.nix-profile/manifest.json"
 printf '#!/usr/bin/env bash\necho "Filesystem 1024-blocks Used Available Capacity Mounted on"\necho "/dev/sda1 400000000 350000000 55000000 88%% /"\n' >"$WORK/stub/df"
 cat >"$WORK/stub/nix" <<'NIX'
 #!/usr/bin/env bash
@@ -516,6 +609,8 @@ The file "$XDG_STATE_HOME/dotfiles-updater/installed-commit" should be exist
 End
 
 It 'builds a missing activation with capped jobs before installing without builds'
+mkdir -p "$HOME/.nix-profile"
+touch "$HOME/.nix-profile/manifest.json"
 printf '#!/usr/bin/env bash\necho "Filesystem 1024-blocks Used Available Capacity Mounted on"\necho "/dev/sda1 400000000 350000000 55000000 88%% /"\n' >"$WORK/stub/df"
 cat >"$WORK/stub/nix" <<'NIX'
 #!/usr/bin/env bash

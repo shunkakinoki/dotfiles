@@ -191,6 +191,37 @@ build_activation_within_limits() {
   fi
 }
 
+PROFILE_TMP=""
+preflight_user_environment() {
+  local profile=${NIX_PROFILE:-$HOME/.nix-profile} generation packages current log status
+  # Only the legacy installer builds user-environment.drv after Home Manager's
+  # write boundary. Its inputs include the other packages in the live profile.
+  [ ! -e "$HOME/.nix-profile/manifest.json" ] || return 0
+  generation=$(nix --offline --extra-experimental-features 'nix-command flakes' \
+    path-info --impure --no-update-lock-file "$ACTIVATION")
+  packages=$(readlink -ev "$generation/home-path")
+  # Keep the temporary generation rooted until the real install takes over.
+  PROFILE_TMP=$(mktemp -d)
+  trap 'rm -rf "$PROFILE_TMP"; start_enabled_timers' EXIT
+  if [ -e "$profile" ]; then
+    current=$(readlink -e "$profile")
+    ln -s "$current" "$PROFILE_TMP/profile"
+  fi
+  log=$(nix-env --profile "$PROFILE_TMP/profile" -i "$packages" 2>&1) && return 0
+  status=$?
+  case "$log" in
+    *"error: Unable to start any build; either increase '--max-jobs' or enable remote builds."* | \
+    *"error: Unable to start any build; remote machines may not have all required system features."*)
+      echo "Deferring automated install: cannot realize the user environment with local builds disabled. Free more disk or provide a compatible builder; installed marker is unchanged." >&2
+      exit 0
+      ;;
+    *)
+      printf '%s\n' "$log" >&2
+      exit "$status"
+      ;;
+  esac
+}
+
 # A local Home Manager activation can add substantial space to the Nix store
 # while compiling large Rust packages. Kamino executor admission requires 40
 # GiB free plus 2 GiB per new lane. Reserve 64 GiB before an automated local
@@ -236,15 +267,13 @@ if [ "${AUTOMATED_UPDATE:-}" = true ] && { [[ $HOST =~ ^kamino[0-9]+$ ]] || [ "$
       exit 0
     fi
 
-    # The entire activation closure is already in the local store, so applying
-    # it needs no compilation or cache download. Keep any other Nix operation
-    # in this automated install from starting a local build at low headroom.
     NIX_CONFIG="${NIX_CONFIG:-}"
     if [ -n "$NIX_CONFIG" ]; then
       NIX_CONFIG+=$'\n'
     fi
     NIX_CONFIG+="max-jobs = 0"
     export NIX_CONFIG
+    preflight_user_environment
     echo "Applying the store-resident ${HOST_LABEL} activation with local Nix builds disabled (${AVAILABLE_KIB} KiB free)."
   fi
 fi
@@ -264,6 +293,10 @@ fi
 # Bootstrap's install.sh fetches again; install the revision already checked above.
 install_status=0
 make install || install_status=$?
+if [ -n "$PROFILE_TMP" ]; then
+  rm -rf "$PROFILE_TMP"
+  trap start_enabled_timers EXIT
+fi
 
 # `make install` never touches agent rules, skills, or MCP configs, so without
 # this every host keeps the dotagents output it was provisioned with.
