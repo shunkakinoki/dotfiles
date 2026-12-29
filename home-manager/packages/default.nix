@@ -6,6 +6,31 @@
 let
   inherit (inputs.host) isDesktop isDev;
   includeOptionalPackages = builtins.getEnv "NIX_INCLUDE_OPTIONAL_PACKAGES" == "1";
+  llamaCppVulkan = (pkgs.llama-cpp.override { vulkanSupport = true; }).overrideAttrs (
+    old:
+    let
+      # Without a complete source tree, ggml's nested CMake build downloads Shaderc in the sandbox.
+      archives = pkgs.lib.mapAttrs (_: source: pkgs.fetchurl source) (
+        pkgs.lib.importJSON "${old.src}/ggml/src/ggml-vulkan/cmake/shaderc/sources.json"
+      );
+      shadercSources = pkgs.runCommand "ggml-vulkan-shaderc-sources" { } ''
+        unpack() {
+          mkdir -p "$2"
+          tar -xzf "$1" --strip-components=1 -C "$2"
+        }
+        unpack ${archives.shaderc} "$out"
+        unpack ${archives.glslang} "$out/third_party/glslang"
+        unpack ${archives.spirv-tools} "$out/third_party/spirv-tools"
+        unpack ${archives.spirv-headers} "$out/third_party/spirv-headers"
+      '';
+    in
+    {
+      nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.python3 ];
+      cmakeFlags = old.cmakeFlags ++ [
+        (pkgs.lib.cmakeFeature "GGML_VULKAN_SHADERC_SOURCE_DIR" "${shadercSources}")
+      ];
+    }
+  );
   # Lean and Elixir LS both install a top-level LICENSE; strip Lean's copy so
   # Home Manager's shared package environment can link both tools.
   lean4WithoutTopLevelLicense = pkgs.symlinkJoin {
@@ -199,7 +224,7 @@ with pkgs;
   zlib
 ]
 ++ lib.optionals (stdenv.hostPlatform.isLinux && !isRunner) [
-  (if isDesktop then llama-cpp.override { vulkanSupport = true; } else llama-cpp)
+  (if isDesktop then llamaCppVulkan else llama-cpp)
 ]
 ++ lib.optionals (stdenv.hostPlatform.system != "aarch64-linux") [
   qwen-code
