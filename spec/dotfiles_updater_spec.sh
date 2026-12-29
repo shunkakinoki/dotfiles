@@ -520,6 +520,14 @@ case "$PROFILE_RESULT" in
   incompatible)
     echo 'error: Unable to start any build; remote machines may not have all required system features.' >&2
     exit 1 ;;
+  disabled | mixed)
+    if [[ $PROFILE_RESULT == mixed ]]; then
+      echo 'error: package collision' >&2
+    fi
+    echo "error: Cannot build '/nix/store/00000000000000000000000000000000-${PACKAGE:-user-environment}.drv'." >&2
+    echo "       Reason: ${REASON:-local builds are disabled (max-jobs = 0)}" >&2
+    echo "       Hint: set 'max-jobs' to a non-zero value to enable local builds, or configure remote builders via 'builders'" >&2
+    exit 23 ;;
   conflict) echo 'error: package collision' >&2; exit 17 ;;
   ready) touch "$HOME/ready" ;;
 esac
@@ -542,6 +550,7 @@ Describe 'no available builder'
 Parameters
   unavailable
   incompatible
+  disabled
 End
 It "defers before activation when the builder is $1"
 When run env PROFILE_RESULT="$1" bash "$SCRIPT"
@@ -552,6 +561,36 @@ The file "$HOME/actions" should not be exist
 The contents of file "$MARKER" should equal 'previous'
 The path "$(cat "$HOME/probe")" should not be exist
 End
+End
+
+Describe 'other derivation failures'
+Parameters
+  'other' 'local builds are disabled (max-jobs = 0)'
+  'user-environment' 'local builds are disabled (max-jobs = 1)'
+  'user-environment' 'platform mismatch (max-jobs = 0)'
+End
+It "propagates $1 failures with reason $2"
+When run env PROFILE_RESULT=disabled PACKAGE="$1" REASON="$2" bash "$SCRIPT"
+The status should eq 23
+The output should include 'Changes detected'
+The error should include "Cannot build"
+The error should include "Reason: $2"
+The error should not include 'Deferring'
+The file "$HOME/actions" should not be exist
+The contents of file "$MARKER" should equal 'previous'
+The path "$(cat "$HOME/probe")" should not be exist
+End
+End
+
+It 'does not defer a disabled local build alongside a profile error'
+When run env PROFILE_RESULT=mixed bash "$SCRIPT"
+The status should eq 23
+The output should include 'Changes detected'
+The error should include 'package collision'
+The error should include 'local builds are disabled'
+The error should not include 'Deferring'
+The file "$HOME/actions" should not be exist
+The contents of file "$MARKER" should equal 'previous'
 End
 
 It 'propagates unrelated profile errors without starting activation'
