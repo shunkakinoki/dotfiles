@@ -30,7 +30,7 @@
         "@traces-sh/traces": "^0.6.49",
         "@upstash/context7-mcp": "^4.9.15",
         "@vercel/before-and-after": "0.0.4",
-        "@xai-official/grok": "1.0.117",
+        "@xai-official/grok": "1.0.118",
         "acpx": "^0.27.1",
         "agent-browser": "^0.45.1",
         "agent-desktop": "^1.4.1",
@@ -2255,19 +2255,19 @@
 
     "@x402/svm": ["@x402/svm@2.17.0", "", { "dependencies": { "@solana-program/compute-budget": "^0.11.0", "@solana-program/token": "^0.9.0", "@solana-program/token-2022": "^0.6.1", "@x402/core": "~2.17.0" }, "peerDependencies": { "@solana/kit": ">=5.1.0" } }, "sha512-BXSaLBBoP8bfBAKDdwg7c2UYuTfbZOB7gZByCK3LWkROqmTnqxQlQ683urfpYwbvlK0EbZ3TIcqR/Rx42EuVzw=="],
 
-    "@xai-official/grok": ["@xai-official/grok@1.0.117", "", { "dependencies": { "@iarna/toml": "^3.0.0" }, "optionalDependencies": { "@xai-official/grok-darwin-arm64": "1.0.117", "@xai-official/grok-darwin-x64": "1.0.117", "@xai-official/grok-linux-arm64": "1.0.117", "@xai-official/grok-linux-x64": "1.0.117", "@xai-official/grok-win32-arm64": "1.0.117", "@xai-official/grok-win32-x64": "1.0.117" }, "os": [ "linux", "win32", "darwin", ], "cpu": [ "x64", "arm64", ], "hasInstallScript": true, "bin": { "grok": "bin/grok" } }, "sha512-ZsEETD7DcR2Up4xveIAub+qDDRLgfn/I083KN8+YHfwIN8GVJUKuaNA3B4jAfCQtwcTI3tPTkgmK7SPHVFnmzA=="],
+    "@xai-official/grok": ["@xai-official/grok@1.0.118", "", { "dependencies": { "@iarna/toml": "^3.0.0" }, "optionalDependencies": { "@xai-official/grok-darwin-arm64": "1.0.118", "@xai-official/grok-darwin-x64": "1.0.118", "@xai-official/grok-linux-arm64": "1.0.118", "@xai-official/grok-linux-x64": "1.0.118", "@xai-official/grok-win32-arm64": "1.0.118", "@xai-official/grok-win32-x64": "1.0.118" }, "os": [ "linux", "win32", "darwin", ], "cpu": [ "x64", "arm64", ], "hasInstallScript": true, "bin": { "grok": "bin/grok" } }, "sha512-4RI61r2HKLvWbvBrY7puYfrSwAcLxYjDW+mBULn6nKT9JFLAL3bbMnPjkEYKTFd7Njqqyx7qhXz43lc7Y6nAGw=="],
 
-    "@xai-official/grok-darwin-arm64": ["@xai-official/grok-darwin-arm64@1.0.117", "", { "os": "darwin", "cpu": "arm64" }, "sha512-ayTQ/qsKtr3RjnBE4oNuknSj5euzUfbf9A+Pc+ZGvhB9FISAcDWsgfHvbr1MIOX6qDV3ib7Z4BXyXjPfhC46NQ=="],
+    "@xai-official/grok-darwin-arm64": ["@xai-official/grok-darwin-arm64@1.0.118", "", { "os": "darwin", "cpu": "arm64" }, "sha512-BRsvHGzDyPB8L+DjIiU9vT+JTBjJ4IOk3nkseo8zXMlAf4CWqclZrOmyJQujtYKyhTa/zGH2Oh0pszJxPvITkg=="],
 
-    "@xai-official/grok-darwin-x64": ["@xai-official/grok-darwin-x64@1.0.117", "", { "os": "darwin", "cpu": "x64" }, "sha512-9DmSUhtXL74UCcwDt8LpCwYBfPiL6WJfX27RHsYtQW8jHMVXw+rwsT0G3lMQcPZLiz7ZPYal6h0SsEzc0D0gRA=="],
+    "@xai-official/grok-darwin-x64": ["@xai-official/grok-darwin-x64@1.0.118", "", { "os": "darwin", "cpu": "x64" }, "sha512-25U/wyC1b8FmAUGSLlXercFgL3NkjwcSQpuGKbvLkidxUzoExrionWbrYVrzXj0K0+naYHBl0p0d5/8HNg0qPQ=="],
 
-    "@xai-official/grok-linux-arm64": ["@xai-official/grok-linux-arm64@1.0.117", "", { "os": "linux", "cpu": "arm64" }, "sha512-tx1N5ZBlUGdAIZsy+1qiYcFL00rowJsl+EhA4sHVQJNMHGwjMfZUHbrq7oIbaYbCxQIUd4C3tP7MsiHSxXE0nQ=="],
+    "@xai-official/grok-linux-arm64": ["@xai-official/grok-linux-arm64@1.0.118", "", { "os": "linux", "cpu": "arm64" }, "sha512-JfY1dty6ssX9HOkB5E+hn322toej86LGPCgbJZT8y2XcTFbowhVt8CPffxDMjkT86YOqEJAgT0ga4YR0ii6sEw=="],
 
-    "@xai-official/grok-linux-x64": ["@xai-official/grok-linux-x64@1.0.117", "", { "os": "linux", "cpu": "x64" }, "sha512-r0VEmFYIyAma0nwlhyzdGsmXFztDH7X42F/40Yia8lMvdpkOuQDGhgBqwUlm9FvBMKGCs6ybfvjep/7aOliuSg=="],
+    "@xai-official/grok-linux-x64": ["@xai-official/grok-linux-x64@1.0.118", "", { "os": "linux", "cpu": "x64" }, "sha512-yln+DfpAtQeqM1/Vi/Nd53L/Xwy7pNHfZ7Jh+iedsBM0i1IoY8R2YT+Iqnqr/Tj/ugt1kzLOvA6psespWWBcZA=="],
 
-    "@xai-official/grok-win32-arm64": ["@xai-official/grok-win32-arm64@1.0.117", "", { "os": "win32", "cpu": "arm64" }, "sha512-g8evYqjJdUYdAVZgzzLairYZ56b+A/kZ4DYTr7jJOwN+gWimvdPG4FSnmCMC+fVhag5fb4z4ETXtTX5UqqsqGw=="],
+    "@xai-official/grok-win32-arm64": ["@xai-official/grok-win32-arm64@1.0.118", "", { "os": "win32", "cpu": "arm64" }, "sha512-0PFaN6znB6yYwJblbZRqoCHwRH7mmDZAAAmrFpzln6pK8TZvjf/Ia/DS6UzUsWZVcwO7+YKExRqNBLt+d9RzTQ=="],
 
-    "@xai-official/grok-win32-x64": ["@xai-official/grok-win32-x64@1.0.117", "", { "os": "win32", "cpu": "x64" }, "sha512-O8sTo/DqLo6nB98XFC+aDErWRbUD/wifRfpCYhFjWV9Ye4Inr47V/UrtqWzNfRoPi3IZAoIDm0L9RJ6gKT3JjQ=="],
+    "@xai-official/grok-win32-x64": ["@xai-official/grok-win32-x64@1.0.118", "", { "os": "win32", "cpu": "x64" }, "sha512-8UV0nzQOjIOYitQJJzUoZWts3w0ZkW5NoMn5p6sK0x2KZWitT14VJ/mb5Ony8196Pi03ek8Fd5X30HT5zRh3tw=="],
 
     "@xterm/addon-serialize": ["@xterm/addon-serialize@0.14.0", "", {}, "sha512-uteyTU1EkrQa2Ux6P/uFl2fzmXI46jy5uoQMKEOM0fKTyiW7cSn0WrFenHm5vO5uEXX/GpwW/FgILvv3r0WbkA=="],
 
