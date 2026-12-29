@@ -332,12 +332,14 @@ The output should include '__SURPLUS_BULK_API_KEY_ENTRIES__'
 The output should include '__SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__'
 The output should include '__SURPLUS_BULK_MIN98_API_KEY_ENTRIES__'
 The output should include '__SURPLUS_BULK_MIN97_API_KEY_ENTRIES__'
+The output should include '__SURPLUS_BULK_MIN96_API_KEY_ENTRIES__'
 The output should include 'SURPLUS_BULK_API_KEYS'
 The output should include '__SURPLUS_DEEPSEEK_API_KEY_ENTRIES__'
 The output should include 'SURPLUS_DEEPSEEK_API_KEYS'
 The output should include '__SURPLUS_UNTRUSTED_API_KEY_ENTRIES__'
 The output should include '__SURPLUS_UNTRUSTED_MIN98_API_KEY_ENTRIES__'
 The output should include '__SURPLUS_UNTRUSTED_MIN97_API_KEY_ENTRIES__'
+The output should include '__SURPLUS_UNTRUSTED_MIN96_API_KEY_ENTRIES__'
 The output should include 'SURPLUS_UNTRUSTED_API_KEYS'
 The status should be success
 End
@@ -481,7 +483,7 @@ doc.fetch("openai-compatibility").each do |provider|
   match = url.match(%r{/min(\d+)/v1/?$})
   abort "missing /min<N>/v1 floor on #{name}: #{url}" unless match
   min_pct = match[1].to_i
-  abort "unsupported Surplus floor /min#{min_pct} on #{name}; only /min99, /min98, and /min97 are allowed" unless [97, 98, 99].include?(min_pct)
+  abort "unsupported Surplus floor /min#{min_pct} on #{name}; only /min99, /min98, /min97, and /min96 are allowed" unless [96, 97, 98, 99].include?(min_pct)
   scale = (100 - min_pct) * 10.0
   provider.fetch("models").each do |model|
     upstream = model.fetch("name")
@@ -497,7 +499,7 @@ doc.fetch("openai-compatibility").each do |provider|
     worst_case_usd_per_1b = (((0.9 * in_per_1m) + (0.1 * out_per_1m)) * scale).round(6)
     agent_blended_usd_per_1b = (((0.98 * (0.5 * in_per_1m + 0.5 * cache_read_per_1m)) + (0.02 * out_per_1m)) * scale).round(6)
     zero_cache_98_2_usd_per_1b = (((0.98 * in_per_1m) + (0.02 * out_per_1m)) * scale).round(6)
-    if [97, 98].include?(min_pct)
+    if [96, 97, 98].include?(min_pct)
       next if alias_id == upstream && trusted_stepdown_exact.fetch(min_pct, []).include?(upstream)
       if agent_blended_usd_per_1b > 1.00 || zero_cache_98_2_usd_per_1b > 1.50
         abort format(
@@ -561,7 +563,7 @@ The stderr should include 'worst-case cost cap exceeded'
 The stderr should include 'nvidia-nemotron-3-super-120b'
 End
 
-It 'rejects new over-cap /min99, /min98, /min97 routes and Surplus floors below /min97'
+It 'rejects new over-cap /min99, /min98, /min97 routes and Surplus floors below /min96'
 check_new_violation_rejection() {
   local tmp_cfg rc1=0 rc2=0 rc3=0 rc4=0
   tmp_cfg=$(mktemp)
@@ -594,8 +596,8 @@ YAML
   check_surplus_bulk_cost_cap "$tmp_cfg" || rc3=$?
   cat >"$tmp_cfg" <<'YAML'
 openai-compatibility:
-  - name: "surplus-bulk-min96"
-    base-url: "https://api.surplusintelligence.ai/min96/v1"
+  - name: "surplus-bulk-min95"
+    base-url: "https://api.surplusintelligence.ai/min95/v1"
     models:
       - name: "openai-gpt-oss-20b"
         alias: "openai-gpt-oss-20b"
@@ -609,7 +611,7 @@ The status should be success
 The stderr should include 'deepseek-v4-flash (alias=surplus-bulk) at /min99 = $1.440 / 1B'
 The stderr should include 'gemma-3-12b-it (alias=gemma-3-12b-it) at /min98 = $1.500 / 1B'
 The stderr should include 'openai-gpt-oss-120b (alias=openai-gpt-oss-120b) at /min97 = $2.790 / 1B'
-The stderr should include 'unsupported Surplus floor /min96 on surplus-bulk-min96'
+The stderr should include 'unsupported Surplus floor /min95 on surplus-bulk-min95'
 End
 
 check_option1_executor_seal() {
@@ -851,7 +853,7 @@ providers.fetch("openai-compatibility").each do |provider|
   if name == "openrouter-free-fallback"
     openrouter_free_fallback_models = provider.fetch("models")
   end
-  if %w[surplus-bulk surplus-bulk-cooled surplus-bulk-min98 surplus-bulk-min97].include?(name)
+  if %w[surplus-bulk surplus-bulk-cooled surplus-bulk-min98 surplus-bulk-min97 surplus-bulk-min96].include?(name)
     exact_priorities[name] = priority
   elsif name.start_with?("surplus-bulk") && name.include?("fallback")
     max_fallback_priority = [max_fallback_priority, priority].max
@@ -896,8 +898,9 @@ abort "exact step-down priorities wrong: #{exact_priorities}" unless exact_prior
   "surplus-bulk-cooled" => 305,
   "surplus-bulk-min98" => 304,
   "surplus-bulk-min97" => 303,
+  "surplus-bulk-min96" => 302,
 }
-abort "cross-model fallback priority #{max_fallback_priority} must be strictly below surplus-bulk-min97 (303)" unless max_fallback_priority <= 295
+abort "cross-model fallback priority #{max_fallback_priority} must be strictly below surplus-bulk-min96 (302)" unless max_fallback_priority <= 295
 expected_openrouter_free_fallback_aliases = %w[free]
 expected_openrouter_free_fallback_models = expected_openrouter_free_fallback_aliases.map do |a|
   { "name" => "openrouter/free", "alias" => a }
@@ -915,7 +918,7 @@ end
 %w[surplus-bulk-fallback surplus-deepseek openrouter-free openrouter-free-2 openrouter-free-4 aliyun verboo commandcode].each do |tier|
   abort "#{tier} must be disabled" unless disabled_by_name[tier]
 end
-%w[surplus-bulk-min98 surplus-bulk-min97 openrouter-free-3].each do |tier|
+%w[surplus-bulk-min98 surplus-bulk-min97 surplus-bulk-min96 openrouter-free-3].each do |tier|
   abort "#{tier} must stay enabled" if disabled_by_name[tier]
 end
 expected_pools = {
@@ -970,10 +973,11 @@ The status should be success
 The output should be blank
 End
 
-It 'keeps /min98 and /min97 below /min99 with unprefixed bulk aliases and no floors below /min97'
+It 'keeps /min98, /min97, and /min96 below /min99 with unprefixed bulk aliases and no floors below /min96'
 When run bash -c '
   min98=$(sed -n '\''/name: "surplus-bulk-min98"/,/^  - name:/p'\'' "$PWD/config/cliproxyapi/config.template.yaml" | grep -v '\''^[[:space:]]*#'\'')
   min97=$(sed -n '\''/name: "surplus-bulk-min97"/,/^  - name:/p'\'' "$PWD/config/cliproxyapi/config.template.yaml" | grep -v '\''^[[:space:]]*#'\'')
+  min96=$(sed -n '\''/name: "surplus-bulk-min96"/,/^  - name:/p'\'' "$PWD/config/cliproxyapi/config.template.yaml" | grep -v '\''^[[:space:]]*#'\'')
   grep -Fq "priority: 304" <<<"$min98" &&
   ! grep -Fq "disabled: true" <<<"$min98" &&
   grep -Fq "base-url: \"https://api.surplusintelligence.ai/min98/v1\"" <<<"$min98" &&
@@ -1020,8 +1024,14 @@ When run bash -c '
   grep -Fq "glm-4.7-flash" <<<"$min97" &&
   grep -Fq "deepseek-v4.1-flash-1214" <<<"$min97" &&
   ! grep -Fq "openai-gpt-oss-120b" <<<"$min97" &&
+  grep -Fq "priority: 302" <<<"$min96" &&
+  ! grep -Fq "disabled: true" <<<"$min96" &&
+  grep -Fq "base-url: \"https://api.surplusintelligence.ai/min96/v1\"" <<<"$min96" &&
+  grep -Fq "support-prompt-cache-key: false" <<<"$min96" &&
+  grep -Fq "api-key-entries: __SURPLUS_BULK_MIN96_API_KEY_ENTRIES__" <<<"$min96" &&
+  ! grep -Fq "prefix:" <<<"$min96" &&
   for file in config.tpl.yaml config.template.yaml; do
-    ! grep -Eq "min9[0-6]/v1|surplus-bulk-min9[0-6]|surplus-bulk-min98-fallback|surplus-bulk-min97-fallback" "$PWD/config/cliproxyapi/$file" || exit 1
+    ! grep -Eq "min9[0-5]/v1|surplus-bulk-min9[0-5]|surplus-bulk-min98-fallback|surplus-bulk-min97-fallback|surplus-bulk-min96-fallback" "$PWD/config/cliproxyapi/$file" || exit 1
   done
 '
 The status should be success
@@ -1037,10 +1047,14 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
   grep -Fq "api-key-entries: __SURPLUS_BULK_MIN98_API_KEY_ENTRIES__" <<<"$section" || { echo "expected min98 placeholder on $file surplus-bulk-min98"; exit 1; }
   section=$(sed -n '\''/^  - name: "surplus-bulk-min97"$/,/^  - name:/p'\'' "$PWD/$file")
   grep -Fq "api-key-entries: __SURPLUS_BULK_MIN97_API_KEY_ENTRIES__" <<<"$section" || { echo "expected min97 placeholder on $file surplus-bulk-min97"; exit 1; }
+  section=$(sed -n '\''/^  - name: "surplus-bulk-min96"$/,/^  - name:/p'\'' "$PWD/$file")
+  grep -Fq "api-key-entries: __SURPLUS_BULK_MIN96_API_KEY_ENTRIES__" <<<"$section" || { echo "expected min96 placeholder on $file surplus-bulk-min96"; exit 1; }
   section=$(sed -n '\''/^  - name: "surplus-bulk-untrusted-min98"$/,/^  - name:/p'\'' "$PWD/$file")
   grep -Fq "api-key-entries: __SURPLUS_UNTRUSTED_MIN98_API_KEY_ENTRIES__" <<<"$section" || { echo "expected untrusted min98 placeholder on $file surplus-bulk-untrusted-min98"; exit 1; }
   section=$(sed -n '\''/^  - name: "surplus-bulk-untrusted-min97"$/,/^  - name:/p'\'' "$PWD/$file")
   grep -Fq "api-key-entries: __SURPLUS_UNTRUSTED_MIN97_API_KEY_ENTRIES__" <<<"$section" || { echo "expected untrusted min97 placeholder on $file surplus-bulk-untrusted-min97"; exit 1; }
+  section=$(sed -n '\''/^  - name: "surplus-bulk-untrusted-min96"$/,/^  - name:/p'\'' "$PWD/$file")
+  grep -Fq "api-key-entries: __SURPLUS_UNTRUSTED_MIN96_API_KEY_ENTRIES__" <<<"$section" || { echo "expected untrusted min96 placeholder on $file surplus-bulk-untrusted-min96"; exit 1; }
 done'
 The status should be success
 End
@@ -1456,9 +1470,11 @@ surplus-bulk
 surplus-bulk-cooled
 surplus-bulk-min98
 surplus-bulk-min97
+surplus-bulk-min96
 surplus-bulk-untrusted
 surplus-bulk-untrusted-min98
 surplus-bulk-untrusted-min97
+surplus-bulk-untrusted-min96
 surplus-bulk-fallback
 surplus-deepseek
 nvidia
@@ -2056,6 +2072,7 @@ trusted_bulk_tiers = %w[
   surplus-bulk-cooled
   surplus-bulk-min98
   surplus-bulk-min97
+  surplus-bulk-min96
   surplus-bulk-fallback
 ]
 bulk_dry_503_matches = %w[
@@ -2069,10 +2086,12 @@ supply_cooldown_503_matches = {
   "surplus-bulk-cooled" => bulk_dry_503_matches,
   "surplus-bulk-min98" => bulk_dry_503_matches,
   "surplus-bulk-min97" => bulk_dry_503_matches,
+  "surplus-bulk-min96" => bulk_dry_503_matches,
   "surplus-bulk-fallback" => bulk_dry_503_matches,
   "surplus-bulk-untrusted" => bulk_dry_503_matches,
   "surplus-bulk-untrusted-min98" => bulk_dry_503_matches,
   "surplus-bulk-untrusted-min97" => bulk_dry_503_matches,
+  "surplus-bulk-untrusted-min96" => bulk_dry_503_matches,
   "surplus-deepseek-bulk-fallback" => bulk_dry_503_matches,
 }
 %w[config.tpl.yaml config.template.yaml].each do |file|
@@ -2568,7 +2587,7 @@ end
   abort "missing approved step-down #{id} in surplus-bulk-min97" unless min97_models.any? { |m| m["name"] == id && m["alias"] == id }
 end
 %w[
-  surplus-bulk-min96 surplus-bulk-min97-fallback surplus-bulk-min98-fallback-2
+  surplus-bulk-min96-fallback surplus-bulk-min97-fallback surplus-bulk-min98-fallback-2
   surplus-bulk-min95 surplus-bulk-min98-fallback surplus-bulk-min95-fallback
   surplus-deepseek-bulk-min98-fallback surplus-deepseek-bulk-min95-fallback
   surplus-bulk-fallback-2 surplus-bulk-fallback-3 surplus-bulk-fallback-4
@@ -2576,7 +2595,7 @@ end
 ].each do |removed_tier|
   abort "#{removed_tier} must be removed" if by_name.key?(removed_tier)
 end
-%w[surplus-bulk surplus-bulk-cooled surplus-bulk-min98 surplus-bulk-min97 surplus-bulk-fallback surplus-deepseek-bulk-fallback].each do |tier|
+%w[surplus-bulk surplus-bulk-cooled surplus-bulk-min98 surplus-bulk-min97 surplus-bulk-min96 surplus-bulk-fallback surplus-deepseek-bulk-fallback].each do |tier|
   models = by_name.fetch(tier).fetch("models")
   removed_over_cap.each do |id|
     abort "over-cap/EOL model #{id} still in #{tier}" if models.any? { |m| m["name"] == id || m["alias"] == id }
@@ -2651,9 +2670,13 @@ doc.fetch("openai-compatibility").each do |provider|
       1
     elsif name == "surplus-bulk-min97" && keys == "__SURPLUS_BULK_MIN97_API_KEY_ENTRIES__"
       1
+    elsif name == "surplus-bulk-min96" && keys == "__SURPLUS_BULK_MIN96_API_KEY_ENTRIES__"
+      1
     elsif name == "surplus-bulk-untrusted-min98" && keys == "__SURPLUS_UNTRUSTED_MIN98_API_KEY_ENTRIES__"
       1
     elsif name == "surplus-bulk-untrusted-min97" && keys == "__SURPLUS_UNTRUSTED_MIN97_API_KEY_ENTRIES__"
+      1
+    elsif name == "surplus-bulk-untrusted-min96" && keys == "__SURPLUS_UNTRUSTED_MIN96_API_KEY_ENTRIES__"
       1
     elsif name.start_with?("surplus-bulk-untrusted") && keys == "__SURPLUS_UNTRUSTED_API_KEY_ENTRIES__"
       1
@@ -2687,7 +2710,7 @@ doc.fetch("openai-compatibility").each do |provider|
   gen_503_idx = rules.index { |r| r["status"] == 503 && r["match"].nil? && Array(r["match-regexr"]).include?(".*") && r["action"] == "continue" }
   cools_503_supply = !!(supply_503_idx && gen_503_idx && supply_503_idx < gen_503_idx)
 
-  if name == "surplus-bulk-min98" || name == "surplus-bulk-min97"
+  if name == "surplus-bulk-min98" || name == "surplus-bulk-min97" || name == "surplus-bulk-min96"
     abort "anti-amplification violated on #{name}: step-down tier must enable cooling (disable-cooling: false)" unless provider["disable-cooling"] == false
     abort "anti-amplification violated on #{name}: step-down tier must continue without cooldown on dry 404 errors (avoiding 12h lockout)" unless continues_dry_404 && !cools_dry_404
     abort "anti-amplification violated on #{name}: step-down tier must cool down on 503 supply/seller shortages ahead of generic 503 continue" unless cools_503_supply
@@ -3118,9 +3141,11 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
       "surplus-bulk-cooled" => "http://127.0.0.1:8320/trusted/min99/v1",
       "surplus-bulk-min98" => "http://127.0.0.1:8320/trusted/min98/v1",
       "surplus-bulk-min97" => "http://127.0.0.1:8320/trusted/min97/v1",
+      "surplus-bulk-min96" => "http://127.0.0.1:8320/trusted/min96/v1",
       "surplus-bulk-untrusted" => "http://127.0.0.1:8320/untrusted/min99/v1",
       "surplus-bulk-untrusted-min98" => "http://127.0.0.1:8320/untrusted/min98/v1",
       "surplus-bulk-untrusted-min97" => "http://127.0.0.1:8320/untrusted/min97/v1",
+      "surplus-bulk-untrusted-min96" => "http://127.0.0.1:8320/untrusted/min96/v1",
       "surplus-deepseek" => "https://api.surplusintelligence.ai/min99/v1",
       "surplus" => "https://api.surplusintelligence.ai/v1"
     }
@@ -3226,6 +3251,7 @@ When run bash -c '
   if grep -Fq "__SURPLUS_UNTRUSTED_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml"; then exit 1; fi
   if grep -Fq "__SURPLUS_UNTRUSTED_MIN98_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml"; then exit 1; fi
   if grep -Fq "__SURPLUS_UNTRUSTED_MIN97_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml"; then exit 1; fi
+  if grep -Fq "__SURPLUS_UNTRUSTED_MIN96_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml"; then exit 1; fi
 ' _ "$TEMP_HOME" "$PWD"
 The status should be success
 End
@@ -3233,19 +3259,23 @@ End
 It 'renders dedicated per-tier Surplus keys independently of surplus-bulk and falls back to primary keys when unset'
 When run bash -c '
   cp -f "$2/config/cliproxyapi/config.template.yaml" "$1/.cli-proxy-api/config.template.yaml"
-  # 1. Dedicated per-tier keys isolate min98, min97, untrusted-min98, and untrusted-min97 from primary keys
+  # 1. Dedicated per-tier keys isolate min98, min97, min96, untrusted-min98, untrusted-min97, and untrusted-min96 from primary keys
   printf "%s\n" \
     "SURPLUS_BULK_PRIMARY_MAX_KEYS=2" \
     "SURPLUS_BULK_API_KEY=primary-min99-key" \
     "SURPLUS_BULK_MIN98_API_KEYS=min98-key-1,min98-key-2,min98-key-3" \
     "SURPLUS_BULK_MIN97_API_KEY=min97-key-1" \
     "SURPLUS_BULK_MIN97_API_KEY_2=min97-key-2" \
+    "SURPLUS_BULK_MIN96_API_KEY=min96-key-1" \
+    "SURPLUS_BULK_MIN96_API_KEY_2=min96-key-2" \
     "SURPLUS_UNTRUSTED_API_KEY=untrusted-min99-key" \
     "SURPLUS_UNTRUSTED_MIN98_API_KEYS=untrusted-min98-key-1,untrusted-min98-key-2" \
     "SURPLUS_UNTRUSTED_MIN98_API_KEY_2=untrusted-min98-key-3" \
     "SURPLUS_UNTRUSTED_MIN97_API_KEYS=untrusted-min97-key-1,untrusted-min97-key-2" \
-    "SURPLUS_UNTRUSTED_MIN97_API_KEY_2=untrusted-min97-key-3" >"$1/dotfiles/.env"
-  env -u SURPLUS_BULK_PRIMARY_MAX_KEYS -u SURPLUS_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_PRIMARY_API_KEY -u SURPLUS_BULK_PRIMARY_API_KEYS -u SURPLUS_BULK_MIN98_API_KEY -u SURPLUS_BULK_MIN98_API_KEYS -u SURPLUS_BULK_MIN97_API_KEY -u SURPLUS_BULK_MIN97_API_KEYS -u SURPLUS_UNTRUSTED_API_KEY -u SURPLUS_UNTRUSTED_API_KEYS -u SURPLUS_UNTRUSTED_MIN98_API_KEY -u SURPLUS_UNTRUSTED_MIN98_API_KEYS -u SURPLUS_UNTRUSTED_MIN97_API_KEY -u SURPLUS_UNTRUSTED_MIN97_API_KEYS HOME="$1" bash "$1/start.sh" render || exit 1
+    "SURPLUS_UNTRUSTED_MIN97_API_KEY_2=untrusted-min97-key-3" \
+    "SURPLUS_UNTRUSTED_MIN96_API_KEYS=untrusted-min96-key-1,untrusted-min96-key-2" \
+    "SURPLUS_UNTRUSTED_MIN96_API_KEY_2=untrusted-min96-key-3" >"$1/dotfiles/.env"
+  env -u SURPLUS_BULK_PRIMARY_MAX_KEYS -u SURPLUS_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_PRIMARY_API_KEY -u SURPLUS_BULK_PRIMARY_API_KEYS -u SURPLUS_BULK_MIN98_API_KEY -u SURPLUS_BULK_MIN98_API_KEYS -u SURPLUS_BULK_MIN97_API_KEY -u SURPLUS_BULK_MIN97_API_KEYS -u SURPLUS_BULK_MIN96_API_KEY -u SURPLUS_BULK_MIN96_API_KEYS -u SURPLUS_UNTRUSTED_API_KEY -u SURPLUS_UNTRUSTED_API_KEYS -u SURPLUS_UNTRUSTED_MIN98_API_KEY -u SURPLUS_UNTRUSTED_MIN98_API_KEYS -u SURPLUS_UNTRUSTED_MIN97_API_KEY -u SURPLUS_UNTRUSTED_MIN97_API_KEYS -u SURPLUS_UNTRUSTED_MIN96_API_KEY -u SURPLUS_UNTRUSTED_MIN96_API_KEYS HOME="$1" bash "$1/start.sh" render || exit 1
   ruby -ryaml -e '\''
     doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
     by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
@@ -3254,21 +3284,24 @@ When run bash -c '
     abort "surplus-bulk-cooled expected [primary-min99-key], got #{keys_for.call("surplus-bulk-cooled").inspect}" unless keys_for.call("surplus-bulk-cooled") == %w[primary-min99-key]
     abort "surplus-bulk-min98 expected [min98-key-1, min98-key-2], got #{keys_for.call("surplus-bulk-min98").inspect}" unless keys_for.call("surplus-bulk-min98") == %w[min98-key-1 min98-key-2]
     abort "surplus-bulk-min97 expected [min97-key-1, min97-key-2], got #{keys_for.call("surplus-bulk-min97").inspect}" unless keys_for.call("surplus-bulk-min97") == %w[min97-key-1 min97-key-2]
+    abort "surplus-bulk-min96 expected [min96-key-1, min96-key-2], got #{keys_for.call("surplus-bulk-min96").inspect}" unless keys_for.call("surplus-bulk-min96") == %w[min96-key-1 min96-key-2]
     abort "surplus-bulk-untrusted expected [untrusted-min99-key], got #{keys_for.call("surplus-bulk-untrusted").inspect}" unless keys_for.call("surplus-bulk-untrusted") == %w[untrusted-min99-key]
     abort "surplus-bulk-untrusted-min98 expected [untrusted-min98-key-1, untrusted-min98-key-2, untrusted-min98-key-3], got #{keys_for.call("surplus-bulk-untrusted-min98").inspect}" unless keys_for.call("surplus-bulk-untrusted-min98") == %w[untrusted-min98-key-1 untrusted-min98-key-2 untrusted-min98-key-3]
     abort "surplus-bulk-untrusted-min97 expected [untrusted-min97-key-1, untrusted-min97-key-2, untrusted-min97-key-3], got #{keys_for.call("surplus-bulk-untrusted-min97").inspect}" unless keys_for.call("surplus-bulk-untrusted-min97") == %w[untrusted-min97-key-1 untrusted-min97-key-2 untrusted-min97-key-3]
+    abort "surplus-bulk-untrusted-min96 expected [untrusted-min96-key-1, untrusted-min96-key-2, untrusted-min96-key-3], got #{keys_for.call("surplus-bulk-untrusted-min96").inspect}" unless keys_for.call("surplus-bulk-untrusted-min96") == %w[untrusted-min96-key-1 untrusted-min96-key-2 untrusted-min96-key-3]
   '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
 
   # 2. Dedicated untrusted-min98 renders even when base SURPLUS_UNTRUSTED_API_KEY* is unset
   printf "%s\n" \
     "SURPLUS_BULK_API_KEY=primary-min99-key" \
     "SURPLUS_UNTRUSTED_MIN98_API_KEY=only-untrusted-min98-key" >"$1/dotfiles/.env"
-  env -u SURPLUS_BULK_PRIMARY_MAX_KEYS -u SURPLUS_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_PRIMARY_API_KEY -u SURPLUS_BULK_PRIMARY_API_KEYS -u SURPLUS_BULK_MIN98_API_KEY -u SURPLUS_BULK_MIN98_API_KEYS -u SURPLUS_BULK_MIN97_API_KEY -u SURPLUS_BULK_MIN97_API_KEYS -u SURPLUS_UNTRUSTED_API_KEY -u SURPLUS_UNTRUSTED_API_KEYS -u SURPLUS_UNTRUSTED_MIN98_API_KEY -u SURPLUS_UNTRUSTED_MIN98_API_KEYS -u SURPLUS_UNTRUSTED_MIN97_API_KEY -u SURPLUS_UNTRUSTED_MIN97_API_KEYS HOME="$1" bash "$1/start.sh" render || exit 1
+  env -u SURPLUS_BULK_PRIMARY_MAX_KEYS -u SURPLUS_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_PRIMARY_API_KEY -u SURPLUS_BULK_PRIMARY_API_KEYS -u SURPLUS_BULK_MIN98_API_KEY -u SURPLUS_BULK_MIN98_API_KEYS -u SURPLUS_BULK_MIN97_API_KEY -u SURPLUS_BULK_MIN97_API_KEYS -u SURPLUS_BULK_MIN96_API_KEY -u SURPLUS_BULK_MIN96_API_KEYS -u SURPLUS_UNTRUSTED_API_KEY -u SURPLUS_UNTRUSTED_API_KEYS -u SURPLUS_UNTRUSTED_MIN98_API_KEY -u SURPLUS_UNTRUSTED_MIN98_API_KEYS -u SURPLUS_UNTRUSTED_MIN97_API_KEY -u SURPLUS_UNTRUSTED_MIN97_API_KEYS -u SURPLUS_UNTRUSTED_MIN96_API_KEY -u SURPLUS_UNTRUSTED_MIN96_API_KEYS HOME="$1" bash "$1/start.sh" render || exit 1
   ruby -ryaml -e '\''
     doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
     by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
     abort "surplus-bulk-untrusted should be omitted" if by_name.key?("surplus-bulk-untrusted")
     abort "surplus-bulk-untrusted-min97 should be omitted" if by_name.key?("surplus-bulk-untrusted-min97")
+    abort "surplus-bulk-untrusted-min96 should be omitted" if by_name.key?("surplus-bulk-untrusted-min96")
     keys = by_name.fetch("surplus-bulk-untrusted-min98").fetch("api-key-entries").map { |e| e.fetch("api-key") }
     abort "surplus-bulk-untrusted-min98 expected [only-untrusted-min98-key], got #{keys.inspect}" unless keys == %w[only-untrusted-min98-key]
   '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
@@ -3277,12 +3310,13 @@ When run bash -c '
   printf "%s\n" \
     "SURPLUS_BULK_API_KEY=primary-min99-key" \
     "SURPLUS_UNTRUSTED_MIN97_API_KEY=only-untrusted-min97-key" >"$1/dotfiles/.env"
-  env -u SURPLUS_BULK_PRIMARY_MAX_KEYS -u SURPLUS_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_PRIMARY_API_KEY -u SURPLUS_BULK_PRIMARY_API_KEYS -u SURPLUS_BULK_MIN98_API_KEY -u SURPLUS_BULK_MIN98_API_KEYS -u SURPLUS_BULK_MIN97_API_KEY -u SURPLUS_BULK_MIN97_API_KEYS -u SURPLUS_UNTRUSTED_API_KEY -u SURPLUS_UNTRUSTED_API_KEYS -u SURPLUS_UNTRUSTED_MIN98_API_KEY -u SURPLUS_UNTRUSTED_MIN98_API_KEYS -u SURPLUS_UNTRUSTED_MIN97_API_KEY -u SURPLUS_UNTRUSTED_MIN97_API_KEYS HOME="$1" bash "$1/start.sh" render || exit 1
+  env -u SURPLUS_BULK_PRIMARY_MAX_KEYS -u SURPLUS_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_PRIMARY_API_KEY -u SURPLUS_BULK_PRIMARY_API_KEYS -u SURPLUS_BULK_MIN98_API_KEY -u SURPLUS_BULK_MIN98_API_KEYS -u SURPLUS_BULK_MIN97_API_KEY -u SURPLUS_BULK_MIN97_API_KEYS -u SURPLUS_BULK_MIN96_API_KEY -u SURPLUS_BULK_MIN96_API_KEYS -u SURPLUS_UNTRUSTED_API_KEY -u SURPLUS_UNTRUSTED_API_KEYS -u SURPLUS_UNTRUSTED_MIN98_API_KEY -u SURPLUS_UNTRUSTED_MIN98_API_KEYS -u SURPLUS_UNTRUSTED_MIN97_API_KEY -u SURPLUS_UNTRUSTED_MIN97_API_KEYS -u SURPLUS_UNTRUSTED_MIN96_API_KEY -u SURPLUS_UNTRUSTED_MIN96_API_KEYS HOME="$1" bash "$1/start.sh" render || exit 1
   ruby -ryaml -e '\''
     doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
     by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
     abort "surplus-bulk-untrusted should be omitted" if by_name.key?("surplus-bulk-untrusted")
     abort "surplus-bulk-untrusted-min98 should be omitted" if by_name.key?("surplus-bulk-untrusted-min98")
+    abort "surplus-bulk-untrusted-min96 should be omitted" if by_name.key?("surplus-bulk-untrusted-min96")
     keys = by_name.fetch("surplus-bulk-untrusted-min97").fetch("api-key-entries").map { |e| e.fetch("api-key") }
     abort "surplus-bulk-untrusted-min97 expected [only-untrusted-min97-key], got #{keys.inspect}" unless keys == %w[only-untrusted-min97-key]
   '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
@@ -3292,22 +3326,24 @@ When run bash -c '
     "SURPLUS_BULK_PRIMARY_API_KEY_1=primary-suffixed-key" \
     "SURPLUS_BULK_MIN98_API_KEYS=\" , \"" \
     "SURPLUS_BULK_MIN97_API_KEY=\"   \"" \
+    "SURPLUS_BULK_MIN96_API_KEY=\"   \"" \
     "SURPLUS_UNTRUSTED_API_KEY=untrusted-fallback-key" \
     "SURPLUS_UNTRUSTED_MIN98_API_KEY=\"   \"" \
-    "SURPLUS_UNTRUSTED_MIN97_API_KEYS=\" , \"" >"$1/dotfiles/.env"
-  env -u SURPLUS_BULK_PRIMARY_MAX_KEYS -u SURPLUS_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_PRIMARY_API_KEY -u SURPLUS_BULK_PRIMARY_API_KEYS -u SURPLUS_BULK_MIN98_API_KEY -u SURPLUS_BULK_MIN98_API_KEYS -u SURPLUS_BULK_MIN97_API_KEY -u SURPLUS_BULK_MIN97_API_KEYS -u SURPLUS_UNTRUSTED_API_KEY -u SURPLUS_UNTRUSTED_API_KEYS -u SURPLUS_UNTRUSTED_MIN98_API_KEY -u SURPLUS_UNTRUSTED_MIN98_API_KEYS -u SURPLUS_UNTRUSTED_MIN97_API_KEY -u SURPLUS_UNTRUSTED_MIN97_API_KEYS HOME="$1" bash "$1/start.sh" render || exit 1
+    "SURPLUS_UNTRUSTED_MIN97_API_KEYS=\" , \"" \
+    "SURPLUS_UNTRUSTED_MIN96_API_KEYS=\" , \"" >"$1/dotfiles/.env"
+  env -u SURPLUS_BULK_PRIMARY_MAX_KEYS -u SURPLUS_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_PRIMARY_API_KEY -u SURPLUS_BULK_PRIMARY_API_KEYS -u SURPLUS_BULK_MIN98_API_KEY -u SURPLUS_BULK_MIN98_API_KEYS -u SURPLUS_BULK_MIN97_API_KEY -u SURPLUS_BULK_MIN97_API_KEYS -u SURPLUS_BULK_MIN96_API_KEY -u SURPLUS_BULK_MIN96_API_KEYS -u SURPLUS_UNTRUSTED_API_KEY -u SURPLUS_UNTRUSTED_API_KEYS -u SURPLUS_UNTRUSTED_MIN98_API_KEY -u SURPLUS_UNTRUSTED_MIN98_API_KEYS -u SURPLUS_UNTRUSTED_MIN97_API_KEY -u SURPLUS_UNTRUSTED_MIN97_API_KEYS -u SURPLUS_UNTRUSTED_MIN96_API_KEY -u SURPLUS_UNTRUSTED_MIN96_API_KEYS HOME="$1" bash "$1/start.sh" render || exit 1
   ruby -ryaml -e '\''
     doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
     by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
     keys_for = ->(name) { by_name.fetch(name).fetch("api-key-entries").map { |e| e.fetch("api-key") } }
-    %w[surplus-bulk surplus-bulk-min98 surplus-bulk-min97].each do |name|
+    %w[surplus-bulk surplus-bulk-min98 surplus-bulk-min97 surplus-bulk-min96].each do |name|
       abort "#{name} expected fallback [primary-suffixed-key], got #{keys_for.call(name).inspect}" unless keys_for.call(name) == %w[primary-suffixed-key]
     end
-    %w[surplus-bulk-untrusted-min98 surplus-bulk-untrusted-min97].each do |name|
+    %w[surplus-bulk-untrusted-min98 surplus-bulk-untrusted-min97 surplus-bulk-untrusted-min96].each do |name|
       abort "#{name} expected fallback [untrusted-fallback-key], got #{keys_for.call(name).inspect}" unless keys_for.call(name) == %w[untrusted-fallback-key]
     end
   '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
-  ! grep -Eq "__SURPLUS_(BULK_MIN98|BULK_MIN97|UNTRUSTED_MIN98|UNTRUSTED_MIN97)_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml" || exit 1
+  ! grep -Eq "__SURPLUS_(BULK_MIN98|BULK_MIN97|BULK_MIN96|UNTRUSTED_MIN98|UNTRUSTED_MIN97|UNTRUSTED_MIN96)_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml" || exit 1
 ' _ "$TEMP_HOME" "$PWD"
 The status should be success
 End
@@ -3316,18 +3352,19 @@ It 'omits surplus-bulk-untrusted provider blocks when SURPLUS_UNTRUSTED_API_KEY*
 printf '%s\n' 'SURPLUS_API_KEY=surplus-shared-key' 'SURPLUS_BULK_API_KEY=surplus-bulk-key' 'SURPLUS_UNTRUSTED_API_KEY=' 'SURPLUS_UNTRUSTED_API_KEYS=' >"$TEMP_HOME/dotfiles/.env"
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
   cp -f "$2/$file" "$1/.cli-proxy-api/config.template.yaml"
-  env -u SURPLUS_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_PRIMARY_API_KEY -u SURPLUS_BULK_PRIMARY_API_KEYS -u SURPLUS_BULK_MIN98_API_KEY -u SURPLUS_BULK_MIN98_API_KEYS -u SURPLUS_BULK_MIN97_API_KEY -u SURPLUS_BULK_MIN97_API_KEYS -u SURPLUS_UNTRUSTED_API_KEY -u SURPLUS_UNTRUSTED_API_KEYS -u SURPLUS_UNTRUSTED_MIN98_API_KEY -u SURPLUS_UNTRUSTED_MIN98_API_KEYS -u SURPLUS_UNTRUSTED_MIN97_API_KEY -u SURPLUS_UNTRUSTED_MIN97_API_KEYS HOME="$1" bash "$1/start.sh" render || exit 1
+  env -u SURPLUS_API_KEY -u SURPLUS_API_KEYS -u SURPLUS_BULK_API_KEY -u SURPLUS_BULK_API_KEYS -u SURPLUS_BULK_PRIMARY_API_KEY -u SURPLUS_BULK_PRIMARY_API_KEYS -u SURPLUS_BULK_MIN98_API_KEY -u SURPLUS_BULK_MIN98_API_KEYS -u SURPLUS_BULK_MIN97_API_KEY -u SURPLUS_BULK_MIN97_API_KEYS -u SURPLUS_BULK_MIN96_API_KEY -u SURPLUS_BULK_MIN96_API_KEYS -u SURPLUS_UNTRUSTED_API_KEY -u SURPLUS_UNTRUSTED_API_KEYS -u SURPLUS_UNTRUSTED_MIN98_API_KEY -u SURPLUS_UNTRUSTED_MIN98_API_KEYS -u SURPLUS_UNTRUSTED_MIN97_API_KEY -u SURPLUS_UNTRUSTED_MIN97_API_KEYS -u SURPLUS_UNTRUSTED_MIN96_API_KEY -u SURPLUS_UNTRUSTED_MIN96_API_KEYS HOME="$1" bash "$1/start.sh" render || exit 1
   ruby -ryaml -e '\''
     doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
     names = doc.fetch("openai-compatibility").map { |p| p.fetch("name") }
-    %w[surplus-bulk-untrusted surplus-bulk-untrusted-min98 surplus-bulk-untrusted-min97].each do |omitted|
+    %w[surplus-bulk-untrusted surplus-bulk-untrusted-min98 surplus-bulk-untrusted-min97 surplus-bulk-untrusted-min96].each do |omitted|
       abort "#{omitted} should be omitted when SURPLUS_UNTRUSTED_API_KEY* is unset" if names.include?(omitted)
     end
-    abort "neighboring providers should remain" unless names.include?("surplus-bulk-min97") && names.include?("surplus-bulk-fallback")
+    abort "neighboring providers should remain" unless names.include?("surplus-bulk-min96") && names.include?("surplus-bulk-fallback")
   '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
   if grep -Fq "__SURPLUS_UNTRUSTED_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml"; then exit 1; fi
   if grep -Fq "__SURPLUS_UNTRUSTED_MIN98_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml"; then exit 1; fi
   if grep -Fq "__SURPLUS_UNTRUSTED_MIN97_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml"; then exit 1; fi
+  if grep -Fq "__SURPLUS_UNTRUSTED_MIN96_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml"; then exit 1; fi
 done' _ "$TEMP_HOME" "$PWD"
 The status should be success
 End

@@ -78,7 +78,10 @@ run_unsets() {
     'SURPLUS_BULK_PRIMARY_API_KEY_2=surplus-primary-2' \
     'SURPLUS_UNTRUSTED_MIN97_API_KEY=surplus-untrusted-min97' \
     'SURPLUS_UNTRUSTED_MIN97_API_KEYS=surplus-untrusted-min97-1,surplus-untrusted-min97-2' \
-    'SURPLUS_UNTRUSTED_MIN97_API_KEY_2=surplus-untrusted-min97-2' >"$TEST_HOME/env"
+    'SURPLUS_UNTRUSTED_MIN97_API_KEY_2=surplus-untrusted-min97-2' \
+    'SURPLUS_UNTRUSTED_MIN96_API_KEY=surplus-untrusted-min96' \
+    'SURPLUS_UNTRUSTED_MIN96_API_KEYS=surplus-untrusted-min96-1,surplus-untrusted-min96-2' \
+    'SURPLUS_UNTRUSTED_MIN96_API_KEY_2=surplus-untrusted-min96-2' >"$TEST_HOME/env"
   DOTFILES_ENV_FILE="$TEST_HOME/env" HOME="$TEST_HOME" bash "$PROCESSED_SCRIPT" >/dev/null 2>&1
   grep -c '^setenv ' "$LAUNCHCTL_LOG"
   grep '^unsetenv ' "$LAUNCHCTL_LOG"
@@ -95,8 +98,11 @@ The line 6 of output should equal 'unsetenv SURPLUS_BULK_PRIMARY_API_KEY value=<
 The line 7 of output should equal 'unsetenv SURPLUS_BULK_PRIMARY_API_KEYS value=<>'
 The line 8 of output should equal 'unsetenv SURPLUS_UNTRUSTED_MIN97_API_KEY value=<>'
 The line 9 of output should equal 'unsetenv SURPLUS_UNTRUSTED_MIN97_API_KEYS value=<>'
-The line 10 of output should equal 'unsetenv SURPLUS_BULK_PRIMARY_API_KEY_2 value=<>'
-The line 11 of output should equal 'unsetenv SURPLUS_UNTRUSTED_MIN97_API_KEY_2 value=<>'
+The line 10 of output should equal 'unsetenv SURPLUS_UNTRUSTED_MIN96_API_KEY value=<>'
+The line 11 of output should equal 'unsetenv SURPLUS_UNTRUSTED_MIN96_API_KEYS value=<>'
+The line 12 of output should equal 'unsetenv SURPLUS_BULK_PRIMARY_API_KEY_2 value=<>'
+The line 13 of output should equal 'unsetenv SURPLUS_UNTRUSTED_MIN97_API_KEY_2 value=<>'
+The line 14 of output should equal 'unsetenv SURPLUS_UNTRUSTED_MIN96_API_KEY_2 value=<>'
 End
 
 run_stale_launchd_unsets() {

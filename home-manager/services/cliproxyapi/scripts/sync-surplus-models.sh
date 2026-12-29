@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Discover live Trusted Surplus coding/bulk LLMs whose 93% prefix-cache
 # agent-blended price (0.06 * fresh_in + 0.93 * cache_read + 0.01 * output
-# <= $1.20/1B on /min99, /min98, and /min97, plus <= $3.50/1B market-real
+# <= $1.20/1B on /min99, /min98, /min97, and /min96, plus <= $3.50/1B market-real
 # blended) qualifies, and advertise any
 # missing liquid ones in CLIProxyAPI via the management API. Models already
 # managed in a cooled sibling provider (such as surplus-bulk-cooled) are never
@@ -30,6 +30,7 @@ PRIMARY_PROVIDER_NAME="surplus-bulk"
 UNTRUSTED_PROVIDER_NAME="surplus-bulk-untrusted"
 UNTRUSTED_MIN98_PROVIDER_NAME="surplus-bulk-untrusted-min98"
 UNTRUSTED_MIN97_PROVIDER_NAME="surplus-bulk-untrusted-min97"
+UNTRUSTED_MIN96_PROVIDER_NAME="surplus-bulk-untrusted-min96"
 COOLED_SUFFIX="-cooled"
 POOL_ALIAS="surplus-bulk"
 # provider_name:min_discount_pct:floor_price_multiplier
@@ -37,6 +38,7 @@ TIERS=(
   "surplus-bulk:99:0.01"
   "surplus-bulk-min98:98:0.02"
   "surplus-bulk-min97:97:0.03"
+  "surplus-bulk-min96:96:0.04"
 )
 DRY_RUN=0
 DETAIL_CACHE_DIR=""
@@ -60,6 +62,7 @@ agent-blended 93% prefix-cache price <= $1.20 / 1B and market-real blended
                         surplus-bulk-cooled and prunes duplicates)
   - surplus-bulk-min98 (>=98% discount, floor evaluated at 2% of list)
   - surplus-bulk-min97 (>=97% discount, floor evaluated at 3% of list)
+  - surplus-bulk-min96 (>=96% discount, floor evaluated at 4% of list)
 
 Options:
   --dry-run   Print eligible models and pending changes without calling PATCH.
@@ -643,7 +646,7 @@ sync_untrusted_tier() {
 
 sync_untrusted_provider() {
   local markets="$1" markets_file="$2" compat="$3"
-  local eligible_min99 eligible_min98 eligible_min97
+  local eligible_min99 eligible_min98 eligible_min97 eligible_min96
 
   eligible_min99="$(eligible_untrusted_tier_models "$markets" 99)"
   sync_untrusted_tier "$UNTRUSTED_PROVIDER_NAME" 99 "$markets_file" "$eligible_min99" "$compat"
@@ -653,6 +656,9 @@ sync_untrusted_provider() {
 
   eligible_min97="$(eligible_untrusted_tier_models "$markets" 97)"
   sync_untrusted_tier "$UNTRUSTED_MIN97_PROVIDER_NAME" 97 "$markets_file" "$eligible_min97" "$compat"
+
+  eligible_min96="$(eligible_untrusted_tier_models "$markets" 96)"
+  sync_untrusted_tier "$UNTRUSTED_MIN96_PROVIDER_NAME" 96 "$markets_file" "$eligible_min96" "$compat"
 }
 
 sync_pi_models_json() {

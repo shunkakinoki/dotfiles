@@ -1226,7 +1226,86 @@ openai-compatibility:
         alias: "glm-4.7-flash"
       - name: "gemma-4-31b-it"
         alias: "gemma-4-31b-it"
-  # Untrusted Surplus bulk pool (/min99/v1 -> /min98/v1 -> /min97/v1) using a
+  # Per-model cooled /min96 step-down strictly for approved models whose
+  # agent-blended cost satisfies the cost cap at 4% of list price. Populated
+  # dynamically by cliproxy-sync-surplus-models when live markets qualify.
+  - name: "surplus-bulk-min96"
+    priority: 302
+    base-url: "https://api.surplusintelligence.ai/min96/v1"
+    support-prompt-cache-key: false
+    disable-cooling: false
+    request-retry: 0
+    request-scoped-errors:
+      - status: 400
+        match:
+          - "Model is unavailable"
+          - "is deprecated and no longer available"
+          - "Tool call id"
+          - "request_rejected"
+          - "Organization has been restricted"
+        action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
+      - status: 402
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "model_not_in_key_scope"
+        action: "continue-and-cooldown"
+      - status: 404
+        match:
+          - "minimum_discount_not_met"
+          - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
+        action: "continue"
+      - status: 404
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
+      - status: 404
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 410
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 429
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 500
+        match:
+          - "secret_masking_failed"
+        action: "stop"
+      - status: 500
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 502
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 503
+        match:
+          - "minimum_discount_supply_cooldown"
+          - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
+          - "minimum_discount_not_met"
+        action: "continue-and-cooldown"
+      - status: 503
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 504
+        match-regexr: [".*"]
+        action: "continue"
+    api-key-entries: __SURPLUS_BULK_MIN96_API_KEY_ENTRIES__
+    models: []
+  # Untrusted Surplus bulk pool (/min99/v1 -> /min98/v1 -> /min97/v1 -> /min96/v1) using a
   # dedicated SURPLUS_UNTRUSTED_API_KEY* pool (trusted_only: false; omitted
   # when unset). Opt-in only via explicit untrusted/<model> aliases with
   # force-mapping: true so canonical trusted routes and budgets stay isolated.
@@ -1731,6 +1810,82 @@ openai-compatibility:
       - name: "mistral-5-nano"
         alias: "untrusted/mistral-5-nano"
         force-mapping: true
+  - name: "surplus-bulk-untrusted-min96"
+    priority: 302
+    base-url: "https://api.surplusintelligence.ai/min96/v1"
+    support-prompt-cache-key: false
+    disable-cooling: false
+    request-retry: 0
+    request-scoped-errors:
+      - status: 400
+        match:
+          - "Model is unavailable"
+          - "is deprecated and no longer available"
+          - "Tool call id"
+          - "request_rejected"
+          - "Organization has been restricted"
+        action: "continue"
+      - status: 400
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
+      - status: 402
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 403
+        match:
+          - "model_not_in_key_scope"
+        action: "continue-and-cooldown"
+      - status: 404
+        match:
+          - "minimum_discount_not_met"
+          - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
+        action: "continue"
+      - status: 404
+        match:
+          - "model_not_found"
+          - "does not exist"
+          - "unknown model"
+          - "Invalid model"
+        action: "continue-and-cooldown"
+      - status: 404
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 410
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 429
+        match-regexr: [".*"]
+        action: "continue-and-cooldown"
+      - status: 500
+        match:
+          - "secret_masking_failed"
+        action: "stop"
+      - status: 500
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 502
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 503
+        match:
+          - "minimum_discount_supply_cooldown"
+          - "no_healthy_sellers"
+          - "no_healthy_trusted_sellers"
+          - "minimum_discount_not_met"
+        action: "continue-and-cooldown"
+      - status: 503
+        match-regexr: [".*"]
+        action: "continue"
+      - status: 504
+        match-regexr: [".*"]
+        action: "continue"
+    api-key-entries: __SURPLUS_UNTRUSTED_MIN96_API_KEY_ENTRIES__
+    models: []
   # Cross-model /min99 fallback strictly below same-model step-down (<= 295).
   # Disabled while live /min99 sellers for qwen3-235b-a22b-2507 are dry so
   # failed bulk requests do not amplify 503 RPM against the shared Surplus

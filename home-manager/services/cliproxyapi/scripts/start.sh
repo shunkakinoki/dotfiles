@@ -615,10 +615,10 @@ render_secret_placeholders() {
         return (name == "openrouter" || index(name, "openrouter-") == 1)
       }
       function surplus_gate_trust_tier(name) {
-        if (name == "surplus-bulk" || name == "surplus-bulk-cooled" || name == "surplus-bulk-min98" || name == "surplus-bulk-min97") {
+        if (name == "surplus-bulk" || name == "surplus-bulk-cooled" || name == "surplus-bulk-min98" || name == "surplus-bulk-min97" || name == "surplus-bulk-min96") {
           return "trusted"
         }
-        if (name == "surplus-bulk-untrusted" || name == "surplus-bulk-untrusted-min98" || name == "surplus-bulk-untrusted-min97") {
+        if (name == "surplus-bulk-untrusted" || name == "surplus-bulk-untrusted-min98" || name == "surplus-bulk-untrusted-min97" || name == "surplus-bulk-untrusted-min96") {
           return "untrusted"
         }
         return ""
@@ -726,7 +726,7 @@ render_secret_placeholders() {
         }
         if (surplus_gate_upstream_url != "" && in_compat) {
           trust_tier = surplus_gate_trust_tier(current_compat_provider)
-          if (trust_tier != "" && line ~ /^    base-url: "https:\/\/api\.surplusintelligence\.ai\/min9[789]\/v1"/) {
+          if (trust_tier != "" && line ~ /^    base-url: "https:\/\/api\.surplusintelligence\.ai\/min9[6789]\/v1"/) {
             line = replace_lit(line, "https://api.surplusintelligence.ai/", yaml_escape(surplus_gate_upstream_url) "/" trust_tier "/")
           }
         }
@@ -923,6 +923,10 @@ if [ -f "$TEMPLATE" ]; then
   surplus_bulk_min97_prefixes="$_resolved_surplus_prefix"
   surplus_bulk_min97_source="$_resolved_surplus_source"
 
+  resolve_surplus_tier_pool SURPLUS_BULK_MIN96_API_KEY SURPLUS_BULK_PRIMARY_API_KEY SURPLUS_BULK_API_KEY SURPLUS_API_KEY
+  surplus_bulk_min96_prefixes="$_resolved_surplus_prefix"
+  surplus_bulk_min96_source="$_resolved_surplus_source"
+
   resolve_surplus_tier_pool SURPLUS_UNTRUSTED_MIN98_API_KEY SURPLUS_UNTRUSTED_API_KEY
   surplus_untrusted_min98_prefixes="$_resolved_surplus_prefix"
   surplus_untrusted_min98_source="$_resolved_surplus_source"
@@ -930,6 +934,10 @@ if [ -f "$TEMPLATE" ]; then
   resolve_surplus_tier_pool SURPLUS_UNTRUSTED_MIN97_API_KEY SURPLUS_UNTRUSTED_API_KEY
   surplus_untrusted_min97_prefixes="$_resolved_surplus_prefix"
   surplus_untrusted_min97_source="$_resolved_surplus_source"
+
+  resolve_surplus_tier_pool SURPLUS_UNTRUSTED_MIN96_API_KEY SURPLUS_UNTRUSTED_API_KEY
+  surplus_untrusted_min96_prefixes="$_resolved_surplus_prefix"
+  surplus_untrusted_min96_source="$_resolved_surplus_source"
   unset _resolved_surplus_prefix _resolved_surplus_source
 
   # Read the declarative gate URL file so ExecReload picks up topology shifts
@@ -969,10 +977,12 @@ if [ -f "$TEMPLATE" ]; then
     render_api_key_entries __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__ "$surplus_bulk_primary_source" "" "$surplus_bulk_primary_prefixes" "" "$surplus_bulk_primary_max_keys" |
     render_api_key_entries __SURPLUS_BULK_MIN98_API_KEY_ENTRIES__ "$surplus_bulk_min98_source" "" "$surplus_bulk_min98_prefixes" "" "$surplus_bulk_primary_max_keys" |
     render_api_key_entries __SURPLUS_BULK_MIN97_API_KEY_ENTRIES__ "$surplus_bulk_min97_source" "" "$surplus_bulk_min97_prefixes" "" "$surplus_bulk_primary_max_keys" |
+    render_api_key_entries __SURPLUS_BULK_MIN96_API_KEY_ENTRIES__ "$surplus_bulk_min96_source" "" "$surplus_bulk_min96_prefixes" "" "$surplus_bulk_primary_max_keys" |
     render_api_key_entries __SURPLUS_DEEPSEEK_API_KEY_ENTRIES__ "${SURPLUS_DEEPSEEK_API_KEYS:-${SURPLUS_DEEPSEEK_API_KEY:-${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}}}" "" "SURPLUS_DEEPSEEK_API_KEY:SURPLUS_BULK_API_KEY" |
     render_api_key_entries __SURPLUS_UNTRUSTED_API_KEY_ENTRIES__ "${SURPLUS_UNTRUSTED_API_KEYS:-${SURPLUS_UNTRUSTED_API_KEY:-}}" "" "SURPLUS_UNTRUSTED_API_KEY" "omit-provider" |
     render_api_key_entries __SURPLUS_UNTRUSTED_MIN98_API_KEY_ENTRIES__ "$surplus_untrusted_min98_source" "" "$surplus_untrusted_min98_prefixes" "omit-provider" |
     render_api_key_entries __SURPLUS_UNTRUSTED_MIN97_API_KEY_ENTRIES__ "$surplus_untrusted_min97_source" "" "$surplus_untrusted_min97_prefixes" "omit-provider" |
+    render_api_key_entries __SURPLUS_UNTRUSTED_MIN96_API_KEY_ENTRIES__ "$surplus_untrusted_min96_source" "" "$surplus_untrusted_min96_prefixes" "omit-provider" |
     render_api_key_entries __BOUNDLESS_API_KEY_ENTRIES__ "${BOUNDLESS_API_KEYS:-${BOUNDLESS_API_KEY:-}}" "" "BOUNDLESS_API_KEY" "omit-provider" |
     render_secret_placeholders |
     render_bind_settings |

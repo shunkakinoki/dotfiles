@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const ROUTE_RE = /^\/(trusted|untrusted)\/(min99|min98|min97)(\/.*)?$/;
+const ROUTE_RE = /^\/(trusted|untrusted)\/(min99|min98|min97|min96)(\/.*)?$/;
 const MAX_ERROR_BODY_BYTES = 65536;
 const RECENT_WINDOW_SECONDS = 600;
 
@@ -17,9 +17,11 @@ const PROVIDER_TO_POOL_KEY = {
 	"surplus-bulk-cooled": "trusted:min99",
 	"surplus-bulk-min98": "trusted:min98",
 	"surplus-bulk-min97": "trusted:min97",
+	"surplus-bulk-min96": "trusted:min96",
 	"surplus-bulk-untrusted": "untrusted:min99",
 	"surplus-bulk-untrusted-min98": "untrusted:min98",
 	"surplus-bulk-untrusted-min97": "untrusted:min97",
+	"surplus-bulk-untrusted-min96": "untrusted:min96",
 };
 
 // Exclude non-coding media/audio/vision/embedding models from failover pools.
@@ -258,13 +260,18 @@ export class SurplusPoolStore {
 		}
 	}
 
-	markCooled(poolKey, model) {
+	markCooled(poolKey, model, { exponential = true } = {}) {
 		if (this.cooldownMs <= 0 || !poolKey || !model) {
 			return 0;
 		}
 		const currentNow = this.now();
 		this._pruneExpired(currentNow);
 		const key = this._cooldownKey(poolKey, model);
+		if (!exponential) {
+			const durationMs = this.cooldownMs;
+			this.cooldowns.set(key, currentNow + durationMs);
+			return durationMs;
+		}
 		const nextStreak = (this.cooldownStreaks.get(key) ?? 0) + 1;
 		const exponent = Math.min(nextStreak - 1, 30);
 		const durationMs = Math.min(this.maxCooldownMs, this.cooldownMs * 2 ** exponent);
@@ -808,7 +815,7 @@ export function createSurplusGateServer({
 				if (isRetryableCapacity503(statusCode, bodyText)) {
 					stats.totalRetryable503 += 1;
 					recordRecent("retryable503");
-					store.markCooled(route.poolKey, attemptModel);
+					store.markCooled(route.poolKey, attemptModel, { exponential: false });
 					lastFailure = {
 						statusCode,
 						headers: upstreamRes.headers,
@@ -856,6 +863,8 @@ export function createSurplusGateServer({
 			recordUpstreamStatus(statusCode);
 			if (statusCode >= 200 && statusCode < 300) {
 				store.markHealthy(route.poolKey, attemptModel);
+			} else if (statusCode === 404) {
+				store.markCooled(route.poolKey, attemptModel, { exponential: true });
 			}
 			const extraHeaders = {
 				"x-surplus-served-model": attemptModel,

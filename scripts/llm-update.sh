@@ -114,10 +114,12 @@ esac
 neon_aliases_file="$(mktemp)"
 surplus_min98_file="$(mktemp)"
 surplus_min97_file="$(mktemp)"
+surplus_min96_file="$(mktemp)"
 surplus_untrusted_file="$(mktemp)"
 surplus_untrusted_min98_file="$(mktemp)"
 surplus_untrusted_min97_file="$(mktemp)"
-trap 'rm -f "$neon_aliases_file" "$surplus_min98_file" "$surplus_min97_file" "$surplus_untrusted_file" "$surplus_untrusted_min98_file" "$surplus_untrusted_min97_file"' EXIT
+surplus_untrusted_min96_file="$(mktemp)"
+trap 'rm -f "$neon_aliases_file" "$surplus_min98_file" "$surplus_min97_file" "$surplus_min96_file" "$surplus_untrusted_file" "$surplus_untrusted_min98_file" "$surplus_untrusted_min97_file" "$surplus_untrusted_min96_file"' EXIT
 neon_display="$(printf '%s\n' "${neon_model#gemini-}" | awk -F- '{ for (i = 1; i <= NF; i++) $i = toupper(substr($i, 1, 1)) substr($i, 2); OFS = " "; print }')"
 neon_display="Gemini ${neon_display}"
 for tier in low medium high xhigh; do
@@ -228,7 +230,7 @@ for src in "${!TEMPLATES[@]}"; do
     echo "ERROR: sed failed for $src" >&2
     exit 1
   fi
-  if [[ $src == "config/cliproxyapi/config.tpl.yaml" ]] && grep -Eq "__SURPLUS_BULK_(MIN9[78]|UNTRUSTED(_MIN9[78])?)_MODELS__" "$tmp"; then
+  if [[ $src == "config/cliproxyapi/config.tpl.yaml" ]] && grep -Eq "__SURPLUS_BULK_(MIN9[678]|UNTRUSTED(_MIN9[678])?)_MODELS__" "$tmp"; then
     [[ -f $CUSTOM_PRICING ]] || {
       rm -f "$tmp"
       echo "ERROR: custom-pricing.json not found at $CUSTOM_PRICING" >&2
@@ -382,18 +384,22 @@ for src in "${!TEMPLATES[@]}"; do
     }
     render_surplus_floor_models 98 "$surplus_min98_file"
     render_surplus_floor_models 97 "$surplus_min97_file"
+    render_surplus_floor_models 96 "$surplus_min96_file"
     render_surplus_untrusted_models 99 "$surplus_untrusted_file"
     render_surplus_untrusted_models 98 "$surplus_untrusted_min98_file"
     render_surplus_untrusted_models 97 "$surplus_untrusted_min97_file"
+    render_surplus_untrusted_models 96 "$surplus_untrusted_min96_file"
   fi
   expanded_tmp="$(mktemp "$ROOT/.llm-update.XXXXXX")"
   if ! awk \
     -v marker='__GEMINI_NEON_ANTIGRAVITY_ALIASES__' -v block="$neon_aliases_file" \
     -v m98='__SURPLUS_BULK_MIN98_MODELS__' -v b98="$surplus_min98_file" \
     -v m97='__SURPLUS_BULK_MIN97_MODELS__' -v b97="$surplus_min97_file" \
+    -v m96='__SURPLUS_BULK_MIN96_MODELS__' -v b96="$surplus_min96_file" \
     -v mu99='__SURPLUS_BULK_UNTRUSTED_MODELS__' -v bu99="$surplus_untrusted_file" \
     -v mu98='__SURPLUS_BULK_UNTRUSTED_MIN98_MODELS__' -v bu98="$surplus_untrusted_min98_file" \
-    -v mu97='__SURPLUS_BULK_UNTRUSTED_MIN97_MODELS__' -v bu97="$surplus_untrusted_min97_file" '
+    -v mu97='__SURPLUS_BULK_UNTRUSTED_MIN97_MODELS__' -v bu97="$surplus_untrusted_min97_file" \
+    -v mu96='__SURPLUS_BULK_UNTRUSTED_MIN96_MODELS__' -v bu96="$surplus_untrusted_min96_file" '
     index($0, m98) {
       while ((getline line < b98) > 0) print line
       close(b98)
@@ -402,6 +408,11 @@ for src in "${!TEMPLATES[@]}"; do
     index($0, m97) {
       while ((getline line < b97) > 0) print line
       close(b97)
+      next
+    }
+    index($0, m96) {
+      while ((getline line < b96) > 0) print line
+      close(b96)
       next
     }
     index($0, mu99) {
@@ -419,6 +430,11 @@ for src in "${!TEMPLATES[@]}"; do
       close(bu97)
       next
     }
+    index($0, mu96) {
+      while ((getline line < bu96) > 0) print line
+      close(bu96)
+      next
+    }
     index($0, marker) {
       prefix = substr($0, 1, index($0, marker) - 1)
       sub(/[[:space:]]+$/, "", prefix)
@@ -434,7 +450,7 @@ for src in "${!TEMPLATES[@]}"; do
     exit 1
   fi
   mv -f "$expanded_tmp" "$tmp"
-  if awk 'index($0, "__GEMINI_NEON_ANTIGRAVITY_ALIASES__") || index($0, "__SURPLUS_BULK_MIN98_MODELS__") || index($0, "__SURPLUS_BULK_MIN97_MODELS__") || index($0, "__SURPLUS_BULK_UNTRUSTED_MODELS__") || index($0, "__SURPLUS_BULK_UNTRUSTED_MIN98_MODELS__") || index($0, "__SURPLUS_BULK_UNTRUSTED_MIN97_MODELS__") { found = 1; exit } END { exit !found }' "$tmp"; then
+  if awk 'index($0, "__GEMINI_NEON_ANTIGRAVITY_ALIASES__") || index($0, "__SURPLUS_BULK_MIN98_MODELS__") || index($0, "__SURPLUS_BULK_MIN97_MODELS__") || index($0, "__SURPLUS_BULK_MIN96_MODELS__") || index($0, "__SURPLUS_BULK_UNTRUSTED_MODELS__") || index($0, "__SURPLUS_BULK_UNTRUSTED_MIN98_MODELS__") || index($0, "__SURPLUS_BULK_UNTRUSTED_MIN97_MODELS__") || index($0, "__SURPLUS_BULK_UNTRUSTED_MIN96_MODELS__") { found = 1; exit } END { exit !found }' "$tmp"; then
     rm -f "$tmp"
     echo "ERROR: unexpanded dynamic placeholder remained in $dst" >&2
     exit 1

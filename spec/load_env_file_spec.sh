@@ -100,6 +100,11 @@ When call load_with 'SURPLUS_BULK_MIN97_API_KEYS=test-csv' bash SURPLUS_BULK_MIN
 The output should equal '<unset>'
 End
 
+It 'does not export SURPLUS_BULK_MIN96_API_KEYS'
+When call load_with 'SURPLUS_BULK_MIN96_API_KEYS=test-csv' bash SURPLUS_BULK_MIN96_API_KEYS
+The output should equal '<unset>'
+End
+
 It 'does not export SURPLUS_UNTRUSTED_MIN98_API_KEY_2'
 When call load_with 'SURPLUS_UNTRUSTED_MIN98_API_KEY_2=test-val' bash SURPLUS_UNTRUSTED_MIN98_API_KEY_2
 The output should equal '<unset>'
@@ -107,6 +112,11 @@ End
 
 It 'does not export SURPLUS_UNTRUSTED_MIN97_API_KEY_2'
 When call load_with 'SURPLUS_UNTRUSTED_MIN97_API_KEY_2=test-val' bash SURPLUS_UNTRUSTED_MIN97_API_KEY_2
+The output should equal '<unset>'
+End
+
+It 'does not export SURPLUS_UNTRUSTED_MIN96_API_KEY_2'
+When call load_with 'SURPLUS_UNTRUSTED_MIN96_API_KEY_2=test-val' bash SURPLUS_UNTRUSTED_MIN96_API_KEY_2
 The output should equal '<unset>'
 End
 

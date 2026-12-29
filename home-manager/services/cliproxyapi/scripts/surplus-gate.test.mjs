@@ -49,6 +49,11 @@ openai-compatibility:
     models:
       - name: "gemma-4-31b-it"
         alias: "gemma-4-31b-it"
+  - name: "surplus-bulk-min96"
+    base-url: "https://api.surplusintelligence.ai/min96/v1"
+    models:
+      - name: "gemma-4-e2b"
+        alias: "gemma-4-e2b"
   - name: "surplus-bulk-untrusted"
     base-url: "https://api.surplusintelligence.ai/min99/v1"
     models:
@@ -63,6 +68,11 @@ openai-compatibility:
     models:
       - name: "glm-4.7"
         alias: "untrusted/glm-4.7"
+  - name: "surplus-bulk-untrusted-min96"
+    base-url: "https://api.surplusintelligence.ai/min96/v1"
+    models:
+      - name: "deepseek-v4.1-flash"
+        alias: "untrusted/deepseek-v4.1-flash"
   - name: "surplus-bulk-fallback"
     disabled: true
     models:
@@ -82,8 +92,10 @@ payload:
 		"glm-4.7-flash",
 	]);
 	assert.deepEqual(pools.get("trusted:min98"), ["gemma-4-31b-it"]);
+	assert.deepEqual(pools.get("trusted:min96"), ["gemma-4-e2b"]);
 	assert.deepEqual(pools.get("untrusted:min99"), ["qwen3-coder", "minimax-m2.5"]);
 	assert.deepEqual(pools.get("untrusted:min97"), ["glm-4.7"]);
+	assert.deepEqual(pools.get("untrusted:min96"), ["deepseek-v4.1-flash"]);
 	assert.equal(pools.has("trusted:min97"), false);
 });
 
@@ -99,6 +111,18 @@ test("parseSurplusRoute and isRetryableCapacity503 classify routes and 503 capac
 		discountTier: "min97",
 		poolKey: "untrusted:min97",
 		upstreamPath: "/min97/v1/responses?stream=true",
+	});
+	assert.deepEqual(parseSurplusRoute("/trusted/min96/v1/chat/completions"), {
+		trustTier: "trusted",
+		discountTier: "min96",
+		poolKey: "trusted:min96",
+		upstreamPath: "/min96/v1/chat/completions",
+	});
+	assert.deepEqual(parseSurplusRoute("/untrusted/min96/v1/responses?stream=true"), {
+		trustTier: "untrusted",
+		discountTier: "min96",
+		poolKey: "untrusted:min96",
+		upstreamPath: "/min96/v1/responses?stream=true",
 	});
 	assert.equal(parseSurplusRoute("/v1/chat/completions"), null);
 	assert.equal(parseSurplusRoute("/other/min99/v1/chat/completions"), null);
@@ -509,8 +533,74 @@ test("hot-reloads pools from config.yaml and reports live stats on /healthz", as
 	}
 });
 
-test("exponential per-(poolKey, model) cooldown doubles on consecutive 503s up to maxCooldownMs and resets on 200 OK", async () => {
+test("retryable 503 seller-busy cooldown stays flat at cooldownMs without escalating streaks", async () => {
 	let clock = 5_000_000;
+
+	const upstream = http.createServer((req, res) => {
+		let raw = "";
+		req.on("data", (chunk) => {
+			raw += chunk;
+		});
+		req.on("end", () => {
+			const parsed = JSON.parse(raw);
+			if (parsed.model === "m1") {
+				res.writeHead(503, { "content-type": "application/json" });
+				res.end(JSON.stringify({ error: { code: "no_capacity" } }));
+				return;
+			}
+			res.writeHead(200, { "content-type": "application/json" });
+			res.end(JSON.stringify({ model: parsed.model, ok: true }));
+		});
+	});
+
+	const upstreamUrl = await listen(upstream);
+	const { server, store } = createSurplusGateServer({
+		upstreamUrl,
+		staticPools: {
+			"untrusted:min98": ["m1", "m2"],
+		},
+		cooldownMs: 30000,
+		maxCooldownMs: 300000,
+		now: () => clock,
+	});
+	const gateUrl = await listen(server);
+
+	const postM1 = () =>
+		fetch(`${gateUrl}/untrusted/min98/v1/chat/completions`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ model: "m1", messages: [] }),
+		});
+
+	try {
+		for (let i = 0; i < 6; i += 1) {
+			const res = await postM1();
+			assert.equal(res.status, 200);
+			assert.equal(res.headers.get("x-surplus-served-model"), "m2");
+
+			const health = await (await fetch(`${gateUrl}/healthz`)).json();
+			assert.equal(health.maxCooldownMs, 300000);
+			assert.equal(health.cooled["untrusted:min98:m1"], 30000);
+			assert.deepEqual(health.cooldownStreaks, {});
+			assert.equal(health.cooldownStreakCount, 0);
+			assert.equal(health.maxCooldownStreak, 0);
+
+			// Still cooled 1ms before flat 30s expiry.
+			clock += 29999;
+			assert.equal(store.isCooled("untrusted:min98", "m1"), true);
+
+			// Expires at exact 30s boundary so live sellers are re-probed.
+			clock += 1;
+			assert.equal(store.isCooled("untrusted:min98", "m1"), false);
+		}
+	} finally {
+		await close(server);
+		await close(upstream);
+	}
+});
+
+test("exponential per-(poolKey, model) cooldown doubles on consecutive 404 minimum_discount_not_met up to maxCooldownMs and resets on 200 OK", async () => {
+	let clock = 6_000_000;
 	let failM1 = true;
 
 	const upstream = http.createServer((req, res) => {
@@ -521,8 +611,8 @@ test("exponential per-(poolKey, model) cooldown doubles on consecutive 503s up t
 		req.on("end", () => {
 			const parsed = JSON.parse(raw);
 			if (parsed.model === "m1" && failM1) {
-				res.writeHead(503, { "content-type": "application/json" });
-				res.end(JSON.stringify({ error: { code: "no_capacity" } }));
+				res.writeHead(404, { "content-type": "application/json" });
+				res.end(JSON.stringify({ error: { code: "minimum_discount_not_met" } }));
 				return;
 			}
 			res.writeHead(200, { "content-type": "application/json" });
@@ -554,8 +644,8 @@ test("exponential per-(poolKey, model) cooldown doubles on consecutive 503s up t
 		for (let i = 0; i < expectedDurations.length; i += 1) {
 			const expectedMs = expectedDurations[i];
 			const res = await postM1();
-			assert.equal(res.status, 200);
-			assert.equal(res.headers.get("x-surplus-served-model"), "m2");
+			assert.equal(res.status, 404);
+			assert.equal(res.headers.get("x-surplus-served-model"), "m1");
 
 			const health = await (await fetch(`${gateUrl}/healthz`)).json();
 			assert.equal(health.maxCooldownMs, 300000);
@@ -585,11 +675,11 @@ test("exponential per-(poolKey, model) cooldown doubles on consecutive 503s up t
 		assert.equal(healthAfterOk.cooldownStreakCount, 0);
 		assert.equal(healthAfterOk.maxCooldownStreak, 0);
 
-		// Next 503 starts fresh at base cooldownMs (30s), not capped 300s.
+		// Next 404 starts fresh at base cooldownMs (30s), not capped 300s.
 		failM1 = true;
 		const postResetRes = await postM1();
-		assert.equal(postResetRes.status, 200);
-		assert.equal(postResetRes.headers.get("x-surplus-served-model"), "m2");
+		assert.equal(postResetRes.status, 404);
+		assert.equal(postResetRes.headers.get("x-surplus-served-model"), "m1");
 
 		const healthAfterReset = await (await fetch(`${gateUrl}/healthz`)).json();
 		assert.equal(healthAfterReset.cooled["untrusted:min99:m1"], 30000);
@@ -694,7 +784,7 @@ test("tracks upstream 429, 402, 404, and retryable 503 counters in stats and rol
 	const { server } = createSurplusGateServer({
 		upstreamUrl,
 		staticPools: {
-			"untrusted:min99": ["m-429", "m-402", "m-404", "m-503", "m-ok"],
+			"untrusted:min99": ["m-503", "m-ok"],
 		},
 		maxFallbacks: 1,
 		cooldownMs: 30000,
