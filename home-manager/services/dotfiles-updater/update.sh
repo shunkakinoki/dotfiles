@@ -211,15 +211,19 @@ preflight_user_environment() {
   status=$?
   case "$log" in
     *"error: Unable to start any build; either increase '--max-jobs' or enable remote builds."* | \
-    *"error: Unable to start any build; remote machines may not have all required system features."*)
-      echo "Deferring automated install: cannot realize the user environment with local builds disabled. Free more disk or provide a compatible builder; installed marker is unchanged." >&2
-      exit 0
-      ;;
+    *"error: Unable to start any build; remote machines may not have all required system features."*) ;;
     *)
+      local newline=$'\n' disabled
+      disabled="(^|$newline)error: Cannot build '/nix/store/[a-z0-9]+-user-environment[.]drv'[.]"
+      disabled+="[[:space:]]+Reason: local builds are disabled [(]max-jobs = 0[)][.]?($|$newline)"
       printf '%s\n' "$log" >&2
-      exit "$status"
+      if [[ ! $log =~ $disabled || $log == *"error:"*"error:"* ]]; then
+        exit "$status"
+      fi
       ;;
   esac
+  echo "Deferring automated install: cannot realize the user environment with local builds disabled. Free more disk or provide a compatible builder; installed marker is unchanged." >&2
+  exit 0
 }
 
 # A local Home Manager activation can add substantial space to the Nix store

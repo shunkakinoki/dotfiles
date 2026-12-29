@@ -108,6 +108,60 @@ The file "$REPO/.git/refs/heads/agent/idle.lock" should be empty file
 The contents of file "$REPO/.git/refs/archive/heads/agent/busy/$OLD.lock" should eq 'foreign'
 End
 
+It 'defers only the repository whose packed-refs.new already exists'
+run_packed_busy() {
+  git clone -q "$REPO" "$TEST_ROOT/other" || return 1
+  git -C "$TEST_ROOT/other" branch agent/idle "$OLD" || return 1
+  git -C "$REPO" config branch.orphan.remote origin || return 1
+  git -C "$REPO" pack-refs --all || return 1
+  echo foreign >"$REPO/.git/packed-refs.new"
+  bash "$SCRIPT" "$REPO" "$TEST_ROOT/other" || return 1
+  git -C "$REPO" for-each-ref --format='%(refname) %(objectname)' refs/heads refs/archive
+  git -C "$REPO" config --get-regexp '^branch\.'
+  git -C "$TEST_ROOT/other" show-ref --verify --quiet "refs/archive/heads/agent/idle/$OLD"
+}
+When call run_packed_busy
+The status should be success
+The stderr should eq ''
+The output should include "Deferring archive of $REPO"
+The output should include 'packed-refs.new'
+The output should include "refs/heads/agent/idle $OLD"
+The output should not include 'refs/archive/'
+The output should include 'branch.orphan.remote origin'
+The output should include "Archived 1 branches in $TEST_ROOT/other."
+The contents of file "$REPO/.git/packed-refs.new" should eq 'foreign'
+End
+
+Describe 'packed ref update errors'
+Parameters
+  'packed-refs.new' 'Permission denied' present
+  'other/packed-refs.new' 'File exists' present
+  'packed-refs.new' 'File exists: additional error' present
+  'packed-refs.new' 'File exists' absent
+End
+It "reports $1 with $2 when packed-refs.new is $3"
+run_packed_failure() {
+  if [ "$3" = present ]; then
+    echo foreign >"$REPO/.git/packed-refs.new"
+  fi
+  export DIAGNOSTIC="fatal: unable to create file $REPO/.git/$1: $2"
+  git() {
+    if [[ $* == *update-ref* ]]; then
+      echo "$DIAGNOSTIC" >&2
+      return 128
+    fi
+    command git "$@"
+  }
+  export -f git
+  bash "$SCRIPT" "$REPO"
+}
+When call run_packed_failure "$1" "$2" "$3"
+The status should be failure
+The stderr should eq "fatal: unable to create file $REPO/.git/$1: $2"
+The output should not include 'Deferring'
+End
+End
+
 It 'reports an unexpected ref update failure even when a lock exists'
 run_failed_update() {
   : >"$REPO/.git/refs/heads/agent/idle.lock"

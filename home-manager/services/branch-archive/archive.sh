@@ -19,7 +19,7 @@ export GIT_ALLOW_PROTOCOL=none
 
 archive_repo() {
   local repo="$1" refs dates name sha date worktree updates=() missing=0
-  local error i ref
+  local error i ref common
   refs=$(git -C "$repo" for-each-ref refs/heads \
     --format='%(objectname):%(refname:strip=2):%(worktreepath)') || return 1
   if [ -n "$refs" ]; then
@@ -55,6 +55,15 @@ archive_repo() {
       [ -z "$error" ] || printf '%s\n' "$error" >&2
       echo "Archived ${#updates[@]} branches in $repo."
       break
+    fi
+    # Every packed deletion needs the same temporary file, so retrying a
+    # smaller transaction cannot help. Leave the file to its owner.
+    if [[ $error == "fatal: unable to create file "*"/packed-refs.new: File exists" ]] &&
+      common=$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir) &&
+      [[ $error == "fatal: unable to create file $common/packed-refs.new: File exists" &&
+        -f $common/packed-refs.new && ! -L $common/packed-refs.new ]]; then
+      echo "Deferring archive of $repo because packed-refs.new exists; retrying next run."
+      return 0
     fi
     ref=${error#"fatal: cannot lock ref '"}
     ref=${ref%%"':"*}
