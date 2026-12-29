@@ -66,8 +66,8 @@
     "xcodebuildmcp": "^2.7.0"
   },
   "optionalDependencies": {
-    "@anthropic-ai/claude-code-darwin-arm64": "2.1.354",
-    "@anthropic-ai/claude-code-darwin-x64": "2.1.354",
+    "@anthropic-ai/claude-code-darwin-arm64": "2.1.355",
+    "@anthropic-ai/claude-code-darwin-x64": "2.1.355",
     "@anthropic-ai/claude-code-linux-arm64": "2.1.354",
     "@anthropic-ai/claude-code-linux-arm64-musl": "2.1.354",
     "@anthropic-ai/claude-code-linux-x64": "2.1.354",
