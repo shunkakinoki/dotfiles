@@ -13,7 +13,7 @@
   "dependencies": {
     "@ampcode/cli": "^0.0.1793782541-gd81f0f",
     "@anthropic-ai/claude-code": "2.1.356",
-    "@biomejs/biome": "^2.6.11",
+    "@biomejs/biome": "^2.6.12",
     "@deepseek-ai/dsh": "^0.2.1-rc.5",
     "@earendil-works/pi-coding-agent": "1.5.2",
     "@github/copilot": "^1.0.129",
