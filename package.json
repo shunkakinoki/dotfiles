@@ -41,7 +41,7 @@
     "agent-browser": "^0.45.1",
     "agent-desktop": "^1.4.1",
     "agentcash": "^0.17.1",
-    "betterwright": "^2.9.1",
+    "betterwright": "^2.10.0",
     "chrome-devtools-mcp": "^1.17.0",
     "cline": "^3.0.77",
     "command-code": "^1.100.1",
