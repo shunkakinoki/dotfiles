@@ -159,7 +159,7 @@ worst_case_usd_per_1b(in, out, min_pct) = ((0.9 * in) + (0.1 * out)) * 1000 * (1
 5. **Anti-amplification invariant**: every active Surplus bulk and DeepSeek
    spillover provider (`surplus-bulk*`, `surplus-deepseek-bulk*`) must bind
    the bounded primary bulk pool (`__SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__`,
-   capped by `SURPLUS_BULK_PRIMARY_MAX_KEYS`, default `1`, with optional
+   capped by `SURPLUS_BULK_PRIMARY_MAX_KEYS`, default `3`, with optional
    explicit `SURPLUS_BULK_PRIMARY_API_KEYS` override, and per-tier pools
    `__SURPLUS_BULK_MIN98_API_KEY_ENTRIES__` / `SURPLUS_BULK_MIN98_API_KEY*` on
    `surplus-bulk-min98`, `__SURPLUS_BULK_MIN97_API_KEY_ENTRIES__` /
