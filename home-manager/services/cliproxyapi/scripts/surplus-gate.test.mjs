@@ -5,10 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
+	buildRedacted429Sample,
 	createSurplusGateServer,
 	isRetryableCapacity503,
+	isRetryableUpstreamProvider429,
 	parseSurplusPoolsFromConfigYaml,
 	parseSurplusRoute,
+	redactSampleText,
 } from "./surplus-gate.mjs";
 
 function listen(server) {
@@ -806,10 +809,12 @@ test("tracks upstream 429, 402, 404, and retryable 503 counters in stats and rol
 		assert.equal(initialHealth.stats.totalUpstream404MinDiscount, 0);
 		assert.deepEqual(initialHealth.recent10m, {
 			upstream429: 0,
+			upstream429ByPool: {},
 			upstream402: 0,
 			upstream404MinDiscount: 0,
 			retryable503: 0,
 		});
+		assert.deepEqual(initialHealth.recent429Samples, []);
 
 		assert.equal((await postModel("m-429")).status, 429);
 		assert.equal((await postModel("m-402")).status, 402);
@@ -825,10 +830,12 @@ test("tracks upstream 429, 402, 404, and retryable 503 counters in stats and rol
 		assert.equal(h1.stats.totalRetryable503, 1);
 		assert.deepEqual(h1.recent10m, {
 			upstream429: 2,
+			upstream429ByPool: { "untrusted:min99": 2 },
 			upstream402: 1,
 			upstream404MinDiscount: 1,
 			retryable503: 1,
 		});
+		assert.equal(h1.recent429Samples.length, 2);
 
 		// Advance 5 minutes and add one more 402.
 		clock += 300_000;
@@ -838,6 +845,7 @@ test("tracks upstream 429, 402, 404, and retryable 503 counters in stats and rol
 		assert.equal(h2.stats.totalUpstream402, 2);
 		assert.deepEqual(h2.recent10m, {
 			upstream429: 2,
+			upstream429ByPool: { "untrusted:min99": 2 },
 			upstream402: 2,
 			upstream404MinDiscount: 1,
 			retryable503: 1,
@@ -853,6 +861,7 @@ test("tracks upstream 429, 402, 404, and retryable 503 counters in stats and rol
 		assert.equal(h3.stats.totalRetryable503, 1);
 		assert.deepEqual(h3.recent10m, {
 			upstream429: 0,
+			upstream429ByPool: {},
 			upstream402: 1,
 			upstream404MinDiscount: 0,
 			retryable503: 0,
@@ -864,10 +873,435 @@ test("tracks upstream 429, 402, 404, and retryable 503 counters in stats and rol
 		assert.equal(h4.stats.totalUpstream402, 2);
 		assert.deepEqual(h4.recent10m, {
 			upstream429: 0,
+			upstream429ByPool: {},
 			upstream402: 0,
 			upstream404MinDiscount: 0,
 			retryable503: 0,
 		});
+	} finally {
+		await close(server);
+		await close(upstream);
+	}
+});
+
+test("isRetryableUpstreamProvider429 distinguishes upstream provider/seller 429 from key/account or ambiguous 429", () => {
+	assert.equal(
+		isRetryableUpstreamProvider429(
+			429,
+			JSON.stringify({
+				error: {
+					type: "rate_limit_error",
+					code: "upstream_rate_limit",
+					message: "Upstream provider returned 429",
+				},
+			}),
+		),
+		true,
+	);
+	assert.equal(
+		isRetryableUpstreamProvider429(
+			429,
+			JSON.stringify({
+				error: {
+					code: "seller_rate_limited",
+					message: "Seller rate limit exceeded for model",
+				},
+			}),
+		),
+		true,
+	);
+	assert.equal(
+		isRetryableUpstreamProvider429(
+			429,
+			JSON.stringify({
+				error: {
+					code: "rate_limit_exceeded",
+					message: "Rate limited by upstream provider",
+				},
+			}),
+		),
+		true,
+	);
+	assert.equal(
+		isRetryableUpstreamProvider429(429, "Provider throttled this request"),
+		true,
+	);
+
+	// Key/account/org rate limits and ambiguous bodies must NOT be retried.
+	assert.equal(
+		isRetryableUpstreamProvider429(
+			429,
+			JSON.stringify({ error: { code: "rate_limit_exceeded" } }),
+		),
+		false,
+	);
+	assert.equal(
+		isRetryableUpstreamProvider429(
+			429,
+			JSON.stringify({
+				error: {
+					code: "rate_limit_exceeded",
+					message: "API key RPM limit exceeded",
+				},
+			}),
+		),
+		false,
+	);
+	assert.equal(
+		isRetryableUpstreamProvider429(
+			429,
+			JSON.stringify({
+				error: {
+					code: "account_rate_limit_exceeded",
+					message: "Account rate limit reached",
+				},
+			}),
+		),
+		false,
+	);
+	assert.equal(
+		isRetryableUpstreamProvider429(
+			429,
+			JSON.stringify({
+				error: {
+					code: "upstream_rate_limit",
+					message: "API key rate limit exceeded",
+				},
+			}),
+		),
+		false,
+	);
+	assert.equal(isRetryableUpstreamProvider429(429, "Too Many Requests"), false);
+	assert.equal(isRetryableUpstreamProvider429(429, ""), false);
+	assert.equal(
+		isRetryableUpstreamProvider429(503, '{"error":{"code":"upstream_rate_limit"}}'),
+		false,
+	);
+});
+
+test("redactSampleText and buildRedacted429Sample strip secrets and truncate messages to 160 chars", () => {
+	const rawSecretMessage =
+		"Upstream 429 for Bearer example-bearer-value-999 with api_key=example-inline-secret and token:another-inline-secret and key surplus_example_1234567890 " +
+		"x".repeat(200);
+	const redacted = redactSampleText(rawSecretMessage);
+	assert.ok(redacted !== null);
+	assert.ok(redacted.length <= 160);
+	assert.ok(!redacted.includes("example-bearer-value-999"));
+	assert.ok(!redacted.includes("example-inline-secret"));
+	assert.ok(!redacted.includes("another-inline-secret"));
+	assert.ok(!redacted.includes("surplus_example_1234567890"));
+	assert.match(redacted, /Bearer \[REDACTED\]/);
+	assert.match(redacted, /api_key=\[REDACTED\]/);
+
+	const sample = buildRedacted429Sample({
+		nowMs: Date.UTC(2026, 0, 1, 12, 0, 0),
+		pool: "untrusted:min98",
+		model: "qwen3-coder",
+		retryAfter: "15",
+		bodyText: JSON.stringify({
+			error: {
+				type: "rate_limit_error",
+				code: "upstream_rate_limit",
+				message: "Provider returned 429 for Bearer sample-token-value-1234567890",
+			},
+		}),
+	});
+	assert.deepEqual(sample, {
+		at: "2026-01-01T12:00:00.000Z",
+		pool: "untrusted:min98",
+		model: "qwen3-coder",
+		retryAfter: "15",
+		errorType: "rate_limit_error",
+		errorCode: "upstream_rate_limit",
+		message: "Provider returned 429 for Bearer [REDACTED]",
+	});
+});
+
+test("tracks rolling 10m upstream429ByPool across pools and caps recent429Samples to the last 5 redacted entries", async () => {
+	let clock = 20_000_000;
+	let seq = 0;
+
+	const upstream = http.createServer((req, res) => {
+		let raw = "";
+		req.on("data", (chunk) => {
+			raw += chunk;
+		});
+		req.on("end", () => {
+			seq += 1;
+			const parsed = raw ? JSON.parse(raw) : null;
+			res.writeHead(429, {
+				"content-type": "application/json",
+				"retry-after": String(seq * 5),
+			});
+			res.end(
+				JSON.stringify({
+					error: {
+						type: "rate_limit_error",
+						code: `key_limit_${seq}`,
+						message: `Rate limit #${seq} for Bearer fake-auth-value-${seq} api_key=fake-key-val-${seq} ${"detail ".repeat(40)}`,
+						model: parsed?.model ?? null,
+					},
+				}),
+			);
+		});
+	});
+
+	const upstreamUrl = await listen(upstream);
+	const { server } = createSurplusGateServer({
+		upstreamUrl,
+		staticPools: {
+			"untrusted:min98": ["m1", "m2"],
+			"trusted:min99": ["t1", "t2"],
+		},
+		maxFallbacks: 2,
+		now: () => clock,
+	});
+	const gateUrl = await listen(server);
+
+	const postTo = (path, model) =>
+		fetch(`${gateUrl}${path}`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ model, messages: [] }),
+		});
+
+	try {
+		// 3 calls on untrusted:min98, 2 on trusted:min99, 1 unrouted GET, 1 more on untrusted:min98 (7 total).
+		assert.equal((await postTo("/untrusted/min98/v1/chat/completions", "m1")).status, 429);
+		clock += 1000;
+		assert.equal((await postTo("/untrusted/min98/v1/chat/completions", "m1")).status, 429);
+		clock += 1000;
+		assert.equal((await postTo("/untrusted/min98/v1/chat/completions", "m2")).status, 429);
+		clock += 1000;
+		assert.equal((await postTo("/trusted/min99/v1/chat/completions", "t1")).status, 429);
+		clock += 1000;
+		assert.equal((await postTo("/trusted/min99/v1/chat/completions", "t2")).status, 429);
+		clock += 1000;
+		assert.equal((await fetch(`${gateUrl}/v1/models`)).status, 429);
+		clock += 1000;
+		assert.equal((await postTo("/untrusted/min98/v1/chat/completions", "m2")).status, 429);
+
+		const h1 = await (await fetch(`${gateUrl}/healthz`)).json();
+		assert.equal(h1.stats.totalUpstream429, 7);
+		assert.equal(h1.recent10m.upstream429, 7);
+		assert.deepEqual(h1.recent10m.upstream429ByPool, {
+			"untrusted:min98": 4,
+			"trusted:min99": 2,
+			unknown: 1,
+		});
+
+		// Only the last 5 samples (#3..#7) are kept, all redacted and <= 160 chars.
+		assert.equal(h1.recent429Samples.length, 5);
+		assert.deepEqual(
+			h1.recent429Samples.map((s) => s.errorCode),
+			["key_limit_3", "key_limit_4", "key_limit_5", "key_limit_6", "key_limit_7"],
+		);
+		assert.deepEqual(
+			h1.recent429Samples.map((s) => s.pool),
+			["untrusted:min98", "trusted:min99", "trusted:min99", "unknown", "untrusted:min98"],
+		);
+		assert.deepEqual(
+			h1.recent429Samples.map((s) => s.model),
+			["m2", "t1", "t2", null, "m2"],
+		);
+		assert.deepEqual(
+			h1.recent429Samples.map((s) => s.retryAfter),
+			["15", "20", "25", "30", "35"],
+		);
+		for (const sample of h1.recent429Samples) {
+			assert.equal(sample.errorType, "rate_limit_error");
+			assert.ok(typeof sample.at === "string" && sample.at.endsWith("Z"));
+			assert.ok(typeof sample.message === "string" && sample.message.length <= 160);
+			assert.ok(!sample.message.includes("fake-auth-value"));
+			assert.ok(!sample.message.includes("fake-key-val"));
+			assert.match(sample.message, /Bearer \[REDACTED\]/);
+			assert.match(sample.message, /api_key=\[REDACTED\]/);
+		}
+
+		// After 10 minutes, per-pool rolling counts expire cleanly.
+		clock += 600_000;
+		const h2 = await (await fetch(`${gateUrl}/healthz`)).json();
+		assert.equal(h2.recent10m.upstream429, 0);
+		assert.deepEqual(h2.recent10m.upstream429ByPool, {});
+		assert.equal(h2.stats.totalUpstream429, 7);
+	} finally {
+		await close(server);
+		await close(upstream);
+	}
+});
+
+test("upstream provider/seller 429 cools model with flat cooldownMs and fails over; key RPM 429 does not retry or cool", async () => {
+	let clock = 30_000_000;
+	const seenModels = [];
+
+	const upstream = http.createServer((req, res) => {
+		let raw = "";
+		req.on("data", (chunk) => {
+			raw += chunk;
+		});
+		req.on("end", () => {
+			const parsed = JSON.parse(raw);
+			seenModels.push(parsed.model);
+			if (parsed.model === "seller-429-model") {
+				res.writeHead(429, {
+					"content-type": "application/json",
+					"retry-after": "12",
+				});
+				res.end(
+					JSON.stringify({
+						error: {
+							type: "rate_limit_error",
+							code: "upstream_rate_limit",
+							message: "Upstream provider returned 429 for seller-429-model",
+						},
+					}),
+				);
+				return;
+			}
+			if (parsed.model === "key-rpm-429-model") {
+				res.writeHead(429, {
+					"content-type": "application/json",
+					"retry-after": "30",
+				});
+				res.end(
+					JSON.stringify({
+						error: {
+							type: "rate_limit_error",
+							code: "rate_limit_exceeded",
+							message: "API key RPM limit exceeded for your key",
+						},
+					}),
+				);
+				return;
+			}
+			res.writeHead(200, { "content-type": "application/json" });
+			res.end(JSON.stringify({ model: parsed.model, ok: true }));
+		});
+	});
+
+	const upstreamUrl = await listen(upstream);
+	const { server, store } = createSurplusGateServer({
+		upstreamUrl,
+		staticPools: {
+			"untrusted:min98": ["seller-429-model", "healthy-model"],
+			"trusted:min98": ["key-rpm-429-model", "trusted-healthy-model"],
+		},
+		maxFallbacks: 2,
+		cooldownMs: 30000,
+		maxCooldownMs: 300000,
+		now: () => clock,
+	});
+	const gateUrl = await listen(server);
+
+	const postModel = (path, model) =>
+		fetch(`${gateUrl}${path}`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ model, messages: [] }),
+		});
+
+	try {
+		// 1. Upstream provider 429 fails over to healthy-model and cools seller-429-model flat at 30s.
+		const r1 = await postModel("/untrusted/min98/v1/chat/completions", "seller-429-model");
+		assert.equal(r1.status, 200);
+		assert.equal(r1.headers.get("x-surplus-failover-from"), "seller-429-model");
+		assert.equal(r1.headers.get("x-surplus-served-model"), "healthy-model");
+		assert.equal(r1.headers.get("x-surplus-failover-attempts"), "1");
+		assert.deepEqual(seenModels, ["seller-429-model", "healthy-model"]);
+		assert.equal(store.isCooled("untrusted:min98", "seller-429-model"), true);
+
+		const h1 = await (await fetch(`${gateUrl}/healthz`)).json();
+		assert.equal(h1.cooled["untrusted:min98:seller-429-model"], 30000);
+		assert.deepEqual(h1.cooldownStreaks, {});
+		assert.equal(h1.stats.totalUpstream429, 1);
+		assert.equal(h1.stats.totalFailoverSuccess, 1);
+		assert.deepEqual(h1.recent10m.upstream429ByPool, { "untrusted:min98": 1 });
+		assert.equal(h1.recent429Samples.length, 1);
+		assert.equal(h1.recent429Samples[0].model, "seller-429-model");
+		assert.equal(h1.recent429Samples[0].errorCode, "upstream_rate_limit");
+		assert.equal(h1.recent429Samples[0].retryAfter, "12");
+
+		// Confirm flat cooldown (not exponential): expire and hit again -> still 30s, streak stays 0.
+		clock += 30000;
+		assert.equal(store.isCooled("untrusted:min98", "seller-429-model"), false);
+		const r1b = await postModel("/untrusted/min98/v1/chat/completions", "seller-429-model");
+		assert.equal(r1b.status, 200);
+		const h1b = await (await fetch(`${gateUrl}/healthz`)).json();
+		assert.equal(h1b.cooled["untrusted:min98:seller-429-model"], 30000);
+		assert.deepEqual(h1b.cooldownStreaks, {});
+
+		// 2. Key RPM 429 returns 429 directly without retrying or cooling the model.
+		seenModels.length = 0;
+		const r2 = await postModel("/trusted/min98/v1/chat/completions", "key-rpm-429-model");
+		assert.equal(r2.status, 429);
+		assert.equal(r2.headers.get("x-surplus-failover-from"), null);
+		assert.equal(r2.headers.get("x-surplus-served-model"), "key-rpm-429-model");
+		assert.deepEqual(seenModels, ["key-rpm-429-model"]);
+		assert.equal(store.isCooled("trusted:min98", "key-rpm-429-model"), false);
+
+		const h2 = await (await fetch(`${gateUrl}/healthz`)).json();
+		assert.equal(h2.stats.totalUpstream429, 3);
+		assert.deepEqual(h2.recent10m.upstream429ByPool, {
+			"untrusted:min98": 2,
+			"trusted:min98": 1,
+		});
+		assert.equal(h2.recent429Samples.at(-1).model, "key-rpm-429-model");
+		assert.equal(h2.recent429Samples.at(-1).errorCode, "rate_limit_exceeded");
+	} finally {
+		await close(server);
+		await close(upstream);
+	}
+});
+
+test("upstream provider 429 returns 429 with exhaustion headers when all candidates fail", async () => {
+	const seenModels = [];
+	const upstream = http.createServer((req, res) => {
+		let raw = "";
+		req.on("data", (chunk) => {
+			raw += chunk;
+		});
+		req.on("end", () => {
+			const parsed = JSON.parse(raw);
+			seenModels.push(parsed.model);
+			res.writeHead(429, { "content-type": "application/json", "retry-after": "8" });
+			res.end(
+				JSON.stringify({
+					error: {
+						code: "seller_rate_limited",
+						message: `Seller rate limited for ${parsed.model}`,
+					},
+				}),
+			);
+		});
+	});
+
+	const upstreamUrl = await listen(upstream);
+	const { server } = createSurplusGateServer({
+		upstreamUrl,
+		staticPools: {
+			"trusted:min98": ["m1", "m2"],
+		},
+		maxFallbacks: 2,
+		cooldownMs: 30000,
+	});
+	const gateUrl = await listen(server);
+
+	try {
+		const res = await fetch(`${gateUrl}/trusted/min98/v1/chat/completions`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ model: "m1", messages: [] }),
+		});
+		assert.equal(res.status, 429);
+		assert.equal(res.headers.get("x-surplus-failover-exhausted"), "true");
+		assert.equal(res.headers.get("x-surplus-failover-attempts"), "1");
+		assert.deepEqual(seenModels, ["m1", "m2"]);
+
+		const health = await (await fetch(`${gateUrl}/healthz`)).json();
+		assert.equal(health.stats.totalFailoverExhausted, 1);
+		assert.equal(health.stats.totalUpstream429, 2);
+		assert.deepEqual(health.recent10m.upstream429ByPool, { "trusted:min98": 2 });
+		assert.equal(health.recent429Samples.length, 2);
 	} finally {
 		await close(server);
 		await close(upstream);
