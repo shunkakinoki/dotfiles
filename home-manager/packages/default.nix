@@ -184,15 +184,7 @@ with pkgs;
 ]
 ++ lib.optionals (stdenv.hostPlatform.system == "x86_64-linux") [
   # libbpf-sys fails to compile for aarch64-linux and Hydra has no cached build.
-  (below.overrideAttrs (old: {
-    # Clang 22+ rejects implicit conversions between the kernel's CO-RE layouts.
-    patches =
-      (old.patches or [ ])
-      ++ lib.optional (old.version == "0.11.0") (fetchpatch {
-        url = "https://github.com/facebookincubator/below/commit/1fa6d036eb8fb9acd3a79c2eb393f1e2f5bd9448.patch";
-        hash = "sha256-CdlF+oE9gH3plg6K+UHwUj289Cf7EQt/OPe2iyAA08o=";
-      });
-  }))
+  below
 ]
 ++ lib.optionals stdenv.hostPlatform.isLinux [
   atop
