@@ -24,7 +24,7 @@
         "@pulumi/pulumi": "^3.283.0",
         "@railway/cli": "5.80.0",
         "@redwoodjs/agent-ci": "^0.18.1",
-        "@schpet/linear-cli": "^4.3.0",
+        "@schpet/linear-cli": "^4.3.1",
         "@sentry/cli": "^4.9.0",
         "@tobilu/qmd": "^2.9.0",
         "@traces-sh/traces": "^0.6.49",
