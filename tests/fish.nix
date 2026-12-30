@@ -1,7 +1,11 @@
-{ pkgs, lib }:
+{
+  pkgs,
+  lib,
+  inputs,
+}:
 let
   fishModule = import ../home-manager/programs/fish {
-    inherit pkgs lib;
+    inherit pkgs lib inputs;
     config.home = {
       username = "fish-startup-test";
       homeDirectory = "/homeless-shelter";

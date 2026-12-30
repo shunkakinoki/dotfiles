@@ -134,10 +134,10 @@ End
 
 Describe 'packed ref update errors'
 Parameters
-  'packed-refs.new' 'Permission denied' present
-  'other/packed-refs.new' 'File exists' present
-  'packed-refs.new' 'File exists: additional error' present
-  'packed-refs.new' 'File exists' absent
+'packed-refs.new' 'Permission denied' present
+'other/packed-refs.new' 'File exists' present
+'packed-refs.new' 'File exists: additional error' present
+'packed-refs.new' 'File exists' absent
 End
 It "reports $1 with $2 when packed-refs.new is $3"
 run_packed_failure() {

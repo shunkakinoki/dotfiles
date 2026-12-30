@@ -548,9 +548,9 @@ Before 'setup_profile'
 
 Describe 'no available builder'
 Parameters
-  unavailable
-  incompatible
-  disabled
+unavailable
+incompatible
+disabled
 End
 It "defers before activation when the builder is $1"
 When run env PROFILE_RESULT="$1" bash "$SCRIPT"
@@ -565,9 +565,9 @@ End
 
 Describe 'other derivation failures'
 Parameters
-  'other' 'local builds are disabled (max-jobs = 0)'
-  'user-environment' 'local builds are disabled (max-jobs = 1)'
-  'user-environment' 'platform mismatch (max-jobs = 0)'
+'other' 'local builds are disabled (max-jobs = 0)'
+'user-environment' 'local builds are disabled (max-jobs = 1)'
+'user-environment' 'platform mismatch (max-jobs = 0)'
 End
 It "propagates $1 failures with reason $2"
 When run env PROFILE_RESULT=disabled PACKAGE="$1" REASON="$2" bash "$SCRIPT"

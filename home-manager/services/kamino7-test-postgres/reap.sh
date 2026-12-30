@@ -8,7 +8,7 @@ MAX_AGE="${KAMINO7_TEST_POSTGRES_REAP_AGE:-2 hours}"
 CONTAINERS="$(docker ps --format '{{.Names}}')"
 grep -qx "$CONTAINER_NAME" <<<"$CONTAINERS" || {
   status=$?
-  if (( status == 1 )); then
+  if ((status == 1)); then
     exit 0
   fi
   exit "$status"
