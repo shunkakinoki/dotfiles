@@ -63,6 +63,8 @@ agent-blended 93% prefix-cache price <= $1.20 / 1B and market-real blended
   - surplus-bulk-min98 (>=98% discount, floor evaluated at 2% of list)
   - surplus-bulk-min97 (>=97% discount, floor evaluated at 3% of list)
   - surplus-bulk-min96 (>=96% discount, floor evaluated at 4% of list)
+  - surplus-bulk-untrusted-min97 and -min96 (floor evaluated at 3% and 4% of
+    list, because the route buys any offer down to the floor)
 
 Options:
   --dry-run   Print eligible models and pending changes without calling PATCH.
@@ -494,6 +496,22 @@ eligible_untrusted_tier_models() {
         | select(
             blended_99_1($best_in; $best_cr; $best_out; agent_share($best_in; $best_cr; $live_rate)) <= 1200
             and blended_99_1($best_in; $best_cr; $best_out; 0.99 * market_rate($best_in; $best_cr; $live_rate)) <= 3500
+          )
+        | select(
+            if $min_disc >= 98 then
+              true
+            else
+              (.direct_input_per_1m | finite_nonneg)
+              and (.direct_output_per_1m | finite_nonneg)
+              and (
+                ((100 - $min_disc) / 100) as $multiplier
+                | (.direct_input_per_1m * $multiplier) as $floor_in
+                | (.direct_output_per_1m * $multiplier) as $floor_out
+                | (if $best_in > 0 then ($floor_in * ($best_cr / $best_in)) elif $best_cr == 0 then 0 else $floor_in end) as $floor_cr
+                | ($floor_cr | finite_nonneg)
+                  and blended_99_1($floor_in; $floor_cr; $floor_out; agent_share($floor_in; $floor_cr; $live_rate)) <= 1200
+              )
+            end
           )
         | select((.model // "") == "palmyra-vision-7b" or ((.model // "") | test("(image|video|t2v|i2v|vision|\\bvl\\b|uncensored|embed|tts|asr|audio|speech|whisper|realtime|e2ee|thinking-only|flux|dall-e|sora|veo|midjourney|moderation|rerank|transcribe)"; "i") | not))
         | .model
