@@ -8,6 +8,8 @@ import { pathToFileURL } from "node:url";
 const ROUTE_RE = /^\/(trusted|untrusted)\/(min99|min98|min97|min96)(\/.*)?$/;
 const MAX_ERROR_BODY_BYTES = 65536;
 const RECENT_WINDOW_SECONDS = 600;
+const MAX_429_SAMPLES = 5;
+const MAX_429_SAMPLE_MESSAGE_CHARS = 160;
 
 // Exact Surplus bulk provider names in CLIProxyAPI config.yaml mapped to their
 // strict (trustTier:discountTier) pool key. Trusted and untrusted pools never
@@ -34,6 +36,30 @@ const RETRYABLE_CAPACITY_503_RE =
 	/\b(?:no_capacity|no_offers|no_healthy_sellers|no_healthy_trusted_sellers|minimum_discount_not_met|minimum_discount_supply_cooldown|insufficient_capacity|at_capacity|capacity|overloaded)\b/i;
 
 const NON_RETRYABLE_503_RE = /\b(?:secret_masking_failed|maintenance|shutting_down)\b/i;
+
+// 429 bodies that explicitly point to our own Surplus API key / account / org
+// rate limit must never trigger failover retries.
+const KEY_OR_ACCOUNT_RATE_LIMIT_429_RE =
+	/\b(?:api[_ -]?key|key[_ -]?rate[_ -]?limit|account[_ -]?rate[_ -]?limit|org(?:anization)?[_ -]?rate[_ -]?limit|workspace[_ -]?rate[_ -]?limit|user[_ -]?rate[_ -]?limit|tenant[_ -]?rate[_ -]?limit|client[_ -]?rate[_ -]?limit|your\s+(?:api\s+)?key|rpm\s+limit\s+(?:for|on)\s+(?:this\s+)?(?:key|account)|quota\s+exceeded\s+for\s+(?:this\s+)?(?:key|account))\b/i;
+
+// 429 bodies that unambiguously indicate an upstream provider/seller/model
+// rate limit rather than our own Surplus key RPM limit.
+const RETRYABLE_UPSTREAM_PROVIDER_429_RE =
+	/\b(?:upstream[_ -]?(?:rate[_ -]?limit(?:ed|ing|s)?|429|throttl\w*|overloaded|provider|capacity)|provider[_ -]?(?:rate[_ -]?limit(?:ed|ing|s)?|429|throttl\w*|overloaded|capacity|busy)|seller[_ -]?(?:rate[_ -]?limit(?:ed|ing|s)?|429|throttl\w*|overloaded|capacity|busy)|model[_ -]?(?:rate[_ -]?limit(?:ed|ing|s)?|overloaded|capacity|busy|throttl\w*)|rate[_ -]?limit(?:ed)?\s+(?:by|at|from)\s+(?:the\s+)?(?:upstream|provider|seller|backend|model)|all\s+(?:upstream\s+)?(?:sellers|providers)\s+(?:are\s+)?(?:rate[_ -]?limited|busy|throttled)|no[_ -]?(?:available|healthy)[_ -]?(?:sellers|providers))\b/i;
+
+const SECRET_PATTERNS = [
+	[/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [REDACTED]"],
+	[/\bBasic\s+[A-Za-z0-9+/=]+/gi, "Basic [REDACTED]"],
+	[/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, "[REDACTED]"],
+	[/\b(?:sk|pk|rk|sp|surplus)[-_][A-Za-z0-9_-]{8,}\b/gi, "[REDACTED]"],
+	[/\bAIza[0-9A-Za-z_-]{20,}\b/g, "[REDACTED]"],
+	[/\bgh[pousr]_[A-Za-z0-9_]{16,}\b/g, "[REDACTED]"],
+	[/\bxox[baprs]-[A-Za-z0-9-]{10,}\b/gi, "[REDACTED]"],
+	[
+		/\b(api[_-]?key|access[_-]?token|auth[_-]?token|token|secret|password|authorization)\s*([:=])\s*["']?[^\s"',;}\]]+["']?/gi,
+		"$1$2[REDACTED]",
+	],
+];
 
 function unquoteYamlScalar(raw) {
 	let value = raw.trim();
@@ -175,6 +201,97 @@ export function isRetryableCapacity503(statusCode, bodyText) {
 		return false;
 	}
 	return RETRYABLE_CAPACITY_503_RE.test(text);
+}
+
+export function isRetryableUpstreamProvider429(statusCode, bodyText) {
+	if (statusCode !== 429) {
+		return false;
+	}
+	const text = typeof bodyText === "string" ? bodyText : "";
+	if (text.length === 0 || KEY_OR_ACCOUNT_RATE_LIMIT_429_RE.test(text)) {
+		return false;
+	}
+	return RETRYABLE_UPSTREAM_PROVIDER_429_RE.test(text);
+}
+
+export function redactSampleText(value, maxChars = MAX_429_SAMPLE_MESSAGE_CHARS) {
+	if (typeof value !== "string") {
+		return null;
+	}
+	let cleaned = value;
+	for (const [pattern, replacement] of SECRET_PATTERNS) {
+		cleaned = cleaned.replace(pattern, replacement);
+	}
+	cleaned = cleaned.replace(/\s+/g, " ").trim();
+	if (cleaned.length === 0) {
+		return null;
+	}
+	if (cleaned.length <= maxChars) {
+		return cleaned;
+	}
+	if (maxChars <= 3) {
+		return cleaned.slice(0, maxChars);
+	}
+	return `${cleaned.slice(0, maxChars - 3)}...`;
+}
+
+export function buildRedacted429Sample({
+	nowMs,
+	pool = "unknown",
+	model = null,
+	retryAfter = null,
+	bodyText = "",
+}) {
+	const normalizedRetryAfter = Array.isArray(retryAfter)
+		? retryAfter.join(", ")
+		: typeof retryAfter === "string"
+			? retryAfter
+			: null;
+
+	let errorType = null;
+	let errorCode = null;
+	let rawMessage = typeof bodyText === "string" ? bodyText : "";
+
+	if (rawMessage.trim().length > 0) {
+		try {
+			const parsed = JSON.parse(rawMessage);
+			if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+				const errObj =
+					parsed.error && typeof parsed.error === "object" && !Array.isArray(parsed.error)
+						? parsed.error
+						: null;
+				const rawType = errObj?.type ?? parsed.type ?? null;
+				const rawCode = errObj?.code ?? parsed.code ?? null;
+				if (typeof rawType === "string") {
+					errorType = redactSampleText(rawType, 80);
+				}
+				if (typeof rawCode === "string" || typeof rawCode === "number") {
+					errorCode = redactSampleText(String(rawCode), 80);
+				}
+				const candidateMsg =
+					errObj?.message ??
+					(typeof parsed.error === "string" ? parsed.error : null) ??
+					parsed.message ??
+					parsed.detail ??
+					null;
+				if (typeof candidateMsg === "string") {
+					rawMessage = candidateMsg;
+				}
+			}
+		} catch {
+			// Keep raw text for non-JSON 429 bodies.
+		}
+	}
+
+	return {
+		at: new Date(nowMs).toISOString(),
+		pool: pool || "unknown",
+		model: typeof model === "string" && model.length > 0 ? model : null,
+		retryAfter: redactSampleText(normalizedRetryAfter, 64),
+		errorType,
+		errorCode,
+		message: redactSampleText(rawMessage, MAX_429_SAMPLE_MESSAGE_CHARS),
+	};
 }
 
 export class SurplusPoolStore {
@@ -518,6 +635,7 @@ export function createSurplusGateServer({
 	};
 
 	const recentBuckets = new Map();
+	const recent429Samples = [];
 
 	const pruneRecentBuckets = (currentSec) => {
 		const minSec = currentSec - RECENT_WINDOW_SECONDS + 1;
@@ -528,13 +646,14 @@ export function createSurplusGateServer({
 		}
 	};
 
-	const recordRecent = (field) => {
+	const recordRecent = (field, poolKey = null) => {
 		const bucketSec = Math.floor(now() / 1000);
 		pruneRecentBuckets(bucketSec);
 		let bucket = recentBuckets.get(bucketSec);
 		if (!bucket) {
 			bucket = {
 				upstream429: 0,
+				upstream429ByPool: {},
 				upstream402: 0,
 				upstream404MinDiscount: 0,
 				retryable503: 0,
@@ -542,6 +661,25 @@ export function createSurplusGateServer({
 			recentBuckets.set(bucketSec, bucket);
 		}
 		bucket[field] += 1;
+		if (field === "upstream429") {
+			const pool = poolKey || "unknown";
+			bucket.upstream429ByPool[pool] = (bucket.upstream429ByPool[pool] ?? 0) + 1;
+		}
+	};
+
+	const record429Sample = ({ pool, model, retryAfter, bodyText }) => {
+		recent429Samples.push(
+			buildRedacted429Sample({
+				nowMs: now(),
+				pool,
+				model,
+				retryAfter,
+				bodyText,
+			}),
+		);
+		if (recent429Samples.length > MAX_429_SAMPLES) {
+			recent429Samples.shift();
+		}
 	};
 
 	const snapshotRecent10m = () => {
@@ -549,6 +687,7 @@ export function createSurplusGateServer({
 		pruneRecentBuckets(bucketSec);
 		const totals = {
 			upstream429: 0,
+			upstream429ByPool: {},
 			upstream402: 0,
 			upstream404MinDiscount: 0,
 			retryable503: 0,
@@ -558,14 +697,17 @@ export function createSurplusGateServer({
 			totals.upstream402 += bucket.upstream402;
 			totals.upstream404MinDiscount += bucket.upstream404MinDiscount;
 			totals.retryable503 += bucket.retryable503;
+			for (const [pool, count] of Object.entries(bucket.upstream429ByPool)) {
+				totals.upstream429ByPool[pool] = (totals.upstream429ByPool[pool] ?? 0) + count;
+			}
 		}
 		return totals;
 	};
 
-	const recordUpstreamStatus = (statusCode) => {
+	const recordUpstreamStatus = (statusCode, poolKey = null) => {
 		if (statusCode === 429) {
 			stats.totalUpstream429 += 1;
-			recordRecent("upstream429");
+			recordRecent("upstream429", poolKey);
 		} else if (statusCode === 402) {
 			stats.totalUpstream402 += 1;
 			recordRecent("upstream402");
@@ -683,6 +825,7 @@ export function createSurplusGateServer({
 				...snap,
 				stats: { ...stats },
 				recent10m: snapshotRecent10m(),
+				recent429Samples: recent429Samples.map((sample) => ({ ...sample })),
 			});
 			return;
 		}
@@ -719,7 +862,47 @@ export function createSurplusGateServer({
 					payload: body,
 					signal: abortController.signal,
 				});
-				recordUpstreamStatus(upstreamRes.statusCode ?? 502);
+				const statusCode = upstreamRes.statusCode ?? 502;
+				const poolKey = route ? route.poolKey : "unknown";
+				if (statusCode === 429) {
+					let buffered;
+					try {
+						buffered = await readBoundedResponse(upstreamRes, MAX_ERROR_BODY_BYTES);
+					} catch (err) {
+						if (abortController.signal.aborted) {
+							return;
+						}
+						writeJson(res, 502, {
+							error: {
+								message: `Upstream response failed: ${err instanceof Error ? err.message : String(err)}`,
+								type: "upstream_error",
+							},
+						});
+						return;
+					}
+					recordUpstreamStatus(429, poolKey);
+					record429Sample({
+						pool: poolKey,
+						model: null,
+						retryAfter: upstreamRes.headers["retry-after"],
+						bodyText: buffered.buffer.toString("utf8"),
+					});
+					const resHeaders = stripHopByHopHeaders(upstreamRes.headers);
+					if (buffered.exceeded) {
+						res.writeHead(statusCode, resHeaders);
+						res.write(buffered.buffer);
+						upstreamRes.resume();
+						upstreamRes.pipe(res);
+						return;
+					}
+					res.writeHead(statusCode, {
+						...resHeaders,
+						"content-length": String(buffered.buffer.length),
+					});
+					res.end(buffered.buffer);
+					return;
+				}
+				recordUpstreamStatus(statusCode, poolKey);
 				pipeUpstreamToClient(upstreamRes, res, abortController.signal);
 			} catch (err) {
 				if (abortController.signal.aborted) {
@@ -858,9 +1041,87 @@ export function createSurplusGateServer({
 				return;
 			}
 
-			// Non-503 response (2xx stream, 4xx, etc.): stream immediately with
+			if (statusCode === 429) {
+				let buffered;
+				try {
+					buffered = await readBoundedResponse(upstreamRes, MAX_ERROR_BODY_BYTES);
+				} catch (err) {
+					if (abortController.signal.aborted) {
+						return;
+					}
+					writeJson(res, 502, {
+						error: {
+							message: `Upstream response failed: ${err instanceof Error ? err.message : String(err)}`,
+							type: "upstream_error",
+						},
+					});
+					return;
+				}
+
+				const bodyText = buffered.buffer.toString("utf8");
+				recordUpstreamStatus(429, route.poolKey);
+				record429Sample({
+					pool: route.poolKey,
+					model: attemptModel,
+					retryAfter: upstreamRes.headers["retry-after"],
+					bodyText,
+				});
+
+				if (buffered.exceeded) {
+					const resHeaders = stripHopByHopHeaders(upstreamRes.headers);
+					res.writeHead(statusCode, resHeaders);
+					res.write(buffered.buffer);
+					upstreamRes.resume();
+					upstreamRes.pipe(res);
+					return;
+				}
+
+				if (isRetryableUpstreamProvider429(statusCode, bodyText)) {
+					store.markCooled(route.poolKey, attemptModel, { exponential: false });
+					lastFailure = {
+						statusCode,
+						headers: upstreamRes.headers,
+						buffer: buffered.buffer,
+					};
+					if (hasMoreAttempts) {
+						failoverCount += 1;
+						continue;
+					}
+					stats.totalFailoverExhausted += 1;
+					const exhaustedHeaders = {
+						...stripHopByHopHeaders(lastFailure.headers),
+						"content-length": String(lastFailure.buffer.length),
+						"x-surplus-requested-model": requestedModel,
+						"x-surplus-failover-attempts": String(
+							skippedCooledPrimary ? attemptModels.length : failoverCount,
+						),
+						"x-surplus-failover-exhausted": "true",
+					};
+					res.writeHead(lastFailure.statusCode, exhaustedHeaders);
+					res.end(lastFailure.buffer);
+					return;
+				}
+
+				// Key/account rate limit or ambiguous 429: return directly without retrying.
+				const passthroughHeaders = {
+					...stripHopByHopHeaders(upstreamRes.headers),
+					"content-length": String(buffered.buffer.length),
+					"x-surplus-served-model": attemptModel,
+				};
+				if (isFallback) {
+					passthroughHeaders["x-surplus-failover-from"] = requestedModel;
+					passthroughHeaders["x-surplus-failover-attempts"] = String(
+						skippedCooledPrimary ? i + 1 : failoverCount,
+					);
+				}
+				res.writeHead(statusCode, passthroughHeaders);
+				res.end(buffered.buffer);
+				return;
+			}
+
+			// Non-503/429 response (2xx stream, 4xx, etc.): stream immediately with
 			// zero body buffering.
-			recordUpstreamStatus(statusCode);
+			recordUpstreamStatus(statusCode, route.poolKey);
 			if (statusCode >= 200 && statusCode < 300) {
 				store.markHealthy(route.poolKey, attemptModel);
 			} else if (statusCode === 404) {
