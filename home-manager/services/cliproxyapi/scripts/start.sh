@@ -876,9 +876,9 @@ if [ -f "$TEMPLATE" ]; then
     ;;
   esac
 
-  # Surplus refuses a discount floor for every key alike, so another key only
-  # repeats the refusal.
-  surplus_bulk_primary_max_keys="${SURPLUS_BULK_PRIMARY_MAX_KEYS:-1}"
+  # Cap the primary bulk pool to 3 keys by default so newly added keys can
+  # share load without automatically pulling in stale suffixed keys.
+  surplus_bulk_primary_max_keys="${SURPLUS_BULK_PRIMARY_MAX_KEYS:-3}"
   if [[ ! $surplus_bulk_primary_max_keys =~ ^[1-9][0-9]{0,2}$ ]]; then
     echo "ERROR: SURPLUS_BULK_PRIMARY_MAX_KEYS must be a positive integer between 1 and 999, got: ${surplus_bulk_primary_max_keys}" >&2
     exit 1
