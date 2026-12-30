@@ -2047,9 +2047,16 @@ The output should include 'free-only alias and zero-price boundary verified'
 The status should be success
 End
 
-It 'renders the NVIDIA pool from the host dotenv without retired DeepSeek or EOL gemma-4-31b-it routes'
+It 'renders the NVIDIA pool from NVIDIA_API_KEYS, NVIDIA_API_KEY, and BOT_ACCOUNT_*_NVIDIA_API_KEY without retired DeepSeek or EOL gemma-4-31b-it routes'
 cp "$PWD/config/cliproxyapi/config.template.yaml" "$TEMP_HOME/.cli-proxy-api/config.template.yaml"
-printf '%s\n' 'NVIDIA_API_KEYS="first-key, second-key,first-key,,"' 'NVIDIA_API_KEY=unused-key' >"$TEMP_HOME/dotfiles/.env"
+printf '%s\n' \
+  'NVIDIA_API_KEYS="first-key, second-key,first-key,,"' \
+  'NVIDIA_API_KEY=singular-key' \
+  'BOT_ACCOUNT_2_NVIDIA_API_KEY=bot-key-2' \
+  'BOT_ACCOUNT_1_NVIDIA_API_KEY=bot-key-1' \
+  'BOT_ACCOUNT_3_NVIDIA_API_KEY=""' \
+  'BOT_ACCOUNT_4_NVIDIA_API_KEY=first-key' \
+  'BOT_ACCOUNT_1_OTHER_KEY=ignored-other-key' >"$TEMP_HOME/dotfiles/.env"
 When run bash -c 'HOME="$1" bash "$1/start.sh" render && sed -n '\''/name: "nvidia"/,/name: "opencode"/p'\'' "$1/.cli-proxy-api/config.yaml"' _ "$TEMP_HOME"
 The output should include 'priority: 120'
 The output should include 'prefix: "nvidia"'
@@ -2057,10 +2064,17 @@ The output should include 'base-url: "https://integrate.api.nvidia.com/v1"'
 The output should not include 'name: "deepseek-ai/deepseek-v4.1-flash"'
 The output should not include 'name: "google/gemma-4-31b-it"'
 The output should include 'models: []'
-The output should include '      - api-key: "first-key"'
-The output should include '      - api-key: "second-key"'
-The output should include '        proxy-url: "direct"'
-The output should not include 'unused-key'
+The output should include '      - api-key: "first-key"
+        proxy-url: "direct"
+      - api-key: "second-key"
+        proxy-url: "direct"
+      - api-key: "singular-key"
+        proxy-url: "direct"
+      - api-key: "bot-key-1"
+        proxy-url: "direct"
+      - api-key: "bot-key-2"
+        proxy-url: "direct"'
+The output should not include 'ignored-other-key'
 The output should not include '__NVIDIA_API_KEY_ENTRIES__'
 The status should be success
 End

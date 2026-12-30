@@ -964,13 +964,48 @@ if [ -f "$TEMPLATE" ]; then
   fi
   unset surplus_gate_upstream_url_file
 
+  # Pool NVIDIA_API_KEYS, NVIDIA_API_KEY, NVIDIA_API_KEY_*, and
+  # BOT_ACCOUNT_*_NVIDIA_API_KEY(S) in deterministic order.
+  nvidia_key_parts=()
+  for _nvidia_var in NVIDIA_API_KEYS NVIDIA_API_KEY; do
+    _nvidia_val="${!_nvidia_var:-}"
+    if [ -n "${_nvidia_val//[[:space:],]/}" ]; then
+      nvidia_key_parts+=("$_nvidia_val")
+    fi
+  done
+  while IFS= read -r _nvidia_var; do
+    [ -n "$_nvidia_var" ] || continue
+    _nvidia_val="${!_nvidia_var:-}"
+    if [ -n "${_nvidia_val//[[:space:],]/}" ]; then
+      nvidia_key_parts+=("$_nvidia_val")
+    fi
+  done < <((compgen -v NVIDIA_API_KEY_ || true) | LC_ALL=C sort)
+  while IFS= read -r _nvidia_var; do
+    case "$_nvidia_var" in
+    BOT_ACCOUNT_?*_NVIDIA_API_KEY | BOT_ACCOUNT_?*_NVIDIA_API_KEYS)
+      _nvidia_val="${!_nvidia_var:-}"
+      if [ -n "${_nvidia_val//[[:space:],]/}" ]; then
+        nvidia_key_parts+=("$_nvidia_val")
+      fi
+      ;;
+    esac
+  done < <((compgen -v BOT_ACCOUNT_ || true) | LC_ALL=C sort)
+  nvidia_key_source=""
+  if [ "${#nvidia_key_parts[@]}" -gt 0 ]; then
+    nvidia_key_source="$(
+      IFS=','
+      printf '%s' "${nvidia_key_parts[*]}"
+    )"
+  fi
+  unset nvidia_key_parts _nvidia_var _nvidia_val
+
   old_umask="$(umask)"
   umask 077
   RENDERED_CONFIG="$CONFIG.rendered"
   rm -f "$RENDERED_CONFIG" "$RENDERED_CONFIG.filtered"
   # The server can bind every interface, so require the client key on every host.
   render_api_key_entries __OPENCODE_API_KEY_ENTRIES__ "${OPENCODE_API_KEYS:-${OPENCODE_API_KEY:-}}" "" "OPENCODE_API_KEY" <"$TEMPLATE" |
-    render_api_key_entries __NVIDIA_API_KEY_ENTRIES__ "${NVIDIA_API_KEYS:-${NVIDIA_API_KEY:-}}" "" "NVIDIA_API_KEY" |
+    render_api_key_entries __NVIDIA_API_KEY_ENTRIES__ "$nvidia_key_source" "" "" |
     render_api_key_entries __OLLAMA_API_KEY_ENTRIES__ "${OLLAMA_API_KEYS:-},${OLLAMA_API_KEY:-}" ollama-cloud |
     render_api_key_entries __SURPLUS_API_KEY_ENTRIES__ "${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}" "" "SURPLUS_API_KEY:SURPLUS_BULK_API_KEY:SURPLUS_DEEPSEEK_API_KEY" |
     render_api_key_entries __SURPLUS_BULK_API_KEY_ENTRIES__ "${SURPLUS_BULK_API_KEYS:-${SURPLUS_BULK_API_KEY:-${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}}}" "" "SURPLUS_BULK_API_KEY" |
