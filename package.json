@@ -27,7 +27,7 @@
     "@openai/codex": "0.180.0",
     "@opencode/cli": "^2.6.7",
     "@posthog/cli": "^0.20.3",
-    "@pulumi/pulumi": "^3.282.0",
+    "@pulumi/pulumi": "^3.283.0",
     "@railway/cli": "5.80.0",
     "@redwoodjs/agent-ci": "^0.18.1",
     "@schpet/linear-cli": "^4.3.0",
