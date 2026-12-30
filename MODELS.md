@@ -210,6 +210,9 @@ already managed on a higher discount floor require at least
 `CLIPROXY_SURPLUS_MIN_FLOOR_OFFERS` incremental healthy offers strictly below
 the next floor up (`[98%, 99%)` for `/min98/v1`, `[97%, 98%)` for `/min97/v1`)
 so identical offer pools are never duplicated onto lower tiers.
+`surplus-bulk-untrusted-min97` and `surplus-bulk-untrusted-min96` price each
+model at the tier's discount floor, as the trusted step-down tiers do, because
+those routes buy any offer down to the floor, not only the best one.
 It skips models already managed in `surplus-bulk-cooled`, prunes any
 cooled-sibling duplicates from `surplus-bulk`, and never removes
 other already-advertised models.

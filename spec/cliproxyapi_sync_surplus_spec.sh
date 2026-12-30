@@ -94,8 +94,8 @@ JSON
     cat <<'JSON'
 {"markets":[
   {"model":"openai-gpt-oss-120b","best_live_discount_pct":99.9,"best_trusted_offer_discount_pct":99.9,"healthy_seller_count":200,"best_input_per_1m":60,"best_output_per_1m":240,"direct_input_per_1m":35000,"direct_output_per_1m":100000},
-  {"model":"deepseek-v4.1-flash","best_live_discount_pct":98.66,"best_discount_pct":99.99,"best_trusted_offer_discount_pct":83.8,"healthy_seller_count":532,"best_cache_read_per_1m":56,"best_input_per_1m":2809,"best_output_per_1m":10433,"cache_hit_rate_pct":89.7},
-  {"model":"untrusted-dry-detail","best_live_discount_pct":99.2,"best_discount_pct":99.9,"best_trusted_offer_discount_pct":0,"healthy_seller_count":80,"best_cache_read_per_1m":50,"best_input_per_1m":500,"best_output_per_1m":1000},
+  {"model":"deepseek-v4.1-flash","best_live_discount_pct":98.66,"best_discount_pct":99.99,"best_trusted_offer_discount_pct":83.8,"healthy_seller_count":532,"best_cache_read_per_1m":56,"best_input_per_1m":2809,"best_output_per_1m":10433,"cache_hit_rate_pct":89.7,"direct_input_per_1m":202500,"direct_output_per_1m":720000},
+  {"model":"untrusted-dry-detail","best_live_discount_pct":99.2,"best_discount_pct":99.9,"best_trusted_offer_discount_pct":0,"healthy_seller_count":80,"best_cache_read_per_1m":50,"best_input_per_1m":500,"best_output_per_1m":1000,"direct_input_per_1m":62500,"direct_output_per_1m":125000},
   {"model":"untrusted-null-live","best_live_discount_pct":null,"best_discount_pct":99.99,"best_trusted_offer_discount_pct":0,"healthy_seller_count":80,"best_cache_read_per_1m":50,"best_input_per_1m":500,"best_output_per_1m":1000},
   {"model":"untrusted-detail-error","best_live_discount_pct":99.3,"best_discount_pct":99.9,"best_trusted_offer_discount_pct":0,"healthy_seller_count":80,"best_cache_read_per_1m":50,"best_input_per_1m":500,"best_output_per_1m":1000}
 ]}
@@ -698,7 +698,7 @@ YAML
 The status should be success
 The output should include 'Removed 1 stale untrusted Surplus model(s) from surplus-bulk-untrusted: gpt-6-luna'
 The output should include 'Added 3 untrusted Surplus model(s) to surplus-bulk-untrusted-min98: gemini-3-flash-preview, gemini-3.1-flash-lite, gpt-6-luna'
-The output should include 'Added 4 untrusted Surplus model(s) to surplus-bulk-untrusted-min97: gemini-3-flash-preview, gemini-3.1-flash-lite, glm-5.3-flash, gpt-6-luna'
+The output should include 'Added 2 untrusted Surplus model(s) to surplus-bulk-untrusted-min97: glm-5.3-flash, gpt-6-luna'
 The output should include 'min99_has_gpt6=false'
 The output should include 'min98_has_gpt6=1'
 The output should include 'min98_has_gemini_flash=true'
