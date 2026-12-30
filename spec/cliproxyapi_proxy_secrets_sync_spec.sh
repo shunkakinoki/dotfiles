@@ -51,7 +51,7 @@ cleanup_sync() {
 Before 'setup_sync'
 After 'cleanup_sync'
 
-It 'filters only inference SURPLUS_* and BOUNDLESS_* keys, writes 0600, and trims token file'
+It 'filters only inference SURPLUS_*, BOUNDLESS_*, NVIDIA_API_KEY*, and BOT_ACCOUNT_*_NVIDIA_API_KEY* keys, writes 0600, and trims token file'
 printf '  test-dotfiles-token-123  \n' >"$TEMP_DIR/home/.config/doppler/cliproxy-dotfiles-prd.token"
 chmod 600 "$TEMP_DIR/home/.config/doppler/cliproxy-dotfiles-prd.token"
 
@@ -61,11 +61,15 @@ When run bash -c '
       HOME="'"$TEMP_DIR"'/home" \
       XDG_RUNTIME_DIR="'"$TEMP_DIR"'/runtime" \
       TEST_STATE_DIR="'"$TEMP_DIR"'" \
-      MOCK_DOPPLER_PAYLOAD="$(printf "%s\n%s\n%s\n%s\n%s" \
+      MOCK_DOPPLER_PAYLOAD="$(printf "%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s" \
         "UNRELATED_KEY=ignore_me" \
         "SURPLUS_BILLING_API_KEY=billing_ignore" \
         "SURPLUS_API_KEY=surplus_val_1" \
         "BOUNDLESS_API_KEY=test-boundless" \
+        "NVIDIA_API_KEY=nvidia_val_1" \
+        "NVIDIA_API_KEYS=nvidia_val_2,nvidia_val_3" \
+        "BOT_ACCOUNT_1_NVIDIA_API_KEY=bot_nvidia_1" \
+        "BOT_ACCOUNT_1_EMAIL=bot_email_ignored" \
         "OTHER_SECRET=also_ignored")" \
       bash "'"$TEMP_DIR"'/sync-proxy-secrets.sh"
       out="'"$TEMP_DIR"'/home/.config/cliproxyapi/proxy-secrets.env"
@@ -77,7 +81,10 @@ The status should be success
 The line 1 of output should equal 'mode=600 token=test-dotfiles-token-123 args=secrets download --project dotfiles --config prd --format env --no-file'
 The line 2 of output should equal 'SURPLUS_API_KEY=surplus_val_1'
 The line 3 of output should equal 'BOUNDLESS_API_KEY=test-boundless'
-The lines of output should equal 3
+The line 4 of output should equal 'NVIDIA_API_KEY=nvidia_val_1'
+The line 5 of output should equal 'NVIDIA_API_KEYS=nvidia_val_2,nvidia_val_3'
+The line 6 of output should equal 'BOT_ACCOUNT_1_NVIDIA_API_KEY=bot_nvidia_1'
+The lines of output should equal 6
 End
 
 It 'reads DOPPLER_TOKEN from agenix dotfiles-prd.env when token file is absent'

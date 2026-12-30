@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Sync proxy API keys (SURPLUS_*, BOUNDLESS_*) from Doppler (dotfiles/prd) into
-# $HOME/.config/cliproxyapi/proxy-secrets.env atomically with 0600 permissions.
+# Sync proxy API keys (SURPLUS_*, BOUNDLESS_*, NVIDIA_API_KEY*, BOT_ACCOUNT_*_NVIDIA_API_KEY*)
+# from Doppler (dotfiles/prd) into $HOME/.config/cliproxyapi/proxy-secrets.env
+# atomically with 0600 permissions.
 # Only runs on hosts provisioned with a read-only dotfiles/prd token; never
 # falls back to agents/prd so inference spend keys stay out of agents/prd.
 # Only replaces the file when filtered output changes so cliproxyapi-env-reload.path
@@ -93,7 +94,7 @@ fi
 grep_rc=0
 # Exclude SURPLUS_BILLING_* (telemetry/read-only billing keys) so only proxy
 # inference keys enter proxy-secrets.env.
-"$GREP_BIN" -E '^(SURPLUS_(API_KEY|API_KEYS|BULK_|UNTRUSTED_|DEEPSEEK_)|BOUNDLESS_)' "$raw_file" >"$tmp_file" || grep_rc=$?
+"$GREP_BIN" -E '^(SURPLUS_(API_KEY|API_KEYS|BULK_|UNTRUSTED_|DEEPSEEK_)|BOUNDLESS_|NVIDIA_API_KEY(S|_[A-Za-z0-9_]+)?=|BOT_ACCOUNT_[A-Za-z0-9_]+_NVIDIA_API_KEYS?=)' "$raw_file" >"$tmp_file" || grep_rc=$?
 if [ "$grep_rc" -eq 1 ]; then
   exit 0
 elif [ "$grep_rc" -ne 0 ]; then
