@@ -114,12 +114,11 @@ esac
 neon_aliases_file="$(mktemp)"
 surplus_min98_file="$(mktemp)"
 surplus_min97_file="$(mktemp)"
-surplus_min96_file="$(mktemp)"
 surplus_untrusted_file="$(mktemp)"
 surplus_untrusted_min98_file="$(mktemp)"
 surplus_untrusted_min97_file="$(mktemp)"
 surplus_untrusted_min96_file="$(mktemp)"
-trap 'rm -f "$neon_aliases_file" "$surplus_min98_file" "$surplus_min97_file" "$surplus_min96_file" "$surplus_untrusted_file" "$surplus_untrusted_min98_file" "$surplus_untrusted_min97_file" "$surplus_untrusted_min96_file"' EXIT
+trap 'rm -f "$neon_aliases_file" "$surplus_min98_file" "$surplus_min97_file" "$surplus_untrusted_file" "$surplus_untrusted_min98_file" "$surplus_untrusted_min97_file" "$surplus_untrusted_min96_file"' EXIT
 neon_display="$(printf '%s\n' "${neon_model#gemini-}" | awk -F- '{ for (i = 1; i <= NF; i++) $i = toupper(substr($i, 1, 1)) substr($i, 2); OFS = " "; print }')"
 neon_display="Gemini ${neon_display}"
 for tier in low medium high xhigh; do
@@ -384,7 +383,6 @@ for src in "${!TEMPLATES[@]}"; do
     }
     render_surplus_floor_models 98 "$surplus_min98_file"
     render_surplus_floor_models 97 "$surplus_min97_file"
-    render_surplus_floor_models 96 "$surplus_min96_file"
     render_surplus_untrusted_models 99 "$surplus_untrusted_file"
     render_surplus_untrusted_models 98 "$surplus_untrusted_min98_file"
     render_surplus_untrusted_models 97 "$surplus_untrusted_min97_file"
@@ -395,7 +393,6 @@ for src in "${!TEMPLATES[@]}"; do
     -v marker='__GEMINI_NEON_ANTIGRAVITY_ALIASES__' -v block="$neon_aliases_file" \
     -v m98='__SURPLUS_BULK_MIN98_MODELS__' -v b98="$surplus_min98_file" \
     -v m97='__SURPLUS_BULK_MIN97_MODELS__' -v b97="$surplus_min97_file" \
-    -v m96='__SURPLUS_BULK_MIN96_MODELS__' -v b96="$surplus_min96_file" \
     -v mu99='__SURPLUS_BULK_UNTRUSTED_MODELS__' -v bu99="$surplus_untrusted_file" \
     -v mu98='__SURPLUS_BULK_UNTRUSTED_MIN98_MODELS__' -v bu98="$surplus_untrusted_min98_file" \
     -v mu97='__SURPLUS_BULK_UNTRUSTED_MIN97_MODELS__' -v bu97="$surplus_untrusted_min97_file" \
@@ -408,11 +405,6 @@ for src in "${!TEMPLATES[@]}"; do
     index($0, m97) {
       while ((getline line < b97) > 0) print line
       close(b97)
-      next
-    }
-    index($0, m96) {
-      while ((getline line < b96) > 0) print line
-      close(b96)
       next
     }
     index($0, mu99) {

@@ -5,7 +5,8 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const ROUTE_RE = /^\/(trusted|untrusted)\/(min99|min98|min97|min96)(\/.*)?$/;
+const ROUTE_RE =
+	/^\/(?:(trusted)\/(min99|min98|min97)|(untrusted)\/(min99|min98|min97|min96))(\/.*)?$/;
 const MAX_ERROR_BODY_BYTES = 65536;
 const RECENT_WINDOW_SECONDS = 600;
 const MAX_429_SAMPLES = 5;
@@ -19,7 +20,6 @@ const PROVIDER_TO_POOL_KEY = {
 	"surplus-bulk-cooled": "trusted:min99",
 	"surplus-bulk-min98": "trusted:min98",
 	"surplus-bulk-min97": "trusted:min97",
-	"surplus-bulk-min96": "trusted:min96",
 	"surplus-bulk-untrusted": "untrusted:min99",
 	"surplus-bulk-untrusted-min98": "untrusted:min98",
 	"surplus-bulk-untrusted-min97": "untrusted:min97",
@@ -181,9 +181,9 @@ export function parseSurplusRoute(reqUrl) {
 	if (!match) {
 		return null;
 	}
-	const trustTier = match[1];
-	const discountTier = match[2];
-	const rest = match[3] || "/";
+	const trustTier = match[1] || match[3];
+	const discountTier = match[2] || match[4];
+	const rest = match[5] || "/";
 	return {
 		trustTier,
 		discountTier,

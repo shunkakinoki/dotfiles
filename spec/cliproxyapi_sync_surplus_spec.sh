@@ -274,8 +274,7 @@ JSON
     {"name":"openai-gpt-oss-120b","alias":"surplus-bulk"},
     {"name":"openai-gpt-oss-120b","alias":"openai-gpt-oss-120b"}
   ]},
-  {"name":"surplus-bulk-min97","base-url":"https://api.surplusintelligence.ai/min97/v1","models":[]},
-  {"name":"surplus-bulk-min96","base-url":"https://api.surplusintelligence.ai/min96/v1","models":[]}
+  {"name":"surplus-bulk-min97","base-url":"https://api.surplusintelligence.ai/min97/v1","models":[]}
 ]}
 JSON
   elif [ "${FAKE_UNTRUSTED_PRUNE_SCENARIO:-0}" = "1" ]; then

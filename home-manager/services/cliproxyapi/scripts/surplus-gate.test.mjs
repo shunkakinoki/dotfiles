@@ -95,7 +95,7 @@ payload:
 		"glm-4.7-flash",
 	]);
 	assert.deepEqual(pools.get("trusted:min98"), ["gemma-4-31b-it"]);
-	assert.deepEqual(pools.get("trusted:min96"), ["gemma-4-e2b"]);
+	assert.equal(pools.has("trusted:min96"), false);
 	assert.deepEqual(pools.get("untrusted:min99"), ["qwen3-coder", "minimax-m2.5"]);
 	assert.deepEqual(pools.get("untrusted:min97"), ["glm-4.7"]);
 	assert.deepEqual(pools.get("untrusted:min96"), ["deepseek-v4.1-flash"]);
@@ -115,12 +115,7 @@ test("parseSurplusRoute and isRetryableCapacity503 classify routes and 503 capac
 		poolKey: "untrusted:min97",
 		upstreamPath: "/min97/v1/responses?stream=true",
 	});
-	assert.deepEqual(parseSurplusRoute("/trusted/min96/v1/chat/completions"), {
-		trustTier: "trusted",
-		discountTier: "min96",
-		poolKey: "trusted:min96",
-		upstreamPath: "/min96/v1/chat/completions",
-	});
+	assert.equal(parseSurplusRoute("/trusted/min96/v1/chat/completions"), null);
 	assert.deepEqual(parseSurplusRoute("/untrusted/min96/v1/responses?stream=true"), {
 		trustTier: "untrusted",
 		discountTier: "min96",
