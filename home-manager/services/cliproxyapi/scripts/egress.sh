@@ -203,10 +203,6 @@ clear_cooldown() {
   management POST /reset-quota "$("$JQ" -nc --arg index "$index" '{auth_index: $index}')" >/dev/null || true
 }
 
-port_host_map() {
-  codex_nodes | "$JQ" -c 'map({key: (.port | tostring), value: .host}) | from_entries'
-}
-
 is_node() {
   local host="$1" nodes="$2"
   [ -n "$host" ] || return 1
@@ -347,17 +343,16 @@ set_geo() {
 # Where a credential actually egresses now: the recorded move first, then the
 # tunnel its auth file names. A credential on no tunnel prints nothing.
 bound_host() {
-  local name="$1" state="$2" nodes="$3" proxy port map host
+  local name="$1" state="$2" nodes="$3" port host
   host="$("$JQ" -r --arg name "$name" '.bindings[$name] // ""' <<<"$state")"
   if is_node "$host" "$nodes"; then
     printf '%s' "$host"
     return 0
   fi
-  proxy="$("$JQ" -r '.proxy_url // ""' "${AUTH_DIR}/${name}" 2>/dev/null || true)"
-  port="$(sed -n 's|.*127\.0\.0\.1:\([0-9][0-9]*\)$|\1|p' <<<"$proxy")"
+  port="$(auth_port "$name")"
   [ -n "$port" ] || return 0
-  map="$(port_host_map)"
-  "$JQ" -r --arg port "$port" '.[$port] // ""' <<<"$map"
+  codex_nodes | "$JQ" -r --arg port "$port" \
+    'map({key: (.port | tostring), value: .host}) | from_entries | .[$port] // ""'
 }
 
 # healthy: the region answered. overloaded: the region refused the work, whether

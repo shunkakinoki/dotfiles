@@ -191,7 +191,6 @@ class Bootstrap:
         data = json.loads(temporary.read_text())
         if len(data["usageEventsDisplay"]) != expected or written != expected:
             raise ValueError("Combined Cursor cache failed count verification")
-        del data
         current = json.loads((self.config / "cursor-credentials.json").read_text())
         if (
             self.account not in current["accounts"]

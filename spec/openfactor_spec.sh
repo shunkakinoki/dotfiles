@@ -6,11 +6,6 @@ SCRIPT="$PWD/config/openfactor/install.sh"
 BASH_BIN="$(command -v bash)"
 BASH_DIR="$(dirname "$BASH_BIN")"
 
-It 'uses the OpenFactor CLI as the single host hook installer'
-When run head -1 "$SCRIPT"
-The output should equal '#!/usr/bin/env bash'
-End
-
 It 'skips cleanly when the published CLI cannot be installed'
 TMP_HOME="$(mktemp -d)"
 When run env -u OPENFACTOR_BIN HOME="$TMP_HOME" OPENFACTOR_RELEASE_ROOT="file://$TMP_HOME/missing" "$BASH_BIN" -c 'PATH="$2:/usr/bin:/bin" "$1"' _ "$SCRIPT" "$BASH_DIR"

@@ -222,18 +222,10 @@ build_repo() {
     elif [ -d "$build_dir/cmd/$repo_name" ]; then
       cmd_pkg="./cmd/$repo_name"
     fi
-    if [ -n "$cmd_pkg" ]; then
-      if (cd "$build_dir" && go build "$cmd_pkg" 2>&1); then
-        return 0
-      else
-        return 1
-      fi
+    if (cd "$build_dir" && go build ${cmd_pkg:+"$cmd_pkg"} 2>&1); then
+      return 0
     else
-      if (cd "$build_dir" && go build 2>&1); then
-        return 0
-      else
-        return 1
-      fi
+      return 1
     fi
   elif [ -f "$build_dir/pyproject.toml" ]; then
     # Python project managed by uv: sync deps, then synthesise a wrapper for the

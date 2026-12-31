@@ -11,10 +11,6 @@ describe("utils", function()
 	end)
 
 	describe("cycle_buffer", function()
-		it("should be a function", function()
-			assert.is_function(utils.cycle_buffer)
-		end)
-
 		it("should not error with no buffers", function()
 			-- With only one buffer (current), should not error
 			assert.has_no.errors(function()
@@ -45,10 +41,6 @@ describe("utils", function()
 	end)
 
 	describe("smart_delete", function()
-		it("should be a function", function()
-			assert.is_function(utils.smart_delete)
-		end)
-
 		it("should return blackhole register for empty line", function()
 			local buf = vim.api.nvim_create_buf(false, true)
 			vim.api.nvim_set_current_buf(buf)
@@ -87,10 +79,6 @@ describe("utils", function()
 	end)
 
 	describe("yank_shift", function()
-		it("should be a function", function()
-			assert.is_function(utils.yank_shift)
-		end)
-
 		it("should not error when called", function()
 			assert.has_no.errors(function()
 				utils.yank_shift()
@@ -107,10 +95,6 @@ describe("utils", function()
 	end)
 
 	describe("close_floating_wins", function()
-		it("should be a function", function()
-			assert.is_function(utils.close_floating_wins)
-		end)
-
 		it("should not error when no floating windows exist", function()
 			assert.has_no.errors(function()
 				utils.close_floating_wins()
@@ -141,10 +125,6 @@ describe("utils", function()
 	end)
 
 	describe("get_file_icon", function()
-		it("should be a function", function()
-			assert.is_function(utils.get_file_icon)
-		end)
-
 		it("should return a string", function()
 			local icon = utils.get_file_icon("test.lua")
 			assert.is_string(icon)

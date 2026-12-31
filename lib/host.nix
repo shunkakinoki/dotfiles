@@ -21,10 +21,8 @@ let
   };
 in
 rec {
-  # Detect if running on andor (linux)
   isAndor = isHost "andor";
 
-  # Detect if running on kyber (linux)
   isKyber = isHost "kyber";
 
   # Root-managed Ubuntu worker host
@@ -33,7 +31,6 @@ rec {
   # Ubuntu T3 Code server that also runs fleet lanes
   isBeskar = isHost "beskar";
 
-  # Detect if running on galactica (macOS node)
   isGalactica = isHost "galactica";
 
   # Detect if running on matic (Framework 13)
@@ -55,6 +52,15 @@ rec {
       k3sHosts.kyber
     else
       null;
+
+  # Takes the host instead of reading the flags above: named hosts override them.
+  isHeadlessServer =
+    host:
+    (host.isKyber or false)
+    || (host.isBeskar or false)
+    || (host.isKamino or false)
+    || (host.isAndor or false)
+    || (host.isPod or false);
 
   # Desktop machines with GUI - default false, override in named-hosts
   isDesktop = false;

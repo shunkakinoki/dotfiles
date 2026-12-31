@@ -59,7 +59,6 @@ When call run_script
 The status should be success
 The output should include 'Installing libatomic1'
 The contents of file "$COMMAND_LOG" should include 'sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq libatomic1'
-The contents of file "$COMMAND_LOG" should include 'apt-get install -y -qq libatomic1'
 End
 
 It 'installs without sudo when run as root'

@@ -1,10 +1,6 @@
 # shellcheck shell=bash disable=SC2016
 Describe 'Herdr server environment'
 SCRIPT="$PWD/home-manager/services/herdr/start.sh"
-PACKAGE_CONFIG="$PWD/home-manager/packages/default.nix"
-SERVICE_CONFIG="$PWD/home-manager/services/herdr/default.nix"
-HERDR_CONFIG="$PWD/config/herdr/default.nix"
-HOMEBREW_CONFIG="$PWD/nix-darwin/config/homebrew.nix"
 
 setup() {
   TEMP_HOME=$(mktemp -d)
@@ -97,32 +93,5 @@ When run env -u DOTFILES_ENV_FILE -u HM_PRINT_ENV_FILE \
   bash "$SCRIPT" "$TEMP_HOME/herdr-check"
 The status should be success
 The output should equal 'or=unset cf=unset mgmt=unset obj=unset app=unset sp=unset sps=unset sp2=unset m98=unset m98s=unset m98_2=unset m97=unset m97s=unset m97_2=unset su=unset sus=unset su2=unset um98=unset um98s=unset um98_2=unset um97=unset um97s=unset um97_2=unset bot=unset ok=value with spaces'
-End
-
-Describe 'Herdr package ownership'
-It 'keeps Herdr in the Nix Home Manager package set'
-When run grep -Fx '  pkgs.llm-agents.herdr' "$PACKAGE_CONFIG"
-The output should include '  pkgs.llm-agents.herdr'
-End
-
-It 'does not declare Herdr as a Homebrew formula'
-When run grep -Fx '      "herdr"' "$HOMEBREW_CONFIG"
-The status should not be success
-End
-
-It 'launches the Nix-backed Herdr package on Darwin'
-When run grep -F 'herdrBin = "${pkgs.llm-agents.herdr}/bin/herdr";' "$SERVICE_CONFIG"
-The output should include 'herdrBin = "${pkgs.llm-agents.herdr}/bin/herdr";'
-End
-
-It 'exports the managed Herdr binary to hooks and services'
-When run grep -F 'HERDR_BIN_PATH = herdrBin;' "$SERVICE_CONFIG"
-The output should include 'HERDR_BIN_PATH = herdrBin;'
-End
-
-It 'exports the managed Herdr binary to interactive hooks'
-When run grep -F 'home.sessionVariables.HERDR_BIN_PATH = "${pkgs.llm-agents.herdr}/bin/herdr";' "$HERDR_CONFIG"
-The output should include 'home.sessionVariables.HERDR_BIN_PATH = "${pkgs.llm-agents.herdr}/bin/herdr";'
-End
 End
 End

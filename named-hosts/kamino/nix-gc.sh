@@ -66,6 +66,4 @@ fi
 
 nix-collect-garbage --delete-older-than "$gc_age"
 
-if command -v nix-store >/dev/null 2>&1; then
-  nix-store --optimise
-fi
+nix-store --optimise

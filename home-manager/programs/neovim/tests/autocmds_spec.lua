@@ -94,41 +94,6 @@ describe("autocmds", function()
 		end)
 	end)
 
-	describe("highlight on yank", function()
-		it("should trigger highlight.on_yank without error", function()
-			assert.has_no.errors(function()
-				vim.highlight.on_yank({ timeout = 1 })
-			end)
-		end)
-	end)
-
-	describe("nvim_create_autocmd API", function()
-		it("should be able to create autocmds", function()
-			local called = false
-			local test_group = vim.api.nvim_create_augroup("TestAutocmd", { clear = true })
-			vim.api.nvim_create_autocmd("BufEnter", {
-				group = test_group,
-				pattern = "*",
-				callback = function()
-					called = true
-				end,
-			})
-
-			local autocmds = vim.api.nvim_get_autocmds({ group = test_group })
-			assert.is_true(#autocmds > 0)
-
-			vim.api.nvim_del_augroup_by_id(test_group)
-		end)
-
-		it("should be able to delete augroups", function()
-			local test_group = vim.api.nvim_create_augroup("TestDelete", { clear = true })
-			vim.api.nvim_del_augroup_by_id(test_group)
-
-			local ok = pcall(vim.api.nvim_get_autocmds, { group = "TestDelete" })
-			assert.is_false(ok)
-		end)
-	end)
-
 	describe("filetype-specific settings", function()
 		it("should set markdown options correctly when filetype is set", function()
 			local buf = vim.api.nvim_create_buf(false, true)

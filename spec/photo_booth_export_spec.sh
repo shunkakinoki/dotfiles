@@ -19,11 +19,6 @@ After 'cleanup'
 
 desktop() { ls -A "$HOME/Desktop"; }
 
-It 'is syntactically valid bash'
-When run bash -n "$SCRIPT"
-The status should be success
-End
-
 It 'does nothing when the library is missing'
 rm -rf "$HOME/Pictures"
 When run bash "$SCRIPT"

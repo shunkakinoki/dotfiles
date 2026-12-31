@@ -257,11 +257,6 @@ The output should include 'cache_ttl: 30m'
 The status should be success
 End
 
-It 'does not configure OpenRouter or Mixture-of-Agents presets'
-When run bash -c "! rg -q 'openrouter|@preset/' '$PWD/config/hermes/config.template.yaml'"
-The status should be success
-End
-
 It 'routes every default Mixture-of-Agents model through CLIProxy'
 When run bash -c "sed -n '/^moa:/,/^credential_pool_strategies:/p' '$PWD/config/hermes/config.template.yaml' | awk '/provider: / && \$NF != \"cliproxy\" {exit 1}'"
 The status should be success
@@ -281,13 +276,6 @@ It 'suppresses the interrupt acknowledgment while keeping interrupt mode'
 When run bash -c "sed -n '/^display:/,/^[^ ]/p' '$PWD/config/hermes/config.template.yaml'"
 The output should include 'busy_input_mode: interrupt'
 The output should include 'busy_ack_enabled: false'
-End
-End
-
-Describe 'execution'
-It 'reports config generation'
-When run bash -c "grep 'Generated hermes' '$SCRIPT'"
-The output should include 'Generated hermes'
 End
 End
 

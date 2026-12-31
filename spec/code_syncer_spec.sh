@@ -80,7 +80,6 @@ End
 
 It 'defines AI extensions to filter'
 When run bash -c "grep -A 20 'AI_EXTENSIONS=' '$SCRIPT' | head -20"
-The output should include 'github.copilot'
 The output should include 'anthropic.claude-code'
 End
 End

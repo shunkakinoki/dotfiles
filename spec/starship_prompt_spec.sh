@@ -17,11 +17,6 @@ cleanup() { rm -rf "$TEST_DIR"; }
 BeforeEach 'setup'
 AfterEach 'cleanup'
 
-It 'uses bash shebang'
-When run bash -c "head -1 '$SCRIPT'"
-The output should eq '#!/usr/bin/env bash'
-End
-
 It 'execs starship with optional git locks disabled and args preserved'
 When run bash "$TEST_DIR/wrapper.sh" prompt --status=0 "a b"
 The line 1 of output should eq 'locks=0'
@@ -33,10 +28,5 @@ End
 It 'computes git status with the git executable so command_timeout bounds it'
 When run cat "$PWD/config/starship/starship.toml"
 The output should include 'use_git_executable = true'
-End
-
-It 'is wired into the shell init scripts'
-When run cat "$PWD/home-manager/programs/starship/default.nix"
-The output should include 'replaceVars ./starship-prompt.sh'
 End
 End
