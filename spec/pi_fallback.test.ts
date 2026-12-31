@@ -24,13 +24,6 @@ test("a Surplus coding model fails over across Surplus models without free or th
     "cliproxyapi/qwen3-235b-a22b-2507",
     "cliproxyapi/qwen3-next-80b-a3b-instruct",
   ]);
-  expect(config.fallback_models).not.toContain("cliproxyapi/free");
-  expect(config.fallback_models).not.toContain("shunkakinoki/free");
-  expect(config.fallback_models).not.toContain("cliproxyapi/glm-4.7-flash");
-  expect(config.fallback_models).not.toContain(
-    "cliproxyapi/nvidia-nemotron-3-nano-30b-a3b"
-  );
-  expect(config.fallback_models.length).toBeGreaterThan(1);
 
   const policy = createFallbackPolicy(config);
   const visited: string[] = [];

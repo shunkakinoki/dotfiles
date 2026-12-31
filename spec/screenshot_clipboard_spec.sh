@@ -34,14 +34,14 @@ The status should be success
 The output should include '--event CloseWrite'
 End
 
-Describe 'when fswatch is missing'
-setup() {
+setup_mock_dirs() {
   TEMP_HOME=$(mktemp -d)
   MOCK_BIN="$(mktemp -d)"
   MOCK_ORIGINAL_PATH="${PATH:-}"
   ln -sf "$(command -v bash)" "$MOCK_BIN/bash"
   ln -sf "$(command -v mkdir)" "$MOCK_BIN/mkdir"
-  ln -sf "$(command -v command)" "$MOCK_BIN/command" 2>/dev/null || true
+}
+use_mock_path() {
   export PATH="$MOCK_BIN"
   export HOME="$TEMP_HOME"
   mkdir -p "$HOME/Desktop"
@@ -51,6 +51,13 @@ cleanup() {
   export PATH="$MOCK_ORIGINAL_PATH"
   rm -rf "$MOCK_BIN" "$TEMP_HOME"
   unset MOCK_BIN MOCK_ORIGINAL_PATH TEMP_HOME
+}
+
+Describe 'when fswatch is missing'
+setup() {
+  setup_mock_dirs
+  ln -sf "$(command -v command)" "$MOCK_BIN/command" 2>/dev/null || true
+  use_mock_path
 }
 Before 'setup'
 After 'cleanup'
@@ -64,25 +71,13 @@ End
 
 Describe 'when clipboard-copy-image is missing'
 setup() {
-  TEMP_HOME=$(mktemp -d)
-  MOCK_BIN="$(mktemp -d)"
-  MOCK_ORIGINAL_PATH="${PATH:-}"
-  ln -sf "$(command -v bash)" "$MOCK_BIN/bash"
-  ln -sf "$(command -v mkdir)" "$MOCK_BIN/mkdir"
+  setup_mock_dirs
   cat >"$MOCK_BIN/fswatch" <<'EOF'
 #!/usr/bin/env bash
 exit 0
 EOF
   chmod +x "$MOCK_BIN/fswatch"
-  export PATH="$MOCK_BIN"
-  export HOME="$TEMP_HOME"
-  mkdir -p "$HOME/Desktop"
-  export MOCK_BIN MOCK_ORIGINAL_PATH TEMP_HOME
-}
-cleanup() {
-  export PATH="$MOCK_ORIGINAL_PATH"
-  rm -rf "$MOCK_BIN" "$TEMP_HOME"
-  unset MOCK_BIN MOCK_ORIGINAL_PATH TEMP_HOME
+  use_mock_path
 }
 Before 'setup'
 After 'cleanup'

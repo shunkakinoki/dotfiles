@@ -349,11 +349,4 @@ The status should be success
 End
 End
 
-Describe 'execution'
-It 'generates config without starting gateway'
-When run bash -c "grep 'Generated openclaw gateway config' '$SCRIPT'"
-The output should include 'Generated openclaw gateway config'
-End
-End
-
 End

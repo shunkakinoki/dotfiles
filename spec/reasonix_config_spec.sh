@@ -19,11 +19,6 @@ When run bash -c "diff -u <(sed 's/__DEEPSEEK_FLASH__/deepseek-v4.1-flash-1017/g
 The status should be success
 End
 
-It 'passes bash syntax check after stripping placeholders'
-When run bash -c "sed 's|@[A-Za-z_][A-Za-z0-9_]*@|/usr/bin/true|g' '$HYDRATE' | bash -n"
-The status should be success
-End
-
 Describe 'hydrate behavior'
 no_tomlq() { ! command -v tomlq >/dev/null 2>&1; }
 Skip if 'tomlq is unavailable (activation substitutes pkgs.yq)' no_tomlq

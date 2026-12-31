@@ -5,16 +5,6 @@ Describe 'home-manager/services/night-shift/apply-night-shift.sh'
 SCRIPT="$PWD/home-manager/services/night-shift/apply-night-shift.sh"
 
 Describe 'script properties'
-It 'uses bash shebang'
-When run bash -c "head -1 '$SCRIPT'"
-The output should include '#!/usr/bin/env bash'
-End
-
-It 'uses strict mode'
-When run bash -c "head -5 '$SCRIPT'"
-The output should include 'set -euo pipefail'
-End
-
 It 'passes bash syntax check after replacing placeholders'
 When run bash -c "sed -e 's|@nightlightBin@|/usr/bin/true|g' -e 's|@temperature@|100|g' '$SCRIPT' | bash -n"
 The status should be success

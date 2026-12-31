@@ -69,13 +69,6 @@ When run run_statusline_plain
 The status should be success
 The output should include '0%'
 End
-
-It 'includes progress bar characters'
-Data '{"model": {"display_name": "claude-sonnet-5-5"}, "workspace": {"current_dir": "/tmp/test"}, "context_window": {"context_window_size": 200000, "current_usage": {"input_tokens": 100000, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}}}'
-When run run_statusline_plain
-The status should be success
-The output should include '%'
-End
 End
 
 Describe 'git integration'

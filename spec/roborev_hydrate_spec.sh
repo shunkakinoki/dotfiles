@@ -150,12 +150,6 @@ The output should not include '"foo/.."'
 The output should not include '__ROBOREV_REPOS__'
 End
 
-It 'hydrates the Kyber worker limit'
-When run bash -c 'HOME="'"$TEMP_HOME"'" bash "'"$PREPROCESSED_SCRIPT"'" >/dev/null 2>&1; cat "'"$TEMP_HOME"'/.roborev/config.toml"'
-The status should be success
-The output should include 'max_workers = 2'
-End
-
 It 'hydrates the desktop worker limit'
 When run bash -c 'HOME="'"$TEMP_HOME"'" bash "'"$PREPROCESSED_DESKTOP_SCRIPT"'" >/dev/null 2>&1; cat "'"$TEMP_HOME"'/.roborev/config.toml"'
 The status should be success

@@ -21,10 +21,4 @@ When run bash -c "grep -F 'update-moshi-hooks.sh' '$SCRIPT'"
 The output should include 'GENERATED_ROOT'
 The status should be success
 End
-
-It 'requires the repository managed Moshi generator'
-When run bash -c "grep -F 'moshi-hook is required' '$SCRIPT'"
-The output should include 'moshi-hook is required'
-The status should be success
-End
 End

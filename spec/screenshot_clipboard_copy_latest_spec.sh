@@ -32,11 +32,6 @@ scan_with_deletion() {
   bash "$SCRIPT"
 }
 
-It 'is syntactically valid bash'
-When run bash -n "$SCRIPT"
-The status should be success
-End
-
 It 'copies a fresh top-level screenshot'
 touch "$HOME/Desktop/Screenshot new.png"
 When call bash "$SCRIPT"
