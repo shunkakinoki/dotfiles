@@ -222,6 +222,70 @@ test("pre-stream 503 capacity fails over in-process within the same trust tier a
 	}
 });
 
+test("chat streams report usage and the finish reason once, after the last delta", async () => {
+	const chunk = (choices, usage) =>
+		`data: ${JSON.stringify({ id: "cmpl_1", model: "glm-5.3-flash", choices, usage })}\n\n`;
+	const delta = (value, finish_reason = null) => [{ index: 0, delta: value, finish_reason }];
+	const total = { prompt_tokens: 20, completion_tokens: 3, total_tokens: 23 };
+	const stream = Buffer.from(
+		[
+			chunk(delta({ role: "assistant", content: "" }), { prompt_tokens: 20, completion_tokens: 0 }),
+			": keepalive\n\n",
+			chunk(delta({ content: "はい" }), { prompt_tokens: 0, completion_tokens: 2 }),
+			chunk(delta({ content: "." }, "stop"), { prompt_tokens: 0, completion_tokens: 1 }),
+			chunk(delta({}), { prompt_tokens: 0, completion_tokens: 0 }),
+			chunk(delta({}), total),
+			"data: [DONE]\n\n",
+		].join(""),
+	);
+	const upstream = http.createServer((req, res) => {
+		req.resume();
+		req.on("end", async () => {
+			res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8" });
+			// Seven-byte writes split both events and multi-byte characters.
+			for (let i = 0; i < stream.length; i += 7) {
+				res.write(stream.subarray(i, i + 7));
+				await new Promise((resolve) => setImmediate(resolve));
+			}
+			res.end();
+		});
+	});
+	const { server } = createSurplusGateServer({
+		upstreamUrl: await listen(upstream),
+		staticPools: { "untrusted:min99": ["glm-5.3-flash"] },
+	});
+	const gateUrl = await listen(server);
+
+	try {
+		const post = (path) =>
+			fetch(`${gateUrl}/untrusted/min99/v1/${path}`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ model: "glm-5.3-flash", stream: true }),
+			}).then((res) => res.text());
+
+		const events = (await post("chat/completions")).trimEnd().split("\n\n");
+		assert.equal(events[1], ": keepalive");
+		assert.equal(events.at(-1), "data: [DONE]");
+		const envelope = { id: "cmpl_1", model: "glm-5.3-flash" };
+		assert.deepEqual(
+			[events[0], ...events.slice(2, -1)].map((event) => JSON.parse(event.slice(6))),
+			[
+				{ ...envelope, choices: delta({ role: "assistant", content: "" }) },
+				{ ...envelope, choices: delta({ content: "はい" }) },
+				{ ...envelope, choices: delta({ content: "." }) },
+				{ ...envelope, choices: delta({}, "stop") },
+				{ ...envelope, choices: [], usage: total },
+			],
+		);
+
+		assert.equal(await post("responses"), stream.toString("utf8"));
+	} finally {
+		await close(server);
+		await close(upstream);
+	}
+});
+
 test("strict trust isolation: trusted 503 never crosses into untrusted pool and vice versa", async () => {
 	const seenModels = [];
 	const upstream = http.createServer((req, res) => {
