@@ -561,6 +561,9 @@ function readBoundedResponse(upstreamRes, maxBytes) {
 	});
 }
 
+// A caller that may only be answered by the model it named sends this header.
+const EXACT_MODEL_HEADER = "x-exact-model";
+
 function stripHopByHopHeaders(headers) {
 	const clean = { ...headers };
 	delete clean.connection;
@@ -628,6 +631,7 @@ export function createSurplusGateServer({
 		totalRetryable503: 0,
 		totalFailoverSuccess: 0,
 		totalFailoverExhausted: 0,
+		totalExactModelUnavailable: 0,
 		totalSkippedCooledPrimary: 0,
 		totalUpstream429: 0,
 		totalUpstream402: 0,
@@ -730,6 +734,7 @@ export function createSurplusGateServer({
 				return;
 			}
 			const headers = stripHopByHopHeaders(reqHeaders);
+			delete headers[EXACT_MODEL_HEADER];
 			headers.host = targetUrl.host;
 			if (payload.length > 0 || method === "POST" || method === "PUT" || method === "PATCH") {
 				headers["content-length"] = String(payload.length);
@@ -811,6 +816,19 @@ export function createSurplusGateServer({
 		});
 
 		upstreamRes.pipe(res);
+	};
+
+	// CLIProxyAPI cools the model for every client when it reads a Surplus supply
+	// code, so an exact-model caller gets a 503 without one.
+	const writeExactModelUnavailable = (res, model) => {
+		stats.totalExactModelUnavailable += 1;
+		writeJson(res, 503, {
+			error: {
+				code: "no_capacity",
+				message: `No capacity for ${model}`,
+				type: "upstream_error",
+			},
+		});
 	};
 
 	const server = http.createServer(async (req, res) => {
@@ -919,7 +937,10 @@ export function createSurplusGateServer({
 		}
 
 		const requestedModel = parsedBody.model;
-		const fallbacks = store.selectFallbacks(route.poolKey, requestedModel, maxFallbacks);
+		const exactModel = req.headers[EXACT_MODEL_HEADER] === "true";
+		const fallbacks = exactModel
+			? []
+			: store.selectFallbacks(route.poolKey, requestedModel, maxFallbacks);
 		const primaryCooled = store.isCooled(route.poolKey, requestedModel);
 		let attemptModels;
 		let skippedCooledPrimary = false;
@@ -998,6 +1019,10 @@ export function createSurplusGateServer({
 				if (isRetryableCapacity503(statusCode, bodyText)) {
 					stats.totalRetryable503 += 1;
 					recordRecent("retryable503");
+					if (exactModel) {
+						writeExactModelUnavailable(res, requestedModel);
+						return;
+					}
 					store.markCooled(route.poolKey, attemptModel, { exponential: false });
 					lastFailure = {
 						statusCode,
@@ -1077,6 +1102,10 @@ export function createSurplusGateServer({
 				}
 
 				if (isRetryableUpstreamProvider429(statusCode, bodyText)) {
+					if (exactModel) {
+						writeExactModelUnavailable(res, requestedModel);
+						return;
+					}
 					store.markCooled(route.poolKey, attemptModel, { exponential: false });
 					lastFailure = {
 						statusCode,
@@ -1124,7 +1153,7 @@ export function createSurplusGateServer({
 			recordUpstreamStatus(statusCode, route.poolKey);
 			if (statusCode >= 200 && statusCode < 300) {
 				store.markHealthy(route.poolKey, attemptModel);
-			} else if (statusCode === 404) {
+			} else if (statusCode === 404 && !exactModel) {
 				store.markCooled(route.poolKey, attemptModel, { exponential: true });
 			}
 			const extraHeaders = {

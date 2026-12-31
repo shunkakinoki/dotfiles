@@ -244,6 +244,9 @@ healthy sibling keys instead of amplifying `429` bursts. Active `free` providers
 cooldown rules on the other pools) so transient rate-limit, routing, and
 overload waves never blackhole `model: "free"` or `$0` fallback routes into
 `auth_unavailable`.
+A request with `X-Exact-Model: true` is answered by the named model or not at
+all in the trusted `surplus-bulk` pools: the Surplus gate returns a plain `503`
+instead of another pool model, and leaves the shared cooldowns alone.
 DeepSeek spillover (`surplus-deepseek-bulk-fallback`) targets liquid `/min99/v1`
 `openai-gpt-oss-120b` so dry `/min99` windows cool down immediately instead of
 amplifying `404` requests into account-wide `429` cooldowns.

@@ -638,6 +638,9 @@ openai-compatibility:
     priority: 305
     prefix: "surplus-bulk"
     base-url: "https://api.surplusintelligence.ai/min99/v1"
+    # The gate answers these requests with the named model only.
+    headers:
+      X-Exact-Model: "$X-Exact-Model"
     support-prompt-cache-key: false
     disable-cooling: false
     request-retry: 0
@@ -869,6 +872,8 @@ openai-compatibility:
     priority: 305
     prefix: "surplus-bulk"
     base-url: "https://api.surplusintelligence.ai/min99/v1"
+    headers:
+      X-Exact-Model: "$X-Exact-Model"
     support-prompt-cache-key: false
     disable-cooling: false
     request-retry: 0
@@ -974,6 +979,8 @@ openai-compatibility:
   - name: "surplus-bulk-min98"
     priority: 304
     base-url: "https://api.surplusintelligence.ai/min98/v1"
+    headers:
+      X-Exact-Model: "$X-Exact-Model"
     support-prompt-cache-key: false
     disable-cooling: false
     request-retry: 0
@@ -1057,6 +1064,8 @@ openai-compatibility:
   - name: "surplus-bulk-min97"
     priority: 303
     base-url: "https://api.surplusintelligence.ai/min97/v1"
+    headers:
+      X-Exact-Model: "$X-Exact-Model"
     support-prompt-cache-key: false
     disable-cooling: false
     request-retry: 0
@@ -1136,6 +1145,8 @@ openai-compatibility:
   - name: "surplus-bulk-min96"
     priority: 302
     base-url: "https://api.surplusintelligence.ai/min96/v1"
+    headers:
+      X-Exact-Model: "$X-Exact-Model"
     support-prompt-cache-key: false
     disable-cooling: false
     request-retry: 0

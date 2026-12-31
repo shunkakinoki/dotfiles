@@ -1307,3 +1307,75 @@ test("upstream provider 429 returns 429 with exhaustion headers when all candida
 		await close(upstream);
 	}
 });
+
+test("X-Exact-Model is answered by the named model or a neutral 503 and leaves other callers' failover alone", async () => {
+	const seen = [];
+	let dry = { status: 503, body: { error: { code: "minimum_discount_supply_cooldown" } } };
+	const upstream = http.createServer((req, res) => {
+		let raw = "";
+		req.on("data", (chunk) => {
+			raw += chunk;
+		});
+		req.on("end", () => {
+			const { model } = JSON.parse(raw);
+			seen.push({ model, exact: req.headers["x-exact-model"] });
+			const reply = model === "m1" && dry ? dry : { status: 200, body: { model } };
+			res.writeHead(reply.status, { "content-type": "application/json" });
+			res.end(JSON.stringify(reply.body));
+		});
+	});
+	const upstreamUrl = await listen(upstream);
+	const { server, store } = createSurplusGateServer({
+		upstreamUrl,
+		staticPools: { "trusted:min99": ["m1", "m2"] },
+		maxFallbacks: 5,
+		cooldownMs: 30000,
+	});
+	const gateUrl = await listen(server);
+	const ask = async (headers = {}) => {
+		const res = await fetch(`${gateUrl}/trusted/min99/v1/chat/completions`, {
+			method: "POST",
+			headers: { "content-type": "application/json", ...headers },
+			body: JSON.stringify({ model: "m1", messages: [] }),
+		});
+		return { status: res.status, body: await res.json() };
+	};
+	const exact = { "x-exact-model": "true" };
+	const unavailable = {
+		status: 503,
+		body: {
+			error: { code: "no_capacity", message: "No capacity for m1", type: "upstream_error" },
+		},
+	};
+
+	try {
+		const supply503 = dry;
+		const provider429 = {
+			status: 429,
+			body: { error: { message: "Seller rate limit exceeded" } },
+		};
+		const missing404 = { status: 404, body: { error: { code: "minimum_discount_not_met" } } };
+
+		for (const reply of [supply503, provider429]) {
+			dry = reply;
+			assert.equal(isRetryableCapacity503(503, JSON.stringify(supply503.body)), true);
+			assert.deepEqual(await ask(exact), unavailable);
+			assert.equal(store.isCooled("trusted:min99", "m1"), false);
+		}
+		dry = missing404;
+		assert.equal((await ask(exact)).status, 404);
+		assert.equal(store.isCooled("trusted:min99", "m1"), false);
+		assert.deepEqual(new Set(seen.map(({ model }) => model)), new Set(["m1"]));
+
+		// Another caller still fails over, and its cooldown does not swap the exact caller.
+		dry = supply503;
+		assert.deepEqual(await ask(), { status: 200, body: { model: "m2" } });
+		assert.equal(store.isCooled("trusted:min99", "m1"), true);
+		dry = null;
+		assert.deepEqual(await ask(exact), { status: 200, body: { model: "m1" } });
+		assert.ok(seen.every((request) => request.exact === undefined));
+	} finally {
+		await close(server);
+		await close(upstream);
+	}
+});
