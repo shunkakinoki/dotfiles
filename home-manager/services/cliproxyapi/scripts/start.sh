@@ -1314,20 +1314,17 @@ fi
 
 # macOS: Homebrew binary
 if [ -x /opt/homebrew/bin/cliproxyapi ]; then
-  /opt/homebrew/bin/cliproxyapi -config "$CONFIG" "$@" &
-  child_pid=$!
-  wait_for_management || true
-  usage_import
-  wait "$child_pid"
-  exit $?
+  cliproxyapi_bin=/opt/homebrew/bin/cliproxyapi
 elif [ -x /usr/local/bin/cliproxyapi ]; then
-  /usr/local/bin/cliproxyapi -config "$CONFIG" "$@" &
-  child_pid=$!
-  wait_for_management || true
-  usage_import
-  wait "$child_pid"
-  exit $?
+  cliproxyapi_bin=/usr/local/bin/cliproxyapi
 else
   echo "cliproxyapi not found" >&2
   exit 1
 fi
+
+"$cliproxyapi_bin" -config "$CONFIG" "$@" &
+child_pid=$!
+wait_for_management || true
+usage_import
+wait "$child_pid"
+exit $?

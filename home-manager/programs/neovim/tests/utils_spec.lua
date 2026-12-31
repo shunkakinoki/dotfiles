@@ -11,10 +11,6 @@ describe("utils", function()
 	end)
 
 	describe("cycle_buffer", function()
-		it("should be a function", function()
-			assert.is_function(utils.cycle_buffer)
-		end)
-
 		it("should not error with no buffers", function()
 			-- With only one buffer (current), should not error
 			assert.has_no.errors(function()
@@ -45,10 +41,6 @@ describe("utils", function()
 	end)
 
 	describe("copen", function()
-		it("should be a function", function()
-			assert.is_function(utils.copen)
-		end)
-
 		it("should handle empty quickfix list", function()
 			-- Clear quickfix list first
 			vim.fn.setqflist({}, "r")
@@ -86,10 +78,6 @@ describe("utils", function()
 	end)
 
 	describe("cclear", function()
-		it("should be a function", function()
-			assert.is_function(utils.cclear)
-		end)
-
 		it("should clear the quickfix list", function()
 			vim.fn.setqflist({
 				{ filename = "test.lua", lnum = 1, text = "Test item" },
@@ -101,10 +89,6 @@ describe("utils", function()
 	end)
 
 	describe("smart_delete", function()
-		it("should be a function", function()
-			assert.is_function(utils.smart_delete)
-		end)
-
 		it("should return blackhole register for empty line", function()
 			local buf = vim.api.nvim_create_buf(false, true)
 			vim.api.nvim_set_current_buf(buf)
@@ -143,10 +127,6 @@ describe("utils", function()
 	end)
 
 	describe("yank_shift", function()
-		it("should be a function", function()
-			assert.is_function(utils.yank_shift)
-		end)
-
 		it("should not error when called", function()
 			assert.has_no.errors(function()
 				utils.yank_shift()
@@ -163,10 +143,6 @@ describe("utils", function()
 	end)
 
 	describe("close_floating_wins", function()
-		it("should be a function", function()
-			assert.is_function(utils.close_floating_wins)
-		end)
-
 		it("should not error when no floating windows exist", function()
 			assert.has_no.errors(function()
 				utils.close_floating_wins()
@@ -197,38 +173,13 @@ describe("utils", function()
 	end)
 
 	describe("is_ssh", function()
-		it("should be a function", function()
-			assert.is_function(utils.is_ssh)
-		end)
-
 		it("should return a boolean", function()
 			local result = utils.is_ssh()
 			assert.is_boolean(result)
 		end)
-
-		it("should return false when no SSH env vars set", function()
-			local old_client = os.getenv("SSH_CLIENT")
-			local old_tty = os.getenv("SSH_TTY")
-			-- Clear SSH env vars for test
-			vim.fn.setenv("SSH_CLIENT", "")
-			vim.fn.setenv("SSH_TTY", "")
-			-- is_ssh checks non-nil, empty string is still non-nil
-			-- just verify it returns boolean
-			assert.is_boolean(utils.is_ssh())
-			if old_client then
-				vim.fn.setenv("SSH_CLIENT", old_client)
-			end
-			if old_tty then
-				vim.fn.setenv("SSH_TTY", old_tty)
-			end
-		end)
 	end)
 
 	describe("get_file_icon", function()
-		it("should be a function", function()
-			assert.is_function(utils.get_file_icon)
-		end)
-
 		it("should return a string", function()
 			local icon = utils.get_file_icon("test.lua")
 			assert.is_string(icon)
