@@ -350,18 +350,6 @@ JSON
   ]}
 ]}
 JSON
-  elif [ "${FAKE_UNTRUSTED_SCENARIO:-0}" = "1" ]; then
-    cat <<'JSON'
-{"markets":[
-  {"model":"openai-gpt-oss-120b","best_live_discount_pct":99.9,"best_trusted_offer_discount_pct":99.9,"healthy_seller_count":200,"best_input_per_1m":60,"best_output_per_1m":240,"direct_input_per_1m":35000,"direct_output_per_1m":100000},
-  {"model":"gpt-6-luna","best_live_discount_pct":99.2,"best_trusted_offer_discount_pct":0,"healthy_seller_count":45,"best_cache_read_per_1m":10,"best_input_per_1m":100,"best_output_per_1m":500,"direct_input_per_1m":100000,"direct_output_per_1m":500000},
-  {"model":"glm-5.3-flash","best_live_discount_pct":96.5,"best_trusted_offer_discount_pct":0,"healthy_seller_count":25,"best_cache_read_per_1m":13,"best_input_per_1m":65,"best_output_per_1m":217,"direct_input_per_1m":65000,"direct_output_per_1m":217000},
-  {"model":"claude-low-discount","best_live_discount_pct":95.9,"best_trusted_offer_discount_pct":0,"healthy_seller_count":80,"best_input_per_1m":50,"best_output_per_1m":100},
-  {"model":"claude-thin-sellers","best_live_discount_pct":99.0,"best_trusted_offer_discount_pct":0,"healthy_seller_count":19,"best_input_per_1m":50,"best_output_per_1m":100},
-  {"model":"claude-over-cap","best_live_discount_pct":99.0,"best_trusted_offer_discount_pct":0,"healthy_seller_count":80,"best_input_per_1m":1200,"best_output_per_1m":2000},
-  {"model":"flux-image-untrusted","best_live_discount_pct":99.5,"best_trusted_offer_discount_pct":0,"healthy_seller_count":80,"best_input_per_1m":10,"best_output_per_1m":10}
-]}
-JSON
   else
     cat <<'JSON'
 {"openai-compatibility":[
@@ -888,8 +876,8 @@ YAML
   FAKE_UNTRUSTED_MIN98_SCENARIO=1 HOME="$1" bash "$1/sync-surplus-models.sh" >/dev/null || exit 1
   FAKE_UNTRUSTED_MIN98_SCENARIO=1 HOME="$1" bash "$1/sync-surplus-models.sh" >/dev/null || exit 1
   echo "before_recovery=$(jq -c . "$state_file")"
-  # Tick 3: gpt-6-luna recovers on min99 (99.2% live discount) -> miss count resets
-  cat >"$1/bin/curl" <<STUB
+  write_luna_stub() {
+    cat >"$1/bin/curl" <<STUB
 #!/usr/bin/env bash
 method="GET" url=""
 while [ "\$#" -gt 0 ]; do
@@ -903,7 +891,7 @@ done
 printf "%s %s\n" "\$method" "\$url" >>"$CURL_LOG"
 case "\$url" in
 */api/markets)
-  echo '\''{"markets":[{"model":"openai-gpt-oss-120b","best_live_discount_pct":99.9,"best_trusted_offer_discount_pct":99.9,"healthy_seller_count":200,"best_input_per_1m":60,"best_output_per_1m":240,"direct_input_per_1m":35000,"direct_output_per_1m":100000},{"model":"gpt-6-luna","best_live_discount_pct":99.2,"best_trusted_offer_discount_pct":0,"healthy_seller_count":45,"best_cache_read_per_1m":10,"best_input_per_1m":100,"best_output_per_1m":500}]}'\''
+  echo '\''{"markets":[{"model":"openai-gpt-oss-120b","best_live_discount_pct":99.9,"best_trusted_offer_discount_pct":99.9,"healthy_seller_count":200,"best_input_per_1m":60,"best_output_per_1m":240,"direct_input_per_1m":35000,"direct_output_per_1m":100000},{"model":"gpt-6-luna","best_live_discount_pct":$2,"best_trusted_offer_discount_pct":0,"healthy_seller_count":45,"best_cache_read_per_1m":10,"best_input_per_1m":100,"best_output_per_1m":500}]}'\''
   ;;
 */api/markets/*)
   echo '\''{"offers":[{"discount_pct":99.5,"healthy":true,"available":true,"trusted":false}]}'\''
@@ -917,42 +905,16 @@ case "\$url" in
   ;;
 esac
 STUB
-  chmod +x "$1/bin/curl"
-  : >"$CURL_LOG"
+    chmod +x "$1/bin/curl"
+    : >"$CURL_LOG"
+  }
+  # Tick 3: gpt-6-luna recovers on min99 (99.2% live discount) -> miss count resets
+  write_luna_stub "$1" 99.2
   HOME="$1" bash "$1/sync-surplus-models.sh" || exit 1
   echo "after_recovery=$(jq -c . "$state_file")"
   echo "recovery_patches=$(grep -c "^PATCH " "$CURL_LOG" || true)"
   # Tick 4: gpt-6-luna misses again -> starts back at 1/3, not removed
-  cat >"$1/bin/curl" <<STUB
-#!/usr/bin/env bash
-method="GET" url=""
-while [ "\$#" -gt 0 ]; do
-  case "\$1" in
-  -X) method="\$2"; shift 2 ;;
-  http*) url="\$1"; shift ;;
-  --data-binary) shift 2 ;;
-  *) shift ;;
-  esac
-done
-printf "%s %s\n" "\$method" "\$url" >>"$CURL_LOG"
-case "\$url" in
-*/api/markets)
-  echo '\''{"markets":[{"model":"openai-gpt-oss-120b","best_live_discount_pct":99.9,"best_trusted_offer_discount_pct":99.9,"healthy_seller_count":200,"best_input_per_1m":60,"best_output_per_1m":240,"direct_input_per_1m":35000,"direct_output_per_1m":100000},{"model":"gpt-6-luna","best_live_discount_pct":98.5,"best_trusted_offer_discount_pct":0,"healthy_seller_count":45,"best_cache_read_per_1m":10,"best_input_per_1m":100,"best_output_per_1m":500}]}'\''
-  ;;
-*/api/markets/*)
-  echo '\''{"offers":[{"discount_pct":99.5,"healthy":true,"available":true,"trusted":false}]}'\''
-  ;;
-*/openai-compatibility)
-  if [ "\$method" = "PATCH" ]; then
-    echo '\''{"status":"ok"}'\''
-  else
-    echo '\''{"openai-compatibility":[{"name":"surplus-bulk","base-url":"https://api.surplusintelligence.ai/min99/v1","models":[{"name":"openai-gpt-oss-120b","alias":"surplus-bulk"},{"name":"openai-gpt-oss-120b","alias":"openai-gpt-oss-120b"}]},{"name":"surplus-bulk-untrusted","base-url":"https://api.surplusintelligence.ai/min99/v1","models":[{"name":"openai-gpt-oss-120b","alias":"untrusted/openai-gpt-oss-120b","force-mapping":true},{"name":"gpt-6-luna","alias":"untrusted/gpt-6-luna","force-mapping":true}]}]}'\''
-  fi
-  ;;
-esac
-STUB
-  chmod +x "$1/bin/curl"
-  : >"$CURL_LOG"
+  write_luna_stub "$1" 98.5
   HOME="$1" bash "$1/sync-surplus-models.sh" || exit 1
   echo "after_new_miss=$(jq -c . "$state_file")"
   echo "new_miss_patches=$(grep -c "^PATCH " "$CURL_LOG" || true)"

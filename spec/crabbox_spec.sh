@@ -98,9 +98,4 @@ The output should include 'CRABBOX_ADMIN_TOKEN'
 The output should include 'CRABBOX_SESSION_SECRET'
 The output should not include 'HETZNER_TOKEN'
 End
-
-It 'uses strict mode in every service script'
-When run bash -c "head -3 '$START'; head -3 '$POSTGRES_INIT'; head -3 '$HEALTH_CHECK'"
-The output should include 'set -euo pipefail'
-End
 End

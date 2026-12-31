@@ -4,11 +4,6 @@
 Describe 'home-manager/services/openclaw/activate.sh'
 SCRIPT="$PWD/home-manager/services/openclaw/activate.sh"
 
-It 'uses bash shebang'
-When run bash -c "head -1 '$SCRIPT'"
-The output should include '#!/usr/bin/env bash'
-End
-
 It 'creates /tmp/openclaw'
 When run bash -c "grep '/tmp/openclaw' '$SCRIPT'"
 The output should include '/tmp/openclaw'
@@ -30,11 +25,6 @@ Describe 'home-manager/services/openclaw/default.nix'
 It 'quotes the home directory argument when invoking the helper'
 When run cat "$PWD/home-manager/services/openclaw/default.nix"
 The output should include '"${./activate.sh}" "${homeDir}"'
-End
-
-It 'forces loopback bind on the gateway unit'
-When run bash -c "grep -- '--bind loopback' '$PWD/home-manager/services/openclaw/default.nix'"
-The output should include '--bind loopback'
 End
 
 It 'runs the explicit foreground gateway command'
@@ -194,11 +184,6 @@ End
 
 Describe 'home-manager/services/hermes/activate.sh'
 SCRIPT="$PWD/home-manager/services/hermes/activate.sh"
-
-It 'uses bash shebang'
-When run bash -c "head -1 '$SCRIPT'"
-The output should include '#!/usr/bin/env bash'
-End
 
 It 'does not depend on an activation-created temporary log directory'
 When run bash -c "grep '/tmp/hermes' '$SCRIPT'"

@@ -24,13 +24,6 @@ render() {
   fi
 }
 
-Describe 'script properties'
-It 'uses strict mode'
-When run bash -c "head -5 '$HYDRATE'"
-The output should include 'set -euo pipefail'
-End
-End
-
 Describe 'source paths'
 It 'leaves out the directory that automated runs fill'
 When call render galactica

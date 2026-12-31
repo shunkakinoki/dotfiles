@@ -51,7 +51,6 @@ setup() {
 cleanup() {
   mock_bin_cleanup
   rm -rf "$TEST_DIR"
-  unset WAYLAND_DISPLAY
 }
 Before 'setup'
 After 'cleanup'
@@ -93,8 +92,6 @@ setup() {
   printf 'png' >"$TEST_FILE"
   MOCK_BIN="$(mktemp -d)"
   MOCK_ORIGINAL_PATH="${PATH:-}"
-  MOCK_ORIGINAL_SSH_CONNECTION="${SSH_CONNECTION:-}"
-  MOCK_ORIGINAL_WAYLAND="${WAYLAND_DISPLAY:-}"
   local cmd
   for cmd in bash base64 tr printf; do
     ln -sf "$(command -v "$cmd")" "$MOCK_BIN/$cmd"
@@ -102,20 +99,11 @@ setup() {
   export PATH="$MOCK_BIN"
   unset WAYLAND_DISPLAY
   export SSH_CONNECTION='1.2.3.4 1234 5.6.7.8 22'
-  export MOCK_BIN MOCK_ORIGINAL_PATH MOCK_ORIGINAL_SSH_CONNECTION MOCK_ORIGINAL_WAYLAND
+  export MOCK_BIN MOCK_ORIGINAL_PATH
 }
 cleanup() {
   export PATH="$MOCK_ORIGINAL_PATH"
-  if [ -n "$MOCK_ORIGINAL_SSH_CONNECTION" ]; then
-    export SSH_CONNECTION="$MOCK_ORIGINAL_SSH_CONNECTION"
-  else
-    unset SSH_CONNECTION
-  fi
-  if [ -n "$MOCK_ORIGINAL_WAYLAND" ]; then
-    export WAYLAND_DISPLAY="$MOCK_ORIGINAL_WAYLAND"
-  fi
   rm -rf "$TEST_DIR" "$MOCK_BIN"
-  unset MOCK_BIN MOCK_ORIGINAL_PATH MOCK_ORIGINAL_SSH_CONNECTION MOCK_ORIGINAL_WAYLAND
 }
 Before 'setup'
 After 'cleanup'
@@ -134,20 +122,15 @@ setup() {
   : >"$TEST_FILE"
   MOCK_BIN="$(mktemp -d)"
   MOCK_ORIGINAL_PATH="${PATH:-}"
-  MOCK_ORIGINAL_WAYLAND="${WAYLAND_DISPLAY:-}"
   ln -sf "$(command -v bash)" "$MOCK_BIN/bash"
   ln -sf "$(command -v printf)" "$MOCK_BIN/printf" 2>/dev/null || true
   export PATH="$MOCK_BIN"
   unset WAYLAND_DISPLAY
-  export MOCK_BIN MOCK_ORIGINAL_PATH MOCK_ORIGINAL_WAYLAND
+  export MOCK_BIN MOCK_ORIGINAL_PATH
 }
 cleanup() {
   export PATH="$MOCK_ORIGINAL_PATH"
-  if [ -n "$MOCK_ORIGINAL_WAYLAND" ]; then
-    export WAYLAND_DISPLAY="$MOCK_ORIGINAL_WAYLAND"
-  fi
   rm -rf "$TEST_DIR" "$MOCK_BIN"
-  unset MOCK_BIN MOCK_ORIGINAL_PATH MOCK_ORIGINAL_WAYLAND
 }
 Before 'setup'
 After 'cleanup'

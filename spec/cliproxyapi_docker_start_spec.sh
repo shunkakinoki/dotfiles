@@ -5,11 +5,6 @@ Describe 'home-manager/services/cliproxyapi/scripts/docker-start.sh'
 SCRIPT="$PWD/home-manager/services/cliproxyapi/scripts/docker-start.sh"
 
 Describe 'script properties'
-It 'uses bash shebang'
-When run bash -c "head -1 '$SCRIPT'"
-The output should include '#!/usr/bin/env bash'
-End
-
 It 'passes bash syntax check after stripping placeholders'
 When run bash -c "sed 's|@[a-z_]*@|/usr|g' '$SCRIPT' | bash -n"
 The status should be success

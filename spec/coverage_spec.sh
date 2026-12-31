@@ -5,527 +5,171 @@
 Describe 'shell script test coverage'
 
 Describe 'all required scripts have spec files'
-It 'has spec file for config/claude/hooks/worktree-create.sh'
-The path "spec/claude_worktree_create_spec.sh" should be exist
+Parameters
+"config/claude/hooks/worktree-create.sh" "spec/claude_worktree_create_spec.sh"
+"config/claude/hooks/notify.sh" "spec/notify_spec.sh"
+"config/claude/hooks/pushover.sh" "spec/pushover_spec.sh"
+"config/shared/hooks/rtk-rewrite.sh" "spec/rtk_rewrite_spec.sh"
+"config/shared/hooks/dcg-guard.sh" "spec/dcg_guard_spec.sh"
+"config/factory/activate-settings.sh" "spec/roborev_hooks_spec.sh"
+"config/shared/hooks/git-ai-checkpoint.sh" "spec/git_ai_checkpoint_spec.sh"
+"config/shared/hooks/roborev-agent.sh" "spec/roborev_hooks_spec.sh"
+"config/claude/hooks/atuin-history.sh" "spec/atuin_history_spec.sh"
+"config/claude/hooks/security.sh" "spec/security_spec.sh"
+"config/claude/hooks/statusline.sh" "spec/statusline_spec.sh"
+"config/hyprland/scripts/record-screen.sh" "spec/hyprland_record_screen_spec.sh"
+"config/hyprland/scripts/toggle-terminal.sh" "spec/hyprland_toggle_terminal_spec.sh"
+"home-manager/programs/neovim/run_tests.sh" "spec/neovim_tests_spec.sh"
+"home-manager/programs/cass/hydrate.sh" "spec/cass_spec.sh"
+"home-manager/services/herdr/start.sh" "spec/herdr_service_spec.sh"
+"home-manager/services/audio-priority/enforce.sh" "spec/audio_priority_spec.sh"
+"home-manager/services/brew-upgrader/upgrade.sh" "spec/brew_upgrader_spec.sh"
+"home-manager/services/cliproxyapi/scripts/start.sh" "spec/cliproxyapi_spec.sh"
+"home-manager/services/cliproxyapi/scripts/ingress.sh" "spec/cliproxyapi_spec.sh"
+"home-manager/services/cliproxyapi/scripts/backup-and-recover.sh" "spec/cliproxyapi_backup_spec.sh"
+"home-manager/services/cliproxyapi/scripts/backup-auth.sh" "spec/cliproxyapi_backup_spec.sh"
+"home-manager/services/cliproxyapi/scripts/backup-check.sh" "spec/cliproxyapi_backup_spec.sh"
+"home-manager/services/cliproxyapi/scripts/common.sh" "spec/cliproxyapi_backup_spec.sh"
+"home-manager/services/cliproxyapi/scripts/egress.sh" "spec/cliproxyapi_egress_spec.sh"
+"home-manager/services/cliproxyapi/scripts/swap.sh" "spec/cliproxyapi_swap_spec.sh"
+"home-manager/services/code-syncer/sync.sh" "spec/code_syncer_spec.sh"
+"home-manager/services/dotfiles-doppler-sync/sync.sh" "spec/dotfiles_doppler_sync_spec.sh"
+"home-manager/modules/local-scripts/clipboard-copy-image.sh" "spec/clipboard_copy_image_spec.sh"
+"home-manager/modules/local-scripts/clipboard-copy-file.sh" "spec/clipboard_copy_file_spec.sh"
+"home-manager/services/photo-booth-export/export.sh" "spec/photo_booth_export_spec.sh"
+"home-manager/services/screenshot-clipboard/watch.sh" "spec/screenshot_clipboard_spec.sh"
+"home-manager/services/screenshot-clipboard/copy-latest.sh" "spec/screenshot_clipboard_copy_latest_spec.sh"
+"home-manager/services/screenshot-clipboard/ensure-loaded.sh" "spec/screenshot_clipboard_service_spec.sh"
+"home-manager/services/docker-postgres/start-postgres.sh" "spec/docker_postgres_spec.sh"
+"home-manager/services/docker-postgres/start-postgres-wrapper.sh" "spec/start_postgres_wrapper_spec.sh"
+"home-manager/services/branch-archive/archive.sh" "spec/branch_archive_spec.sh"
+"home-manager/services/disk-cleanup/cleanup.sh" "spec/disk_cleanup_spec.sh"
+"home-manager/services/disk-cleanup/start-enabled-user-timers.sh" "spec/make_switch_spec.sh"
+"home-manager/services/dotfiles-updater/update.sh" "spec/dotfiles_updater_spec.sh"
+"home-manager/services/make-updater/update.sh" "spec/make_updater_spec.sh"
+"home-manager/services/neverssl-keepalive/keepalive.sh" "spec/keepalive_spec.sh"
+"home-manager/services/tokscale/submit.sh" "spec/tokscale_spec.sh"
+"home-manager/services/t3-connect/connect.sh" "spec/t3_connect_spec.sh"
+"home-manager/services/t3-connect/ensure-service.sh" "spec/t3_ensure_service_spec.sh"
+"home-manager/services/t3-connect/launch-service.sh" "spec/t3_connect_spec.sh"
+"home-manager/services/t3-connect/prepare-runtime.sh" "spec/t3_connect_spec.sh"
+"home-manager/services/t3-connect/runtime-npm.sh" "spec/t3_connect_spec.sh"
+"home-manager/services/t3-connect/select-library-path.sh" "spec/t3_connect_spec.sh"
+"home-manager/services/t3-connect/setup-browser.sh" "spec/t3_browser_setup_spec.sh"
+"home-manager/services/t3-connect/sweep-tmp.sh" "spec/t3_tmp_sweep_spec.sh"
+"home-manager/services/night-shift/apply-night-shift.sh" "spec/night_shift_spec.sh"
+"install.sh" "spec/install_spec.sh"
+"named-hosts/kyber/rekey-galactica.sh" "spec/kyber_rekey_spec.sh"
+"named-hosts/kyber/setup.sh" "spec/kyber_setup_spec.sh"
+"scripts/update-gitalias.sh" "spec/update_gitalias_spec.sh"
+"scripts/update-local-binaries.sh" "spec/update_local_binaries_spec.sh"
+"scripts/update-moshi-hooks.sh" "spec/update_moshi_hooks_spec.sh"
+"scripts/generate-hooks.sh" "spec/generate_hooks_spec.sh"
+"scripts/upgrade-overlays.sh" "spec/upgrade_overlays_spec.sh"
+"scripts/wallpaper-power-check.sh" "spec/wallpaper_power_check_spec.sh"
+"home-manager/modules/local-binaries/sync-local-binaries.sh" "spec/local_binaries_spec.sh"
+"home-manager/modules/cargo-globals/install-cargo-globals.sh" "spec/cargo_globals_spec.sh"
+"config/handy/hydrate.sh" "spec/handy_hydrate_spec.sh"
+"config/hermes/hydrate.sh" "spec/hermes_hydrate_spec.sh"
+"config/openclaw/hydrate.sh" "spec/openclaw_hydrate_spec.sh"
+"config/pi/traces-index-session.sh" "spec/pi_traces_hooks.test.ts"
+"home-manager/services/kamino7-test-postgres/start.sh" "spec/kamino7_test_postgres_spec.sh"
+"home-manager/services/kamino7-test-postgres/reap.sh" "spec/kamino7_test_postgres_spec.sh"
+"config/roborev/hydrate.sh" "spec/roborev_hydrate_spec.sh"
+"config/opencode/service-env.sh" "spec/opencode_service_env_spec.sh"
+"home-manager/modules/npm-globals/install-npm-globals.sh" "spec/npm_globals_spec.sh"
+"home-manager/modules/dotenv/print-env-file.sh" "spec/print_env_file_spec.sh"
+"home-manager/modules/dotenv/load-env-file.sh" "spec/load_env_file_spec.sh"
+"home-manager/modules/dotenv/export-gui-env.sh" "spec/export_gui_env_spec.sh"
+"home-manager/modules/secure-dotenv/secure-dotenv.sh" "spec/secure_dotenv_spec.sh"
+"home-manager/modules/uv-globals/install-uv-globals.sh" "spec/uv_globals_spec.sh"
+"named-hosts/matic/gnome-keyring-tpm-unlock.sh" "spec/gnome_keyring_tpm_unlock_spec.sh"
+"named-hosts/matic/power-recorder.sh" "spec/matic_power_recorder_spec.sh"
+"scripts/fishtape-wrapper.sh" "spec/fishtape_wrapper_spec.sh"
+"scripts/check-nix-inline-scripts.sh" "spec/check_nix_inline_scripts_spec.sh"
+"scripts/cliproxy-security-audit.sh" "spec/cliproxyapi_security_spec.sh"
+"scripts/filter-host-env.sh" "spec/security_hardening_spec.sh"
+"home-manager/services/opencode-history-archive/archive.sh" "spec/opencode_history_archive_spec.sh"
+"scripts/find-built-iso.sh" "spec/find_built_iso_spec.sh"
+"scripts/t3-export-prefs.sh" "spec/t3_export_prefs_spec.sh"
+"home-manager/services/cliproxyapi/scripts/docker-start.sh" "spec/cliproxyapi_docker_start_spec.sh"
+"home-manager/services/cliproxyapi/scripts/quota.sh" "spec/cliproxyapi_quota_spec.sh"
+"home-manager/services/cliproxyapi/scripts/sync-surplus-models.sh" "spec/cliproxyapi_sync_surplus_spec.sh"
+"home-manager/services/cliproxyapi/scripts/sync-proxy-secrets.sh" "spec/cliproxyapi_proxy_secrets_sync_spec.sh"
+"home-manager/services/cpa-manager-plus/start.sh" "spec/cpa_manager_plus_spec.sh"
+"home-manager/services/cpa-manager-plus/docker-start.sh" "spec/cpa_manager_plus_spec.sh"
+"home-manager/services/docker/setup-docker.sh" "spec/docker_setup_spec.sh"
+"home-manager/services/docker/docker-setup.sh" "spec/docker_setup_wrapper_spec.sh"
+"home-manager/services/k3s/activate.sh" "spec/k3s_service_activate_spec.sh"
+"nix-darwin/services/pmset-battery-policy/power-policy.sh" "spec/pmset_battery_policy_spec.sh"
+"nix-darwin/config/keyboard/apply-hid-user-key-mappings.sh" "spec/keyboard_hid_user_key_mappings_spec.sh"
+"home-manager/activation/ensure-directory.sh" "spec/activation_shared_spec.sh"
+"home-manager/activation/authorize-ssh-keys.sh" "spec/authorize_ssh_keys_spec.sh"
+"home-manager/activation/check-host-identity.sh" "spec/check_host_identity_spec.sh"
+"home-manager/activation/restore-previous-generation.sh" "spec/restore_previous_generation_spec.sh"
+"home-manager/activation/deploy-agenix-secret.sh" "spec/activation_shared_spec.sh"
+"home-manager/activation/atuin-login.sh" "spec/atuin_login_spec.sh"
+"home-manager/programs/atuin/prune-foreign.sh" "spec/atuin_prune_foreign_spec.sh"
+"home-manager/activation/import-gpg-key.sh" "spec/activation_shared_spec.sh"
+"home-manager/activation/mask-poweroff-targets.sh" "spec/activation_shared_spec.sh"
+"config/rex/hosts.sh" "spec/rex_hosts_spec.sh"
+"config/codex/activate.sh" "spec/activate_config_spec.sh"
+"config/openfactor/install.sh" "spec/openfactor_spec.sh"
+"config/herdr/install-integrations.sh" "spec/activate_config_spec.sh"
+"config/codex/sync-desktop-settings.sh" "spec/activate_config_spec.sh"
+"config/codex/ensure-desktop-settings-agent.sh" "spec/activate_config_spec.sh"
+"config/dcg/activate.sh" "spec/activate_config_spec.sh"
+"config/claude/activate.sh" "spec/activate_config_spec.sh"
+"config/cursor/activate.sh" "spec/activate_config_spec.sh"
+"config/omp/activate.sh" "spec/activate_config_spec.sh"
+"config/gemini/activate.sh" "spec/activate_config_spec.sh"
+"config/git-ai/activate.sh" "spec/activate_config_spec.sh"
+"config/git-ai/maintain.sh" "spec/git_ai_maintain_spec.sh"
+"config/fx/activate.sh" "spec/activate_config_spec.sh"
+"config/grok/activate.sh" "spec/activate_config_spec.sh"
+"config/obsidian/activate.sh" "spec/activate_config_spec.sh"
+"config/serena/activate.sh" "spec/activate_config_spec.sh"
+"config/karabiner/activate.sh" "spec/karabiner_activate_spec.sh"
+"config/k3s/activate.sh" "spec/activate_k3s_spec.sh"
+"config/k3s/activate-client.sh" "spec/activate_k3s_client_spec.sh"
+"hosts/darwin/activate-remove-backups.sh" "spec/activate_hosts_spec.sh"
+"hosts/linux/activate-backup-files.sh" "spec/activate_hosts_spec.sh"
+"named-hosts/kyber/activate-backup-files.sh" "spec/activate_kyber_spec.sh"
+"named-hosts/kyber/activate-dirty-flush.sh" "spec/activate_kyber_spec.sh"
+"named-hosts/kamino/fleet.sh" "spec/kamino_fleet_spec.sh"
+"managed Codex config" "spec/codex_config_spec.sh"
+"optional service restart targets" "spec/make_optional_services_spec.sh"
+"named-hosts/kyber/activate-ip-forwarding.sh" "spec/activate_kyber_spec.sh"
+"named-hosts/kyber/activate-net-hardening.sh" "spec/security_hardening_spec.sh"
+"named-hosts/kyber/activate-tcp-bbr.sh" "spec/activate_kyber_spec.sh"
+"named-hosts/kyber/find.sh" "spec/kyber_find_spec.sh"
+"home-manager/activation/ensure-tailscale-serve.sh" "spec/tailscale_serve_spec.sh"
+"home-manager/programs/cass/activate-cleanup-sources.sh" "spec/activation_cleanup_spec.sh"
+"home-manager/services/hermes/activate-cleanup-units.sh" "spec/activation_cleanup_spec.sh"
+"named-hosts/kyber/activate-sshd.sh" "spec/activate_kyber_spec.sh"
+"named-hosts/kyber/activate-fish-ssh-compat.sh" "spec/activate_kyber_spec.sh"
+"home-manager/modules/bin-shells/activate.sh" "spec/activate_bin_shells_spec.sh"
+"home-manager/services/bwrap-apparmor/activate.sh" "spec/activate_bwrap_apparmor_spec.sh"
+"home-manager/services/firewall/activate.sh" "spec/activate_firewall_spec.sh"
+"home-manager/services/hermes/activate.sh" "spec/activate_openclaw_hermes_spec.sh"
+"home-manager/modules/openclaw/activate.sh" "spec/activate_openclaw_hermes_spec.sh"
+"home-manager/modules/tailscale/activate-create-dirs.sh" "spec/activate_tailscale_spec.sh"
+"home-manager/modules/tailscale/activate-install-service.sh" "spec/activate_tailscale_spec.sh"
+"home-manager/modules/tailscale/activate-up.sh" "spec/activate_tailscale_spec.sh"
+"home-manager/programs/fnm/activate.sh" "spec/activate_fnm_spec.sh"
+"home-manager/programs/starship/starship-prompt.sh" "spec/starship_prompt_spec.sh"
+"home-manager/programs/neovim/activate-copy-pack-lock.sh" "spec/activate_neovim_spec.sh"
+"home-manager/programs/neovim/activate-build-plugins.sh" "spec/activate_neovim_spec.sh"
 End
 
-It 'has spec file for config/claude/hooks/notify.sh'
-The path "spec/notify_spec.sh" should be exist
+It "has spec file for $1"
+The path "$2" should be exist
+End
 End
 
-It 'has spec file for config/claude/hooks/pushover.sh'
-The path "spec/pushover_spec.sh" should be exist
-End
-
-It 'has spec file for config/shared/hooks/rtk-rewrite.sh'
-The path "spec/rtk_rewrite_spec.sh" should be exist
-End
-
-It 'has spec file for config/shared/hooks/dcg-guard.sh'
-The path "spec/dcg_guard_spec.sh" should be exist
-End
-
-It 'has spec file for config/factory/activate-settings.sh'
-The path "spec/roborev_hooks_spec.sh" should be exist
-End
-
-It 'has spec file for config/shared/hooks/git-ai-checkpoint.sh'
-The path "spec/git_ai_checkpoint_spec.sh" should be exist
-End
-
-It 'has spec file for config/shared/hooks/roborev-agent.sh'
-The path "spec/roborev_hooks_spec.sh" should be exist
-End
-
-It 'has spec file for config/claude/hooks/atuin-history.sh'
-The path "spec/atuin_history_spec.sh" should be exist
-End
-
-It 'has spec file for config/claude/hooks/security.sh'
-The path "spec/security_spec.sh" should be exist
-End
-
-It 'has spec file for config/claude/hooks/statusline.sh'
-The path "spec/statusline_spec.sh" should be exist
-End
-
-It 'has spec file for config/hyprland/scripts/record-screen.sh'
-The path "spec/hyprland_record_screen_spec.sh" should be exist
-End
-
-It 'has spec file for config/hyprland/scripts/toggle-terminal.sh'
-The path "spec/hyprland_toggle_terminal_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/programs/neovim/run_tests.sh'
-The path "spec/neovim_tests_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/programs/cass/hydrate.sh'
-The path "spec/cass_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/herdr/start.sh'
-The path "spec/herdr_service_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/audio-priority/enforce.sh'
-The path "spec/audio_priority_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/brew-upgrader/upgrade.sh'
-The path "spec/brew_upgrader_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/cliproxyapi/scripts/start.sh'
-The path "spec/cliproxyapi_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/cliproxyapi/scripts/ingress.sh'
-The path "spec/cliproxyapi_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/cliproxyapi/scripts/backup-and-recover.sh'
-The path "spec/cliproxyapi_backup_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/cliproxyapi/scripts/backup-auth.sh'
-The path "spec/cliproxyapi_backup_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/cliproxyapi/scripts/backup-check.sh'
-The path "spec/cliproxyapi_backup_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/cliproxyapi/scripts/common.sh'
-The path "spec/cliproxyapi_backup_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/cliproxyapi/scripts/egress.sh'
-The path "spec/cliproxyapi_egress_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/cliproxyapi/scripts/swap.sh'
-The path "spec/cliproxyapi_swap_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/code-syncer/sync.sh'
-The path "spec/code_syncer_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/dotfiles-doppler-sync/sync.sh'
-The path "spec/dotfiles_doppler_sync_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/modules/local-scripts/clipboard-copy-image.sh'
-The path "spec/clipboard_copy_image_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/modules/local-scripts/clipboard-copy-file.sh'
-The path "spec/clipboard_copy_file_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/photo-booth-export/export.sh'
-The path "spec/photo_booth_export_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/screenshot-clipboard/watch.sh'
-The path "spec/screenshot_clipboard_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/screenshot-clipboard/copy-latest.sh'
-The path "spec/screenshot_clipboard_copy_latest_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/screenshot-clipboard/ensure-loaded.sh'
-The path "spec/screenshot_clipboard_service_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/docker-postgres/start-postgres.sh'
-The path "spec/docker_postgres_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/docker-postgres/start-postgres-wrapper.sh'
-The path "spec/start_postgres_wrapper_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/branch-archive/archive.sh'
-The path "spec/branch_archive_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/disk-cleanup/cleanup.sh'
-The path "spec/disk_cleanup_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/disk-cleanup/start-enabled-user-timers.sh'
-The path "spec/make_switch_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/dotfiles-updater/update.sh'
-The path "spec/dotfiles_updater_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/make-updater/update.sh'
-The path "spec/make_updater_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/neverssl-keepalive/keepalive.sh'
-The path "spec/keepalive_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/tokscale/submit.sh'
-The path "spec/tokscale_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/t3-connect/connect.sh'
-The path "spec/t3_connect_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/t3-connect/ensure-service.sh'
-The path "spec/t3_ensure_service_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/t3-connect/launch-service.sh'
-The path "spec/t3_connect_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/t3-connect/prepare-runtime.sh'
-The path "spec/t3_connect_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/t3-connect/runtime-npm.sh'
-The path "spec/t3_connect_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/t3-connect/select-library-path.sh'
-The path "spec/t3_connect_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/t3-connect/setup-browser.sh'
-The path "spec/t3_browser_setup_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/t3-connect/sweep-tmp.sh'
-The path "spec/t3_tmp_sweep_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/night-shift/apply-night-shift.sh'
-The path "spec/night_shift_spec.sh" should be exist
-End
-
-It 'has spec file for install.sh'
-The path "spec/install_spec.sh" should be exist
-End
-
+Describe 'behavior and security specs exist'
 It 'has behavior tests for install.sh'
 The path "spec/install_behavior_spec.sh" should be exist
-End
-
-It 'has spec file for named-hosts/kyber/rekey-galactica.sh'
-The path "spec/kyber_rekey_spec.sh" should be exist
-End
-
-It 'has spec file for named-hosts/kyber/setup.sh'
-The path "spec/kyber_setup_spec.sh" should be exist
-End
-
-It 'has spec file for scripts/update-gitalias.sh'
-The path "spec/update_gitalias_spec.sh" should be exist
-End
-
-It 'has spec file for scripts/update-local-binaries.sh'
-The path "spec/update_local_binaries_spec.sh" should be exist
-End
-
-It 'has spec file for scripts/update-moshi-hooks.sh'
-The path "spec/update_moshi_hooks_spec.sh" should be exist
-End
-
-It 'has spec file for scripts/generate-hooks.sh'
-The path "spec/generate_hooks_spec.sh" should be exist
-End
-
-It 'has spec file for scripts/upgrade-overlays.sh'
-The path "spec/upgrade_overlays_spec.sh" should be exist
-End
-
-It 'has spec file for scripts/wallpaper-power-check.sh'
-The path "spec/wallpaper_power_check_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/modules/local-binaries/sync-local-binaries.sh'
-The path "spec/local_binaries_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/modules/cargo-globals/install-cargo-globals.sh'
-The path "spec/cargo_globals_spec.sh" should be exist
-End
-
-It 'has spec file for config/handy/hydrate.sh'
-The path "spec/handy_hydrate_spec.sh" should be exist
-End
-
-It 'has spec file for config/hermes/hydrate.sh'
-The path "spec/hermes_hydrate_spec.sh" should be exist
-End
-
-It 'has spec file for config/openclaw/hydrate.sh'
-The path "spec/openclaw_hydrate_spec.sh" should be exist
-End
-
-It 'has spec file for config/pi/traces-index-session.sh'
-The path "spec/pi_traces_hooks.test.ts" should be exist
-End
-
-It 'has spec file for home-manager/services/kamino7-test-postgres/start.sh'
-The path "spec/kamino7_test_postgres_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/kamino7-test-postgres/reap.sh'
-The path "spec/kamino7_test_postgres_spec.sh" should be exist
-End
-
-It 'has spec file for config/roborev/hydrate.sh'
-The path "spec/roborev_hydrate_spec.sh" should be exist
-End
-
-It 'has spec file for config/opencode/service-env.sh'
-The path "spec/opencode_service_env_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/modules/npm-globals/install-npm-globals.sh'
-The path "spec/npm_globals_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/modules/dotenv/print-env-file.sh'
-The path "spec/print_env_file_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/modules/dotenv/load-env-file.sh'
-The path "spec/load_env_file_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/modules/dotenv/export-gui-env.sh'
-The path "spec/export_gui_env_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/modules/secure-dotenv/secure-dotenv.sh'
-The path "spec/secure_dotenv_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/modules/uv-globals/install-uv-globals.sh'
-The path "spec/uv_globals_spec.sh" should be exist
-End
-
-It 'has spec file for named-hosts/matic/gnome-keyring-tpm-unlock.sh'
-The path "spec/gnome_keyring_tpm_unlock_spec.sh" should be exist
-End
-
-It 'has spec file for named-hosts/matic/power-recorder.sh'
-The path "spec/matic_power_recorder_spec.sh" should be exist
-End
-
-It 'has spec file for scripts/fishtape-wrapper.sh'
-The path "spec/fishtape_wrapper_spec.sh" should be exist
-End
-
-It 'has spec file for scripts/check-nix-inline-scripts.sh'
-The path "spec/check_nix_inline_scripts_spec.sh" should be exist
-End
-
-It 'has spec file for scripts/cliproxy-security-audit.sh'
-The path "spec/cliproxyapi_security_spec.sh" should be exist
-End
-
-It 'has spec file for scripts/filter-host-env.sh'
-The path "spec/security_hardening_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/opencode-history-archive/archive.sh'
-The path "spec/opencode_history_archive_spec.sh" should be exist
-End
-
-It 'has spec file for scripts/find-built-iso.sh'
-The path "spec/find_built_iso_spec.sh" should be exist
-End
-
-It 'has spec file for scripts/t3-export-prefs.sh'
-The path "spec/t3_export_prefs_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/cliproxyapi/scripts/docker-start.sh'
-The path "spec/cliproxyapi_docker_start_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/cliproxyapi/scripts/quota.sh'
-The path "spec/cliproxyapi_quota_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/cliproxyapi/scripts/sync-surplus-models.sh'
-The path "spec/cliproxyapi_sync_surplus_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/cliproxyapi/scripts/sync-proxy-secrets.sh'
-The path "spec/cliproxyapi_proxy_secrets_sync_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/cpa-manager-plus/start.sh'
-The path "spec/cpa_manager_plus_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/cpa-manager-plus/docker-start.sh'
-The path "spec/cpa_manager_plus_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/docker/setup-docker.sh'
-The path "spec/docker_setup_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/docker/docker-setup.sh'
-The path "spec/docker_setup_wrapper_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/k3s/activate.sh'
-The path "spec/k3s_service_activate_spec.sh" should be exist
-End
-It 'has spec file for nix-darwin/services/pmset-battery-policy/power-policy.sh'
-The path "spec/pmset_battery_policy_spec.sh" should be exist
-End
-
-It 'has spec file for nix-darwin/config/keyboard/apply-hid-user-key-mappings.sh'
-The path "spec/keyboard_hid_user_key_mappings_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/activation/ensure-directory.sh'
-The path "spec/activation_shared_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/activation/authorize-ssh-keys.sh'
-The path "spec/authorize_ssh_keys_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/activation/check-host-identity.sh'
-The path "spec/check_host_identity_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/activation/restore-previous-generation.sh'
-The path "spec/restore_previous_generation_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/activation/deploy-agenix-secret.sh'
-The path "spec/activation_shared_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/activation/atuin-login.sh'
-The path "spec/atuin_login_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/programs/atuin/prune-foreign.sh'
-The path "spec/atuin_prune_foreign_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/activation/import-gpg-key.sh'
-The path "spec/activation_shared_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/activation/mask-poweroff-targets.sh'
-The path "spec/activation_shared_spec.sh" should be exist
-End
-
-It 'has spec file for config/rex/hosts.sh'
-The path "spec/rex_hosts_spec.sh" should be exist
-End
-
-It 'has spec file for config/codex/activate.sh'
-The path "spec/activate_config_spec.sh" should be exist
-End
-
-It 'has spec file for config/openfactor/install.sh'
-The path "spec/openfactor_spec.sh" should be exist
-End
-
-It 'has spec file for config/herdr/install-integrations.sh'
-The path "spec/activate_config_spec.sh" should be exist
-End
-
-It 'has spec file for config/codex/sync-desktop-settings.sh'
-The path "spec/activate_config_spec.sh" should be exist
-End
-
-It 'has spec file for config/codex/ensure-desktop-settings-agent.sh'
-The path "spec/activate_config_spec.sh" should be exist
-End
-
-It 'has spec file for config/dcg/activate.sh'
-The path "spec/activate_config_spec.sh" should be exist
-End
-
-It 'has spec file for config/claude/activate.sh'
-The path "spec/activate_config_spec.sh" should be exist
-End
-
-It 'has spec file for config/cursor/activate.sh'
-The path "spec/activate_config_spec.sh" should be exist
-End
-
-It 'has spec file for config/omp/activate.sh'
-The path "spec/activate_config_spec.sh" should be exist
-End
-
-It 'has spec file for config/gemini/activate.sh'
-The path "spec/activate_config_spec.sh" should be exist
-End
-
-It 'has spec file for config/git-ai/activate.sh'
-The path "spec/activate_config_spec.sh" should be exist
-End
-
-It 'has spec file for config/git-ai/maintain.sh'
-The path "spec/git_ai_maintain_spec.sh" should be exist
-End
-
-It 'has spec file for config/fx/activate.sh'
-The path "spec/activate_config_spec.sh" should be exist
-End
-
-It 'has spec file for config/grok/activate.sh'
-The path "spec/activate_config_spec.sh" should be exist
-End
-
-It 'has spec file for config/obsidian/activate.sh'
-The path "spec/activate_config_spec.sh" should be exist
-End
-
-It 'has spec file for config/serena/activate.sh'
-The path "spec/activate_config_spec.sh" should be exist
-End
-
-It 'has spec file for config/karabiner/activate.sh'
-The path "spec/karabiner_activate_spec.sh" should be exist
-End
-
-It 'has spec file for config/k3s/activate.sh'
-The path "spec/activate_k3s_spec.sh" should be exist
-End
-
-It 'has spec file for config/k3s/activate-client.sh'
-The path "spec/activate_k3s_client_spec.sh" should be exist
-End
-
-It 'has spec file for hosts/darwin/activate-remove-backups.sh'
-The path "spec/activate_hosts_spec.sh" should be exist
-End
-
-It 'has spec file for hosts/linux/activate-backup-files.sh'
-The path "spec/activate_hosts_spec.sh" should be exist
-End
-
-It 'has spec file for named-hosts/kyber/activate-backup-files.sh'
-The path "spec/activate_kyber_spec.sh" should be exist
-End
-
-It 'has spec file for named-hosts/kyber/activate-dirty-flush.sh'
-The path "spec/activate_kyber_spec.sh" should be exist
 End
 
 It 'has behavior tests for named-hosts/beskar/activate-disk-hygiene.sh'
@@ -560,10 +204,6 @@ It 'has behavior tests for named-hosts/kamino/activate.sh'
 The path "spec/kamino_activation_spec.sh" should be exist
 End
 
-It 'has spec file for named-hosts/kamino/fleet.sh'
-The path "spec/kamino_fleet_spec.sh" should be exist
-End
-
 It 'tests named-hosts/kamino/trim-idle.sh through the activation spec'
 The path "spec/kamino_activation_spec.sh" should be exist
 End
@@ -571,99 +211,6 @@ End
 It 'tests named-hosts/kamino/nix-gc.sh through the activation spec'
 The path "spec/kamino_activation_spec.sh" should be exist
 End
-
-It 'has spec file for managed Codex config'
-The path "spec/codex_config_spec.sh" should be exist
-End
-
-It 'has spec file for optional service restart targets'
-The path "spec/make_optional_services_spec.sh" should be exist
-End
-
-It 'has spec file for named-hosts/kyber/activate-ip-forwarding.sh'
-The path "spec/activate_kyber_spec.sh" should be exist
-End
-
-It 'has spec file for named-hosts/kyber/activate-net-hardening.sh'
-The path "spec/security_hardening_spec.sh" should be exist
-End
-
-It 'has spec file for named-hosts/kyber/activate-tcp-bbr.sh'
-The path "spec/activate_kyber_spec.sh" should be exist
-End
-
-It 'has spec file for named-hosts/kyber/find.sh'
-The path "spec/kyber_find_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/activation/ensure-tailscale-serve.sh'
-The path "spec/tailscale_serve_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/programs/cass/activate-cleanup-sources.sh'
-The path "spec/activation_cleanup_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/hermes/activate-cleanup-units.sh'
-The path "spec/activation_cleanup_spec.sh" should be exist
-End
-
-It 'has spec file for named-hosts/kyber/activate-sshd.sh'
-The path "spec/activate_kyber_spec.sh" should be exist
-End
-
-It 'has spec file for named-hosts/kyber/activate-fish-ssh-compat.sh'
-The path "spec/activate_kyber_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/modules/bin-shells/activate.sh'
-The path "spec/activate_bin_shells_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/bwrap-apparmor/activate.sh'
-The path "spec/activate_bwrap_apparmor_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/firewall/activate.sh'
-The path "spec/activate_firewall_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/services/hermes/activate.sh'
-The path "spec/activate_openclaw_hermes_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/modules/openclaw/activate.sh'
-The path "spec/activate_openclaw_hermes_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/modules/tailscale/activate-create-dirs.sh'
-The path "spec/activate_tailscale_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/modules/tailscale/activate-install-service.sh'
-The path "spec/activate_tailscale_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/modules/tailscale/activate-up.sh'
-The path "spec/activate_tailscale_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/programs/fnm/activate.sh'
-The path "spec/activate_fnm_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/programs/starship/starship-prompt.sh'
-The path "spec/starship_prompt_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/programs/neovim/activate-copy-pack-lock.sh'
-The path "spec/activate_neovim_spec.sh" should be exist
-End
-
-It 'has spec file for home-manager/programs/neovim/activate-build-plugins.sh'
-The path "spec/activate_neovim_spec.sh" should be exist
-End
-
 End
 
 Describe 'fish shortcut declarations'

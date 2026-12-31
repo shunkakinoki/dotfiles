@@ -27,7 +27,6 @@ setup() {
 }
 cleanup() {
   mock_bin_cleanup
-  unset WAYLAND_DISPLAY
 }
 Before 'setup'
 After 'cleanup'
@@ -84,26 +83,13 @@ Describe 'when pbcopy is available over SSH'
 setup() {
   mock_bin_setup pbcopy
   MOCK_CACHE="$(mktemp -d)"
-  MOCK_ORIGINAL_SSH_CONNECTION="${SSH_CONNECTION:-}"
-  MOCK_ORIGINAL_XDG_CACHE_HOME="${XDG_CACHE_HOME:-}"
   export SSH_CONNECTION='1.2.3.4 1234 5.6.7.8 22'
   export XDG_CACHE_HOME="$MOCK_CACHE"
-  export MOCK_CACHE MOCK_ORIGINAL_SSH_CONNECTION MOCK_ORIGINAL_XDG_CACHE_HOME
+  export MOCK_CACHE
 }
 cleanup() {
   mock_bin_cleanup
-  if [ -n "$MOCK_ORIGINAL_SSH_CONNECTION" ]; then
-    export SSH_CONNECTION="$MOCK_ORIGINAL_SSH_CONNECTION"
-  else
-    unset SSH_CONNECTION
-  fi
-  if [ -n "$MOCK_ORIGINAL_XDG_CACHE_HOME" ]; then
-    export XDG_CACHE_HOME="$MOCK_ORIGINAL_XDG_CACHE_HOME"
-  else
-    unset XDG_CACHE_HOME
-  fi
   rm -rf "$MOCK_CACHE"
-  unset MOCK_CACHE MOCK_ORIGINAL_SSH_CONNECTION MOCK_ORIGINAL_XDG_CACHE_HOME
 }
 Before 'setup'
 After 'cleanup'
@@ -122,9 +108,6 @@ setup() {
   MOCK_BIN="$(mktemp -d)"
   MOCK_CACHE="$(mktemp -d)"
   MOCK_ORIGINAL_PATH="${PATH:-}"
-  MOCK_ORIGINAL_WAYLAND="${WAYLAND_DISPLAY:-}"
-  MOCK_ORIGINAL_SSH_TTY="${SSH_TTY:-}"
-  MOCK_ORIGINAL_XDG_CACHE_HOME="${XDG_CACHE_HOME:-}"
   # Symlink only the commands the script needs into MOCK_BIN to avoid
   # leaking pbcopy/xclip/etc. from shared directories like /usr/bin
   local cmd
@@ -135,25 +118,11 @@ setup() {
   unset WAYLAND_DISPLAY
   export SSH_TTY=/dev/pts/0
   export XDG_CACHE_HOME="$MOCK_CACHE"
-  export MOCK_BIN MOCK_CACHE MOCK_ORIGINAL_PATH MOCK_ORIGINAL_WAYLAND MOCK_ORIGINAL_SSH_TTY MOCK_ORIGINAL_XDG_CACHE_HOME
+  export MOCK_BIN MOCK_CACHE MOCK_ORIGINAL_PATH
 }
 cleanup() {
   export PATH="$MOCK_ORIGINAL_PATH"
-  if [ -n "$MOCK_ORIGINAL_WAYLAND" ]; then
-    export WAYLAND_DISPLAY="$MOCK_ORIGINAL_WAYLAND"
-  fi
-  if [ -n "$MOCK_ORIGINAL_SSH_TTY" ]; then
-    export SSH_TTY="$MOCK_ORIGINAL_SSH_TTY"
-  else
-    unset SSH_TTY
-  fi
-  if [ -n "$MOCK_ORIGINAL_XDG_CACHE_HOME" ]; then
-    export XDG_CACHE_HOME="$MOCK_ORIGINAL_XDG_CACHE_HOME"
-  else
-    unset XDG_CACHE_HOME
-  fi
   rm -rf "$MOCK_BIN" "$MOCK_CACHE"
-  unset MOCK_BIN MOCK_CACHE MOCK_ORIGINAL_PATH MOCK_ORIGINAL_WAYLAND MOCK_ORIGINAL_SSH_TTY MOCK_ORIGINAL_XDG_CACHE_HOME
 }
 Before 'setup'
 After 'cleanup'
@@ -170,8 +139,6 @@ Describe 'when no clipboard backend but ZELLIJ is set'
 setup() {
   MOCK_BIN="$(mktemp -d)"
   MOCK_ORIGINAL_PATH="${PATH:-}"
-  MOCK_ORIGINAL_WAYLAND="${WAYLAND_DISPLAY:-}"
-  MOCK_ORIGINAL_ZELLIJ="${ZELLIJ:-}"
   # Symlink only the commands the script needs into MOCK_BIN to avoid
   # leaking pbcopy/xclip/etc. from shared directories like /usr/bin
   local cmd
@@ -181,20 +148,11 @@ setup() {
   export PATH="$MOCK_BIN"
   unset WAYLAND_DISPLAY
   export ZELLIJ=0
-  export MOCK_BIN MOCK_ORIGINAL_PATH MOCK_ORIGINAL_WAYLAND MOCK_ORIGINAL_ZELLIJ
+  export MOCK_BIN MOCK_ORIGINAL_PATH
 }
 cleanup() {
   export PATH="$MOCK_ORIGINAL_PATH"
-  if [ -n "$MOCK_ORIGINAL_WAYLAND" ]; then
-    export WAYLAND_DISPLAY="$MOCK_ORIGINAL_WAYLAND"
-  fi
-  if [ -n "$MOCK_ORIGINAL_ZELLIJ" ]; then
-    export ZELLIJ="$MOCK_ORIGINAL_ZELLIJ"
-  else
-    unset ZELLIJ
-  fi
   rm -rf "$MOCK_BIN"
-  unset MOCK_BIN MOCK_ORIGINAL_PATH MOCK_ORIGINAL_WAYLAND MOCK_ORIGINAL_ZELLIJ
 }
 Before 'setup'
 After 'cleanup'
@@ -211,23 +169,14 @@ Describe 'when no clipboard backend is available'
 setup() {
   MOCK_BIN="$(mktemp -d)"
   MOCK_ORIGINAL_PATH="${PATH:-}"
-  MOCK_ORIGINAL_WAYLAND="${WAYLAND_DISPLAY:-}"
-  MOCK_ORIGINAL_SSH_TTY="${SSH_TTY:-}"
   ln -sf "$(command -v bash)" "$MOCK_BIN/bash"
   export PATH="$MOCK_BIN"
   unset WAYLAND_DISPLAY SSH_TTY SSH_CONNECTION SSH_CLIENT TMUX ZELLIJ
-  export MOCK_BIN MOCK_ORIGINAL_PATH MOCK_ORIGINAL_WAYLAND MOCK_ORIGINAL_SSH_TTY
+  export MOCK_BIN MOCK_ORIGINAL_PATH
 }
 cleanup() {
   export PATH="$MOCK_ORIGINAL_PATH"
-  if [ -n "$MOCK_ORIGINAL_WAYLAND" ]; then
-    export WAYLAND_DISPLAY="$MOCK_ORIGINAL_WAYLAND"
-  fi
-  if [ -n "$MOCK_ORIGINAL_SSH_TTY" ]; then
-    export SSH_TTY="$MOCK_ORIGINAL_SSH_TTY"
-  fi
   rm -rf "$MOCK_BIN"
-  unset MOCK_BIN MOCK_ORIGINAL_PATH MOCK_ORIGINAL_WAYLAND MOCK_ORIGINAL_SSH_TTY
 }
 Before 'setup'
 After 'cleanup'

@@ -206,13 +206,17 @@ set_pool() {
   done
 }
 
+state_json() {
+  mkdir -p "$(dirname "$(state_file)")"
+  if [ -f "$(state_file)" ]; then cat "$(state_file)"; else printf '{}'; fi
+}
+
 # A region's record is what the pool order is read from, so seed one directly
 # instead of depending on what a real probe would have measured. The optional
 # latency makes two equally green regions distinguishable.
 seed_geo_record() {
-  local host="$1" geo="$2" ok="$3" bad="$4" ms_sum="${5:-0}" ms_n="${6:-0}" state='{}'
-  mkdir -p "$(dirname "$(state_file)")"
-  [ -f "$(state_file)" ] && state="$(cat "$(state_file)")"
+  local host="$1" geo="$2" ok="$3" bad="$4" ms_sum="${5:-0}" ms_n="${6:-0}" state
+  state="$(state_json)"
   jq -c --arg host "$host" --arg geo "$geo" --arg hour "$(date -u +%H)" \
     --argjson ok "$ok" --argjson bad "$bad" --argjson ms_sum "$ms_sum" --argjson ms_n "$ms_n" '
     . as $s | ($s.geo_records[$geo][$hour] // {}) as $f
@@ -226,9 +230,8 @@ seed_geo_record() {
 # Bindings decide where an account lives, so a test can place a displaced account
 # on another tunnel without running a rotation first.
 seed_binding() {
-  local name="$1" host="$2" state='{}'
-  mkdir -p "$(dirname "$(state_file)")"
-  [ -f "$(state_file)" ] && state="$(cat "$(state_file)")"
+  local name="$1" host="$2" state
+  state="$(state_json)"
   jq -c --arg name "$name" --arg host "$host" \
     '.bindings[$name] = $host' <<<"$state" >"$(state_file)"
 }
@@ -236,9 +239,8 @@ seed_binding() {
 # A host that was just moved has to be given time before it is judged again, so a
 # test can date that move instead of waiting out the real window.
 seed_move() {
-  local host="$1" state='{}'
-  mkdir -p "$(dirname "$(state_file)")"
-  [ -f "$(state_file)" ] && state="$(cat "$(state_file)")"
+  local host="$1" state
+  state="$(state_json)"
   jq -c --arg host "$host" --argjson now "$(date +%s)" \
     '.nodes[$host] = ((.nodes[$host] // {}) + {moved_at: $now})' <<<"$state" >"$(state_file)"
 }
@@ -247,9 +249,8 @@ seed_move() {
 # this host has not sampled it yet. Latency goes with the fleet samples for the
 # same reason it goes with local ones.
 seed_fleet_record() {
-  local geo="$1" ok="$2" bad="$3" ms_sum="${4:-0}" ms_n="${5:-0}" state='{}'
-  mkdir -p "$(dirname "$(state_file)")"
-  [ -f "$(state_file)" ] && state="$(cat "$(state_file)")"
+  local geo="$1" ok="$2" bad="$3" ms_sum="${4:-0}" ms_n="${5:-0}" state
+  state="$(state_json)"
   jq -c --arg geo "$geo" --arg hour "$(date -u +%H)" \
     --argjson ok "$ok" --argjson bad "$bad" --argjson ms_sum "$ms_sum" --argjson ms_n "$ms_n" '
     . as $s | ($s.geo_records[$geo][$hour] // {}) as $f
@@ -261,9 +262,8 @@ seed_fleet_record() {
 # Records are never pruned, so regions that left every pool keep their hours.
 # Linux refuses a single argument over 128 KiB, and the state must not become one.
 seed_large_state() {
-  local state='{}'
-  mkdir -p "$(dirname "$(state_file)")"
-  [ -f "$(state_file)" ] && state="$(cat "$(state_file)")"
+  local state
+  state="$(state_json)"
   jq -c '
     {ok: 1234, bad: 1234, ms_sum: 1234567, ms_n: 1234} as $sample
     | ($sample + {hosts: ([range(1; 5) | {key: "kamino\(.)", value: $sample}] | from_entries)}) as $record
@@ -293,14 +293,6 @@ probe_calls_raw() {
 probe_calls() {
   quiet_egress
   probe_calls_raw
-}
-sweep_probe_count() {
-  probe_calls_raw | jq -s --arg port "$1" \
-    'map(select((.proxy_url // "") | endswith(":" + $port))) | length'
-}
-sweep_probe_index_count() {
-  probe_calls_raw | jq -s --arg index "$1" \
-    'map(select(.auth_index == $index)) | length'
 }
 probe_accounts() {
   probe_calls | jq -r '"\(.proxy_url | sub(".*:"; "")) \(.header["Chatgpt-Account-Id"])"' | sort

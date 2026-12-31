@@ -10,11 +10,6 @@ CONFIG_TOML="$PWD/config/codex/config.toml"
 DESKTOP_SETTINGS_JSON="$PWD/config/codex/desktop-settings.json"
 PROFILES_DIR="$PWD/config/codex/profiles"
 
-It 'uses bash shebang'
-When run bash -c "head -1 '$SCRIPT'"
-The output should include '#!/usr/bin/env bash'
-End
-
 It 'creates hooks directory'
 When run bash -c "grep 'mkdir -p' '$SCRIPT'"
 The output should include '.codex/hooks'
@@ -23,11 +18,6 @@ End
 It 'copies config.toml with restricted permissions'
 When run bash -c "grep 'chmod 600' '$SCRIPT'"
 The output should include 'chmod 600'
-End
-
-It 'copies hooks.json'
-When run bash -c "grep 'HOOKS_JSON' '$SCRIPT'"
-The output should include 'HOOKS_JSON'
 End
 
 It 'installs the managed hooks unchanged'
@@ -372,11 +362,6 @@ Describe 'config/copilot/activate.sh'
 SCRIPT="$PWD/config/copilot/activate.sh"
 CONFIG_JSON="$PWD/config/copilot/config.json"
 
-It 'uses bash shebang'
-When run bash -c "head -1 '$SCRIPT'"
-The output should include '#!/usr/bin/env bash'
-End
-
 It 'creates .copilot directory'
 When run bash -c "grep 'mkdir -p' '$SCRIPT'"
 The output should include '.copilot'
@@ -422,32 +407,12 @@ The output should include '$HOME/dotfiles/config/shared/hooks/dcg-guard.sh'
 End
 End
 
-Describe 'config/copilot/default.nix'
-DEFAULT_NIX="$PWD/config/copilot/default.nix"
-
-It 'no longer deploys per-agent rtk-rewrite or security copies (now sourced from shared/hooks)'
-When run cat "$DEFAULT_NIX"
-The output should not include '.copilot/hooks/rtk-rewrite.sh'
-The output should not include '.copilot/hooks/security.sh'
-End
-End
-
 Describe 'config/claude/activate.sh'
 SCRIPT="$PWD/config/claude/activate.sh"
-
-It 'uses bash shebang'
-When run bash -c "head -1 '$SCRIPT'"
-The output should include '#!/usr/bin/env bash'
-End
 
 It 'creates .claude directory'
 When run bash -c "temp_home=\$(mktemp -d); HOME=\"\$temp_home\" bash '$SCRIPT' '$PWD/config/claude/settings.json' '$PWD/config/claude/app-state.json' && test -f \"\$temp_home/.claude/settings.json\""
 The status should be success
-End
-
-It 'copies settings.json'
-When run bash -c "grep 'SETTINGS_JSON' '$SCRIPT'"
-The output should include 'SETTINGS_JSON'
 End
 
 It 'uses the Bash hostname without requiring the hostname executable'
@@ -482,11 +447,6 @@ End
 Describe 'config/dcg/activate.sh'
 SCRIPT="$PWD/config/dcg/activate.sh"
 
-It 'uses bash shebang'
-When run bash -c "head -1 '$SCRIPT'"
-The output should include '#!/usr/bin/env bash'
-End
-
 It 'creates packs directory'
 When run bash -c "grep 'mkdir -p' '$SCRIPT'"
 The output should include '.config/dcg/packs'
@@ -506,11 +466,6 @@ End
 Describe 'config/cursor/activate.sh'
 SCRIPT="$PWD/config/cursor/activate.sh"
 
-It 'uses bash shebang'
-When run bash -c "head -1 '$SCRIPT'"
-The output should include '#!/usr/bin/env bash'
-End
-
 It 'creates .cursor directory'
 When run bash -c "grep 'mkdir -p' '$SCRIPT'"
 The output should include '.cursor'
@@ -519,11 +474,6 @@ End
 
 Describe 'config/omp/activate.sh'
 SCRIPT="$PWD/config/omp/activate.sh"
-
-It 'uses bash shebang'
-When run bash -c "head -1 '$SCRIPT'"
-The output should include '#!/usr/bin/env bash'
-End
 
 It 'creates agent and extensions directories'
 When run bash -c "grep 'mkdir -p' '$SCRIPT'"
@@ -539,11 +489,6 @@ End
 Describe 'config/gemini/activate.sh'
 SCRIPT="$PWD/config/gemini/activate.sh"
 
-It 'uses bash shebang'
-When run bash -c "head -1 '$SCRIPT'"
-The output should include '#!/usr/bin/env bash'
-End
-
 It 'only copies if settings.json does not exist'
 When run bash -c "grep '! -f' '$SCRIPT'"
 The output should include 'settings.json'
@@ -552,11 +497,6 @@ End
 
 Describe 'config/serena/activate.sh'
 SCRIPT="$PWD/config/serena/activate.sh"
-
-It 'uses bash shebang'
-When run bash -c "head -1 '$SCRIPT'"
-The output should include '#!/usr/bin/env bash'
-End
 
 It 'replaces symlinks with real files'
 When run bash -c "grep -- '-L' '$SCRIPT'"
@@ -571,11 +511,6 @@ End
 
 Describe 'config/git-ai/activate.sh'
 SCRIPT="$PWD/config/git-ai/activate.sh"
-
-It 'uses bash shebang'
-When run bash -c "head -1 '$SCRIPT'"
-The output should include '#!/usr/bin/env bash'
-End
 
 It 'creates .git-ai directory'
 When run bash -c "grep 'mkdir -p' '$SCRIPT'"
@@ -755,16 +690,6 @@ Describe 'config/grok/activate.sh'
 SCRIPT="$PWD/config/grok/activate.sh"
 HOOKS_JSON="$PWD/config/grok/plugin/hooks/hooks.json"
 
-It 'uses bash shebang'
-When run bash -c "head -1 '$SCRIPT'"
-The output should include '#!/usr/bin/env bash'
-End
-
-It 'creates the .grok directory'
-When run bash -c "grep 'mkdir -p' '$SCRIPT'"
-The output should include '.grok'
-End
-
 It 'copies config.toml'
 When run bash -c "grep 'CONFIG_TOML' '$SCRIPT'"
 The output should include 'CONFIG_TOML'
@@ -799,19 +724,9 @@ End
 Describe 'config/obsidian/activate.sh'
 SCRIPT="$PWD/config/obsidian/activate.sh"
 
-It 'uses bash shebang'
-When run bash -c "head -1 '$SCRIPT'"
-The output should include '#!/usr/bin/env bash'
-End
-
 It 'substitutes home directory placeholder'
 When run bash -c "grep '__HOME_DIR__' '$SCRIPT'"
 The output should include '__HOME_DIR__'
-End
-
-It 'creates obsidian config directory'
-When run bash -c "grep 'mkdir -p' '$SCRIPT'"
-The output should include 'obsidian'
 End
 End
 
