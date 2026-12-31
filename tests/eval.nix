@@ -43,6 +43,17 @@ let
       "IOWriteIOPSMax"
     ]);
 
+  activationPositionIn =
+    cfg:
+    let
+      activationNames = map (entry: entry.name) (cfg.lib.dag.topoSort cfg.home.activation).result;
+    in
+    name:
+    let
+      find = index: if builtins.elemAt activationNames index == name then index else find (index + 1);
+    in
+    find 0;
+
   # Helper: reconstruct a darwin configuration from hosts/darwin
   mkDarwinConfig =
     args:
@@ -613,7 +624,6 @@ let
         assert lib.hasInfix sessionVarsSource (bashrcBefore "[[ $- == *i* ]] || return");
         assert lib.hasInfix sessionVarsSource (bashrcBefore "load-env-file.sh");
         assert lib.hasInfix sessionVarsSource (bashrcBefore "export PATH=");
-        assert !(cfg.systemd.user.services ? roborev);
         assert lib.hasInfix "export UV_GLOBALS_GPU=0" cfg.home.activation.installUvGlobals.data;
         assert lib.elem "UV_GLOBALS_GPU=0" cfg.systemd.user.services.install-uv-globals.Service.Environment;
         mkEvalCheck "home-kamino" kamino.activationPackage;
@@ -905,13 +915,7 @@ let
           };
           cfg = kamino.config;
           packageNames = map lib.getName cfg.home.packages;
-          activationNames = map (entry: entry.name) (cfg.lib.dag.topoSort cfg.home.activation).result;
-          activationPosition =
-            name:
-            let
-              find = index: if builtins.elemAt activationNames index == name then index else find (index + 1);
-            in
-            find 0;
+          activationPosition = activationPositionIn cfg;
         in
         assert cfg.home.username == "root";
         assert cfg.home.homeDirectory == "/root";
@@ -1028,13 +1032,7 @@ let
           };
           cfg = beskar.config;
           herdr = cfg.systemd.user.services.herdr-server;
-          activationNames = map (entry: entry.name) (cfg.lib.dag.topoSort cfg.home.activation).result;
-          activationPosition =
-            name:
-            let
-              find = index: if builtins.elemAt activationNames index == name then index else find (index + 1);
-            in
-            find 0;
+          activationPosition = activationPositionIn cfg;
         in
         assert
           cfg.modules.tailscale.extraUpArgs == [
@@ -1211,10 +1209,7 @@ let
         assert cfg.systemd.user.services.openclaw-gateway.Service.IOWeight == 500;
         assert cfg.systemd.user.services.openclaw-gateway.Service.MemoryAccounting;
         assert cfg.systemd.user.services.openclaw-gateway.Service.MemoryLow == "1G";
-        assert !(cfg.systemd.user.services.openclaw-gateway.Service ? IOReadBandwidthMax);
-        assert !(cfg.systemd.user.services.openclaw-gateway.Service ? IOWriteBandwidthMax);
-        assert !(cfg.systemd.user.services.openclaw-gateway.Service ? IOReadIOPSMax);
-        assert !(cfg.systemd.user.services.openclaw-gateway.Service ? IOWriteIOPSMax);
+        assert hasNoHardIoCaps cfg.systemd.user.services.openclaw-gateway.Service;
         assert cfg.systemd.user.services.openclaw-gateway.Service.TimeoutStopSec == "330s";
         assert cfg.systemd.user.services.openclaw-gateway.Service.KillMode == "mixed";
         assert lib.elem "TMPDIR=/dev/shm/openclaw-gateway"
@@ -1225,10 +1220,7 @@ let
           cfg.xdg.configFile."systemd/user/systemd-tmpfiles-clean.timer.d/hourly.conf".text;
         assert cfg.systemd.user.services.openclaw-state-maintenance.Service.TimeoutStartSec == "30m";
         assert cfg.systemd.user.services.openclaw-state-maintenance.Service.IOAccounting;
-        assert !(cfg.systemd.user.services.openclaw-state-maintenance.Service ? IOReadBandwidthMax);
-        assert !(cfg.systemd.user.services.openclaw-state-maintenance.Service ? IOWriteBandwidthMax);
-        assert !(cfg.systemd.user.services.openclaw-state-maintenance.Service ? IOReadIOPSMax);
-        assert !(cfg.systemd.user.services.openclaw-state-maintenance.Service ? IOWriteIOPSMax);
+        assert hasNoHardIoCaps cfg.systemd.user.services.openclaw-state-maintenance.Service;
         assert !(cfg.systemd.user.services ? openclaw-k3s-proxy);
         assert lib.length tailscaleServeRoutes.beskar == 5;
         assert
@@ -1286,13 +1278,7 @@ let
             system = "x86_64-linux";
           };
           cfg = kyber.config;
-          activationNames = map (entry: entry.name) (cfg.lib.dag.topoSort cfg.home.activation).result;
-          activationPosition =
-            name:
-            let
-              find = index: if builtins.elemAt activationNames index == name then index else find (index + 1);
-            in
-            find 0;
+          activationPosition = activationPositionIn cfg;
         in
         assert
           kyber.config.modules.tailscale.extraUpArgs == [

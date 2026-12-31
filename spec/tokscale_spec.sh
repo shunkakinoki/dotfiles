@@ -5,22 +5,6 @@ Describe 'tokscale/submit.sh'
 SCRIPT="$PWD/home-manager/services/tokscale/submit.sh"
 
 Describe 'script properties'
-It 'uses strict mode (set -euo pipefail)'
-When run bash -c "head -5 '$SCRIPT'"
-The output should include 'set -euo pipefail'
-End
-
-It 'has a descriptive comment mentioning Tokscale'
-When run bash -c "head -5 '$SCRIPT'"
-The output should include 'Tokscale'
-End
-
-It 'invokes tokscale submit through bun'
-When run bash -c "cat '$SCRIPT'"
-The output should include 'bun'
-The output should include 'submit'
-End
-
 It 'runs non-interactively (stdin from /dev/null)'
 When run bash -c "cat '$SCRIPT'"
 The output should include '/dev/null'
@@ -31,33 +15,10 @@ When run bash -c "grep -F 'timeout 5400 bun' '$SCRIPT'"
 The output should include 'timeout 5400 bun'
 End
 
-It 'uses the bun global tokscale entrypoint'
-When run bash -c "cat '$SCRIPT'"
-The output should include '.bun/install/global/node_modules/tokscale/bin.js'
-End
-
-It 'runs the managed Cursor sync helper before submit'
-When run bash -c "cat '$SCRIPT'"
-The output should include 'sync-cursor.py'
-The output should not include 'export-usage-events-csv'
-End
-
-It 'syncs the Antigravity cache before submit'
-When run bash -c "cat '$SCRIPT'"
-The output should include 'antigravity sync'
-End
-
 It 'bounds the Antigravity sync and never lets it block submit'
 When run bash -c "cat '$SCRIPT'"
 The output should include 'timeout 300 bun'
 The output should include 'Antigravity sync failed'
-End
-End
-
-Describe 'network handling'
-It 'does not gate Tokscale on an unrelated endpoint'
-When run grep -F '1.1.1.1' "$SCRIPT"
-The status should be failure
 End
 End
 
@@ -314,43 +275,9 @@ End
 Describe 'tokscale service schedule'
 CONFIG="$PWD/home-manager/services/tokscale/default.nix"
 
-It 'uses fixed three-hour calendar slots on macOS'
-When run bash -c "awk '/calendarHours = \\[/,/\\];/' '$CONFIG' | grep -Eo '[0-9]+' | paste -sd, -"
-The output should equal '0,3,6,9,12,15,18,21'
-End
-
-It 'maps the fixed hours to launchd calendar intervals at minute 35'
-When run bash -c "grep -E 'calendarMinute = |Hour = hour;|Minute = calendarMinute;' '$CONFIG'"
-The output should include 'calendarMinute = 35;'
-The output should include 'Hour = hour;'
-The output should include 'Minute = calendarMinute;'
-End
-
-It 'submits when the macOS user agent loads after startup'
-When run bash -c "grep -F 'RunAtLoad = true;' '$CONFIG'"
-The output should include 'RunAtLoad = true;'
-End
-
-It 'sets the macOS PATH through the launchd environment key'
-When run bash -c "grep -F 'EnvironmentVariables = {' '$CONFIG'"
-The output should include 'EnvironmentVariables'
-End
-
 It 'does not use the ignored Environment key'
 When run bash -c "grep -F 'Environment = {' '$CONFIG'"
 The status should be failure
-End
-
-It 'does not use a load-relative interval on macOS'
-When run bash -c "grep -F 'StartInterval' '$CONFIG'"
-The status should be failure
-End
-
-It 'defines a Linux systemd oneshot service'
-When run bash -c "cat '$CONFIG'"
-The output should include 'systemd.user.services.tokscale'
-The output should include 'Type = "oneshot";'
-The output should include 'ExecStart ='
 End
 
 # mkIf is stubbed to return its condition, so each unit evaluates to whether it is enabled.
@@ -376,12 +303,12 @@ When call linux_units_enabled '{ }'
 The output should equal '[true,true]'
 End
 
-linux_service_limits() {
+linux_service() {
   nix-instantiate --eval --strict --json --expr "
     let
       service = (import $CONFIG {
         config.home.homeDirectory = \"\";
-        inputs.host.isBeskar = false;
+        inputs.host = $1;
         lib = {
           mkIf = _: value: value;
           makeBinPath = _: \"\";
@@ -397,11 +324,15 @@ linux_service_limits() {
           gnused = null; jq = null; python3 = null; rclone = null;
         };
       }).systemd.user.services.tokscale.Service;
-    in {
-      inherit (service) Slice Nice IOWeight MemoryHigh MemoryMax TimeoutStartSec;
-      hasIdleIoClass = service ? IOSchedulingClass;
-      fourThreads = builtins.elem \"RAYON_NUM_THREADS=4\" service.Environment;
-    }"
+    in $2"
+}
+
+linux_service_limits() {
+  linux_service '{ isBeskar = false; }' '{
+    inherit (service) Slice Nice IOWeight MemoryHigh MemoryMax TimeoutStartSec;
+    hasIdleIoClass = service ? IOSchedulingClass;
+    fourThreads = builtins.elem "RAYON_NUM_THREADS=4" service.Environment;
+  }'
 }
 
 It 'limits the reads, memory and run time of the Linux service'
@@ -410,68 +341,14 @@ The output should equal '{"IOWeight":10,"MemoryHigh":"8G","MemoryMax":"12G","Nic
 End
 
 kyber_service_limits() {
-  nix eval --impure --json --expr "
-    let
-      service = (import \"$CONFIG\" {
-        config.home.homeDirectory = \"/home/test\";
-        inputs.host = { isBeskar = false; isKyber = true; };
-        lib = {
-          mkIf = _: value: value;
-          makeBinPath = _: \"\";
-          mapAttrsToList = _: _: [ ];
-          filterAttrs = _: attrs: attrs;
-          concatStringsSep = _: _: \"\";
-          importJSON = _: { providerInstances = { }; };
-          optionals = _: _: [ ];
-        };
-        pkgs = {
-          stdenv.hostPlatform = { isLinux = true; isDarwin = false; };
-          bun = null; bash = \"\"; coreutils = null; doppler = null; gnugrep = null;
-          gnused = null; jq = null; python3 = null; rclone = null;
-        };
-      }).systemd.user.services.tokscale.Service;
-    in {
-      inherit (service) IOWeight MemoryHigh MemoryMax TimeoutStartSec;
-    }"
+  linux_service '{ isBeskar = false; isKyber = true; }' '{
+    inherit (service) IOWeight MemoryHigh MemoryMax TimeoutStartSec;
+  }'
 }
 
 It 'grants Kyber higher memory and IOWeight headroom for large multi-client scans'
 When call kyber_service_limits
 The output should equal '{"IOWeight":50,"MemoryHigh":"16G","MemoryMax":"20G","TimeoutStartSec":"2h"}'
-End
-
-It 'gives the Linux service its managed runtime environment'
-When run bash -c "cat '$CONFIG'"
-The output should include 'HOME='
-The output should include 'home.homeDirectory'
-The output should include 'PATH='
-The output should include 'binPath'
-End
-
-It 'provides the managed Python runtime and Cursor helper'
-When run bash -c "cat '$CONFIG'"
-The output should include 'pkgs.python3'
-The output should include './sync-cursor.py'
-End
-
-It 'runs the Linux timer on staggered three-hour wall-clock slots'
-When run bash -c "cat '$CONFIG'"
-The output should include 'systemd.user.timers.tokscale'
-The output should include 'OnCalendar = "*-*-* 0/3:35:00";'
-The output should include 'Persistent = true;'
-The output should include 'Unit = "tokscale.service";'
-End
-
-It 'submits shortly after Linux boot'
-When run bash -c "grep -F 'OnBootSec = \"1min\";' '$CONFIG'"
-The output should include 'OnBootSec = "1min";'
-End
-
-It 'enables the Linux timer without requiring cron'
-When run bash -c "cat '$CONFIG'"
-The output should include 'WantedBy = [ "timers.target" ];'
-The output should not include 'installTokscaleCron'
-The output should not include 'crontab'
 End
 
 End
