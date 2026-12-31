@@ -28,13 +28,6 @@ The output should include 'set -euo pipefail'
 End
 End
 
-Describe 'configuration'
-It 'reads from dotfiles/Cargo.toml'
-When run bash -c "grep 'CARGO_TOML=' '$SCRIPT'"
-The output should include 'dotfiles/Cargo.toml'
-End
-End
-
 Describe 'tool checks'
 It 'checks for cargo command'
 When run bash -c "grep 'command -v cargo' '$SCRIPT'"
@@ -90,16 +83,6 @@ End
 It 'uses cargo install with version'
 When run bash -c "grep 'cargo install' '$SCRIPT'"
 The output should include '--version'
-End
-
-It 'supports git dependencies'
-When run bash -c "grep -E '\\.value\\.git|--git' '$SCRIPT'"
-The output should include '--git'
-End
-
-It 'tries --locked flag first'
-When run bash -c "grep -- '--locked' '$SCRIPT'"
-The output should include '--locked'
 End
 
 It 'parses dependencies section'

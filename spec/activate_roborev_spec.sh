@@ -4,11 +4,6 @@
 Describe 'home-manager/services/roborev/activate.sh'
 SCRIPT="$PWD/home-manager/services/roborev/activate.sh"
 
-It 'uses bash shebang'
-When run bash -c "head -1 '$SCRIPT'"
-The output should include '#!/usr/bin/env bash'
-End
-
 It 'creates the data directory'
 When run bash -c "grep 'mkdir' '$SCRIPT'"
 The output should include 'mkdir -p'

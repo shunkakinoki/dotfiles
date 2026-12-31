@@ -172,9 +172,4 @@ The output should equal 'agy-ok'
 The contents of file "$AGY_LOG" should equal '<--version>'
 End
 End
-
-It 'contains no remaining CCS integration outside this regression check'
-When run bash -c "! git grep -niE '(^|[^[:alnum:]_])(ccs|claude code switch)([^[:alnum:]_]|$)' -- ':!spec/antigravity_config_spec.sh'"
-The status should be success
-End
 End

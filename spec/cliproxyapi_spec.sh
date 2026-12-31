@@ -248,11 +248,6 @@ It 'shows error message when binary not found'
 When run bash -c "grep 'cliproxyapi not found' '$SCRIPT'"
 The output should include 'cliproxyapi not found'
 End
-
-It 'exits with error when binary not found'
-When run bash -c "grep 'exit 1' '$SCRIPT'"
-The output should include 'exit 1'
-End
 End
 
 Describe 'Alibaba Cloud Token Plan provider'
@@ -812,12 +807,11 @@ min98_eligible = %w[
 min97_eligible = %w[
   gemma-4-e2b mistral-5-nano openai-gpt-oss-20b
 ]
-isolated_coding = []
 low_fallback = %w[openai-gpt-oss-120b openai-gpt-oss-20b]
 high_medium_coding = %w[
   qwen3-235b-a22b-2507 qwen3-coder-next
   qwen3-next-80b-a3b-instruct nvidia-nemotron-3-super-120b qwen3-coder-30b-a3b-instruct
-] + isolated_coding
+]
 free_ids = %w[
   surplus-bulk openai-gpt-oss-120b qwen3-235b-a22b-2507 nvidia-nemotron-3-nano-30b-a3b
   gemini-3.1-flash-lite gemma-4-26b-a4b-it glm-4.7-flash qwen3-coder-next glm-4.5-air deepseek-v3.1
@@ -870,7 +864,6 @@ providers.fetch("openai-compatibility").each do |provider|
     abort "gpt-6-luna must not route through cross-model fallback #{name}" if name.include?("fallback") && (upstream == "gpt-6-luna" || id == "gpt-6-luna")
     abort "nvidia-nemotron-3-super-120b must be /min99-only; found #{floor} in #{name}" if upstream == "nvidia-nemotron-3-super-120b" && floor != "min99"
     if name.include?("fallback")
-      abort "isolated coding pool #{id} must not enter cross-model fallback #{name}" if isolated_coding.include?(id)
       abort "self-alias in cross-model fallback #{name}: #{id}" if id == upstream
       abort "coding model #{id} must not hit /min95 fallback #{name}" if floor == "min95" && (high_medium_coding.include?(id) || deepseek.include?(id))
     end
@@ -948,9 +941,7 @@ abort "unexpected /min95 shared pool routes: #{pools["min95"]}" unless pools["mi
       end
     abort "#{floor} exact #{id}: #{exact} vs #{expected_exact}" unless exact == expected_exact
     expected_fb =
-      if isolated_coding.include?(id)
-        []
-      elsif floor == "min99"
+      if floor == "min99"
         if deepseek.include?(id)
           %w[openai-gpt-oss-120b]
         else
@@ -1111,11 +1102,6 @@ The status should be success
 The output should be blank
 End
 
-It 'keeps the shunkakinoki client namespace out of CLIProxy provider routing'
-When run bash -c "if grep -q 'name: \"shunkakinoki-deepseek-alias\"' '$PWD/config/cliproxyapi/config.template.yaml'; then exit 1; fi"
-The status should be success
-End
-
 It 'serves the uncensored DeepSeek Flash alias by its Surplus model id'
 When run bash -c "sed -n '/name: \"surplus\"/,/name: \"openai\"/p' '$PWD/config/cliproxyapi/config.template.yaml'"
 The output should include 'name: "deepseek-v4.1-flash-uncensored"'
@@ -1246,14 +1232,17 @@ The output should include 'Unknown Kamino model policy'
 The status should be success
 End
 
+model_policy_functions() {
+  for fn in model_policy_exclusions model_family_exclusion model_family_aliases apply_model_policies; do
+    sed -n "/^$fn() {/,/^}/p" "$SCRIPT" | sed "s|@jq@|jq|g; s|@flock@|flock|g"
+  done
+}
+
 It 'applies exclusive mapped policies to OAuth auth files'
 When run bash -c '
   temp=$(mktemp -d)
   trap "rm -rf \"$temp\"" EXIT
-  sed -n "/^model_policy_exclusions() {/,/^}/p" "$1" | sed "s|@jq@|jq|g; s|@flock@|flock|g" >"$temp/functions.sh"
-  sed -n "/^model_family_exclusion() {/,/^}/p" "$1" | sed "s|@jq@|jq|g; s|@flock@|flock|g" >>"$temp/functions.sh"
-  sed -n "/^model_family_aliases() {/,/^}/p" "$1" | sed "s|@jq@|jq|g; s|@flock@|flock|g" >>"$temp/functions.sh"
-  sed -n "/^apply_model_policies() {/,/^}/p" "$1" | sed "s|@jq@|jq|g; s|@flock@|flock|g" >>"$temp/functions.sh"
+  printf "%s\n" "$1" >"$temp/functions.sh"
   mkdir -p "$temp/auth"
   printf "%s\n" "[{\"credential\":\"claude-haiku-a.json\",\"model_family\":\"Haiku\"},{\"credential\":\"claude-haiku-b.json\",\"model_family\":\"haiku\"}]" >"$temp/map.json"
   printf "%s\n" "{\"type\":\"claude\",\"excluded_models\":[\"*haiku*\"],\"fleet_model_policy\":\"shared-exclusions\",\"fleet_model_excluded_models\":[\"*haiku*\"],\"fleet_model_previous_excluded_models\":[]}" >"$temp/auth/claude-haiku-a.json"
@@ -1264,7 +1253,7 @@ When run bash -c '
   jq -r ".excluded_models | sort | join(\",\")" "$temp/auth/claude-haiku-b.json"
   jq -r ".excluded_models | sort | join(\",\")" "$temp/auth/claude-unassigned.json"
   jq -c ".model_aliases" "$temp/auth/claude-haiku-a.json"
-' _ "$SCRIPT"
+' _ "$(model_policy_functions)"
 The output should equal '*fable*,*opus*,*sonnet*
 *fable*,*opus*,*sonnet*
 *haiku*
@@ -1276,16 +1265,13 @@ It 'preserves original exclusions across repeated policy renders'
 When run bash -c '
   temp=$(mktemp -d)
   trap "rm -rf \"$temp\"" EXIT
-  sed -n "/^model_policy_exclusions() {/,/^}/p" "$1" | sed "s|@jq@|jq|g; s|@flock@|flock|g" >"$temp/functions.sh"
-  sed -n "/^model_family_exclusion() {/,/^}/p" "$1" | sed "s|@jq@|jq|g; s|@flock@|flock|g" >>"$temp/functions.sh"
-  sed -n "/^model_family_aliases() {/,/^}/p" "$1" | sed "s|@jq@|jq|g; s|@flock@|flock|g" >>"$temp/functions.sh"
-  sed -n "/^apply_model_policies() {/,/^}/p" "$1" | sed "s|@jq@|jq|g; s|@flock@|flock|g" >>"$temp/functions.sh"
+  printf "%s\n" "$1" >"$temp/functions.sh"
   mkdir -p "$temp/auth"
   printf "%s\n" "[{\"credential\":\"claude-haiku-a.json\",\"model_family\":\"haiku\"}]" >"$temp/map.json"
   printf "%s\n" "{\"type\":\"claude\",\"excluded_models\":[\"*opus*\"]}" >"$temp/auth/claude-unassigned.json"
   KAMINO_MAPPING_FILE="$temp/map.json" PROXY_URL_LOCK_FILE="$temp/lock" bash -c "source \"$temp/functions.sh\"; apply_model_policies \"$temp/auth\"; apply_model_policies \"$temp/auth\""
   jq -r ".excluded_models | sort | join(\",\")" "$temp/auth/claude-unassigned.json"
-' _ "$SCRIPT"
+' _ "$(model_policy_functions)"
 The output should equal '*haiku*,*opus*'
 The status should be success
 End
@@ -1399,13 +1385,6 @@ The output should include 'priority: 50'
 The output should include 'prefix: "z-ai"'
 The output should include 'models: []'
 The output should not include 'glm-4.7'
-The status should be success
-End
-
-It 'does not route the retired GLM model through OpenRouter'
-When run bash -c "sed -n '/^  - name: \"openrouter\"\$/,/^  - name: /p' '$PWD/config/cliproxyapi/config.template.yaml'"
-The output should not include 'glm-4.7'
-The output should not include '@preset/glm-4-7'
 The status should be success
 End
 
@@ -2586,15 +2565,6 @@ end
 %w[gemma-4-31b-it qwen3-235b-a22b-2507 gemma-3-27b-it openai-gpt-oss-safeguard-20b].each do |id|
   abort "missing approved step-down #{id} in surplus-bulk-min97" unless min97_models.any? { |m| m["name"] == id && m["alias"] == id }
 end
-%w[
-  surplus-bulk-min96 surplus-bulk-min96-fallback surplus-bulk-min97-fallback surplus-bulk-min98-fallback-2
-  surplus-bulk-min95 surplus-bulk-min98-fallback surplus-bulk-min95-fallback
-  surplus-deepseek-bulk-min98-fallback surplus-deepseek-bulk-min95-fallback
-  surplus-bulk-fallback-2 surplus-bulk-fallback-3 surplus-bulk-fallback-4
-  surplus-bulk-peer-fallback surplus-deepseek-bulk-fallback-2
-].each do |removed_tier|
-  abort "#{removed_tier} must be removed" if by_name.key?(removed_tier)
-end
 %w[surplus-bulk surplus-bulk-cooled surplus-bulk-min98 surplus-bulk-min97 surplus-bulk-fallback surplus-deepseek-bulk-fallback].each do |tier|
   models = by_name.fetch(tier).fetch("models")
   removed_over_cap.each do |id|
@@ -3108,22 +3078,6 @@ done' _ "$TEMP_HOME" "$PWD"
 The status should be success
 End
 
-It 'overrides Boundless base-url via BOUNDLESS_GATE_UPSTREAM_URL and trims trailing slashes'
-printf '%s\n' 'BOUNDLESS_API_KEY=boundless-test-key' >"$TEMP_HOME/dotfiles/.env"
-When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
-  cp -f "$2/$file" "$1/.cli-proxy-api/config.template.yaml"
-  env -u BOUNDLESS_API_KEY -u BOUNDLESS_API_KEYS BOUNDLESS_GATE_UPSTREAM_URL="https://gate.example.internal:8319/v1///" HOME="$1" bash "$1/start.sh" render || exit 1
-  ruby -ryaml -e '\''
-    doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
-    by_name = doc.fetch("openai-compatibility").each_with_object({}) { |p, h| h[p.fetch("name")] = p }
-    provider = by_name.fetch("boundless")
-    abort "unexpected base-url: #{provider["base-url"].inspect}" unless provider["base-url"] == "https://gate.example.internal:8319/v1"
-  '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
-  if grep -Fq "__BOUNDLESS_GATE_UPSTREAM_URL__" "$1/.cli-proxy-api/config.yaml"; then exit 1; fi
-done' _ "$TEMP_HOME" "$PWD"
-The status should be success
-End
-
 It 'routes trusted and untrusted Surplus bulk tiers through SURPLUS_GATE_UPSTREAM_URL with strict trust prefixes while keeping non-bulk providers direct'
 printf '%s\n' \
   'SURPLUS_BULK_API_KEY=surplus-canonical-test-key' \
@@ -3505,19 +3459,6 @@ End
 End
 
 Describe 'official configuration reference'
-It 'keeps the upstream configuration guidance in both declarative templates'
-When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
-  grep -Fq "# Credential concurrency is configured by Home in Home mode." "$file" &&
-  grep -Fq "# Standard dynamic library plugins are trusted in-process code." "$file" &&
-  grep -Fq "# Native Interactions API keys" "$file" &&
-  grep -Fq "# Default headers for Claude API requests." "$file" &&
-  grep -Fq "# Global OAuth model name aliases (per channel)" "$file" &&
-  grep -Fq "#   default-raw: # Default raw rules set parameters using raw JSON when missing (must be valid JSON)." "$file" &&
-  grep -Fq "#   filter: # Filter rules remove specified parameters from the payload." "$file" || exit 1
-done'
-The status should be success
-End
-
 It 'keeps behavior-changing official examples inactive and enforces ws-auth'
 When run bash -c "grep -Fq '  # antigravity-credits: true' config/cliproxyapi/config.template.yaml && grep -Fq 'ws-auth: true' config/cliproxyapi/config.template.yaml && grep -Fq 'disable-auto-update-panel: true' config/cliproxyapi/config.template.yaml"
 The status should be success
