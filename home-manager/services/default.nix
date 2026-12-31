@@ -6,78 +6,43 @@
   ...
 }:
 let
-  audioPriority = ./audio-priority;
-  branchArchive = ./branch-archive;
-  brewUpgrader = ./brew-upgrader;
-  ciBoxWarm = ./ci-box-warm;
-  cliproxyapi = import ./cliproxyapi;
-  cpaManagerPlus = ./cpa-manager-plus;
-  codeSyncer = ./code-syncer;
   crabbox = ./crabbox;
-  diskCleanup = ./disk-cleanup;
-  docker = ./docker;
-  bwrapApparmor = ./bwrap-apparmor;
-  firewall = ./firewall;
-  dockerPostgres = ./docker-postgres;
-  dotfilesDopplerSync = ./dotfiles-doppler-sync;
-  dotfilesUpdater = ./dotfiles-updater;
-  herdr = ./herdr;
-  hermes = ./hermes;
-  k3s = ./k3s;
-  kamino7TestPostgres = ./kamino7-test-postgres;
-  keydApplicationMapper = ./keyd-application-mapper;
-  makeUpdater = ./make-updater;
-  moshiHook = ./moshi-hook;
-  neversslKeepalive = ./neverssl-keepalive;
-  nightShift = ./night-shift;
-  obsidian = import ./obsidian { inherit config pkgs inputs; };
-  qmd = ./qmd;
-  openclaw = ./openclaw;
-  opencodeHistoryArchive = ./opencode-history-archive;
-  photoBoothExport = import ./photo-booth-export { inherit pkgs; };
-  roborev = ./roborev;
-  screenshotClipboard = ./screenshot-clipboard;
-  sshAgent = ./ssh-agent;
-  t3Connect = import ./t3-connect { inherit config inputs pkgs; };
-  tokscale = ./tokscale;
-  traceSecretScrub = ./trace-secret-scrub;
-  tracesAgentUploads = ./traces-agent-uploads;
 in
 [
-  audioPriority
-  branchArchive
-  brewUpgrader
-  ciBoxWarm
-  cliproxyapi
-  cpaManagerPlus
-  codeSyncer
+  ./audio-priority
+  ./branch-archive
+  ./brew-upgrader
+  ./ci-box-warm
+  (import ./cliproxyapi)
+  ./cpa-manager-plus
+  ./code-syncer
   crabbox
-  diskCleanup
-  docker
-  dockerPostgres
-  bwrapApparmor
-  firewall
-  dotfilesDopplerSync
-  dotfilesUpdater
-  herdr
-  hermes
-  k3s
-  kamino7TestPostgres
-  keydApplicationMapper
-  makeUpdater
-  moshiHook
-  neversslKeepalive
-  nightShift
-  obsidian
-  qmd
-  openclaw
-  opencodeHistoryArchive
-  photoBoothExport
-  roborev
-  screenshotClipboard
-  sshAgent
-  t3Connect
-  tokscale
-  traceSecretScrub
-  tracesAgentUploads
+  ./disk-cleanup
+  ./docker
+  ./docker-postgres
+  ./bwrap-apparmor
+  ./firewall
+  ./dotfiles-doppler-sync
+  ./dotfiles-updater
+  ./herdr
+  ./hermes
+  ./k3s
+  ./kamino7-test-postgres
+  ./keyd-application-mapper
+  ./make-updater
+  ./moshi-hook
+  ./neverssl-keepalive
+  ./night-shift
+  (import ./obsidian { inherit config pkgs inputs; })
+  ./qmd
+  ./openclaw
+  ./opencode-history-archive
+  (import ./photo-booth-export { inherit pkgs; })
+  ./roborev
+  ./screenshot-clipboard
+  ./ssh-agent
+  (import ./t3-connect { inherit config inputs pkgs; })
+  ./tokscale
+  ./trace-secret-scrub
+  ./traces-agent-uploads
 ]

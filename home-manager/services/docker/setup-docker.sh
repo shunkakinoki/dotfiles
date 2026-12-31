@@ -134,22 +134,21 @@ CURRENT_INOTIFY_INSTANCES=$(cat /proc/sys/fs/inotify/max_user_instances 2>/dev/n
 CURRENT_USERNS_INSTANCES=$(cat /proc/sys/user/max_inotify_instances 2>/dev/null || echo 0)
 CURRENT_INOTIFY_WATCHES=$(cat /proc/sys/fs/inotify/max_user_watches 2>/dev/null || echo 0)
 CURRENT_USERNS_WATCHES=$(cat /proc/sys/user/max_inotify_watches 2>/dev/null || echo 0)
-if [ "$CURRENT_INOTIFY_INSTANCES" -lt "$DESIRED_INOTIFY_INSTANCES" ]; then
-  echo "Increasing fs.inotify.max_user_instances to $DESIRED_INOTIFY_INSTANCES..."
-  echo "$DESIRED_INOTIFY_INSTANCES" | run_root "$TEE" /proc/sys/fs/inotify/max_user_instances >/dev/null
-fi
-if [ "$CURRENT_USERNS_INSTANCES" -lt "$DESIRED_INOTIFY_INSTANCES" ]; then
-  echo "Increasing user.max_inotify_instances to $DESIRED_INOTIFY_INSTANCES..."
-  echo "$DESIRED_INOTIFY_INSTANCES" | run_root "$TEE" /proc/sys/user/max_inotify_instances >/dev/null
-fi
-if [ "$CURRENT_INOTIFY_WATCHES" -lt "$DESIRED_INOTIFY_WATCHES" ]; then
-  echo "Increasing fs.inotify.max_user_watches to $DESIRED_INOTIFY_WATCHES..."
-  echo "$DESIRED_INOTIFY_WATCHES" | run_root "$TEE" /proc/sys/fs/inotify/max_user_watches >/dev/null
-fi
-if [ "$CURRENT_USERNS_WATCHES" -lt "$DESIRED_INOTIFY_WATCHES" ]; then
-  echo "Increasing user.max_inotify_watches to $DESIRED_INOTIFY_WATCHES..."
-  echo "$DESIRED_INOTIFY_WATCHES" | run_root "$TEE" /proc/sys/user/max_inotify_watches >/dev/null
-fi
+raise_inotify_limit() {
+  local name="$1" file="$2" current="$3" desired="$4"
+  if [ "$current" -lt "$desired" ]; then
+    echo "Increasing $name to $desired..."
+    echo "$desired" | run_root "$TEE" "$file" >/dev/null
+  fi
+}
+raise_inotify_limit fs.inotify.max_user_instances /proc/sys/fs/inotify/max_user_instances \
+  "$CURRENT_INOTIFY_INSTANCES" "$DESIRED_INOTIFY_INSTANCES"
+raise_inotify_limit user.max_inotify_instances /proc/sys/user/max_inotify_instances \
+  "$CURRENT_USERNS_INSTANCES" "$DESIRED_INOTIFY_INSTANCES"
+raise_inotify_limit fs.inotify.max_user_watches /proc/sys/fs/inotify/max_user_watches \
+  "$CURRENT_INOTIFY_WATCHES" "$DESIRED_INOTIFY_WATCHES"
+raise_inotify_limit user.max_inotify_watches /proc/sys/user/max_inotify_watches \
+  "$CURRENT_USERNS_WATCHES" "$DESIRED_INOTIFY_WATCHES"
 # Persist sysctl across reboots
 SYSCTL_INSTANCES="fs.inotify.max_user_instances = $DESIRED_INOTIFY_INSTANCES"
 SYSCTL_USERNS_INSTANCES="user.max_inotify_instances = $DESIRED_INOTIFY_INSTANCES"

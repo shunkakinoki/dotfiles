@@ -12,7 +12,6 @@
   userExtraGroups ? [ ],
   userInitialPassword ? null,
   modules ? null,
-  specialArgs ? { },
 }:
 let
   nixpkgsConfig = import ../../lib/nixpkgs-config.nix {
@@ -184,8 +183,7 @@ inputs.nixpkgs.lib.nixosSystem {
       username
       isRunner
       ;
-  }
-  // specialArgs;
+  };
   modules = [
     { nixpkgs.pkgs = pkgs; }
     baseModule

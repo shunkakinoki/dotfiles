@@ -80,9 +80,7 @@ emit_results() {
 
 if [ "$command" = list ]; then
   result_file="$tmp_dir/results.jsonl"
-  while IFS= read -r machine; do
-    jq -c '. + {status: "declared"}' <<<"$machine" >>"$result_file"
-  done <"$selected"
+  jq -c '. + {status: "declared"}' "$selected" >"$result_file"
   emit_results "$result_file"
   exit 0
 fi

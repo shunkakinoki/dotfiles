@@ -27,9 +27,6 @@ resolved_path=""
 if command -v readlink >/dev/null 2>&1; then
   resolved_path="$(readlink -f "$result_path" 2>/dev/null || true)"
 fi
-if [ -z "$resolved_path" ] && command -v realpath >/dev/null 2>&1; then
-  resolved_path="$(realpath "$result_path" 2>/dev/null || true)"
-fi
 
 print_iso_if_file "$resolved_path"
 

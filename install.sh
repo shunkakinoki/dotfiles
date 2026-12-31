@@ -173,22 +173,8 @@ if ! command -v nix >/dev/null 2>&1; then
 else
   echo "Nix is already installed."
   # Determine NIX_EFFECTIVE_BIN_PATH from existing Nix installation
-  _nix_executable_path=$(command -v nix)
-  if [ -n "$_nix_executable_path" ]; then
-    NIX_EFFECTIVE_BIN_PATH=$(dirname "$_nix_executable_path")
-    echo "Determined existing NIX_EFFECTIVE_BIN_PATH as: $NIX_EFFECTIVE_BIN_PATH"
-  else
-    echo "Warning: Nix is installed but 'command -v nix' failed to find it. PATH issues might persist."
-    # Fallback for safety, though 'command -v nix' in the outer 'if' should have caught this.
-    if [ "$OS" = "macos" ]; then
-      NIX_EFFECTIVE_BIN_PATH="/nix/var/nix/profiles/default/bin"
-    elif [ "$IN_DOCKER" = "true" ] || [ -f /.dockerenv ] || [ -f /run/.containerenv ] || ! pidof systemd >/dev/null 2>&1; then
-      NIX_EFFECTIVE_BIN_PATH="$HOME/.nix-profile/bin"
-    else
-      NIX_EFFECTIVE_BIN_PATH="/nix/var/nix/profiles/default/bin"
-    fi
-    echo "Using fallback NIX_EFFECTIVE_BIN_PATH: $NIX_EFFECTIVE_BIN_PATH"
-  fi
+  NIX_EFFECTIVE_BIN_PATH=$(dirname "$(command -v nix)")
+  echo "Determined existing NIX_EFFECTIVE_BIN_PATH as: $NIX_EFFECTIVE_BIN_PATH"
 fi
 
 # Ensure git is available (fresh Ubuntu minimal installs may not have it)
@@ -278,11 +264,10 @@ if [ -n "$NIX_EFFECTIVE_BIN_PATH" ] && [ -d "$NIX_EFFECTIVE_BIN_PATH" ]; then
   echo "Ensuring USER=$USER and CI=$CI are passed to make install."
   PATH="$NIX_EFFECTIVE_BIN_PATH:$PATH"
   export PATH USER CI HOST
-  run_make_install
 else
   echo "Warning: NIX_EFFECTIVE_BIN_PATH ('$NIX_EFFECTIVE_BIN_PATH') is not set or not a directory."
   echo "Running 'make install' with potentially incomplete PATH. Current PATH: $PATH"
   echo "Attempting to find nix via 'command -v nix': $(command -v nix || echo 'nix not found in current PATH')"
   echo "USER=$USER will be available to make install (exported)."
-  run_make_install
 fi
+run_make_install

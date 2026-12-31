@@ -105,27 +105,15 @@ resolve_endpoint() {
 }
 
 file_mtime_epoch() {
-  local target="$1"
-  if stat -c '%Y' "$target" 2>/dev/null; then
-    return 0
-  fi
-  stat -f '%m' "$target"
+  stat -c '%Y' "$1"
 }
 
 file_size_bytes() {
-  local target="$1"
-  if stat -c '%s' "$target" 2>/dev/null; then
-    return 0
-  fi
-  stat -f '%z' "$target"
+  stat -c '%s' "$1"
 }
 
 epoch_to_date_path() {
-  local epoch="$1"
-  if date -u -d "@${epoch}" '+%Y/%m/%d' 2>/dev/null; then
-    return 0
-  fi
-  date -u -r "$epoch" '+%Y/%m/%d'
+  date -u -d "@$1" '+%Y/%m/%d'
 }
 
 build_open_paths_snapshot() {
@@ -428,15 +416,13 @@ archive_pass_databases() {
 }
 
 MANIFEST_LOADED=0
-if [ "${BASH_VERSINFO[0]:-0}" -ge 4 ]; then
-  declare -A MANIFEST_MAP=()
-fi
+declare -A MANIFEST_MAP=()
 
 load_manifest() {
   local manifest="$1"
   [ "$MANIFEST_LOADED" -eq 1 ] && return 0
   MANIFEST_LOADED=1
-  if [ "${BASH_VERSINFO[0]:-0}" -ge 4 ] && [ -f "$manifest" ]; then
+  if [ -f "$manifest" ]; then
     local line
     while IFS= read -r line; do
       [ -n "$line" ] && MANIFEST_MAP["$line"]=1
@@ -447,12 +433,8 @@ load_manifest() {
 manifest_has_entry() {
   local manifest="$1"
   local record="$2"
-  if [ "${BASH_VERSINFO[0]:-0}" -ge 4 ]; then
-    load_manifest "$manifest"
-    [ -n "${MANIFEST_MAP["$record"]+x}" ]
-    return $?
-  fi
-  [ -f "$manifest" ] && grep -Fxq "$record" "$manifest"
+  load_manifest "$manifest"
+  [ -n "${MANIFEST_MAP["$record"]+x}" ]
 }
 
 record_manifest_entry() {
@@ -460,9 +442,7 @@ record_manifest_entry() {
   local record="$2"
   mkdir -p "$(dirname "$manifest")"
   printf '%s\n' "$record" >>"$manifest"
-  if [ "${BASH_VERSINFO[0]:-0}" -ge 4 ]; then
-    MANIFEST_MAP["$record"]=1
-  fi
+  MANIFEST_MAP["$record"]=1
 }
 
 remove_empty_parents() {
@@ -480,15 +460,6 @@ harness_find_maxdepth() {
   fx) printf '3' ;;
   codex | codex-* | claude | claude-*) printf '4' ;;
   esac
-}
-
-is_prunable_harness_file() {
-  local harness="$1"
-  local file="$2"
-  if [ "$harness" = "fx" ] && [ "$(basename "$file")" = "index.jsonl" ]; then
-    return 1
-  fi
-  return 0
 }
 
 # Uploads one harness's staged sessions with one aws process, checks them and the
@@ -535,7 +506,8 @@ flush_harness_batch() {
       fi
     fi
     if [ "$HARNESS_PRUNE_LOCAL" = "1" ] && [ "${remote_size:-0}" -gt 0 ] &&
-      [ "${batch_mtime[$i]}" -le "$harness_prune_cutoff" ] && is_prunable_harness_file "$harness" "$file"; then
+      [ "${batch_mtime[$i]}" -le "$harness_prune_cutoff" ] &&
+      { [ "$harness" != "fx" ] || [ "$(basename "$file")" != "index.jsonl" ]; }; then
       prune_queue+=("$file")
     fi
     i=$((i + 1))

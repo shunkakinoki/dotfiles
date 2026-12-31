@@ -19,12 +19,10 @@ fi
 # or over-limit caches through verified date chunks without changing Tokscale.
 CURSOR_SYNC_SCRIPT="${1:-$(dirname "${BASH_SOURCE[0]}")/sync-cursor.py}"
 cursor_status=0
-if timeout 900 python3 "$CURSOR_SYNC_SCRIPT" "$TOKSCALE_BIN" </dev/null; then
-  :
-else
+timeout 900 python3 "$CURSOR_SYNC_SCRIPT" "$TOKSCALE_BIN" </dev/null || {
   cursor_status=$?
   echo "Cursor sync incomplete; uploading available data before reporting failure" >&2
-fi
+}
 
 # Antigravity IDE usage is pull-based: `submit` only reads the local
 # antigravity-cache, which stays empty unless this sync runs while an
@@ -38,12 +36,10 @@ fi
 # submit below.
 vm_pool_status=0
 if [ -n "${VM_POOL_SUBMIT:-}" ]; then
-  if bash "$VM_POOL_SUBMIT" "$TOKSCALE_BIN" </dev/null; then
-    :
-  else
+  bash "$VM_POOL_SUBMIT" "$TOKSCALE_BIN" </dev/null || {
     vm_pool_status=$?
     echo "VM Pool submit failed; submitting this host's usage before reporting failure" >&2
-  fi
+  }
 fi
 
 # stdin from /dev/null keeps submit non-interactive (skips the "star the repo"

@@ -12,9 +12,6 @@ mkdir -p "$HOME_DIR/.hermes/skills"
 mkdir -p "$HOME_DIR/.hermes/cron"
 chmod 700 "$HOME_DIR/.hermes"
 
-# Leave Nix-managed systemd unit symlinks pointing at the read-only Nix store
-# instead of converting them to writable files during activation.
-
 # Install hermes gateway runtime deps from pyproject.toml dependency group
 HERMES_VENV="$HOME_DIR/ghq/github.com/NousResearch/hermes-agent/.venv"
 if [ -d "$HERMES_VENV" ]; then
