@@ -6,3 +6,6 @@ add_newline = false
 
 [git_status]
 ignore_submodules = true
+# The in-process (gitoxide) status ignores command_timeout and stalls the prompt
+# for seconds in large repos.
+use_git_executable = true

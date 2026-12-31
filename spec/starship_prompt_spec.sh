@@ -30,6 +30,11 @@ The line 3 of output should eq '<--status=0>'
 The line 4 of output should eq '<a b>'
 End
 
+It 'computes git status with the git executable so command_timeout bounds it'
+When run cat "$PWD/config/starship/starship.toml"
+The output should include 'use_git_executable = true'
+End
+
 It 'is wired into the shell init scripts'
 When run cat "$PWD/home-manager/programs/starship/default.nix"
 The output should include 'replaceVars ./starship-prompt.sh'
