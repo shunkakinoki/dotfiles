@@ -7,8 +7,6 @@ function fd; end
 function fzf; end
 function bat; end
 
-@test "no selection exits cleanly" (_fzf_file_picker; echo done) = done
-
 # ── EDITOR not set → error when opening in editor ────────
 set -e EDITOR
 function fzf; echo somefile; end

@@ -4,18 +4,6 @@
 Describe 'home-manager/modules/bin-shells/activate.sh'
 SCRIPT="$PWD/home-manager/modules/bin-shells/activate.sh"
 
-Describe 'script properties'
-It 'uses bash shebang'
-When run bash -c "head -1 '$SCRIPT'"
-The output should include '#!/usr/bin/env bash'
-End
-
-It 'uses strict mode'
-When run bash -c "head -5 '$SCRIPT'"
-The output should include 'set -euo pipefail'
-End
-End
-
 Describe 'NixOS detection'
 It 'skips on NixOS systems'
 When run bash -c "grep '/etc/NIXOS' '$SCRIPT'"

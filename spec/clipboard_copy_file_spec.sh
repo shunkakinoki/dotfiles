@@ -50,7 +50,6 @@ setup() {
 cleanup() {
   mock_bin_cleanup
   rm -rf "$TEST_DIR"
-  unset WAYLAND_DISPLAY
 }
 Before 'setup'
 After 'cleanup'
@@ -69,8 +68,6 @@ setup() {
   MOCK_BIN="$(mktemp -d)"
   MOCK_CACHE="$(mktemp -d)"
   MOCK_ORIGINAL_PATH="${PATH:-}"
-  MOCK_ORIGINAL_SSH_CONNECTION="${SSH_CONNECTION:-}"
-  MOCK_ORIGINAL_XDG_CACHE_HOME="${XDG_CACHE_HOME:-}"
   local cmd
   for cmd in bash base64 tr printf cat wc tee mkdir chmod dirname; do
     ln -sf "$(command -v "$cmd")" "$MOCK_BIN/$cmd"
@@ -78,22 +75,11 @@ setup() {
   export PATH="$MOCK_BIN"
   export SSH_CONNECTION='1.2.3.4 1234 5.6.7.8 22'
   export XDG_CACHE_HOME="$MOCK_CACHE"
-  export MOCK_BIN MOCK_CACHE MOCK_ORIGINAL_PATH MOCK_ORIGINAL_SSH_CONNECTION MOCK_ORIGINAL_XDG_CACHE_HOME
+  export MOCK_BIN MOCK_CACHE MOCK_ORIGINAL_PATH
 }
 cleanup() {
   export PATH="$MOCK_ORIGINAL_PATH"
-  if [ -n "$MOCK_ORIGINAL_SSH_CONNECTION" ]; then
-    export SSH_CONNECTION="$MOCK_ORIGINAL_SSH_CONNECTION"
-  else
-    unset SSH_CONNECTION
-  fi
-  if [ -n "$MOCK_ORIGINAL_XDG_CACHE_HOME" ]; then
-    export XDG_CACHE_HOME="$MOCK_ORIGINAL_XDG_CACHE_HOME"
-  else
-    unset XDG_CACHE_HOME
-  fi
   rm -rf "$TEST_DIR" "$MOCK_BIN" "$MOCK_CACHE"
-  unset MOCK_BIN MOCK_CACHE MOCK_ORIGINAL_PATH MOCK_ORIGINAL_SSH_CONNECTION MOCK_ORIGINAL_XDG_CACHE_HOME
 }
 Before 'setup'
 After 'cleanup'
@@ -112,24 +98,17 @@ setup() {
   printf 'a\0b' >"$TEST_FILE"
   MOCK_BIN="$(mktemp -d)"
   MOCK_ORIGINAL_PATH="${PATH:-}"
-  MOCK_ORIGINAL_SSH_CONNECTION="${SSH_CONNECTION:-}"
   local cmd
   for cmd in bash base64 tr printf wc; do
     ln -sf "$(command -v "$cmd")" "$MOCK_BIN/$cmd"
   done
   export PATH="$MOCK_BIN"
   export SSH_CONNECTION='1.2.3.4 1234 5.6.7.8 22'
-  export MOCK_BIN MOCK_ORIGINAL_PATH MOCK_ORIGINAL_SSH_CONNECTION
+  export MOCK_BIN MOCK_ORIGINAL_PATH
 }
 cleanup() {
   export PATH="$MOCK_ORIGINAL_PATH"
-  if [ -n "$MOCK_ORIGINAL_SSH_CONNECTION" ]; then
-    export SSH_CONNECTION="$MOCK_ORIGINAL_SSH_CONNECTION"
-  else
-    unset SSH_CONNECTION
-  fi
   rm -rf "$TEST_DIR" "$MOCK_BIN"
-  unset MOCK_BIN MOCK_ORIGINAL_PATH MOCK_ORIGINAL_SSH_CONNECTION
 }
 Before 'setup'
 After 'cleanup'

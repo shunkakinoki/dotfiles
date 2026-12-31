@@ -4,24 +4,22 @@
 Describe 'block-git-push.sh'
 SCRIPT="$PWD/config/shared/hooks/block-git-push.sh"
 
-setup() {
+setup_repo() {
   TEMP_REPO=$(mktemp -d)
   git -C "$TEMP_REPO" init -q -b main
   git -C "$TEMP_REPO" config commit.gpgSign false
   git -C "$TEMP_REPO" config user.email agent@example.com
   git -C "$TEMP_REPO" config user.name Agent
   git -C "$TEMP_REPO" commit --allow-empty -q -m init
-  git -C "$TEMP_REPO" remote add origin "https://github.com/someorg/somerepo.git"
+  git -C "$TEMP_REPO" remote add origin "$1"
+}
+
+setup() {
+  setup_repo "https://github.com/someorg/somerepo.git"
 }
 
 setup_allowed() {
-  TEMP_REPO=$(mktemp -d)
-  git -C "$TEMP_REPO" init -q -b main
-  git -C "$TEMP_REPO" config commit.gpgSign false
-  git -C "$TEMP_REPO" config user.email agent@example.com
-  git -C "$TEMP_REPO" config user.name Agent
-  git -C "$TEMP_REPO" commit --allow-empty -q -m init
-  git -C "$TEMP_REPO" remote add origin "https://github.com/shunkakinoki/wiki.git"
+  setup_repo "https://github.com/shunkakinoki/wiki.git"
 }
 
 cleanup() {

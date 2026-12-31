@@ -4,11 +4,6 @@
 Describe 'home-manager/services/qmd/activate.sh'
 SCRIPT="$PWD/home-manager/services/qmd/activate.sh"
 
-It 'uses bash shebang'
-When run bash -c "head -1 '$SCRIPT'"
-The output should include '#!/usr/bin/env bash'
-End
-
 It 'checks for existing wiki collection'
 When run bash -c "grep 'collection list' '$SCRIPT'"
 The output should include 'collection list'

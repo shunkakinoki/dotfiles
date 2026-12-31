@@ -230,16 +230,16 @@
   (_: prev: {
     boat-cli = prev.stdenvNoCC.mkDerivation rec {
       pname = "boat-cli";
-      version = "1.0.210";
+      version = "1.0.211";
       src = prev.fetchurl {
         url = "https://github.com/ariana-dot-dev/agent-server/releases/download/boat-cli-v${version}/boat-${
           if prev.stdenv.hostPlatform.isDarwin then "darwin" else "linux"
         }-${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "x64"}";
         sha256 =
           {
-            "aarch64-darwin" = "1fafxy1n75bpccc6igpa910pwn6dxrvgqkyyr22iy7fjzapf486k";
-            "aarch64-linux" = "0r0b5905zl5jk2sxskkkahl1rqw1jkq3586vk8r65l9s30imhha3";
-            "x86_64-linux" = "0jxw7s7gcc4pq0mnqm7fnlzc156gbmvifka9ia6k337lmrjw1wmx";
+            "aarch64-darwin" = "0r517wxplayp8ibxdrxmzknq6w4lavxlm043qgzvl4rm408nyh9w";
+            "aarch64-linux" = "1njr9x2cwdql38iyina8x7crmmiyq405q3ajql7ckq2y9n39jda5";
+            "x86_64-linux" = "017fdh6n8vmlky6q9val3h02m934ncmbwl5c3xwj3dlhq4f1vhxa";
           }
           .${prev.stdenv.hostPlatform.system};
       };
