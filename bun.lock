@@ -1097,11 +1097,11 @@
 
     "@factory/cli-win32-x64": ["@factory/cli-win32-x64@1.42.0", "", { "os": "win32", "cpu": "x64" }, "sha512-TjV9rk1Vr0uLCG6AylRA3AA2Wgl+lhnjDyzD9cp2qFppkBaVCuVMJfqwEw/R44YjxTZMaNijYxf9MABDnaDrAg=="],
 
-    "@ghostery/adblocker": ["@ghostery/adblocker@2.20.6", "", { "dependencies": { "@ghostery/adblocker-content": "^2.20.6", "@ghostery/adblocker-extended-selectors": "^2.20.6", "@remusao/guess-url-type": "^2.1.0", "@remusao/small": "^2.1.0", "@remusao/smaz": "^2.2.0", "tldts-experimental": "^7.4.10" } }, "sha512-XA/1cou/1t3P9WrATUp4nDuDdeaPFMqR9V3g8/VX8fx9m+LYY3hXCYvOsbcFwBcVnwptRJSKuqJ428vxGgluxw=="],
+    "@ghostery/adblocker": ["@ghostery/adblocker@2.20.7", "", { "dependencies": { "@ghostery/adblocker-content": "^2.20.7", "@ghostery/adblocker-extended-selectors": "^2.20.7", "@remusao/guess-url-type": "^2.1.0", "@remusao/small": "^2.1.0", "@remusao/smaz": "^2.2.0", "tldts-experimental": "^7.4.10" } }, "sha512-XJMeYVIi4MWptIvgQyHjbg0N11RjwRCNYIuMaH9PNK/VQPEcZpQ8KZs/YnXisEywMYc/REOGE0QoF8y8HHYs9w=="],
 
-    "@ghostery/adblocker-content": ["@ghostery/adblocker-content@2.20.6", "", { "dependencies": { "@ghostery/adblocker-extended-selectors": "^2.20.6" } }, "sha512-YSdaIw7i0R/bdjjsNXZiGreCQl2OD/LK1OxJa/VrBIojT/+tYaxA27r+1Ol6voTFqjAQVIcpc3QlHT8DE3FpHQ=="],
+    "@ghostery/adblocker-content": ["@ghostery/adblocker-content@2.20.7", "", { "dependencies": { "@ghostery/adblocker-extended-selectors": "^2.20.7" } }, "sha512-8H2UOHMmrr/y+QbutJpyGII2cRdLv2B+r1aAR3NRQDbh4j/b8WOnxEflFjtRQW9aIDoMbmipKw+Cf0uSlKZ66g=="],
 
-    "@ghostery/adblocker-extended-selectors": ["@ghostery/adblocker-extended-selectors@2.20.6", "", {}, "sha512-ThS/oNCisFZ7hJManuLGx2Zr43QY6zj45RVWTYi5lJpDTiBJ8Tf/H1tgYdA7yA+PzMri6EWFZ7/9auBT3rkyCA=="],
+    "@ghostery/adblocker-extended-selectors": ["@ghostery/adblocker-extended-selectors@2.20.7", "", {}, "sha512-N+9LX8XpTe79idp61EUPQ4V6hzSEa0Jdlt3iZzKuULT/DiFgBi9oqpeNqQFrI/uihaHJDz7nfoBqbV4V0dn0qw=="],
 
     "@ghostery/adblocker-playwright": ["@ghostery/adblocker-playwright@2.20.3", "", { "dependencies": { "@ghostery/adblocker": "^2.20.3", "@ghostery/adblocker-content": "^2.20.3", "tldts-experimental": "^7.4.10" }, "peerDependencies": { "playwright": "^1.x" } }, "sha512-rYxIr/pWQq4al3djqH2wZXxXf04V4Yaq2VD3Vnk1NFmZ512hh0wgifQx2maneeZQ0t21n/l6+u/j+kePneKxOg=="],
 
