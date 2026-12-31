@@ -6,7 +6,6 @@ vim.pack.add({
 		src = "https://github.com/f-person/auto-dark-mode.nvim",
 		priority = 1000,
 	},
-	-- { src = "https://github.com/folke/sidekick.nvim" }, -- Moved to AI category
 	{ src = "https://github.com/nvim-tree/nvim-tree.lua" },
 	{ src = "https://github.com/nvim-lualine/lualine.nvim" },
 	{ src = "https://github.com/stevearc/dressing.nvim" },
@@ -24,12 +23,7 @@ vim.pack.add({
 	{ src = "https://github.com/folke/flash.nvim" },
 
 	-- FILE PICKER
-	{
-		src = "https://github.com/dmtrKovalenko/fff.nvim",
-		build = function()
-			require("fff.download").download_or_build_binary()
-		end,
-	},
+	{ src = "https://github.com/dmtrKovalenko/fff.nvim" },
 
 	-- TELESCOPE
 	{ src = "https://github.com/nvim-lua/plenary.nvim" },

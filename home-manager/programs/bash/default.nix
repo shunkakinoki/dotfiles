@@ -3,6 +3,21 @@
   pkgs,
   ...
 }:
+let
+  linuxBuildEnv = ''
+    # OpenSSL for cargo builds (rust crates like openssl-sys)
+    export PKG_CONFIG_PATH="${pkgs.openssl.dev}/lib/pkgconfig''${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+    export OPENSSL_DIR="${pkgs.openssl.dev}"
+    export OPENSSL_LIB_DIR="${pkgs.openssl.out}/lib"
+    export OPENSSL_INCLUDE_DIR="${pkgs.openssl.dev}/include"
+
+    # ICU for CGo builds (e.g. go-icu-regex)
+    export PKG_CONFIG_PATH="${pkgs.icu.dev}/lib/pkgconfig''${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+    export CGO_CFLAGS="-I${pkgs.icu.dev}/include''${CGO_CFLAGS:+ $CGO_CFLAGS}"
+    export CGO_CXXFLAGS="-I${pkgs.icu.dev}/include''${CGO_CXXFLAGS:+ $CGO_CXXFLAGS}"
+    export CGO_LDFLAGS="-L${pkgs.icu.out}/lib''${CGO_LDFLAGS:+ $CGO_LDFLAGS}"
+  '';
+in
 {
   home.packages = with pkgs; [
     bash-language-server
@@ -95,17 +110,7 @@
       if [ "${pkgs.stdenv.hostPlatform.uname.system}" = "Linux" ]; then
           export XDG_RUNTIME_DIR="/run/user/$UID"
 
-          # OpenSSL for cargo builds (rust crates like openssl-sys)
-          export PKG_CONFIG_PATH="${pkgs.openssl.dev}/lib/pkgconfig''${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
-          export OPENSSL_DIR="${pkgs.openssl.dev}"
-          export OPENSSL_LIB_DIR="${pkgs.openssl.out}/lib"
-          export OPENSSL_INCLUDE_DIR="${pkgs.openssl.dev}/include"
-
-          # ICU for CGo builds (e.g. go-icu-regex)
-          export PKG_CONFIG_PATH="${pkgs.icu.dev}/lib/pkgconfig''${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
-          export CGO_CFLAGS="-I${pkgs.icu.dev}/include''${CGO_CFLAGS:+ $CGO_CFLAGS}"
-          export CGO_CXXFLAGS="-I${pkgs.icu.dev}/include''${CGO_CXXFLAGS:+ $CGO_CXXFLAGS}"
-          export CGO_LDFLAGS="-L${pkgs.icu.out}/lib''${CGO_LDFLAGS:+ $CGO_LDFLAGS}"
+          ${linuxBuildEnv}
       fi
 
       # Go configuration
@@ -169,16 +174,7 @@
       # OpenSSL for cargo builds on Linux (available in login shells)
       if [ "${pkgs.stdenv.hostPlatform.uname.system}" = "Linux" ]; then
           export XDG_RUNTIME_DIR="/run/user/''${UID:-$(id -u)}"
-          export PKG_CONFIG_PATH="${pkgs.openssl.dev}/lib/pkgconfig''${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
-          export OPENSSL_DIR="${pkgs.openssl.dev}"
-          export OPENSSL_LIB_DIR="${pkgs.openssl.out}/lib"
-          export OPENSSL_INCLUDE_DIR="${pkgs.openssl.dev}/include"
-
-          # ICU for CGo builds (e.g. go-icu-regex)
-          export PKG_CONFIG_PATH="${pkgs.icu.dev}/lib/pkgconfig''${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
-          export CGO_CFLAGS="-I${pkgs.icu.dev}/include''${CGO_CFLAGS:+ $CGO_CFLAGS}"
-          export CGO_CXXFLAGS="-I${pkgs.icu.dev}/include''${CGO_CXXFLAGS:+ $CGO_CXXFLAGS}"
-          export CGO_LDFLAGS="-L${pkgs.icu.out}/lib''${CGO_LDFLAGS:+ $CGO_LDFLAGS}"
+          ${linuxBuildEnv}
       fi
     '';
   };

@@ -600,10 +600,6 @@ It 'has spec file for home-manager/activation/ensure-tailscale-serve.sh'
 The path "spec/tailscale_serve_spec.sh" should be exist
 End
 
-It 'has spec file for home-manager/programs/cass/activate-cleanup-sources.sh'
-The path "spec/activation_cleanup_spec.sh" should be exist
-End
-
 It 'has spec file for home-manager/services/hermes/activate-cleanup-units.sh'
 The path "spec/activation_cleanup_spec.sh" should be exist
 End
@@ -835,7 +831,6 @@ home-manager/modules/tailscale/activate-install-service.sh
 home-manager/modules/tailscale/activate-up.sh
 home-manager/modules/uv-globals/install-uv-globals.sh
 home-manager/programs/bash/bash_env.sh
-home-manager/programs/cass/activate-cleanup-sources.sh
 home-manager/programs/cass/hydrate.sh
 home-manager/programs/fnm/activate.sh
 home-manager/programs/neovim/activate-build-plugins.sh

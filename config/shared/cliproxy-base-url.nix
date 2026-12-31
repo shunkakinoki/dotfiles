@@ -26,7 +26,6 @@ let
     "kamino5"
     "kamino6"
   ];
-  kamino1TailnetUrl = tailnetUrlFor "kamino1";
   proxyReplicaNames = [
     "beskar"
     "kyber"
@@ -135,7 +134,6 @@ in
     beskarLoopbackUrl
     beskarTailnetUrl
     kyberTailnetUrl
-    kamino1TailnetUrl
     kaminoProxyReplicaNames
     proxyReplicaNames
     allReplicaTailnetUrls

@@ -26,9 +26,6 @@ input=$(cat)
 
 # Get Computer Name for notifications (macOS friendly name, fallback to hostname)
 HOSTNAME=$(scutil --get ComputerName 2>/dev/null || hostname -s 2>/dev/null || echo "unknown")
-if [ -z "$HOSTNAME" ]; then
-  HOSTNAME="unknown"
-fi
 
 # Function to send Pushover notification
 send_notification() {
@@ -54,6 +51,27 @@ send_notification() {
     https://api.pushover.net/1/messages.json >/dev/null 2>&1
 }
 
+# Sets TOOL_COUNT, FILE_COUNT, CWD and TASK from a transcript file
+read_transcript_stats() {
+  TOOL_COUNT=$(jq -s '[.[] | select(.type=="tool_use")] | length' "$1" 2>/dev/null || echo "0")
+  FILE_COUNT=$(jq -rs '[.[] | select(.type=="tool_use" and (.tool_use.name=="Write" or .tool_use.name=="Edit")) | .tool_use.input.file_path // empty] | unique | length' "$1" 2>/dev/null || echo "0")
+  CWD=$(jq -rs '[.[] | select(.cwd) | .cwd] | first // empty' "$1" 2>/dev/null | sed "s|$HOME|~|")
+  # First actual user prompt (skip <ide_*> and <system-*> tags)
+  TASK=$(jq -rs '[.[] | select(.type=="user") | .message.content[]? | select(.type=="text") | .text] | map(select(startswith("<") | not)) | first // empty' "$1" 2>/dev/null | head -c 50)
+}
+
+# Usage: notify_attention <icon> <headline with task stats> <headline without a task>
+notify_attention() {
+  if [ -n "$TASK" ]; then
+    send_notification "$1 [${HOSTNAME}] $2: ${STATS}
+📂 ${CWD}
+💬 ${TASK}" 1
+  else
+    send_notification "$1 [${HOSTNAME}] $3
+📂 ${CWD}" 1
+  fi
+}
+
 # Handle Notification hook
 if echo "$input" | jq -e '.message' >/dev/null 2>&1; then
   MESSAGE=$(echo "$input" | jq -r '.message')
@@ -61,10 +79,7 @@ if echo "$input" | jq -e '.message' >/dev/null 2>&1; then
 
   # Extract stats from transcript if available
   if [ -n "$TRANSCRIPT_PATH" ] && [ -f "$TRANSCRIPT_PATH" ]; then
-    TOOL_COUNT=$(jq -s '[.[] | select(.type=="tool_use")] | length' "$TRANSCRIPT_PATH" 2>/dev/null || echo "0")
-    FILE_COUNT=$(jq -rs '[.[] | select(.type=="tool_use" and (.tool_use.name=="Write" or .tool_use.name=="Edit")) | .tool_use.input.file_path // empty] | unique | length' "$TRANSCRIPT_PATH" 2>/dev/null || echo "0")
-    CWD=$(jq -rs '[.[] | select(.cwd) | .cwd] | first // empty' "$TRANSCRIPT_PATH" 2>/dev/null | sed "s|$HOME|~|")
-    TASK=$(jq -rs '[.[] | select(.type=="user") | .message.content[]? | select(.type=="text") | .text] | map(select(startswith("<") | not)) | first // empty' "$TRANSCRIPT_PATH" 2>/dev/null | head -c 50)
+    read_transcript_stats "$TRANSCRIPT_PATH"
     STATS="${TOOL_COUNT} tools, ${FILE_COUNT} files"
   else
     CWD=$(echo "$input" | jq -r '.cwd // empty' | sed "s|$HOME|~|")
@@ -74,48 +89,20 @@ if echo "$input" | jq -e '.message' >/dev/null 2>&1; then
 
   case "$MESSAGE" in
   'Claude is waiting for your input')
-    if [ -n "$TASK" ]; then
-      send_notification "⏸️ [${HOSTNAME}] Waiting for input: ${STATS}
-📂 ${CWD}
-💬 ${TASK}" 1
-    else
-      send_notification "⏸️ [${HOSTNAME}] Waiting for input
-📂 ${CWD}" 1
-    fi
+    notify_attention "⏸️" "Waiting for input" "Waiting for input"
     ;;
   'Claude Code login successful')
     # No need to notify on login - user is already active
     exit 0
     ;;
   *'permission'* | *'Permission'*)
-    if [ -n "$TASK" ]; then
-      send_notification "🔐 [${HOSTNAME}] Permission required: ${STATS}
-📂 ${CWD}
-💬 ${TASK}" 1
-    else
-      send_notification "🔐 [${HOSTNAME}] Permission required
-📂 ${CWD}" 1
-    fi
+    notify_attention "🔐" "Permission required" "Permission required"
     ;;
   *'plan'* | *'Plan'* | *'approval'* | *'Approval'*)
-    if [ -n "$TASK" ]; then
-      send_notification "📋 [${HOSTNAME}] Plan ready: ${STATS}
-📂 ${CWD}
-💬 ${TASK}" 1
-    else
-      send_notification "📋 [${HOSTNAME}] Plan ready for review
-📂 ${CWD}" 1
-    fi
+    notify_attention "📋" "Plan ready" "Plan ready for review"
     ;;
   *'waiting'* | *'Waiting'*)
-    if [ -n "$TASK" ]; then
-      send_notification "⏸️ [${HOSTNAME}] Waiting: ${STATS}
-📂 ${CWD}
-💬 ${TASK}" 1
-    else
-      send_notification "⏸️ [${HOSTNAME}] Waiting for input
-📂 ${CWD}" 1
-    fi
+    notify_attention "⏸️" "Waiting" "Waiting for input"
     ;;
   *)
     send_notification "ℹ️ ${MESSAGE}" -1
@@ -132,24 +119,6 @@ if echo "$input" | jq -e '.hook_event_name == "PermissionRequest"' >/dev/null 2>
 📂 ${CWD}" 1
   exit 0
 fi
-
-# Handle SessionStart hook
-# Uncomment if you want session start notifications
-# if echo "$input" | jq -e '.source' >/dev/null 2>&1; then
-#     SOURCE=$(echo "$input" | jq -r '.source')
-#     case "$SOURCE" in
-#         'startup')
-#             send_notification "🚀 Claude Code session started" -1
-#             ;;
-#         'resume')
-#             send_notification "▶️ Claude Code session resumed" -1
-#             ;;
-#         'clear')
-#             send_notification "🔄 Claude Code session cleared" -1
-#             ;;
-#     esac
-#     exit 0
-# fi
 
 # Handle PreCompact hook
 if echo "$input" | jq -e '.trigger' >/dev/null 2>&1; then
@@ -173,20 +142,8 @@ if echo "$input" | jq -e '.hook_event_name == "Stop"' >/dev/null 2>&1; then
   TRANSCRIPT_PATH=$(echo "$input" | jq -r '.transcript_path')
 
   if [ -f "$TRANSCRIPT_PATH" ]; then
-    # Extract stats from transcript
-    TOOL_COUNT=$(jq -s '[.[] | select(.type=="tool_use")] | length' "$TRANSCRIPT_PATH" 2>/dev/null || echo "0")
-    FILE_COUNT=$(jq -rs '[.[] | select(.type=="tool_use" and (.tool_use.name=="Write" or .tool_use.name=="Edit")) | .tool_use.input.file_path // empty] | unique | length' "$TRANSCRIPT_PATH" 2>/dev/null || echo "0")
-
-    # Extract working directory from first entry with cwd
-    CWD=$(jq -rs '[.[] | select(.cwd) | .cwd] | first // empty' "$TRANSCRIPT_PATH" 2>/dev/null | sed "s|$HOME|~|")
+    read_transcript_stats "$TRANSCRIPT_PATH"
     [ -z "$CWD" ] && CWD="unknown"
-
-    # Extract first actual user prompt (skip <ide_*> and <system-*> tags)
-    TASK=$(jq -rs '
-      [.[] | select(.type=="user") | .message.content[]? | select(.type=="text") | .text]
-      | map(select(startswith("<") | not))
-      | first // empty
-    ' "$TRANSCRIPT_PATH" 2>/dev/null | head -c 50)
 
     # Check if this is plan approval waiting vs work completed
     # Plan approval = ExitPlanMode was the last tool AND no files were modified
@@ -235,12 +192,5 @@ if echo "$input" | jq -e '.tool_name // .tool.name' >/dev/null 2>&1; then
   fi
   exit 0
 fi
-
-# Handle PostToolUse hook (disabled by default - too noisy)
-# if echo "$input" | jq -e '.response' >/dev/null 2>&1; then
-#     TOOL_NAME=$(echo "$input" | jq -r '.tool.name // "unknown"')
-#     send_notification "✓ Tool completed: ${TOOL_NAME}" -1
-#     exit 0
-# fi
 
 exit 0

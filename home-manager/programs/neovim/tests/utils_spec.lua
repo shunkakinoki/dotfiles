@@ -44,62 +44,6 @@ describe("utils", function()
 		end)
 	end)
 
-	describe("copen", function()
-		it("should be a function", function()
-			assert.is_function(utils.copen)
-		end)
-
-		it("should handle empty quickfix list", function()
-			-- Clear quickfix list first
-			vim.fn.setqflist({}, "r")
-
-			assert.has_no.errors(function()
-				utils.copen()
-			end)
-		end)
-
-		it("should open quickfix window when items exist", function()
-			-- Add items to quickfix list
-			vim.fn.setqflist({
-				{ filename = "test.lua", lnum = 1, text = "Test item 1" },
-				{ filename = "test.lua", lnum = 2, text = "Test item 2" },
-			}, "r")
-
-			utils.copen()
-
-			-- Check if quickfix window is open
-			local qf_open = false
-			for _, win in ipairs(vim.api.nvim_list_wins()) do
-				local buf = vim.api.nvim_win_get_buf(win)
-				if vim.bo[buf].buftype == "quickfix" then
-					qf_open = true
-					break
-				end
-			end
-
-			assert.is_true(qf_open)
-
-			-- Clean up
-			vim.cmd("cclose")
-			vim.fn.setqflist({}, "r")
-		end)
-	end)
-
-	describe("cclear", function()
-		it("should be a function", function()
-			assert.is_function(utils.cclear)
-		end)
-
-		it("should clear the quickfix list", function()
-			vim.fn.setqflist({
-				{ filename = "test.lua", lnum = 1, text = "Test item" },
-			}, "r")
-			assert.is_true(vim.fn.getqflist({ size = 0 }).size > 0)
-			utils.cclear()
-			assert.equals(0, vim.fn.getqflist({ size = 0 }).size)
-		end)
-	end)
-
 	describe("smart_delete", function()
 		it("should be a function", function()
 			assert.is_function(utils.smart_delete)
@@ -193,34 +137,6 @@ describe("utils", function()
 			local initial_wins = #vim.api.nvim_list_wins()
 			utils.close_floating_wins()
 			assert.equals(initial_wins, #vim.api.nvim_list_wins())
-		end)
-	end)
-
-	describe("is_ssh", function()
-		it("should be a function", function()
-			assert.is_function(utils.is_ssh)
-		end)
-
-		it("should return a boolean", function()
-			local result = utils.is_ssh()
-			assert.is_boolean(result)
-		end)
-
-		it("should return false when no SSH env vars set", function()
-			local old_client = os.getenv("SSH_CLIENT")
-			local old_tty = os.getenv("SSH_TTY")
-			-- Clear SSH env vars for test
-			vim.fn.setenv("SSH_CLIENT", "")
-			vim.fn.setenv("SSH_TTY", "")
-			-- is_ssh checks non-nil, empty string is still non-nil
-			-- just verify it returns boolean
-			assert.is_boolean(utils.is_ssh())
-			if old_client then
-				vim.fn.setenv("SSH_CLIENT", old_client)
-			end
-			if old_tty then
-				vim.fn.setenv("SSH_TTY", old_tty)
-			end
 		end)
 	end)
 

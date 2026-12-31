@@ -96,24 +96,6 @@ vim.opt.listchars = {
 	nbsp = "␣",
 }
 
--- ====================================================================================
--- DIAGNOSTIC DISPLAY SETTINGS
--- From: https://github.com/dmtrKovalenko/dotfiles
--- ====================================================================================
-vim.diagnostic.config({
-	virtual_text = {
-		prefix = "●",
-		spacing = 2,
-	},
-	signs = true,
-	underline = true,
-	update_in_insert = false,
-	severity_sort = true,
-	float = {
-		border = "rounded",
-		source = true,
-	},
-})
 vim.opt.shortmess:append("c")
 vim.opt.timeoutlen = 300
 vim.opt.winborder = "none"

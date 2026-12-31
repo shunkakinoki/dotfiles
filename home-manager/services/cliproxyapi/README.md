@@ -522,8 +522,7 @@ cliproxyapi --claude-login
 
 ## Quota, resets, and credits
 
-`cliproxy-quota` is installed on every host (fish abbreviation `clq`, through
-`_cliproxyapi_quota_function`) and reads the local management API on kyber and beskar, covering only that
+`cliproxy-quota` is installed on every host (fish abbreviation `clq`) and reads the local management API on kyber and beskar, covering only that
 host's auth files, and `http://kyber.tail950b36.ts.net:8317` over the tailnet
 elsewhere, overridable with `CLIPROXY_QUOTA_URL`. The public hostname is not used because it routes
 `/v0/management` through CPA Manager Plus, which takes its own admin key. It

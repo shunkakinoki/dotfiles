@@ -40,26 +40,25 @@ local lualine_config = {
 local lualine = require("lualine")
 lualine.setup(lualine_config)
 
+local function apply_theme(background, colorscheme)
+	vim.api.nvim_set_option_value("background", background, {})
+	vim.cmd("colorscheme " .. colorscheme)
+	-- Refresh lualine to update theme
+	if package.loaded["lualine"] then
+		lualine.setup(lualine_config)
+	end
+end
+
 -- Auto theme switching based on system appearance
 -- Automatically toggles Neovim dark/light themes with the OS appearance.
 -- From: https://github.com/f-person/auto-dark-mode.nvim
 require("auto-dark-mode").setup({
 	update_interval = 1000, -- Check for theme changes every second
 	set_dark_mode = function()
-		vim.api.nvim_set_option_value("background", "dark", {})
-		vim.cmd("colorscheme dracula")
-		-- Refresh lualine to update theme
-		if package.loaded["lualine"] then
-			lualine.setup(lualine_config)
-		end
+		apply_theme("dark", "dracula")
 	end,
 	set_light_mode = function()
-		vim.api.nvim_set_option_value("background", "light", {})
-		vim.cmd("colorscheme default")
-		-- Refresh lualine to update theme
-		if package.loaded["lualine"] then
-			lualine.setup(lualine_config)
-		end
+		apply_theme("light", "default")
 	end,
 })
 

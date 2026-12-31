@@ -77,37 +77,21 @@ keymap("n", "ZZ", ":wa<CR>:q<CR>", { noremap = true, silent = true, desc = "Save
 -- Keep <leader>-based terminal controls out of terminal mode itself.
 -- <leader> is Space, so terminal-mode leader mappings will intercept normal prose sent to the shell.
 -- @keymap <leader>u: Spawn a new managed terminal
-keymap("n", "<leader>u", function()
-	SpawnTerminal()
-end, { noremap = true, silent = true, desc = "Spawn terminal" })
+keymap("n", "<leader>u", SpawnTerminal, { noremap = true, silent = true, desc = "Spawn terminal" })
 -- @keymap <leader>h: Close the current managed terminal
-keymap("n", "<leader>h", function()
-	KillCurrentTerminal()
-end, { noremap = true, silent = true, desc = "Kill terminal" })
+keymap("n", "<leader>h", KillCurrentTerminal, { noremap = true, silent = true, desc = "Kill terminal" })
 -- @keymap <leader>j: Toggle the focused managed terminal
-keymap("n", "<leader>j", function()
-	ToggleTerminal()
-end, { noremap = true, silent = true, desc = "Toggle terminal" })
+keymap("n", "<leader>j", ToggleTerminal, { noremap = true, silent = true, desc = "Toggle terminal" })
 -- @keymap <M-u>: Spawn a new managed terminal (terminal mode)
-keymap("t", "<M-u>", function()
-	SpawnTerminal()
-end, { noremap = true, silent = true, desc = "Spawn terminal" })
+keymap("t", "<M-u>", SpawnTerminal, { noremap = true, silent = true, desc = "Spawn terminal" })
 -- @keymap <M-h>: Close the current managed terminal (terminal mode)
-keymap("t", "<M-h>", function()
-	KillCurrentTerminal()
-end, { noremap = true, silent = true, desc = "Kill terminal" })
+keymap("t", "<M-h>", KillCurrentTerminal, { noremap = true, silent = true, desc = "Kill terminal" })
 -- @keymap <M-j>: Toggle the focused managed terminal (terminal mode)
-keymap("t", "<M-j>", function()
-	ToggleTerminal()
-end, { noremap = true, silent = true, desc = "Toggle terminal" })
+keymap("t", "<M-j>", ToggleTerminal, { noremap = true, silent = true, desc = "Toggle terminal" })
 -- @keymap <M-n>: Jump to next managed terminal (terminal mode only)
-keymap("t", "<M-n>", function()
-	CycleNextTerm()
-end, { noremap = true, silent = true, desc = "Next terminal" })
+keymap("t", "<M-n>", CycleNextTerm, { noremap = true, silent = true, desc = "Next terminal" })
 -- @keymap <M-p>: Jump to previous managed terminal (terminal mode only)
-keymap("t", "<M-p>", function()
-	CyclePreviousTerm()
-end, { noremap = true, silent = true, desc = "Previous terminal" })
+keymap("t", "<M-p>", CyclePreviousTerm, { noremap = true, silent = true, desc = "Previous terminal" })
 
 -- ====================================================================================
 -- NAVIGATION
@@ -424,7 +408,7 @@ wk.add({
 -- ====================================================================================
 -- :NvimPluginsInstall — download/build all plugins that require native binaries,
 -- then install all treesitter parsers.
--- Covers: fff.nvim, blink.cmp, telescope-fzf-native, vscode-diff, nvim-treesitter
+-- Covers: fff.nvim, telescope-fzf-native, vscode-diff, nvim-treesitter
 vim.api.nvim_create_user_command("NvimPluginsInstall", function()
 	-- fff.nvim (Rust .so — has built-in downloader)
 	local ok_fff, fff_dl = pcall(require, "fff.download")
@@ -432,55 +416,6 @@ vim.api.nvim_create_user_command("NvimPluginsInstall", function()
 		fff_dl.download_or_build_binary()
 	else
 		vim.notify("fff.nvim not loaded, skipping", vim.log.levels.WARN)
-	end
-
-	-- blink.cmp (Rust .so — download from GitHub releases by git tag)
-	local blink_dir = vim.fn.globpath(vim.o.packpath, "*/opt/blink.cmp", 0, 1)[1]
-		or vim.fn.globpath(vim.o.packpath, "*/start/blink.cmp", 0, 1)[1]
-	if blink_dir and blink_dir ~= "" then
-		local blink_bin = blink_dir .. "/target/release/libblink_cmp_fuzzy.so"
-		if vim.fn.filereadable(blink_bin) == 0 then
-			vim.system({ "git", "-C", blink_dir, "describe", "--tags", "--exact-match", "HEAD" }, {}, function(tag_res)
-				local tag = tag_res.stdout and tag_res.stdout:gsub("%s+", "") or ""
-				if tag == "" then
-					vim.schedule(function()
-						vim.notify("blink.cmp: not on a git tag, skipping prebuilt download", vim.log.levels.WARN)
-					end)
-					return
-				end
-				local libc = "gnu"
-				local cc_res = vim.system({ "cc", "-dumpmachine" }, { text = true }):wait()
-				if cc_res.code == 0 then
-					local parts = vim.split(cc_res.stdout:gsub("%s+", ""), "-")
-					local last = parts[#parts]
-					if last == "musl" or last == "gnu" then
-						libc = last
-					end
-				end
-				local arch = jit.arch:lower():match("x64") and "x86_64" or "aarch64"
-				local triple = arch .. "-unknown-linux-" .. libc
-				local url = "https://github.com/saghen/blink.cmp/releases/download/" .. tag .. "/" .. triple .. ".so"
-				vim.schedule(function()
-					vim.notify("Downloading blink.cmp binary (" .. tag .. ")...", vim.log.levels.INFO)
-				end)
-				vim.fn.mkdir(blink_dir .. "/target/release", "p")
-				vim.system(
-					{ "curl", "--fail", "--location", "--silent", "--show-error", "-o", blink_bin, url },
-					{},
-					function(dl)
-						if dl.code == 0 then
-							vim.schedule(function()
-								vim.notify("blink.cmp binary downloaded successfully", vim.log.levels.INFO)
-							end)
-						else
-							vim.schedule(function()
-								vim.notify("blink.cmp download failed: " .. (dl.stderr or ""), vim.log.levels.ERROR)
-							end)
-						end
-					end
-				)
-			end)
-		end
 	end
 
 	-- telescope-fzf-native (C, make)

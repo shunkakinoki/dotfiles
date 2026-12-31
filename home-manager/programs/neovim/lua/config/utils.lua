@@ -49,14 +49,6 @@ function M.close_floating_wins()
 end
 
 -- ====================================================================================
--- SSH DETECTION
--- Detect if running in SSH session for clipboard handling
--- ====================================================================================
-function M.is_ssh()
-	return os.getenv("SSH_CLIENT") ~= nil or os.getenv("SSH_TTY") ~= nil or os.getenv("SSH_CONNECTION") ~= nil
-end
-
--- ====================================================================================
 -- FILE ICON RETRIEVAL
 -- Get file icon using nvim-web-devicons if available
 -- ====================================================================================
@@ -116,11 +108,6 @@ function M.cycle_buffer(direction)
 		end
 	end
 
-	-- This should never happen now, but safety check
-	if not current_idx then
-		current_idx = 1
-	end
-
 	-- Calculate next/previous index with wrapping
 	local next_idx
 	if direction == "next" then
@@ -138,11 +125,6 @@ function M.cycle_buffer(direction)
 	-- Get target buffer
 	local target_buf = buffers[next_idx]
 
-	-- Safety check
-	if not vim.api.nvim_buf_is_valid(target_buf) then
-		return
-	end
-
 	-- Find window containing target buffer
 	local target_win = nil
 	for _, win in ipairs(vim.api.nvim_list_wins()) do
@@ -159,18 +141,6 @@ function M.cycle_buffer(direction)
 		-- Buffer not in any window, switch to it in current window
 		vim.api.nvim_set_current_buf(target_buf)
 	end
-end
-
-function M.copen()
-	if vim.fn.getqflist({ size = 0 }).size > 1 then
-		vim.cmd("copen")
-	else
-		vim.cmd("cclose")
-	end
-end
-
-function M.cclear()
-	vim.fn.setqflist({}, "r")
 end
 
 return M

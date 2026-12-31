@@ -1,3 +1,11 @@
+function __two_attach_work
+  if test -n "$TMUX"
+    tmux switch-client -t work
+  else
+    tmux attach-session -t work
+  end
+end
+
 function _two_function --description "Attach to tmux work session"
   if test -n "$TMUX"
     set -l current (tmux display-message -p '#S' 2>/dev/null)
@@ -7,11 +15,7 @@ function _two_function --description "Attach to tmux work session"
   end
 
   if tmux has-session -t work 2>/dev/null
-    if test -n "$TMUX"
-      tmux switch-client -t work
-    else
-      tmux attach-session -t work
-    end
+    __two_attach_work
     return
   end
 
@@ -37,11 +41,7 @@ function _two_function --description "Attach to tmux work session"
         if test $bootstrapped -eq 1
           tmux kill-session -t _bootstrap 2>/dev/null
         end
-        if test -n "$TMUX"
-          tmux switch-client -t work
-        else
-          tmux attach-session -t work
-        end
+        __two_attach_work
         return
       end
       sleep 0.1
@@ -55,9 +55,5 @@ function _two_function --description "Attach to tmux work session"
   __tmux_bootstrap_default_session work
   or return 1
 
-  if test -n "$TMUX"
-    tmux switch-client -t work
-  else
-    tmux attach-session -t work
-  end
+  __two_attach_work
 end

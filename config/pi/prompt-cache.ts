@@ -145,10 +145,8 @@ export function canonicalizeSystemPrompt(
     ordered.push(sections.get(name)!);
   }
 
-  for (const name of [...DYNAMIC_TAIL_SECTIONS].sort(compareAscii)) {
-    const section = sections.get(name);
-    if (section !== undefined) ordered.push(section);
-  }
+  const cwdSection = sections.get("cwd");
+  if (cwdSection !== undefined) ordered.push(cwdSection);
 
   return ordered.join("\n\n");
 }

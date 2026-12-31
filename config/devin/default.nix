@@ -3,15 +3,12 @@
   pkgs,
   ...
 }:
-let
-  activate = ./activate.sh;
-in
 {
   # Devin owns the rest of config.json (model, theme, and session preferences),
   # so activation replaces only the declarative hooks key and preserves all
   # other user settings.
   home.activation.devinConfig = config.lib.dag.entryAfter [ "writeBoundary" ] ''
-    $DRY_RUN_CMD ${pkgs.bash}/bin/bash "${activate}" \
+    $DRY_RUN_CMD ${pkgs.bash}/bin/bash "${./activate.sh}" \
       "${./hooks.v1.json}" \
       "${pkgs.jq}/bin/jq"
   '';

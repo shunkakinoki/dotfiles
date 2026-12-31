@@ -28,6 +28,14 @@ function _fish_shortcuts --description "List fish abbreviations and aliases with
         return 1
     end
 
+    # Describes an expansion only when it is a single token naming a function
+    function __fish__expansion_desc --argument-names expansion
+        set -l tokens (string split ' ' -- $expansion)
+        if test -n "$expansion"; and test (count $tokens) -eq 1; and functions -q $tokens[1]
+            __fish__get_func_desc $tokens[1]
+        end
+    end
+
     function __fish__format_row --argument-names kind name expansion desc
         # kind: "abbr" | "alias"
         if test -n "$desc"
@@ -40,25 +48,24 @@ function _fish_shortcuts --description "List fish abbreviations and aliases with
     set -l any_output 0
 
     # Abbreviations
-    if type -q abbr
-        set -l abbr_list (abbr --list 2>/dev/null)
+    set -l abbr_list (abbr --list 2>/dev/null)
 
-        set -l abbr_lines (abbr --show 2>/dev/null | string split "\n")
-        set -l abbr_names
-        set -l abbr_expansions
+    set -l abbr_lines (abbr --show 2>/dev/null | string split "\n")
+    set -l abbr_names
+    set -l abbr_expansions
 
-        for line in $abbr_lines
-            set line (string trim -- $line)
-            if test -z "$line"
-                continue
-            end
+    for line in $abbr_lines
+        set line (string trim -- $line)
+        if test -z "$line"
+            continue
+        end
 
-            set -l parsed_name ""
-            set -l parsed_expansion ""
+        set -l parsed_name ""
+        set -l parsed_expansion ""
 
-            if type -q python3
-                set -lx __FISH_SHORTCUT_LINE "$line"
-                set -l parsed (python3 -c "
+        if type -q python3
+            set -lx __FISH_SHORTCUT_LINE "$line"
+            set -l parsed (python3 -c "
 import os, shlex
 
 line = os.environ['__FISH_SHORTCUT_LINE']
@@ -75,11 +82,8 @@ else:
         name = tokens[idx + 1]
         rest = tokens[idx + 2:]
         if '--function' in tokens:
-            try:
-                pos = tokens.index('--function')
-            except ValueError:
-                pos = -1
-            if pos != -1 and pos + 1 < len(tokens):
+            pos = tokens.index('--function')
+            if pos + 1 < len(tokens):
                 expansion = tokens[pos + 1]
         if not expansion and rest:
             expansion = ' '.join(rest)
@@ -87,99 +91,83 @@ else:
 print(name)
 print(expansion)
 ")
-                set -e __FISH_SHORTCUT_LINE
-                if test (count $parsed) -ge 1
-                    set parsed_name $parsed[1]
-                end
-                if test (count $parsed) -ge 2
-                    set parsed_expansion $parsed[2]
-                end
+            set -e __FISH_SHORTCUT_LINE
+            if test (count $parsed) -ge 1
+                set parsed_name $parsed[1]
             end
-
-            if test -z "$parsed_name"
-                set parsed_name (string match -r --groups-only '^abbr\b.* -- (\S+)' -- "$line")
+            if test (count $parsed) -ge 2
+                set parsed_expansion $parsed[2]
             end
-
-            if test -z "$parsed_name"
-                continue
-            end
-
-            if test -z "$parsed_expansion"
-                set parsed_expansion (string match -r --groups-only "'([^']*)'" -- "$line")
-            end
-            if test -z "$parsed_expansion"
-                set parsed_expansion (string match -r --groups-only "\"([^\"]*)\"" -- "$line")
-            end
-            if test -z "$parsed_expansion"
-                set -l fallback (string replace -r -- '^abbr\b.* -- \S+\s*' '' -- "$line")
-                set fallback (string trim -- $fallback)
-                if test -n "$fallback"
-                    set parsed_expansion $fallback
-                end
-            end
-
-            set -a abbr_names $parsed_name
-            set -a abbr_expansions $parsed_expansion
         end
 
-        for a in $abbr_list
-            set -l expansion ""
-            for idx in (seq (count $abbr_names))
-                if test "$abbr_names[$idx]" = "$a"
-                    set expansion $abbr_expansions[$idx]
-                    break
-                end
-            end
-
-            if test -n "$expansion"
-                set expansion (string trim --chars="'\"" -- $expansion)
-            end
-
-            set -l desc ""
-            # If the expansion is a single token and is a function, derive description
-            if test -n "$expansion"
-                set -l first_token (string split ' ' -- $expansion)[1]
-                if test (count (string split ' ' -- $expansion)) -eq 1; and functions -q $first_token
-                    set desc (__fish__get_func_desc $first_token)
-                end
-            end
-
-            __fish__format_row abbr $a "$expansion" "$desc"
-            set any_output 1
+        if test -z "$parsed_name"
+            set parsed_name (string match -r --groups-only '^abbr\b.* -- (\S+)' -- "$line")
         end
+
+        if test -z "$parsed_name"
+            continue
+        end
+
+        if test -z "$parsed_expansion"
+            set parsed_expansion (string match -r --groups-only "'([^']*)'" -- "$line")
+        end
+        if test -z "$parsed_expansion"
+            set parsed_expansion (string match -r --groups-only "\"([^\"]*)\"" -- "$line")
+        end
+        if test -z "$parsed_expansion"
+            set -l fallback (string replace -r -- '^abbr\b.* -- \S+\s*' '' -- "$line")
+            set fallback (string trim -- $fallback)
+            if test -n "$fallback"
+                set parsed_expansion $fallback
+            end
+        end
+
+        set -a abbr_names $parsed_name
+        set -a abbr_expansions $parsed_expansion
+    end
+
+    for a in $abbr_list
+        set -l expansion ""
+        for idx in (seq (count $abbr_names))
+            if test "$abbr_names[$idx]" = "$a"
+                set expansion $abbr_expansions[$idx]
+                break
+            end
+        end
+
+        if test -n "$expansion"
+            set expansion (string trim --chars="'\"" -- $expansion)
+        end
+
+        set -l desc (__fish__expansion_desc "$expansion")
+
+        __fish__format_row abbr $a "$expansion" "$desc"
+        set any_output 1
     end
 
     # Aliases
-    if type -q alias
-        for line in (alias 2>/dev/null)
-            # line format typically: alias NAME 'EXPANSION...'
-            set -l name ""
-            set -l expansion ""
+    for line in (alias 2>/dev/null)
+        # line format typically: alias NAME 'EXPANSION...'
+        set -l name ""
+        set -l expansion ""
 
-            set -l alias_parts (string split -m 2 ' ' -- $line)
-            if test (count $alias_parts) -ge 2
-                set name $alias_parts[2]
-            end
-            if test (count $alias_parts) -ge 3
-                set expansion (string trim --chars="'" -- $alias_parts[3])
-            end
-
-            if test -z "$name"
-                # Skip lines we fail to parse (unexpected alias output format)
-                continue
-            end
-
-            set -l desc ""
-            if test -n "$expansion"
-                set -l first_token (string split ' ' -- $expansion)[1]
-                if test (count (string split ' ' -- $expansion)) -eq 1; and functions -q $first_token
-                    set desc (__fish__get_func_desc $first_token)
-                end
-            end
-
-            __fish__format_row alias $name "$expansion" "$desc"
-            set any_output 1
+        set -l alias_parts (string split -m 2 ' ' -- $line)
+        if test (count $alias_parts) -ge 2
+            set name $alias_parts[2]
         end
+        if test (count $alias_parts) -ge 3
+            set expansion (string trim --chars="'" -- $alias_parts[3])
+        end
+
+        if test -z "$name"
+            # Skip lines we fail to parse (unexpected alias output format)
+            continue
+        end
+
+        set -l desc (__fish__expansion_desc "$expansion")
+
+        __fish__format_row alias $name "$expansion" "$desc"
+        set any_output 1
     end
 
     # Functions stored alongside this helper

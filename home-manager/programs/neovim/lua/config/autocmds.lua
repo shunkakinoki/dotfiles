@@ -61,55 +61,25 @@ vim.opt.title = true
 -- From: https://github.com/dmtrKovalenko/dotfiles
 -- ====================================================================================
 local keyword_group = augroup("KeywordExtensions", { clear = true })
-autocmd("FileType", {
-	group = keyword_group,
-	pattern = { "typescript", "typescriptreact", "javascript", "javascriptreact" },
-	callback = function()
-		-- Add @ and - to keyword characters for better word navigation
-		vim.opt_local.iskeyword:append("@-@")
-		vim.opt_local.iskeyword:append("-")
-	end,
-})
-autocmd("FileType", {
-	group = keyword_group,
-	pattern = { "css", "scss", "sass", "less" },
-	callback = function()
-		vim.opt_local.iskeyword:append("-")
-		vim.opt_local.iskeyword:append("#")
-	end,
-})
-autocmd("FileType", {
-	group = keyword_group,
-	pattern = { "html", "xml", "vue", "svelte" },
-	callback = function()
-		vim.opt_local.iskeyword:append("-")
-		vim.opt_local.iskeyword:append(":")
-	end,
-})
-autocmd("FileType", {
-	group = keyword_group,
-	pattern = { "json", "jsonc" },
-	callback = function()
-		vim.opt_local.iskeyword:append("-")
-		vim.opt_local.iskeyword:append("$")
-	end,
-})
-autocmd("FileType", {
-	group = keyword_group,
-	pattern = { "yaml", "toml" },
-	callback = function()
-		vim.opt_local.iskeyword:append("-")
-		vim.opt_local.iskeyword:append(".")
-	end,
-})
-autocmd("FileType", {
-	group = keyword_group,
-	pattern = "markdown",
-	callback = function()
-		vim.opt_local.iskeyword:append("-")
-		vim.opt_local.iskeyword:append("#")
-	end,
-})
+for _, extension in ipairs({
+	-- Add @ and - to keyword characters for better word navigation
+	{ pattern = { "typescript", "typescriptreact", "javascript", "javascriptreact" }, chars = { "@-@", "-" } },
+	{ pattern = { "css", "scss", "sass", "less" }, chars = { "-", "#" } },
+	{ pattern = { "html", "xml", "vue", "svelte" }, chars = { "-", ":" } },
+	{ pattern = { "json", "jsonc" }, chars = { "-", "$" } },
+	{ pattern = { "yaml", "toml" }, chars = { "-", "." } },
+	{ pattern = "markdown", chars = { "-", "#" } },
+}) do
+	autocmd("FileType", {
+		group = keyword_group,
+		pattern = extension.pattern,
+		callback = function()
+			for _, char in ipairs(extension.chars) do
+				vim.opt_local.iskeyword:append(char)
+			end
+		end,
+	})
+end
 
 -- Resize splits on window resize
 local resize_group = augroup("ResizeSplits", { clear = true })
@@ -132,12 +102,8 @@ local gitcommit_group = augroup("GitCommit", { clear = true })
 autocmd("FileType", {
 	group = gitcommit_group,
 	pattern = "gitcommit",
-	command = "startinsert",
-})
-autocmd("FileType", {
-	group = gitcommit_group,
-	pattern = "gitcommit",
 	callback = function()
+		vim.cmd("startinsert")
 		vim.opt_local.spell = true
 		vim.opt_local.textwidth = 72
 	end,
@@ -248,14 +214,5 @@ autocmd("FileType", {
 		vim.opt_local.spell = true
 		vim.opt_local.textwidth = 80
 		vim.opt_local.formatoptions:remove("ct")
-	end,
-})
-
--- Terminal
-local terminal_group = augroup("Terminal", { clear = true })
-autocmd("TermOpen", {
-	group = terminal_group,
-	callback = function()
-		-- You can add terminal specific settings here if needed
 	end,
 })
