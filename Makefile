@@ -1443,7 +1443,7 @@ cliproxy-update: ## Pull CLIProxyAPI (and CPA Manager Plus on kyber) images and 
 		echo "❌ $$name did not come back on :$$port" >&2; \
 		return 1; \
 	}; \
-	restart_if_changed cliproxyapi "$${CLIPROXYAPI_IMAGE:-eceasy/cli-proxy-api:latest@sha256:3870eef866a6fcf6ef8724e7c81041f882852abe5f305d78ca7c585718ba21e9}" 8317 && \
+	restart_if_changed cliproxyapi "$${CLIPROXYAPI_IMAGE:-eceasy/cli-proxy-api:latest@sha256:f81318c6c6cefa5150a3e1887e584b65ce52a5d3edfb0bd7842f91566ecf0dc7}" 8317 && \
 	if [ "$$target_host" = "kyber" ]; then \
 		restart_if_changed cpa-manager-plus "$${CPA_MANAGER_PLUS_IMAGE:-seakee/cpa-manager-plus:latest@sha256:75084cb59fbff0382c39f09926093de177d87ede20782437840c052132e1c773}" 18317; \
 	fi
