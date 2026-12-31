@@ -1894,7 +1894,7 @@ text = open(sys.argv[1]).read()
 expected_tiers = [
     ("openrouter-free", 104, "nvidia/nemotron-3-ultra-550b-a55b:free"),
     ("openrouter-free-2", 103, "nvidia/nemotron-3.5-super-vl:free"),
-    ("openrouter-free-3", 102, "nvidia/nemotron-3.5-lightning:free"),
+    ("openrouter-free-3", 96, "nvidia/nemotron-3.5-lightning:free"),
     ("openrouter-free-4", 101, "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"),
 ]
 for provider, prio, model in expected_tiers:
@@ -2242,9 +2242,9 @@ supply_cooldown_503_matches = {
   end
   nvidia_free_expected = {
     "nvidia-free-3" => { priority: 96, model: "poolside/laguna-xs-2.1" },
-    "nvidia-free-4" => { priority: 95, model: "thinkingmachines/inkling-2-small", disabled: true },
-    "nvidia-free-2" => { priority: 94, model: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning" },
-    "nvidia-free-5" => { priority: 93, model: "thinkingmachines/inkling-2-mini" },
+    "nvidia-free-4" => { priority: 96, model: "thinkingmachines/inkling-2-small" },
+    "nvidia-free-2" => { priority: 96, model: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning" },
+    "nvidia-free-5" => { priority: 96, model: "thinkingmachines/inkling-2-mini" },
     "nvidia-free" => { priority: 91, model: "qwen/qwen4-35b-a3b" },
   }
   nvidia_filter_params = %w[provider prompt_cache_key reasoning include_reasoning route transforms usage]
@@ -3395,9 +3395,9 @@ When run bash -c '
     safety_422 = ["input rejected by content safety screening", "content safety screening"]
     {
       "nvidia-free-3" => [96, "poolside/laguna-xs-2.1"],
-      "nvidia-free-4" => [95, "thinkingmachines/inkling-2-small"],
-      "nvidia-free-2" => [94, "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"],
-      "nvidia-free-5" => [93, "thinkingmachines/inkling-2-mini"],
+      "nvidia-free-4" => [96, "thinkingmachines/inkling-2-small"],
+      "nvidia-free-2" => [96, "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"],
+      "nvidia-free-5" => [96, "thinkingmachines/inkling-2-mini"],
       "nvidia-free" => [91, "qwen/qwen4-35b-a3b"],
     }.each do |name, (prio, model)|
       p = by_name.fetch(name)
