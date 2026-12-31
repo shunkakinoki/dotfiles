@@ -5,27 +5,25 @@ set -euo pipefail
 PACK_DIR="$1"
 LIB_EXT="$2"
 
+find_plugin() {
+  local d
+  for d in "$PACK_DIR"/*/opt/"$1" "$PACK_DIR"/*/start/"$1"; do
+    if [ -d "$d" ]; then
+      echo "$d"
+      return
+    fi
+  done
+}
+
 # --- telescope-fzf-native.nvim (C build) ---
-fzf_dir=""
-for d in "$PACK_DIR"/*/opt/telescope-fzf-native.nvim "$PACK_DIR"/*/start/telescope-fzf-native.nvim; do
-  if [ -d "$d" ]; then
-    fzf_dir="$d"
-    break
-  fi
-done
+fzf_dir="$(find_plugin telescope-fzf-native.nvim)"
 if [ -n "$fzf_dir" ] && [ ! -f "$fzf_dir/build/libfzf.${LIB_EXT}" ]; then
   echo "Building telescope-fzf-native.nvim in $fzf_dir..."
   make -C "$fzf_dir" clean all
 fi
 
 # --- fff.nvim (Rust, download prebuilt binary from GitHub releases) ---
-fff_dir=""
-for d in "$PACK_DIR"/*/opt/fff.nvim "$PACK_DIR"/*/start/fff.nvim; do
-  if [ -d "$d" ]; then
-    fff_dir="$d"
-    break
-  fi
-done
+fff_dir="$(find_plugin fff.nvim)"
 if [ -n "$fff_dir" ]; then
   fff_binary="$fff_dir/target/libfff_nvim.${LIB_EXT}"
   if [ ! -f "$fff_binary" ]; then
@@ -72,13 +70,7 @@ if [ -n "$fff_dir" ]; then
 fi
 
 # --- vscode-diff.nvim (C build via build.sh) ---
-vsd_dir=""
-for d in "$PACK_DIR"/*/opt/vscode-diff.nvim "$PACK_DIR"/*/start/vscode-diff.nvim; do
-  if [ -d "$d" ]; then
-    vsd_dir="$d"
-    break
-  fi
-done
+vsd_dir="$(find_plugin vscode-diff.nvim)"
 if [ -n "$vsd_dir" ]; then
   if ! ls "$vsd_dir"/libvscode_diff*."${LIB_EXT}" 1>/dev/null 2>&1; then
     echo "Building vscode-diff.nvim native library..."

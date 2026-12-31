@@ -92,6 +92,11 @@ WRAPPER
   fi
 }
 
+# Enforce a 7-day release-age cooldown matching pyproject.toml's exclude-newer = "1 week".
+if ! exclude_newer="$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-7d +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)"; then
+  exclude_newer=""
+fi
+
 if [ -n "$DEPS" ]; then
   echo "$DEPS" | while read -r pkg; do
     if [ -z "$pkg" ]; then
@@ -105,8 +110,7 @@ if [ -n "$DEPS" ]; then
     req_version=$(echo "$pkg" | sed -n 's/.*>=\([0-9][0-9.]*\).*/\1/p')
     installed_version=$(echo "$INSTALLED" | sed -n "s/^${name} v\([0-9][0-9.]*\).*/\1/p")
 
-    # Enforce a 7-day release-age cooldown matching pyproject.toml's exclude-newer = "1 week".
-    if ! exclude_newer="$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-7d +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)" || [ -z "$exclude_newer" ]; then
+    if [ -z "$exclude_newer" ]; then
       echo "Unable to determine uv release cutoff, skipping $pkg" >&2
       continue
     fi
@@ -115,13 +119,9 @@ if [ -n "$DEPS" ]; then
       install_flags+=(--prerelease=allow)
     fi
 
-    if [ -n "$installed_version" ] && [ -n "$req_version" ]; then
-      if printf '%s\n%s\n' "$req_version" "$installed_version" | sort -V | head -n1 | grep -qx "$req_version"; then
-        echo "$name $installed_version already installed, skipping"
-      else
-        echo "Installing $pkg..."
-        uv tool install "$pkg" "${install_flags[@]}" 2>/dev/null || echo "Failed to install $pkg, skipping..."
-      fi
+    if [ -n "$installed_version" ] && [ -n "$req_version" ] &&
+      printf '%s\n%s\n' "$req_version" "$installed_version" | sort -V | head -n1 | grep -qx "$req_version"; then
+      echo "$name $installed_version already installed, skipping"
     else
       echo "Installing $pkg..."
       uv tool install "$pkg" "${install_flags[@]}" 2>/dev/null || echo "Failed to install $pkg, skipping..."
@@ -133,7 +133,7 @@ fi
 
 # Git-sourced tools (e.g. Agent-Reach) — install from pinned git URL, reinstall if spec changed
 if [ -n "$GIT_TOOLS" ]; then
-  if ! git_exclude_newer="$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-7d +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)" || [ -z "$git_exclude_newer" ]; then
+  if [ -z "$exclude_newer" ]; then
     echo "Unable to determine uv release cutoff, skipping git tools" >&2
   else
     echo "$GIT_TOOLS" | while IFS= read -r entry; do
@@ -153,7 +153,7 @@ if [ -n "$GIT_TOOLS" ]; then
         echo "$name already installed from pinned git spec, skipping"
       else
         echo "Installing $name from $url..."
-        if uv tool install "$url" --python "$PYTHON_VERSION" --force --exclude-newer "$git_exclude_newer" 2>/dev/null; then
+        if uv tool install "$url" --python "$PYTHON_VERSION" --force --exclude-newer "$exclude_newer" 2>/dev/null; then
           mkdir -p "$(dirname "$spec_marker")"
           printf '%s\n' "$url" >"$spec_marker"
         else

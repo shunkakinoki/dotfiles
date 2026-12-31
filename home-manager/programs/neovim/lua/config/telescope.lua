@@ -43,9 +43,7 @@ telescope.load_extension("gh")
 pcall(telescope.load_extension, "fzf")
 telescope.load_extension("ui-select")
 
-local function ivy(iopts)
-	return telescope_themes.get_ivy(iopts)
-end
+local ivy = telescope_themes.get_ivy
 
 -- Telescope builtin pickers used in the keymaps below.
 -- From: https://github.com/nvim-telescope/telescope.nvim

@@ -31,14 +31,6 @@ bar=""
 for ((i = 0; i < filled; i++)); do bar+="█"; done
 for ((i = 0; i < empty; i++)); do bar+="░"; done
 
-# Extract cost information
-session_cost=$(echo "$input" | jq -r '.cost.total_cost_usd // empty')
-if [ -n "$session_cost" ] && [ "$session_cost" != "null" ]; then
-  session_cost=$(printf "%.4f" "$session_cost")
-else
-  session_cost=""
-fi
-
 # Get directory name (basename)
 dir_name=$(basename "$current_dir")
 
@@ -85,7 +77,9 @@ fi
 
 # Add session cost if available
 cost_info=""
-if [ -n "$session_cost" ] && [ "$session_cost" != "null" ] && [ "$session_cost" != "empty" ]; then
+session_cost=$(echo "$input" | jq -r '.cost.total_cost_usd // empty')
+if [ -n "$session_cost" ] && [ "$session_cost" != "null" ]; then
+  session_cost=$(printf "%.4f" "$session_cost")
   cost_info=" ${GRAY}[\$$session_cost]${NC}"
 fi
 

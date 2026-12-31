@@ -507,10 +507,8 @@ if [ -n "$DEPS" ]; then
     fi
     if [ -n "$installed_ver" ]; then
       echo "$dep@$installed_ver installed, want $wanted_ver, updating"
-      MISSING+=("$dep")
-    else
-      MISSING+=("$dep")
     fi
+    MISSING+=("$dep")
   done <<<"$DEPS"
 fi
 
@@ -609,19 +607,7 @@ fi
 # optional deps. Filter by os-arch[-libc] suffix in the package name.
 OPTIONAL_DEPS=$(jq -r '.optionalDependencies // {} | to_entries[] | "\(.key)=\(.value)"' "$PACKAGE_JSON" 2>/dev/null || true)
 if [ -n "$OPTIONAL_DEPS" ]; then
-  PLATFORM_OS=""
-  case "$(uname -s)" in
-  Darwin) PLATFORM_OS="darwin" ;;
-  Linux) PLATFORM_OS="linux" ;;
-  *) PLATFORM_OS="$(uname -s | tr '[:upper:]' '[:lower:]')" ;;
-  esac
-  PLATFORM_ARCH=""
-  case "$(uname -m)" in
-  arm64 | aarch64) PLATFORM_ARCH="arm64" ;;
-  x86_64) PLATFORM_ARCH="x64" ;;
-  *) PLATFORM_ARCH="$(uname -m)" ;;
-  esac
-  PLATFORM_SUFFIX="${PLATFORM_OS}-${PLATFORM_ARCH}"
+  PLATFORM_SUFFIX="${PLATFORM_OS}-${PLATFORM_CPU}"
   PLATFORM_MUSL_SUFFIX="${PLATFORM_SUFFIX}-musl"
 
   while IFS= read -r entry; do

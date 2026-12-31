@@ -18,10 +18,7 @@ let
     pkgs.tailscale
     pkgs.jq
   ];
-  programs = import ./programs {
-    inherit config lib pkgs;
-    sources = { };
-  };
+  programs = import ./programs { };
   services = import ./services {
     inherit
       config

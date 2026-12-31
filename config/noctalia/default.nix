@@ -4,7 +4,6 @@
   ...
 }:
 let
-  # v5 renamed the binary noctalia-shell -> noctalia (pname/mainProgram = "noctalia").
   noctalia = inputs.noctalia-shell.packages.${pkgs.system}.default;
   lockScreen = pkgs.writeShellApplication {
     name = "lock-screen";
@@ -85,11 +84,6 @@ in
         valign = center
     }
   '';
-
-  # NOTE: v4 shipped a Dracula-Custom colorscheme at noctalia/colorschemes/...
-  # v5 replaced colorschemes with a palette/theme system (noctalia/palettes/*.json,
-  # different format), so the old file is no longer wired up. Recreate the palette
-  # on-device via the v5 settings UI or programs.noctalia.customPalettes.
 
   # Screen-off and suspend on battery only; noctalia handles lock on both AC and battery.
   systemd.user.services.ac-idle-inhibit = {

@@ -3,10 +3,8 @@
 
 CLASS="ghostty-scratchpad"
 
-if hyprctl clients -j | grep -q "\"class\": \"$CLASS\""; then
-  hyprctl dispatch 'hl.dsp.workspace.toggle_special("scratchpad")'
-else
+if ! hyprctl clients -j | grep -q "\"class\": \"$CLASS\""; then
   ghostty --class="$CLASS" &
   sleep 0.3
-  hyprctl dispatch 'hl.dsp.workspace.toggle_special("scratchpad")'
 fi
+hyprctl dispatch 'hl.dsp.workspace.toggle_special("scratchpad")'

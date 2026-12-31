@@ -22,12 +22,6 @@ require("snacks").setup({
 -- From: https://github.com/NickvanDyke/opencode.nvim
 -- ====================================================================================
 
--- Configuration options
----@type opencode.Opts
-vim.g.opencode_opts = {
-	-- Use default configuration
-}
-
 -- Required for opts.events.reload
 vim.o.autoread = true
 

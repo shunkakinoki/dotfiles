@@ -144,7 +144,6 @@ Parameters
 "named-hosts/kyber/activate-tcp-bbr.sh" "spec/activate_kyber_spec.sh"
 "named-hosts/kyber/find.sh" "spec/kyber_find_spec.sh"
 "home-manager/activation/ensure-tailscale-serve.sh" "spec/tailscale_serve_spec.sh"
-"home-manager/programs/cass/activate-cleanup-sources.sh" "spec/activation_cleanup_spec.sh"
 "home-manager/services/hermes/activate-cleanup-units.sh" "spec/activation_cleanup_spec.sh"
 "named-hosts/kyber/activate-sshd.sh" "spec/activate_kyber_spec.sh"
 "named-hosts/kyber/activate-fish-ssh-compat.sh" "spec/activate_kyber_spec.sh"
@@ -382,7 +381,6 @@ home-manager/modules/tailscale/activate-install-service.sh
 home-manager/modules/tailscale/activate-up.sh
 home-manager/modules/uv-globals/install-uv-globals.sh
 home-manager/programs/bash/bash_env.sh
-home-manager/programs/cass/activate-cleanup-sources.sh
 home-manager/programs/cass/hydrate.sh
 home-manager/programs/fnm/activate.sh
 home-manager/programs/neovim/activate-build-plugins.sh

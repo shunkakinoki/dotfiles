@@ -1,5 +1,4 @@
 function _fzf_shell_history --description="fzf shell history"
-    set -l search_term (commandline --current-token)
     set -l prompt_name 'Shell History'
     set -l allow_execute
 
@@ -16,7 +15,6 @@ function _fzf_shell_history --description="fzf shell history"
     set -l selected_command (history | fzf --prompt=(_fzf_preview_name $prompt_name) --no-color)
 
     if test -n "$selected_command"
-        # commandline --current-token --replace -- (string escape -- $selected_command)
         commandline --current-token --replace -- $selected_command
     end
 

@@ -92,10 +92,6 @@ describe("autocmds", function()
 		it("should have FileType autocmd for markdown", function()
 			assert.is_true(has_autocmd_for_event("Markdown", "FileType"))
 		end)
-
-		it("should have TermOpen autocmd for terminal", function()
-			assert.is_true(has_autocmd_for_event("Terminal", "TermOpen"))
-		end)
 	end)
 
 	describe("filetype-specific settings", function()

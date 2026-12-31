@@ -63,8 +63,6 @@ if [ -z "${GATEWAY_TOKEN}" ]; then
   exit 0
 fi
 
-mkdir -p "$STATE_DIR"
-
 # Sync SOUL.md from dotfiles root (single source of truth)
 install -m 600 "$SOUL_SOURCE" "${STATE_DIR}/SOUL.md"
 

@@ -147,11 +147,6 @@ start_service() {
     systemd_inhibit="$(command -v systemd-inhibit)"
     bash_bin="$(command -v bash)"
 
-    if [[ -z $systemd_inhibit || -z $bash_bin ]]; then
-      echo "Required commands not found: systemd-inhibit and bash must be available." >&2
-      return 1
-    fi
-
     systemctl --user reset-failed "$UNIT_FILE" >/dev/null 2>&1 || true
 
     # shellcheck disable=SC2016
