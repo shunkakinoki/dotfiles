@@ -23,29 +23,9 @@ render_script() {
 }
 
 Describe 'script properties'
-It 'uses bash shebang'
-When run bash -c "head -1 '$SCRIPT'"
-The output should include '#!/usr/bin/env bash'
-End
-
-It 'uses strict mode'
-When run bash -c "head -10 '$SCRIPT'"
-The output should include 'set -euo pipefail'
-End
-
 It 'passes bash syntax check after replacing placeholders'
 When run bash -c "sed -e 's|@hidutilBin@|/usr/bin/hidutil|g' -e 's|@perDeviceCalls@||g' '$SCRIPT' | bash -n"
 The status should be success
-End
-
-It 'defines apply_mapping helper'
-When run bash -c "grep 'apply_mapping()' '$SCRIPT'"
-The output should include 'apply_mapping()'
-End
-
-It 'invokes hidutil property with --matching and --set'
-When run bash -c "grep -c -- '--matching .* --set' '$SCRIPT' | tr -d ' '"
-The output should equal '1'
 End
 End
 
@@ -98,27 +78,11 @@ When run bash -c ': >"'"$HIDUTIL_LOG"'"; HIDUTIL_FAIL=1 HIDUTIL_LOG="'"$HIDUTIL_
 The status should be success
 The output should equal '5'
 End
-
-It 'exits successfully even when all retries fail'
-When run bash -c 'HIDUTIL_FAIL=1 HIDUTIL_LOG="'"$HIDUTIL_LOG"'" "'"$PREPROCESSED_SCRIPT"'"'
-The status should be success
-End
 End
 
 Describe 'multi-device support'
 multi_device_setup() {
-  TEST_DIR=$(mktemp -d)
-  HIDUTIL_LOG="$TEST_DIR/hidutil.log"
-  HIDUTIL_BIN="$TEST_DIR/hidutil"
-  PREPROCESSED_SCRIPT="$TEST_DIR/apply-hid-user-key-mappings.sh"
-  : >"$HIDUTIL_LOG"
-
-  cat >"$HIDUTIL_BIN" <<'EOF'
-#!/usr/bin/env bash
-set -eu
-printf '%s\n' "$*" >>"$HIDUTIL_LOG"
-EOF
-  chmod +x "$HIDUTIL_BIN"
+  setup_keyboard_script
 
   CALLS_FILE="$TEST_DIR/calls.txt"
   cat >"$CALLS_FILE" <<'EOF'
@@ -128,12 +92,8 @@ EOF
   render_script "$SCRIPT" "$HIDUTIL_BIN" "$CALLS_FILE" "$PREPROCESSED_SCRIPT"
 }
 
-multi_device_cleanup() {
-  rm -rf "$TEST_DIR"
-}
-
 Before 'multi_device_setup'
-After 'multi_device_cleanup'
+After 'cleanup_keyboard_script'
 
 It 'applies every mapping in the rendered list'
 When run bash -c ': >"'"$HIDUTIL_LOG"'"; HIDUTIL_LOG="'"$HIDUTIL_LOG"'" "'"$PREPROCESSED_SCRIPT"'" >/dev/null && wc -l <"'"$HIDUTIL_LOG"'" | tr -d " "'

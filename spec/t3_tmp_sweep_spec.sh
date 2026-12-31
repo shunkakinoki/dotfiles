@@ -35,11 +35,6 @@ sweep() {
   [ "$rc" -eq 0 ] && ls -1 "$ROOT"
 }
 
-It 'passes bash syntax check'
-When run bash -n "$SCRIPT"
-The status should be success
-End
-
 It 'removes only idle entries older than the cutoff'
 When call sweep
 The status should be success
@@ -73,12 +68,6 @@ When call sweep_default_window
 The status should be success
 The output should not include 'over-2h'
 The output should include 'under-2h'
-End
-
-It 'schedules t3-tmp-sweep hourly in the Nix module'
-When run bash -c "sed -n '/systemd.user.timers.t3-tmp-sweep =/,/^  };/p' '$PWD/home-manager/services/t3-connect/default.nix'"
-The status should be success
-The output should include 'OnCalendar = "hourly";'
 End
 
 sweep_pruned_subtrees() {

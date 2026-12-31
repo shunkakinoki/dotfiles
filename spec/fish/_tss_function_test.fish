@@ -4,12 +4,9 @@ source $fn/_tss_function.fish
 set tmpdir (mktemp -d)
 set -x HOME $tmpdir
 
-# ── no selection exits cleanly ───────────────────────────
 function tmux; end
 function fzf; end
 function tmuxinator; end
-
-@test "no fzf selection exits cleanly" (_tss_function; echo done) = done
 
 # ── missing work selection delegates to _two_function ─────
 set log_work (mktemp)

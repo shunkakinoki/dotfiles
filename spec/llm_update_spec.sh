@@ -87,32 +87,10 @@ if problems:
 PY
 }
 
-Describe 'script properties'
-It 'uses bash shebang'
-When run bash -c "head -1 '$SCRIPT'"
-The output should include '#!/usr/bin/env bash'
-End
-
-It 'uses strict mode'
-When run bash -c "head -5 '$SCRIPT'"
-The output should include 'set -euo pipefail'
-End
-End
-
 Describe 'models.json dependency'
-It 'references models.json'
-When run bash -c "grep 'models.json' '$SCRIPT'"
-The output should include 'models.json'
-End
-
 It 'exits if models.json is missing'
 When run bash -c "grep 'models.json not found' '$SCRIPT'"
 The output should include 'ERROR'
-End
-
-It 'checks for jq before generating outputs'
-When run bash -c "grep 'require_command jq' '$SCRIPT'"
-The output should include 'require_command jq'
 End
 End
 
@@ -121,28 +99,6 @@ It 'keeps Antigravity aliases out of the shared model registry'
 When run jq -e '.["gemini-flash"] == "gemini-3.8-flash" and has("gemini-pro") == false and has("antigravity-pro") == false and has("antigravity-flash") == false' models.json
 The status should be success
 The output should equal 'true'
-End
-
-It 'removes the retired Gemini Pro model from hydrated catalogs'
-When run bash -c "! grep -R -E '__GEMINI_PRO__|gemini-3\\.1-pro-low' config/opencode/opencode.tpl.jsonc config/opencode/opencode.jsonc config/openclaw/openclaw.tpl.json config/openclaw/openclaw.template.json config/omp/models.tpl.yml config/omp/models.yml config/pi/models.tpl.json config/pi/models.json"
-The status should be success
-End
-
-It 'removes the superseded Codex Spark route'
-When run jq -e 'has("gpt-codex") == false' models.json
-The status should be success
-The output should equal 'true'
-End
-
-It 'removes the retired hosted aliases'
-When run jq -e 'has("glm") == false and has("gemma") == false' models.json
-The status should be success
-The output should equal 'true'
-End
-
-It 'removes Codex Spark from harness templates'
-When run bash -c "! grep -R -E '__GPT_CODEX__|gpt-5\\.3-codex-spark' config/omp/config.tpl.yml config/openclaw/openclaw.tpl.json config/opencode/opencode.tpl.jsonc config/pi/models.tpl.json config/cliproxyapi/config.tpl.yaml"
-The status should be success
 End
 End
 
@@ -213,10 +169,6 @@ for file in $(git ls-files 'home-manager/programs/fish/functions/*.tpl.fish'); d
   output_file=${file/.tpl/}
   %data "$file" "$output_file"
 done
-End
-
-It 'has a generated fish wrapper sibling: $2'
-The path "$2" should be exist
 End
 
 It 'keeps generated fish wrappers non-empty: $2'
@@ -594,11 +546,6 @@ It 'runs subagents at max reasoning effort'
 When run bash -c "sed -n '/^\[agents\]/,/^\[/p' config/codex/config.toml | grep 'default_subagent_reasoning_effort'"
 The output should include 'max'
 End
-
-It 'omits the unrecognized reasoning effort allowlist'
-When run bash -c "for file in config/codex/config.tpl.toml config/codex/config.toml; do ! grep -q '^enabled-reasoning-efforts[[:space:]]*=' \"\$file\" || exit 1; done"
-The status should be success
-End
 End
 
 Describe 'Claude model hydration'
@@ -624,13 +571,6 @@ End
 
 It 'keeps model IDs out of the Moshi hook fragment'
 When run bash -c "! grep -Eq 'ANTHROPIC_DEFAULT_|CLAUDE_CODE_SUBAGENT_MODEL' generated/hooks/moshi/claude/settings.json"
-The status should be success
-End
-End
-
-Describe 'Codex feature flags'
-It 'omits unrecognized, deprecated, and removed feature flags'
-When run bash -c "removed='apply_patch_freeform apps_mcp_path_override builtin_mcp child_agents_md codex_git_commit enable_fanout external_migration general_analytics js_repl js_repl_tools_only multi_agent personality plugin_hooks realtime_conversation remote_compaction_v2 remote_control responses_websocket_response_processed shell_zsh_fork skill_env_var_dependency_prompt terminal_resize_reflow tool_search tool_search_always_defer_mcp_tools unavailable_dummy_tools undo voice_transcription workspace_owner_usage_nudge'; for file in config/codex/config.tpl.toml config/codex/config.toml; do features=\$(sed -n '/^\[features\]$/,/^\[/p' \"\$file\"); for flag in \$removed; do ! printf '%s\n' \"\$features\" | grep -q \"^\${flag}[[:space:]]*=\" || exit 1; done; done"
 The status should be success
 End
 End

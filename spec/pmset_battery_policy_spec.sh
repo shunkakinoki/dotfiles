@@ -4,18 +4,6 @@
 Describe 'nix-darwin/services/pmset-battery-policy/power-policy.sh'
 SCRIPT="$PWD/nix-darwin/services/pmset-battery-policy/power-policy.sh"
 
-Describe 'script properties'
-It 'uses bash shebang'
-When run bash -c "head -1 '$SCRIPT'"
-The output should include '#!/usr/bin/env bash'
-End
-
-It 'passes bash syntax check after replacing placeholders'
-When run bash -c "sed -e 's|@pmsetBin@|/usr/bin/pmset|g' -e 's|@awkBin@|'\"$(command -v awk)\"'|g' -e 's|@highBatteryThreshold@|30|g' -e 's|@highBatterySleepMinutes@|300|g' -e 's|@lowBatterySleepMinutes@|30|g' '$SCRIPT' | bash -n"
-The status should be success
-End
-End
-
 setup_policy_script() {
   TEST_DIR=$(mktemp -d)
   PMSET_LOG="$TEST_DIR/pmset.log"

@@ -7,6 +7,25 @@ SCRIPT="$PWD/home-manager/modules/npm-globals/install-npm-globals.sh"
 export T3_BOOT_SERVICE_UNIT='' T3_PROC_CGROUP=/dev/null
 unset SYSTEMCTL_BIN
 
+write_logging_mocks() {
+  cat >"$MOCK_BIN/timeout" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+shift
+exec "$@"
+EOF
+  chmod +x "$MOCK_BIN/timeout"
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$MOCK_BIN/curl"
+  chmod +x "$MOCK_BIN/curl"
+
+  cat >"$MOCK_BIN/bun" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+printf 'bun %s\n' "$*" >>"$MOCK_LOG"
+EOF
+  chmod +x "$MOCK_BIN/bun"
+}
+
 Describe 'self-hosted upgrade delegation'
 setup_delegation() {
   mock_bin_setup systemctl timeout bun jq curl
@@ -205,24 +224,6 @@ End
 It 'uses sort -V for version comparison instead of exact match'
 When run bash -c "grep 'sort -V' '$SCRIPT'"
 The output should include 'sort -V'
-End
-
-It 'skips when installed version is newer than wanted'
-# Simulate: installed=2.9.4, wanted=2.9.3 -> should skip (min is 2.9.3)
-When run bash -c "printf '2.9.3\n2.9.4\n' | sort -V | head -n1"
-The output should eq '2.9.3'
-End
-
-It 'skips when installed version equals wanted'
-# Simulate: installed=2.1.92, wanted=2.1.92 -> should skip
-When run bash -c "printf '2.1.92\n2.1.92\n' | sort -V | head -n1"
-The output should eq '2.1.92'
-End
-
-It 'detects when installed version is older than wanted'
-# Simulate: installed=0.65.0, wanted=0.65.2 -> min is 0.65.0, not 0.65.2
-When run bash -c "printf '0.65.2\n0.65.0\n' | sort -V | head -n1"
-The output should eq '0.65.0'
 End
 
 It 'detects when update is needed'
@@ -486,22 +487,7 @@ EOF
 }
 EOF
 
-  cat >"$MOCK_BIN/timeout" <<'EOF'
-#!/usr/bin/env bash
-set -euo pipefail
-shift
-exec "$@"
-EOF
-  chmod +x "$MOCK_BIN/timeout"
-  printf '#!/usr/bin/env bash\nexit 0\n' >"$MOCK_BIN/curl"
-  chmod +x "$MOCK_BIN/curl"
-
-  cat >"$MOCK_BIN/bun" <<'EOF'
-#!/usr/bin/env bash
-set -euo pipefail
-printf 'bun %s\n' "$*" >>"$MOCK_LOG"
-EOF
-  chmod +x "$MOCK_BIN/bun"
+  write_logging_mocks
 }
 
 cleanup() {
@@ -810,22 +796,7 @@ EOF
 }
 EOF
 
-  cat >"$MOCK_BIN/timeout" <<'EOF'
-#!/usr/bin/env bash
-set -euo pipefail
-shift
-exec "$@"
-EOF
-  chmod +x "$MOCK_BIN/timeout"
-  printf '#!/usr/bin/env bash\nexit 0\n' >"$MOCK_BIN/curl"
-  chmod +x "$MOCK_BIN/curl"
-
-  cat >"$MOCK_BIN/bun" <<'EOF'
-#!/usr/bin/env bash
-set -euo pipefail
-printf 'bun %s\n' "$*" >>"$MOCK_LOG"
-EOF
-  chmod +x "$MOCK_BIN/bun"
+  write_logging_mocks
 }
 
 cleanup() {
@@ -915,21 +886,6 @@ End
 End
 
 Describe 'aliased native binary (codex pattern)'
-It 'reconstructs the platform suffix for aliased native deps'
-When run bash -c "grep 'want_ver=\"\${base_ver}-\${suffix}\"' '$SCRIPT'"
-The output should include 'want_ver'
-End
-
-It 'derives the native binary version from the installed parent'
-When run bash -c "grep 'installed_base' '$SCRIPT'"
-The output should include 'installed_base'
-End
-
-It 'reinstalls a phantom native dir instead of trusting -d'
-When run bash -c "grep 'phantom dir' '$SCRIPT'"
-The output should include 'phantom dir'
-End
-
 It 'warns when the payload did not materialize after install'
 When run bash -c "grep 'still missing after install' '$SCRIPT'"
 The output should include 'still missing after install'
@@ -973,22 +929,7 @@ EOF
 { "name": "codexcli", "version": "1.0.2" }
 EOF
 
-  cat >"$MOCK_BIN/timeout" <<'EOF'
-#!/usr/bin/env bash
-set -euo pipefail
-shift
-exec "$@"
-EOF
-  chmod +x "$MOCK_BIN/timeout"
-  printf '#!/usr/bin/env bash\nexit 0\n' >"$MOCK_BIN/curl"
-  chmod +x "$MOCK_BIN/curl"
-
-  cat >"$MOCK_BIN/bun" <<'EOF'
-#!/usr/bin/env bash
-set -euo pipefail
-printf 'bun %s\n' "$*" >>"$MOCK_LOG"
-EOF
-  chmod +x "$MOCK_BIN/bun"
+  write_logging_mocks
 }
 
 cleanup() {

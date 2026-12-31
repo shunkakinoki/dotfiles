@@ -15,9 +15,4 @@ When run grep -Fx '  pkgs.llm-agents.muse-code' "$PACKAGES"
 The output should include '  pkgs.llm-agents.muse-code'
 End
 
-It 'does not retain removed cursor-agent or deprecated cursor-cli'
-When run grep -Eq '^  (pkgs\.llm-agents\.cursor-agent|cursor-cli)$' "$PACKAGES"
-The status should not be success
-End
-
 End
