@@ -2602,7 +2602,7 @@ openai-compatibility:
       - name: "nvidia/nemotron-3.5-super-vl:free"
         alias: "free"
   - name: "openrouter-free-3"
-    priority: 102
+    priority: 96
     base-url: "__OPENROUTER_BASE_URL__"
     support-prompt-cache-key: true
     disable-cooling: true
@@ -2760,10 +2760,12 @@ openai-compatibility:
     models: []
   # Direct $0 NVIDIA NIM pool for the `free` alias, giving `free` drought
   # overflow independent non-OpenRouter per-model RPM buckets strictly below
-  # Surplus (305/304/303) and openrouter-free* (104-101).
-  # High-fill fast NIM models (`nvidia-free-3` 96, `nvidia-free-2` 94,
-  # `nvidia-free-5` 93) serve ahead of daily-capped `openrouter-free-fallback`
-  # (92), while rate-limited `nvidia-free` (91) sits at the tail of the NIM
+  # Surplus (305/304/303).
+  # High-fill fast NIM models (`nvidia-free-3`, `nvidia-free-4`, `nvidia-free-2`,
+  # `nvidia-free-5`) share equal priority 96 with `openrouter-free-3` so
+  # round-robin spreads cold `free` traffic evenly across all independent
+  # per-model RPM buckets ahead of daily-capped `openrouter-free-fallback`
+  # (92), while slow/rate-limited `nvidia-free` (91) sits at the tail of the NIM
   # tier. Separate provider entries isolate per-model
   # cooldowns; payload.filter strips OpenRouter/non-NIM parameters (`provider`,
   # `prompt_cache_key`, `reasoning`, `include_reasoning`, `route`, `transforms`,
@@ -2825,11 +2827,8 @@ openai-compatibility:
     models:
       - name: "poolside/laguna-xs-2.1"
         alias: "free"
-  # Disabled: upstream accepts requests but never answers, and the proxy cannot
-  # fail over while it stays silent.
   - name: "nvidia-free-4"
-    priority: 95
-    disabled: true
+    priority: 96
     base-url: "https://integrate.api.nvidia.com/v1"
     support-prompt-cache-key: false
     disable-cooling: true
@@ -2884,7 +2883,7 @@ openai-compatibility:
       - name: "thinkingmachines/inkling-2-small"
         alias: "free"
   - name: "nvidia-free-2"
-    priority: 94
+    priority: 96
     base-url: "https://integrate.api.nvidia.com/v1"
     support-prompt-cache-key: false
     disable-cooling: true
@@ -2939,7 +2938,7 @@ openai-compatibility:
       - name: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
         alias: "free"
   - name: "nvidia-free-5"
-    priority: 93
+    priority: 96
     base-url: "https://integrate.api.nvidia.com/v1"
     support-prompt-cache-key: false
     disable-cooling: true
