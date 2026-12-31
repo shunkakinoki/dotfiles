@@ -3,6 +3,8 @@ import http from "node:http";
 import https from "node:https";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { Transform } from "node:stream";
+import { StringDecoder } from "node:string_decoder";
 import { pathToFileURL } from "node:url";
 
 const ROUTE_RE =
@@ -46,6 +48,86 @@ const KEY_OR_ACCOUNT_RATE_LIMIT_429_RE =
 // rate limit rather than our own Surplus key RPM limit.
 const RETRYABLE_UPSTREAM_PROVIDER_429_RE =
 	/\b(?:upstream[_ -]?(?:rate[_ -]?limit(?:ed|ing|s)?|429|throttl\w*|overloaded|provider|capacity)|provider[_ -]?(?:rate[_ -]?limit(?:ed|ing|s)?|429|throttl\w*|overloaded|capacity|busy)|seller[_ -]?(?:rate[_ -]?limit(?:ed|ing|s)?|429|throttl\w*|overloaded|capacity|busy)|model[_ -]?(?:rate[_ -]?limit(?:ed|ing|s)?|overloaded|capacity|busy|throttl\w*)|rate[_ -]?limit(?:ed)?\s+(?:by|at|from)\s+(?:the\s+)?(?:upstream|provider|seller|backend|model)|all\s+(?:upstream\s+)?(?:sellers|providers)\s+(?:are\s+)?(?:rate[_ -]?limited|busy|throttled)|no[_ -]?(?:available|healthy)[_ -]?(?:sellers|providers))\b/i;
+
+const CHAT_COMPLETIONS_PATH_RE = /\/chat\/completions(?:\?|$)/;
+
+const isEmptyDelta = (delta) =>
+	Object.values(delta ?? {}).every(
+		(value) => value == null || value === "" || (Array.isArray(value) && value.length === 0),
+	);
+
+/**
+ * Rewrites a chat-completion SSE stream so usage and each finish reason appear
+ * once, after the last delta. Some Surplus sellers repeat a differing usage on
+ * every chunk and send empty chunks after the finish reason; fx rejects both
+ * ("conflicting identity", "inconsistent finish reason").
+ */
+export function createChatStreamNormalizer() {
+	const decoder = new StringDecoder("utf8");
+	const finishReasons = new Map();
+	let buffered = "";
+	let envelope = null;
+	let usage = null;
+
+	const finalEvents = () => {
+		if (envelope === null) return "";
+		const events = [];
+		if (finishReasons.size > 0) {
+			const choices = [...finishReasons].map(([index, finish_reason]) => ({
+				index,
+				delta: {},
+				finish_reason,
+			}));
+			events.push({ ...envelope, choices });
+		}
+		if (usage !== null) events.push({ ...envelope, choices: [], usage });
+		finishReasons.clear();
+		usage = null;
+		return events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("");
+	};
+
+	const rewriteEvent = (event) => {
+		const data = /^data:[ \t]*(.*)$/s.exec(event)?.[1].trim();
+		if (data === undefined) return `${event}\n\n`;
+		if (data === "[DONE]") return `${finalEvents()}data: [DONE]\n\n`;
+		let chunk;
+		try {
+			chunk = JSON.parse(data);
+		} catch {
+			return `${event}\n\n`;
+		}
+		if (!Array.isArray(chunk?.choices)) return `${event}\n\n`;
+		const { choices, usage: chunkUsage, ...rest } = chunk;
+		envelope = rest;
+		if (chunkUsage) usage = chunkUsage;
+		else if (choices.length === 0) return `${event}\n\n`;
+		const kept = [];
+		for (const choice of choices) {
+			if (choice.finish_reason) finishReasons.set(choice.index ?? 0, choice.finish_reason);
+			if (!isEmptyDelta(choice.delta)) kept.push({ ...choice, finish_reason: null });
+		}
+		if (kept.length === 0) return "";
+		return `data: ${JSON.stringify({ ...rest, choices: kept })}\n\n`;
+	};
+
+	const drain = () => {
+		const events = buffered.split(/\r?\n\r?\n/);
+		buffered = events.pop();
+		return events.map(rewriteEvent).join("");
+	};
+
+	return new Transform({
+		transform(bytes, _encoding, callback) {
+			buffered += decoder.write(bytes);
+			callback(null, drain());
+		},
+		flush(callback) {
+			buffered += decoder.end();
+			const tail = buffered.trim() === "" ? "" : rewriteEvent(buffered);
+			callback(null, tail + finalEvents());
+		},
+	});
+}
 
 const SECRET_PATTERNS = [
 	[/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [REDACTED]"],
@@ -785,12 +867,24 @@ export function createSurplusGateServer({
 			upstreamReq.end(payload);
 		});
 
-	const pipeUpstreamToClient = (upstreamRes, res, signal, extraHeaders = {}) => {
+	const pipeUpstreamToClient = (
+		upstreamRes,
+		res,
+		signal,
+		extraHeaders = {},
+		upstreamPath = "",
+	) => {
 		const statusCode = upstreamRes.statusCode ?? 502;
 		const resHeaders = {
 			...stripHopByHopHeaders(upstreamRes.headers),
 			...extraHeaders,
 		};
+		const normalizesChatStream =
+			statusCode === 200 &&
+			CHAT_COMPLETIONS_PATH_RE.test(upstreamPath) &&
+			/^text\/event-stream\b/i.test(upstreamRes.headers["content-type"] ?? "") &&
+			/^(?:identity)?$/i.test(upstreamRes.headers["content-encoding"] ?? "");
+		if (normalizesChatStream) delete resHeaders["content-length"];
 		res.writeHead(statusCode, resHeaders);
 		res.flushHeaders();
 
@@ -815,6 +909,10 @@ export function createSurplusGateServer({
 			}
 		});
 
+		if (normalizesChatStream) {
+			upstreamRes.pipe(createChatStreamNormalizer()).pipe(res);
+			return;
+		}
 		upstreamRes.pipe(res);
 	};
 
@@ -1148,8 +1246,8 @@ export function createSurplusGateServer({
 				return;
 			}
 
-			// Non-503/429 response (2xx stream, 4xx, etc.): stream immediately with
-			// zero body buffering.
+			// Non-503/429 response (2xx stream, 4xx, etc.): stream immediately without
+			// buffering the body.
 			recordUpstreamStatus(statusCode, route.poolKey);
 			if (statusCode >= 200 && statusCode < 300) {
 				store.markHealthy(route.poolKey, attemptModel);
@@ -1169,7 +1267,13 @@ export function createSurplusGateServer({
 			} else if (statusCode >= 200 && statusCode < 400) {
 				stats.totalDirectOk += 1;
 			}
-			pipeUpstreamToClient(upstreamRes, res, abortController.signal, extraHeaders);
+			pipeUpstreamToClient(
+				upstreamRes,
+				res,
+				abortController.signal,
+				extraHeaders,
+				route.upstreamPath,
+			);
 			return;
 		}
 	});
