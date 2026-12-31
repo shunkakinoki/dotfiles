@@ -333,7 +333,7 @@
 
     "@borewit/text-codec": ["@borewit/text-codec@1.0.0", "", {}, "sha512-pUdMADLizaWPvHsfdzbbOSjVwUoc6giqbMJlqXKNfWL9BlZ6ylKVDtHyb+AexhtlweGIsbobALKvhaBqbcq7fA=="],
 
-    "@cfworker/json-schema": ["@cfworker/json-schema@4.4.0", "", {}, "sha512-66G06XzvvEX8OlTbUEzI7DHOcDZVY82Z3j6FPQobSbCWwiY1dGVSL5HPQlDSd1uIcO2UD1RZfThNhANpvjEVFA=="],
+    "@cfworker/json-schema": ["@cfworker/json-schema@4.5.0", "", {}, "sha512-VTqaZ7DGu+01Ii+A9Vrt/n9AiSP/j4OB+/72s9kK579PEcabthcEwvIPtWdiO5ajOopxWde6GjAuonq47Nej+g=="],
 
     "@clack/core": ["@clack/core@1.5.1", "", { "dependencies": { "fast-wrap-ansi": "^0.2.0", "sisteransi": "^1.0.5" } }, "sha512-iHTrHA8MtVuLl2TfZySmcKv1qO2PoyC9Z7pfSDozEuV5vtY3/wcOPKJXlqJ5Oq2Cx5DDGQGAMVx6HZfRRoVEbQ=="],
 
