@@ -111,8 +111,14 @@
       # Go configuration
       export GOPATH="$HOME/go"
 
+      # `brew shellenv` written out: it forks on every startup to print constants.
       if [ -f /opt/homebrew/bin/brew ]; then
-          eval "$(/opt/homebrew/bin/brew shellenv)"
+          export HOMEBREW_PREFIX="/opt/homebrew"
+          export HOMEBREW_CELLAR="/opt/homebrew/Cellar"
+          export HOMEBREW_REPOSITORY="/opt/homebrew"
+          export PATH="/opt/homebrew/bin:/opt/homebrew/sbin''${PATH+:$PATH}"
+          [ -z "''${MANPATH-}" ] || export MANPATH=":''${MANPATH#:}"
+          export INFOPATH="/opt/homebrew/share/info:''${INFOPATH:-}"
       fi
 
       # Last line = highest priority (each export prepends, so last ends up at front of PATH)
@@ -130,22 +136,20 @@
       export PATH="$HOME/.bun/bin:$PATH"
 
       # `wt config shell init` costs ~10ms; its output only changes with the binary.
+      # The cache carries the binary's mtime, so comparing them needs no `stat` fork.
       if _wt_bin="$(type -P wt)"; then
-        _wt_cache="$HOME/.cache/bash/wt-init-$(stat -L -c %Y "$_wt_bin" 2>/dev/null || stat -L -f %m "$_wt_bin").bash"
-        if [ ! -s "$_wt_cache" ]; then
+        _wt_cache="$HOME/.cache/bash/wt-init.bash"
+        if [ ! -s "$_wt_cache" ] || [ "$_wt_bin" -nt "$_wt_cache" ] || [ "$_wt_bin" -ot "$_wt_cache" ]; then
           mkdir -p "$HOME/.cache/bash"
-          if wt config shell init bash >"$_wt_cache.$$"; then
+          if wt config shell init bash >"$_wt_cache.$$" && touch -r "$_wt_bin" "$_wt_cache.$$"; then
             mv -f "$_wt_cache.$$" "$_wt_cache"
           else
             rm -f "$_wt_cache.$$"
           fi
-          for _wt_stale in "$HOME"/.cache/bash/wt-init-*.bash; do
-            [ "$_wt_stale" = "$_wt_cache" ] || rm -f "$_wt_stale"
-          done
         fi
         [ -s "$_wt_cache" ] && . "$_wt_cache"
       fi
-      unset _wt_bin _wt_cache _wt_stale
+      unset _wt_bin _wt_cache
     '';
 
     profileExtra = ''
