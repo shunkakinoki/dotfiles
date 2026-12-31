@@ -402,28 +402,32 @@ export class ConcurrencyGate {
 	}
 }
 
-function parseIntEnv(name, fallback) {
+function parseNumberEnv(name, fallback, parse, kind) {
 	const raw = process.env[name];
 	if (raw === undefined || raw === "") {
 		return fallback;
 	}
-	const parsed = Number.parseInt(raw, 10);
+	const parsed = parse(raw);
 	if (!Number.isFinite(parsed)) {
-		throw new RangeError(`Invalid integer for ${name}: ${raw}`);
+		throw new RangeError(`Invalid ${kind} for ${name}: ${raw}`);
 	}
 	return parsed;
 }
 
+function parseIntEnv(name, fallback) {
+	return parseNumberEnv(name, fallback, (raw) => Number.parseInt(raw, 10), "integer");
+}
+
 function parseFloatEnv(name, fallback) {
-	const raw = process.env[name];
-	if (raw === undefined || raw === "") {
-		return fallback;
-	}
-	const parsed = Number.parseFloat(raw);
-	if (!Number.isFinite(parsed)) {
-		throw new RangeError(`Invalid number for ${name}: ${raw}`);
-	}
-	return parsed;
+	return parseNumberEnv(name, fallback, Number.parseFloat, "number");
+}
+
+function forwardHeaders(reqHeaders, host) {
+	const headers = { ...reqHeaders, host };
+	delete headers.connection;
+	delete headers["keep-alive"];
+	delete headers["proxy-connection"];
+	return headers;
 }
 
 function writeJson(res, statusCode, body, extraHeaders = {}) {
@@ -677,11 +681,7 @@ export function createBoundlessGateServer({
 			};
 
 			const targetUrl = new URL(reqUrl, primaryOrigin);
-			const headers = { ...req.headers };
-			delete headers.connection;
-			delete headers["keep-alive"];
-			delete headers["proxy-connection"];
-			headers.host = targetUrl.host;
+			const headers = forwardHeaders(req.headers, targetUrl.host);
 
 			const primaryReq = primaryTransport.request(
 				targetUrl,
@@ -882,12 +882,8 @@ export function createBoundlessGateServer({
 		}
 
 		const targetUrl = new URL(reqUrl, upstreamOrigin);
-		const headers = { ...req.headers };
-		delete headers.connection;
-		delete headers["keep-alive"];
-		delete headers["proxy-connection"];
+		const headers = forwardHeaders(req.headers, targetUrl.host);
 		delete headers[PRIORITY_HEADER];
-		headers.host = targetUrl.host;
 
 		const upstreamReq = transport.request(
 			targetUrl,

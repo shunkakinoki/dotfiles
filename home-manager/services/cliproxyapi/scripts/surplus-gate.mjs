@@ -164,10 +164,6 @@ export function isEligibleCodingModel(model) {
 
 export function parseSurplusPoolsFromConfigYaml(yamlText) {
 	const pools = new Map();
-	if (typeof yamlText !== "string" || yamlText.length === 0) {
-		return pools;
-	}
-
 	const lines = yamlText.split(/\r?\n/);
 	let inCompat = false;
 	let currentProvider = null;
@@ -197,9 +193,7 @@ export function parseSurplusPoolsFromConfigYaml(yamlText) {
 
 	for (const line of lines) {
 		if (/^[^\s#]/.test(line)) {
-			if (inCompat) {
-				flushProvider();
-			}
+			flushProvider();
 			inCompat = /^openai-compatibility\s*:/.test(line);
 			currentProvider = null;
 			currentDisabled = false;
@@ -247,9 +241,7 @@ export function parseSurplusPoolsFromConfigYaml(yamlText) {
 		}
 	}
 
-	if (inCompat) {
-		flushProvider();
-	}
+	flushProvider();
 
 	return pools;
 }
@@ -480,9 +472,6 @@ export class SurplusPoolStore {
 	}
 
 	markHealthy(poolKey, model) {
-		if (!poolKey || !model) {
-			return;
-		}
 		const key = this._cooldownKey(poolKey, model);
 		this.cooldownStreaks.delete(key);
 		this.cooldowns.delete(key);
@@ -517,9 +506,6 @@ export class SurplusPoolStore {
 			return [];
 		}
 		const pool = this.getPool(poolKey);
-		if (pool.length === 0) {
-			return [];
-		}
 		const currentNow = this.now();
 		this._pruneExpired(currentNow);
 
@@ -563,11 +549,9 @@ export class SurplusPoolStore {
 		const cooldownStreaks = {};
 		let maxCooldownStreak = 0;
 		for (const [key, streak] of this.cooldownStreaks.entries()) {
-			if (streak > 0) {
-				cooldownStreaks[key] = streak;
-				if (streak > maxCooldownStreak) {
-					maxCooldownStreak = streak;
-				}
+			cooldownStreaks[key] = streak;
+			if (streak > maxCooldownStreak) {
+				maxCooldownStreak = streak;
 			}
 		}
 		return {
@@ -617,11 +601,9 @@ function readBoundedResponse(upstreamRes, maxBytes) {
 	return new Promise((resolve, reject) => {
 		const chunks = [];
 		let total = 0;
-		let exceeded = false;
 		const onData = (chunk) => {
 			total += chunk.length;
 			if (total > maxBytes) {
-				exceeded = true;
 				upstreamRes.pause();
 				upstreamRes.removeListener("data", onData);
 				upstreamRes.removeListener("end", onEnd);
@@ -653,6 +635,15 @@ function stripHopByHopHeaders(headers) {
 	delete clean["proxy-connection"];
 	delete clean["transfer-encoding"];
 	return clean;
+}
+
+function writeUpstreamError(res, prefix, err) {
+	writeJson(res, 502, {
+		error: {
+			message: `${prefix}: ${err instanceof Error ? err.message : String(err)}`,
+			type: "upstream_error",
+		},
+	});
 }
 
 function parseJsonRequestModel(method, body) {
@@ -896,9 +887,6 @@ export function createSurplusGateServer({
 			return;
 		}
 		signal.addEventListener("abort", onAbort, { once: true });
-		upstreamRes.once("end", () => {
-			signal.removeEventListener("abort", onAbort);
-		});
 		upstreamRes.once("close", () => {
 			signal.removeEventListener("abort", onAbort);
 		});
@@ -988,12 +976,7 @@ export function createSurplusGateServer({
 						if (abortController.signal.aborted) {
 							return;
 						}
-						writeJson(res, 502, {
-							error: {
-								message: `Upstream response failed: ${err instanceof Error ? err.message : String(err)}`,
-								type: "upstream_error",
-							},
-						});
+						writeUpstreamError(res, "Upstream response failed", err);
 						return;
 					}
 					recordUpstreamStatus(429, poolKey);
@@ -1024,12 +1007,7 @@ export function createSurplusGateServer({
 				if (abortController.signal.aborted) {
 					return;
 				}
-				writeJson(res, 502, {
-					error: {
-						message: `Upstream request failed: ${err instanceof Error ? err.message : String(err)}`,
-						type: "upstream_error",
-					},
-				});
+				writeUpstreamError(res, "Upstream request failed", err);
 			}
 			return;
 		}
@@ -1051,7 +1029,6 @@ export function createSurplusGateServer({
 		}
 
 		let lastFailure = null;
-		let failoverCount = 0;
 
 		for (let i = 0; i < attemptModels.length; i += 1) {
 			if (abortController.signal.aborted) {
@@ -1060,6 +1037,8 @@ export function createSurplusGateServer({
 			const attemptModel = attemptModels[i];
 			const isFallback = attemptModel !== requestedModel;
 			const hasMoreAttempts = i + 1 < attemptModels.length;
+			// A skipped cooled primary counts as one failover.
+			const failoverAttempts = String(skippedCooledPrimary ? i + 1 : i);
 			const payload = isFallback
 				? Buffer.from(JSON.stringify({ ...parsedBody, model: attemptModel }), "utf8")
 				: body;
@@ -1077,12 +1056,7 @@ export function createSurplusGateServer({
 				if (abortController.signal.aborted) {
 					return;
 				}
-				writeJson(res, 502, {
-					error: {
-						message: `Upstream request failed: ${err instanceof Error ? err.message : String(err)}`,
-						type: "upstream_error",
-					},
-				});
+				writeUpstreamError(res, "Upstream request failed", err);
 				return;
 			}
 
@@ -1095,12 +1069,7 @@ export function createSurplusGateServer({
 					if (abortController.signal.aborted) {
 						return;
 					}
-					writeJson(res, 502, {
-						error: {
-							message: `Upstream response failed: ${err instanceof Error ? err.message : String(err)}`,
-							type: "upstream_error",
-						},
-					});
+					writeUpstreamError(res, "Upstream response failed", err);
 					return;
 				}
 
@@ -1128,7 +1097,6 @@ export function createSurplusGateServer({
 						buffer: buffered.buffer,
 					};
 					if (hasMoreAttempts) {
-						failoverCount += 1;
 						continue;
 					}
 					// Exhausted all fallback candidates.
@@ -1137,9 +1105,7 @@ export function createSurplusGateServer({
 						...stripHopByHopHeaders(lastFailure.headers),
 						"content-length": String(lastFailure.buffer.length),
 						"x-surplus-requested-model": requestedModel,
-						"x-surplus-failover-attempts": String(
-							skippedCooledPrimary ? attemptModels.length : failoverCount,
-						),
+						"x-surplus-failover-attempts": failoverAttempts,
 						"x-surplus-failover-exhausted": "true",
 					};
 					res.writeHead(lastFailure.statusCode, exhaustedHeaders);
@@ -1155,9 +1121,7 @@ export function createSurplusGateServer({
 				};
 				if (isFallback) {
 					passthroughHeaders["x-surplus-failover-from"] = requestedModel;
-					passthroughHeaders["x-surplus-failover-attempts"] = String(
-						skippedCooledPrimary ? i + 1 : failoverCount,
-					);
+					passthroughHeaders["x-surplus-failover-attempts"] = failoverAttempts;
 				}
 				res.writeHead(statusCode, passthroughHeaders);
 				res.end(buffered.buffer);
@@ -1172,12 +1136,7 @@ export function createSurplusGateServer({
 					if (abortController.signal.aborted) {
 						return;
 					}
-					writeJson(res, 502, {
-						error: {
-							message: `Upstream response failed: ${err instanceof Error ? err.message : String(err)}`,
-							type: "upstream_error",
-						},
-					});
+					writeUpstreamError(res, "Upstream response failed", err);
 					return;
 				}
 
@@ -1211,7 +1170,6 @@ export function createSurplusGateServer({
 						buffer: buffered.buffer,
 					};
 					if (hasMoreAttempts) {
-						failoverCount += 1;
 						continue;
 					}
 					stats.totalFailoverExhausted += 1;
@@ -1219,9 +1177,7 @@ export function createSurplusGateServer({
 						...stripHopByHopHeaders(lastFailure.headers),
 						"content-length": String(lastFailure.buffer.length),
 						"x-surplus-requested-model": requestedModel,
-						"x-surplus-failover-attempts": String(
-							skippedCooledPrimary ? attemptModels.length : failoverCount,
-						),
+						"x-surplus-failover-attempts": failoverAttempts,
 						"x-surplus-failover-exhausted": "true",
 					};
 					res.writeHead(lastFailure.statusCode, exhaustedHeaders);
@@ -1237,9 +1193,7 @@ export function createSurplusGateServer({
 				};
 				if (isFallback) {
 					passthroughHeaders["x-surplus-failover-from"] = requestedModel;
-					passthroughHeaders["x-surplus-failover-attempts"] = String(
-						skippedCooledPrimary ? i + 1 : failoverCount,
-					);
+					passthroughHeaders["x-surplus-failover-attempts"] = failoverAttempts;
 				}
 				res.writeHead(statusCode, passthroughHeaders);
 				res.end(buffered.buffer);
@@ -1258,9 +1212,8 @@ export function createSurplusGateServer({
 				"x-surplus-served-model": attemptModel,
 			};
 			if (isFallback) {
-				const attemptsUsed = skippedCooledPrimary ? i + 1 : failoverCount;
 				extraHeaders["x-surplus-failover-from"] = requestedModel;
-				extraHeaders["x-surplus-failover-attempts"] = String(attemptsUsed);
+				extraHeaders["x-surplus-failover-attempts"] = failoverAttempts;
 				if (statusCode >= 200 && statusCode < 400) {
 					stats.totalFailoverSuccess += 1;
 				}

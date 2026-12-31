@@ -28,6 +28,14 @@ function close(server) {
 	return new Promise((resolve) => server.close(() => resolve()));
 }
 
+function onJsonBody(req, handle) {
+	let raw = "";
+	req.on("data", (chunk) => {
+		raw += chunk;
+	});
+	req.on("end", () => handle(JSON.parse(raw)));
+}
+
 test("parseSurplusPoolsFromConfigYaml isolates trusted/untrusted pools, skips disabled and non-coding models", () => {
 	const yaml = `
 openai-compatibility:
@@ -142,12 +150,7 @@ test("parseSurplusRoute and isRetryableCapacity503 classify routes and 503 capac
 test("pre-stream 503 capacity fails over in-process within the same trust tier and preserves SSE model attribution", async () => {
 	const seenRequests = [];
 	const upstream = http.createServer((req, res) => {
-		let raw = "";
-		req.on("data", (chunk) => {
-			raw += chunk;
-		});
-		req.on("end", () => {
-			const parsed = JSON.parse(raw);
+		onJsonBody(req, (parsed) => {
 			seenRequests.push({
 				url: req.url,
 				auth: req.headers.authorization,
@@ -289,12 +292,7 @@ test("chat streams report usage and the finish reason once, after the last delta
 test("strict trust isolation: trusted 503 never crosses into untrusted pool and vice versa", async () => {
 	const seenModels = [];
 	const upstream = http.createServer((req, res) => {
-		let raw = "";
-		req.on("data", (chunk) => {
-			raw += chunk;
-		});
-		req.on("end", () => {
-			const parsed = JSON.parse(raw);
+		onJsonBody(req, (parsed) => {
 			seenModels.push(parsed.model);
 			res.writeHead(503, { "content-type": "application/json" });
 			res.end(JSON.stringify({ error: { code: "no_offers", message: "No offers" } }));
@@ -330,12 +328,7 @@ test("strict trust isolation: trusted 503 never crosses into untrusted pool and 
 test("bounded attempt budget stops after maxFallbacks and returns 503 with exhaustion headers", async () => {
 	const seenModels = [];
 	const upstream = http.createServer((req, res) => {
-		let raw = "";
-		req.on("data", (chunk) => {
-			raw += chunk;
-		});
-		req.on("end", () => {
-			const parsed = JSON.parse(raw);
+		onJsonBody(req, (parsed) => {
 			seenModels.push(parsed.model);
 			res.writeHead(503, { "content-type": "application/json" });
 			res.end(JSON.stringify({ error: { code: "no_capacity", message: "No capacity" } }));
@@ -377,12 +370,7 @@ test("in-memory cooldown skips recently-dry primary and rotates across healthy m
 	const seenModels = [];
 
 	const upstream = http.createServer((req, res) => {
-		let raw = "";
-		req.on("data", (chunk) => {
-			raw += chunk;
-		});
-		req.on("end", () => {
-			const parsed = JSON.parse(raw);
+		onJsonBody(req, (parsed) => {
 			seenModels.push(parsed.model);
 			if (parsed.model === "m1" && failM1) {
 				res.writeHead(503, { "content-type": "application/json" });
@@ -456,12 +444,7 @@ test("non-retryable statuses (429, 400, non-capacity 503) and GET /models pass t
 			res.end(JSON.stringify({ data: [{ id: "m1" }] }));
 			return;
 		}
-		let raw = "";
-		req.on("data", (chunk) => {
-			raw += chunk;
-		});
-		req.on("end", () => {
-			const parsed = JSON.parse(raw);
+		onJsonBody(req, (parsed) => {
 			seen.push({ method: "POST", model: parsed.model });
 			if (parsed.model === "rate-limited") {
 				res.writeHead(429, { "content-type": "application/json" });
@@ -530,12 +513,7 @@ test("hot-reloads pools from config.yaml and reports live stats on /healthz", as
 	);
 
 	const upstream = http.createServer((req, res) => {
-		let raw = "";
-		req.on("data", (chunk) => {
-			raw += chunk;
-		});
-		req.on("end", () => {
-			const parsed = JSON.parse(raw);
+		onJsonBody(req, (parsed) => {
 			if (parsed.model === "model-a") {
 				res.writeHead(503, { "content-type": "application/json" });
 				res.end(JSON.stringify({ error: { code: "no_capacity" } }));
@@ -599,12 +577,7 @@ test("retryable 503 seller-busy cooldown stays flat at cooldownMs without escala
 	let clock = 5_000_000;
 
 	const upstream = http.createServer((req, res) => {
-		let raw = "";
-		req.on("data", (chunk) => {
-			raw += chunk;
-		});
-		req.on("end", () => {
-			const parsed = JSON.parse(raw);
+		onJsonBody(req, (parsed) => {
 			if (parsed.model === "m1") {
 				res.writeHead(503, { "content-type": "application/json" });
 				res.end(JSON.stringify({ error: { code: "no_capacity" } }));
@@ -666,12 +639,7 @@ test("exponential per-(poolKey, model) cooldown doubles on consecutive 404 minim
 	let failM1 = true;
 
 	const upstream = http.createServer((req, res) => {
-		let raw = "";
-		req.on("data", (chunk) => {
-			raw += chunk;
-		});
-		req.on("end", () => {
-			const parsed = JSON.parse(raw);
+		onJsonBody(req, (parsed) => {
 			if (parsed.model === "m1" && failM1) {
 				res.writeHead(404, { "content-type": "application/json" });
 				res.end(JSON.stringify({ error: { code: "minimum_discount_not_met" } }));
@@ -756,12 +724,7 @@ test("exponential per-(poolKey, model) cooldown doubles on consecutive 404 minim
 test("default maxFallbacks=5 recovers when 5 models return 503 capacity and the 5th fallback succeeds", async () => {
 	const seenModels = [];
 	const upstream = http.createServer((req, res) => {
-		let raw = "";
-		req.on("data", (chunk) => {
-			raw += chunk;
-		});
-		req.on("end", () => {
-			const parsed = JSON.parse(raw);
+		onJsonBody(req, (parsed) => {
 			seenModels.push(parsed.model);
 			if (parsed.model !== "m6") {
 				res.writeHead(503, { "content-type": "application/json" });
@@ -811,12 +774,7 @@ test("tracks upstream 429, 402, 404, and retryable 503 counters in stats and rol
 			res.end(JSON.stringify({ error: { code: "rate_limit_exceeded" } }));
 			return;
 		}
-		let raw = "";
-		req.on("data", (chunk) => {
-			raw += chunk;
-		});
-		req.on("end", () => {
-			const parsed = JSON.parse(raw);
+		onJsonBody(req, (parsed) => {
 			if (parsed.model === "m-429") {
 				res.writeHead(429, { "content-type": "application/json" });
 				res.end(JSON.stringify({ error: { code: "rate_limit_exceeded" } }));
@@ -1194,12 +1152,7 @@ test("upstream provider/seller 429 cools model with flat cooldownMs and fails ov
 	const seenModels = [];
 
 	const upstream = http.createServer((req, res) => {
-		let raw = "";
-		req.on("data", (chunk) => {
-			raw += chunk;
-		});
-		req.on("end", () => {
-			const parsed = JSON.parse(raw);
+		onJsonBody(req, (parsed) => {
 			seenModels.push(parsed.model);
 			if (parsed.model === "seller-429-model") {
 				res.writeHead(429, {
@@ -1315,12 +1268,7 @@ test("upstream provider/seller 429 cools model with flat cooldownMs and fails ov
 test("upstream provider 429 returns 429 with exhaustion headers when all candidates fail", async () => {
 	const seenModels = [];
 	const upstream = http.createServer((req, res) => {
-		let raw = "";
-		req.on("data", (chunk) => {
-			raw += chunk;
-		});
-		req.on("end", () => {
-			const parsed = JSON.parse(raw);
+		onJsonBody(req, (parsed) => {
 			seenModels.push(parsed.model);
 			res.writeHead(429, { "content-type": "application/json", "retry-after": "8" });
 			res.end(
@@ -1371,12 +1319,7 @@ test("X-Exact-Model is answered by the named model or a neutral 503 and leaves o
 	const seen = [];
 	let dry = { status: 503, body: { error: { code: "minimum_discount_supply_cooldown" } } };
 	const upstream = http.createServer((req, res) => {
-		let raw = "";
-		req.on("data", (chunk) => {
-			raw += chunk;
-		});
-		req.on("end", () => {
-			const { model } = JSON.parse(raw);
+		onJsonBody(req, ({ model }) => {
 			seen.push({ model, exact: req.headers["x-exact-model"] });
 			const reply = model === "m1" && dry ? dry : { status: 200, body: { model } };
 			res.writeHead(reply.status, { "content-type": "application/json" });

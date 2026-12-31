@@ -274,6 +274,9 @@ classify_untrusted_floor_models() {
   partition="$("$JQ" -c --slurpfile markets_doc "$markets_file" --argjson min_disc "$min_disc" '
     def finite_nonneg:
       (type == "number") and (isnan | not) and (isinfinite | not) and . >= 0;
+    def meets_floor:
+      (if has("best_live_discount_pct") then (.best_live_discount_pct // -1) else (.best_discount_pct // .best_offer_discount_pct // .best_trusted_offer_discount_pct // -1) end)
+      | finite_nonneg and . >= $min_disc and . <= 100;
     ($markets_doc[0]) as $raw |
     ((if ($raw | type) == "object" then $raw.markets else $raw end) // []) as $mlist |
     (reduce $mlist[] as $m ({}; if ($m.model // "") != "" then .[$m.model] = $m else . end)) as $by_id |
@@ -284,16 +287,14 @@ classify_untrusted_floor_models() {
         $existing[] as $id |
         ($by_id[$id] // null) as $m |
         select($m != null) |
-        (if ($m | has("best_live_discount_pct")) then ($m.best_live_discount_pct // -1) else ($m.best_discount_pct // $m.best_offer_discount_pct // $m.best_trusted_offer_discount_pct // -1) end) as $disc |
-        select((($disc | finite_nonneg) and $disc >= $min_disc and $disc <= 100) | not) |
+        select($m | meets_floor | not) |
         $id
       ],
       at_floor: [
         $existing[] as $id |
         ($by_id[$id] // null) as $m |
         select($m != null) |
-        (if ($m | has("best_live_discount_pct")) then ($m.best_live_discount_pct // -1) else ($m.best_discount_pct // $m.best_offer_discount_pct // $m.best_trusted_offer_discount_pct // -1) end) as $disc |
-        select(($disc | finite_nonneg) and $disc >= $min_disc and $disc <= 100) |
+        select($m | meets_floor) |
         $id
       ]
     }
@@ -386,11 +387,9 @@ filter_healthy_floor_models() {
   ' <<<"$counts"
 }
 
-eligible_models_for_tier() {
-  local markets="$1" min_disc="$2" multiplier="$3"
-  "$JQ" -c \
-    --argjson min_disc "$min_disc" \
-    --argjson multiplier "$multiplier" '
+# jq definitions shared by the trusted and untrusted tier filters.
+# priced_within_ceiling drops unpriced or over-ceiling markets.
+PRICING_JQ='
     def finite_nonneg:
       (type == "number") and (isnan | not) and (isinfinite | not) and . >= 0;
     def blended_99_1($in; $cr; $out; $cache_share):
@@ -409,6 +408,28 @@ eligible_models_for_tier() {
       else
         $live_rate
       end;
+    def priced_within_ceiling:
+      select((.best_input_per_1m | finite_nonneg) and (.best_output_per_1m | finite_nonneg))
+      | .best_input_per_1m as $best_in
+      | .best_output_per_1m as $best_out
+      | (if has("best_cache_read_per_1m") and .best_cache_read_per_1m != null then .best_cache_read_per_1m else $best_in end) as $best_cr
+      | select($best_cr | finite_nonneg)
+      | (if has("cache_hit_rate_pct") and .cache_hit_rate_pct != null then
+          (if (.cache_hit_rate_pct | finite_nonneg) and .cache_hit_rate_pct <= 100 then (.cache_hit_rate_pct / 100) else -1 end)
+        else 0.5 end) as $live_rate
+      | select(($live_rate | finite_nonneg) and $live_rate <= 1)
+      | select(
+          blended_99_1($best_in; $best_cr; $best_out; agent_share($best_in; $best_cr; $live_rate)) <= 1200
+          and blended_99_1($best_in; $best_cr; $best_out; 0.99 * market_rate($best_in; $best_cr; $live_rate)) <= 3500
+        )
+      | [$best_in, $best_cr, $live_rate];
+'
+
+eligible_models_for_tier() {
+  local markets="$1" min_disc="$2" multiplier="$3"
+  "$JQ" -c \
+    --argjson min_disc "$min_disc" \
+    --argjson multiplier "$multiplier" "$PRICING_JQ"'
     (if type == "object" then .markets else . end) // []
     | [
         .[]
@@ -418,19 +439,7 @@ eligible_models_for_tier() {
             ((.providers | type) != "array")
             or ([.providers[] | select((.trusted == true or (has("trusted") | not)) and (.best_discount_pct // 0) >= $min_disc and (.healthy_seller_count // 0) > 0)] | length) > 0
           )
-        | select((.best_input_per_1m | finite_nonneg) and (.best_output_per_1m | finite_nonneg))
-        | .best_input_per_1m as $best_in
-        | .best_output_per_1m as $best_out
-        | (if has("best_cache_read_per_1m") and .best_cache_read_per_1m != null then .best_cache_read_per_1m else $best_in end) as $best_cr
-        | select($best_cr | finite_nonneg)
-        | (if has("cache_hit_rate_pct") and .cache_hit_rate_pct != null then
-            (if (.cache_hit_rate_pct | finite_nonneg) and .cache_hit_rate_pct <= 100 then (.cache_hit_rate_pct / 100) else -1 end)
-          else 0.5 end) as $live_rate
-        | select(($live_rate | finite_nonneg) and $live_rate <= 1)
-        | select(
-            blended_99_1($best_in; $best_cr; $best_out; agent_share($best_in; $best_cr; $live_rate)) <= 1200
-            and blended_99_1($best_in; $best_cr; $best_out; 0.99 * market_rate($best_in; $best_cr; $live_rate)) <= 3500
-          )
+        | priced_within_ceiling as [$best_in, $best_cr, $live_rate]
         | select(
             if $min_disc >= 99 then
               true
@@ -456,25 +465,7 @@ eligible_models_for_tier() {
 
 eligible_untrusted_tier_models() {
   local markets="$1" min_disc="$2"
-  "$JQ" -c --argjson min_disc "$min_disc" '
-    def finite_nonneg:
-      (type == "number") and (isnan | not) and (isinfinite | not) and . >= 0;
-    def blended_99_1($in; $cr; $out; $cache_share):
-      (0.99 - $cache_share) * $in + $cache_share * $cr + 0.01 * $out;
-    def agent_share($in; $cr; $live_rate):
-      if $cr > $in then
-        (if ($live_rate * 0.99) > 0.93 then ($live_rate * 0.99) else 0.93 end)
-      else
-        0.93
-      end;
-    def market_rate($in; $cr; $live_rate):
-      if $cr > $in then
-        $live_rate
-      elif $live_rate > 0.95 then
-        0.95
-      else
-        $live_rate
-      end;
+  "$JQ" -c --argjson min_disc "$min_disc" "$PRICING_JQ"'
     (if type == "object" then .markets else . end) // []
     | [
         .[]
@@ -482,19 +473,7 @@ eligible_untrusted_tier_models() {
         | (if has("best_live_discount_pct") then (.best_live_discount_pct // -1) else (.best_discount_pct // .best_offer_discount_pct // .best_trusted_offer_discount_pct // -1) end) as $disc
         | select(($disc | finite_nonneg) and $disc >= $min_disc and $disc <= 100)
         | select((.healthy_sellers // .healthy_seller_count // 0) >= 20)
-        | select((.best_input_per_1m | finite_nonneg) and (.best_output_per_1m | finite_nonneg))
-        | .best_input_per_1m as $best_in
-        | .best_output_per_1m as $best_out
-        | (if has("best_cache_read_per_1m") and .best_cache_read_per_1m != null then .best_cache_read_per_1m else $best_in end) as $best_cr
-        | select($best_cr | finite_nonneg)
-        | (if has("cache_hit_rate_pct") and .cache_hit_rate_pct != null then
-            (if (.cache_hit_rate_pct | finite_nonneg) and .cache_hit_rate_pct <= 100 then (.cache_hit_rate_pct / 100) else -1 end)
-          else 0.5 end) as $live_rate
-        | select(($live_rate | finite_nonneg) and $live_rate <= 1)
-        | select(
-            blended_99_1($best_in; $best_cr; $best_out; agent_share($best_in; $best_cr; $live_rate)) <= 1200
-            and blended_99_1($best_in; $best_cr; $best_out; 0.99 * market_rate($best_in; $best_cr; $live_rate)) <= 3500
-          )
+        | priced_within_ceiling as [$best_in, $best_cr, $live_rate]
         | select(
             if $min_disc >= 98 then
               true
@@ -858,10 +837,6 @@ main() {
 
     if [ "$eligible_count" -gt 0 ]; then
       any_eligible=1
-    fi
-
-    if [ -z "$compat" ]; then
-      compat="$(management GET /openai-compatibility)" || exit 1
     fi
 
     provider="$("$JQ" -c --arg name "$provider_name" \

@@ -18,6 +18,13 @@ function close(server) {
 	return new Promise((resolve) => server.close(() => resolve()));
 }
 
+const until = async (ready) => {
+	for (let i = 0; i < 200 && !ready(); i += 1) {
+		await new Promise((resolve) => setTimeout(resolve, 5));
+	}
+	assert.ok(ready());
+};
+
 test("ConcurrencyGate defaults to AIMD bounds (24/24/64) and enforces fixed cap with strict FIFO wakeup", async () => {
 	const defaults = new ConcurrencyGate();
 	assert.equal(defaults.minConcurrent, 24);
@@ -418,12 +425,6 @@ test("queue timeout with no other provider left: the repeats are refused at once
 		queueTimeoutMs: 500,
 	});
 	const gateUrl = await listen(server);
-	const until = async (ready) => {
-		for (let i = 0; i < 200 && !ready(); i += 1) {
-			await new Promise((resolve) => setTimeout(resolve, 5));
-		}
-		assert.ok(ready());
-	};
 	const send = (body) => fetch(`${gateUrl}/v1/chat/completions`, { method: "POST", body });
 
 	try {
@@ -472,12 +473,6 @@ test("a client that hangs up while queued leaves at once and never reaches the u
 	const upstreamUrl = await listen(upstream);
 	const { server, gate } = createBoundlessGateServer({ upstreamUrl, maxConcurrent: 1 });
 	const gateUrl = await listen(server);
-	const until = async (ready) => {
-		for (let i = 0; i < 200 && !ready(); i += 1) {
-			await new Promise((resolve) => setTimeout(resolve, 5));
-		}
-		assert.ok(ready());
-	};
 	const send = (path, signal, body = "{}") =>
 		fetch(`${gateUrl}${path}`, { method: "POST", body, signal }).then((r) => r.text());
 
@@ -584,12 +579,6 @@ test("HTTP proxy reads the priority header and keeps it from the upstream", asyn
 	const upstreamUrl = await listen(upstream);
 	const { server, gate } = createBoundlessGateServer({ upstreamUrl, maxConcurrent: 1 });
 	const gateUrl = await listen(server);
-	const until = async (ready) => {
-		for (let i = 0; i < 200 && !ready(); i += 1) {
-			await new Promise((resolve) => setTimeout(resolve, 5));
-		}
-		assert.ok(ready());
-	};
 	const send = (path, headers = {}) =>
 		fetch(`${gateUrl}${path}`, { method: "POST", body: "{}", headers }).then((r) => r.text());
 
@@ -627,12 +616,6 @@ test("with every slot taken, an executor gets the next free slot before planners
 	const upstreamUrl = await listen(upstream);
 	const { server, gate } = createBoundlessGateServer({ upstreamUrl, maxConcurrent: 24 });
 	const gateUrl = await listen(server);
-	const until = async (ready) => {
-		for (let i = 0; i < 200 && !ready(); i += 1) {
-			await new Promise((resolve) => setTimeout(resolve, 5));
-		}
-		assert.ok(ready());
-	};
 	const send = (path, headers = {}) =>
 		fetch(`${gateUrl}${path}`, { method: "POST", body: "{}", headers }).then((r) => r.text());
 
