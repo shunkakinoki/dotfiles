@@ -7,12 +7,7 @@
 }:
 let
   inherit (inputs) host;
-  isHeadlessServer =
-    (host.isKyber or false)
-    || (host.isBeskar or false)
-    || (host.isKamino or false)
-    || (host.isAndor or false)
-    || (host.isPod or false);
+  isHeadlessServer = (import ../../../lib/host.nix).isHeadlessServer host;
   logDir = "${config.home.homeDirectory}/Library/Logs";
   # clipboard-copy-image goes through osascript, which reloads the AppleScript
   # runtime and takes about a second on the first copy after the agent idles.

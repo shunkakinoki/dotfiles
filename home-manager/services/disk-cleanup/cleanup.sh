@@ -330,16 +330,11 @@ for group in "$HOME/.codex/worktrees"/*/; do
   if [ -L "$group" ] || [ -e "$group/.git" ] || ! compgen -G "$group/*/.git" >/dev/null; then continue; fi
   prune_stale_entries "$group" '*' "$scratch_minutes" pushed
 done
-# Nested agent worktrees created inside another worktree must be pruned before
-# their enclosing worktree so the outer directory becomes eligible once idle.
+# Agent worktrees inside checkouts are never removed by their creators. Nested
+# ones come first so their enclosing worktree becomes eligible once idle.
 for trees in \
   "$HOME/ghq"/*/*/*/.worktrees/*/.worktrees \
-  "$HOME/ghq"/*/*/*/.worktrees/*/.claude/worktrees; do
-  [ -d "$trees" ] || continue
-  prune_stale_entries "$trees" '*' "$((age_days * 1440))" pushed
-done
-# Agent worktrees inside checkouts are never removed by their creators.
-for trees in \
+  "$HOME/ghq"/*/*/*/.worktrees/*/.claude/worktrees \
   "$HOME/dotfiles/.worktrees" \
   "$HOME/dotfiles/.claude/worktrees" \
   "$HOME/ghq"/*/*/*/.worktrees \

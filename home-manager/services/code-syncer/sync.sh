@@ -53,8 +53,6 @@ PROPRIETARY_EXTENSIONS=(
 AI_EXTENSIONS=(
   "anthropic.claude-code"
   "coderabbit.coderabbit-vscode"
-  "github.copilot"
-  "github.copilot-chat"
   "google.gemini-cli-vscode-ide-companion"
   "google.geminicodeassist"
   "ggml-org.llama-vscode"
@@ -227,29 +225,15 @@ remove_unnecessary_extensions() {
 
     # Check if extension is in VS Code's original list (before filtering)
     # If it's in VS Code, we should keep it (it will be synced)
-    local in_vscode=false
-    if grep -Fxq "$installed_ext" "$vscode_list" 2>/dev/null; then
-      in_vscode=true
-    fi
+    grep -Fxq "$installed_ext" "$vscode_list" 2>/dev/null && continue
 
-    # If extension is in VS Code, keep it (don't remove)
-    if [ "$in_vscode" = true ]; then
-      continue
-    fi
-
-    # Check if extension is in AI_EXTENSIONS (should be removed)
-    local is_ai=false
+    # Remove if it's an AI extension (not in VS Code but installed)
     for ai_ext in "${AI_EXTENSIONS[@]}"; do
       if [ "$installed_ext" = "$ai_ext" ]; then
-        is_ai=true
+        to_remove+=("$installed_ext")
         break
       fi
     done
-
-    # Remove if it's an AI extension (not in VS Code but installed)
-    if [ "$is_ai" = true ]; then
-      to_remove+=("$installed_ext")
-    fi
   done <"$installed_list"
 
   # Remove unnecessary extensions
@@ -271,85 +255,27 @@ remove_unnecessary_extensions() {
   fi
 }
 
+# "unfiltered" installs every VS Code extension and removes none.
 install_extensions() {
   local target_name=$1
+  local mode=${2:-filtered}
   local cli_cmd=$(resolve_cli "$target_name")
-  local clean_list="/tmp/${target_name}_extensions_clean.list"
   local vscode_list="/tmp/vscode_extensions.list"
+  local install_list="$vscode_list"
+  local failure_hint=""
 
   if [ -z "$cli_cmd" ] || [ ! -f "$cli_cmd" ]; then
     echo "⚠️  CLI for $target_name not found. Skipping extension sync."
     return
   fi
 
-  echo "--- Syncing Extensions for $target_name ---"
-
-  # Remove unnecessary extensions first
-  remove_unnecessary_extensions "$target_name"
-
-  # Get VS Code extensions directly from CLI
-  if ! command -v code >/dev/null 2>&1; then
-    echo "⚠️  VS Code CLI not found. Skipping extension sync for $target_name."
-    return
-  fi
-
-  if ! list_vscode_extensions >"$vscode_list" 2>/dev/null; then
-    echo "⚠️  Failed to get VS Code extensions. Skipping extension sync for $target_name."
-    return
-  fi
-
-  if [ ! -s "$vscode_list" ]; then
-    echo "⚠️  VS Code has no extensions. Nothing to sync for $target_name."
-    return
-  fi
-
-  # create a clean list without proprietary MS extensions
-  clean_extension_list "$vscode_list" "$clean_list"
-
-  # Log extensions that will be synced
-  local extension_count=$(wc -l <"$clean_list" 2>/dev/null | tr -d ' ' || echo "0")
-  extension_count=${extension_count:-0}
-
-  echo "📦 Found $extension_count extension(s) to sync:"
-
-  if [ "$extension_count" -gt 0 ]; then
-    while IFS= read -r extension; do
-      if [ -n "$extension" ]; then
-        echo "   • $extension"
-      fi
-    done <"$clean_list"
-    echo ""
-
-    while IFS= read -r extension; do
-      if [ -n "$extension" ]; then
-        # Try to install, log failures but don't stop
-        $cli_cmd --install-extension "$extension" >/dev/null 2>&1
-        if [ $? -ne 0 ]; then
-          echo "   ❌ Failed: $extension (Likely missing from Open VSX)"
-        else
-          # Optional: verify it's actually installed
-          echo "   ✅ Synced: $extension"
-        fi
-      fi
-    done <"$clean_list"
+  if [ "$mode" = "unfiltered" ]; then
+    echo "--- Syncing ALL Extensions for VS Code Insiders (No Filtering) ---"
   else
-    echo "   (No extensions to sync)"
-    echo ""
+    echo "--- Syncing Extensions for $target_name ---"
+    # Remove unnecessary extensions first
+    remove_unnecessary_extensions "$target_name"
   fi
-}
-
-# Special function to sync ALL extensions to VS Code Insiders without any filtering
-install_all_extensions_insiders() {
-  local target_name="code-insiders"
-  local cli_cmd=$(resolve_cli "$target_name")
-  local vscode_list="/tmp/vscode_extensions_all.list"
-
-  if [ -z "$cli_cmd" ] || [ ! -f "$cli_cmd" ]; then
-    echo "⚠️  CLI for $target_name not found. Skipping extension sync."
-    return
-  fi
-
-  echo "--- Syncing ALL Extensions for VS Code Insiders (No Filtering) ---"
 
   # Get VS Code extensions directly from CLI
   if ! command -v code >/dev/null 2>&1; then
@@ -367,8 +293,15 @@ install_all_extensions_insiders() {
     return
   fi
 
+  if [ "$mode" != "unfiltered" ]; then
+    install_list="/tmp/${target_name}_extensions_clean.list"
+    failure_hint=" (Likely missing from Open VSX)"
+    # create a clean list without proprietary MS extensions
+    clean_extension_list "$vscode_list" "$install_list"
+  fi
+
   # Log extensions that will be synced
-  local extension_count=$(wc -l <"$vscode_list" 2>/dev/null | tr -d ' ' || echo "0")
+  local extension_count=$(wc -l <"$install_list" 2>/dev/null | tr -d ' ' || echo "0")
   extension_count=${extension_count:-0}
 
   echo "📦 Found $extension_count extension(s) to sync:"
@@ -378,21 +311,19 @@ install_all_extensions_insiders() {
       if [ -n "$extension" ]; then
         echo "   • $extension"
       fi
-    done <"$vscode_list"
+    done <"$install_list"
     echo ""
 
     while IFS= read -r extension; do
       if [ -n "$extension" ]; then
-        # Try to install, log failures but don't stop
         $cli_cmd --install-extension "$extension" >/dev/null 2>&1
         if [ $? -ne 0 ]; then
-          echo "   ❌ Failed: $extension"
+          echo "   ❌ Failed: $extension$failure_hint"
         else
-          # Optional: verify it's actually installed
           echo "   ✅ Synced: $extension"
         fi
       fi
-    done <"$vscode_list"
+    done <"$install_list"
   else
     echo "   (No extensions to sync)"
     echo ""
@@ -444,7 +375,7 @@ sync_config_file "$KEYBINDINGS_FILE"
 
 # 3. Sync Extensions
 # Use special all-extension sync for VS Code Insiders (no filtering)
-install_all_extensions_insiders
+install_extensions "code-insiders" unfiltered
 # Keep filtered sync for other editors
 install_extensions "antigravity"
 install_extensions "cursor"

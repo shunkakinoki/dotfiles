@@ -23,6 +23,27 @@ CUSTOM_PRICING="$ROOT/config/tokscale/custom-pricing.json"
   exit 1
 }
 
+# Exact (self-aliased) model ids in the surplus-bulk and surplus-bulk-cooled pools.
+surplus_bulk_exact_models() {
+  awk '
+    /^  - name: "surplus-bulk"$/ || /^  - name: "surplus-bulk-cooled"$/ { in_blk = 1; next }
+    /^  - name: / { in_blk = 0 }
+    in_blk && /^      - name: "/ {
+      line = $0
+      sub(/^      - name: "/, "", line)
+      sub(/".*$/, "", line)
+      last_name = line
+      next
+    }
+    in_blk && /^        alias: "/ {
+      line = $0
+      sub(/^        alias: "/, "", line)
+      sub(/".*$/, "", line)
+      if (line == last_name && !seen[line]++) print line
+    }
+  ' "$1"
+}
+
 require_command() {
   local cmd="$1"
   command -v "$cmd" >/dev/null 2>&1 || {
@@ -123,7 +144,6 @@ neon_display="$(printf '%s\n' "${neon_model#gemini-}" | awk -F- '{ for (i = 1; i
 neon_display="Gemini ${neon_display}"
 for tier in low medium high xhigh; do
   tier_model="${neon_model}-${tier}"
-  tier_alias="$tier_model"
   case "$tier" in
   low) tier_title="Low" ;;
   medium) tier_title="Medium" ;;
@@ -132,7 +152,7 @@ for tier in low medium high xhigh; do
   esac
   tier_display="${neon_display} (${tier_title})"
   printf '    - name: "%s"\n      alias: "%s"\n      display-name: "%s"\n      force-mapping: true\n' \
-    "$tier_model" "$tier_alias" "$tier_display" >>"$neon_aliases_file"
+    "$tier_model" "$tier_model" "$tier_display" >>"$neon_aliases_file"
 done
 printf '    - name: "%s-high"\n      alias: "%s"\n      display-name: "%s"\n      force-mapping: true\n' \
   "$neon_model" "$neon_model" "$neon_display" >>"$neon_aliases_file"
@@ -241,23 +261,7 @@ for src in "${!TEMPLATES[@]}"; do
     #   agent_blended (98% input @ 50% cache read + 2% output) <= $1.00 / 1B
     #   AND 0%-cache worst case (98% input + 2% output) <= $1.50 / 1B.
     min99_exact_models="$(
-      awk '
-        /^  - name: "surplus-bulk"$/ || /^  - name: "surplus-bulk-cooled"$/ { in_blk = 1; next }
-        /^  - name: / { in_blk = 0 }
-        in_blk && /^      - name: "/ {
-          line = $0
-          sub(/^      - name: "/, "", line)
-          sub(/".*$/, "", line)
-          last_name = line
-          next
-        }
-        in_blk && /^        alias: "/ {
-          line = $0
-          sub(/^        alias: "/, "", line)
-          sub(/".*$/, "", line)
-          if (line == last_name && !seen[line]++) print line
-        }
-      ' "$tmp"
+      surplus_bulk_exact_models "$tmp"
     )"
     untrusted_min99_models="$(
       jq -r --slurpfile core "$MODELS" '
@@ -397,35 +401,18 @@ for src in "${!TEMPLATES[@]}"; do
     -v mu98='__SURPLUS_BULK_UNTRUSTED_MIN98_MODELS__' -v bu98="$surplus_untrusted_min98_file" \
     -v mu97='__SURPLUS_BULK_UNTRUSTED_MIN97_MODELS__' -v bu97="$surplus_untrusted_min97_file" \
     -v mu96='__SURPLUS_BULK_UNTRUSTED_MIN96_MODELS__' -v bu96="$surplus_untrusted_min96_file" '
-    index($0, m98) {
-      while ((getline line < b98) > 0) print line
-      close(b98)
-      next
+    BEGIN {
+      split(m98 " " m97 " " mu99 " " mu98 " " mu97 " " mu96, markers, " ")
+      split(b98 "\n" b97 "\n" bu99 "\n" bu98 "\n" bu97 "\n" bu96, blocks, "\n")
     }
-    index($0, m97) {
-      while ((getline line < b97) > 0) print line
-      close(b97)
-      next
-    }
-    index($0, mu99) {
-      while ((getline line < bu99) > 0) print line
-      close(bu99)
-      next
-    }
-    index($0, mu98) {
-      while ((getline line < bu98) > 0) print line
-      close(bu98)
-      next
-    }
-    index($0, mu97) {
-      while ((getline line < bu97) > 0) print line
-      close(bu97)
-      next
-    }
-    index($0, mu96) {
-      while ((getline line < bu96) > 0) print line
-      close(bu96)
-      next
+    {
+      for (i = 1; i <= 6; i++) {
+        if (index($0, markers[i])) {
+          while ((getline line < blocks[i]) > 0) print line
+          close(blocks[i])
+          next
+        }
+      }
     }
     index($0, marker) {
       prefix = substr($0, 1, index($0, marker) - 1)
@@ -460,23 +447,7 @@ done
 # opencode (shunkakinoki + cliproxyapi providers).
 if [[ -f "$ROOT/config/cliproxyapi/config.template.yaml" ]]; then
   surplus_bulk_text_models="$(
-    awk '
-      /^  - name: "surplus-bulk"$/ || /^  - name: "surplus-bulk-cooled"$/ { in_blk = 1; next }
-      /^  - name: / { in_blk = 0 }
-      in_blk && /^      - name: "/ {
-        line = $0
-        sub(/^      - name: "/, "", line)
-        sub(/".*$/, "", line)
-        last_name = line
-        next
-      }
-      in_blk && /^        alias: "/ {
-        line = $0
-        sub(/^        alias: "/, "", line)
-        sub(/".*$/, "", line)
-        if (line == last_name && !seen[line]++) print line
-      }
-    ' "$ROOT/config/cliproxyapi/config.template.yaml" |
+    surplus_bulk_exact_models "$ROOT/config/cliproxyapi/config.template.yaml" |
       awk '!/^(voxtral|whisper|tts|embed|flux)-/'
   )"
 

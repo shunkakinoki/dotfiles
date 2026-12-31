@@ -26,7 +26,6 @@ let
       username
       ;
   };
-  time = import ./config/time.nix;
 in
 {
   imports = [
@@ -38,7 +37,6 @@ in
     nix
     security
     system
-    time
   ]
   ++ serviceModules;
 
