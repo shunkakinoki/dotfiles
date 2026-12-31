@@ -615,7 +615,7 @@ render_secret_placeholders() {
         return (name == "openrouter" || index(name, "openrouter-") == 1)
       }
       function surplus_gate_trust_tier(name) {
-        if (name == "surplus-bulk" || name == "surplus-bulk-cooled" || name == "surplus-bulk-min98" || name == "surplus-bulk-min97" || name == "surplus-bulk-min96") {
+        if (name == "surplus-bulk" || name == "surplus-bulk-cooled" || name == "surplus-bulk-min98" || name == "surplus-bulk-min97") {
           return "trusted"
         }
         if (name == "surplus-bulk-untrusted" || name == "surplus-bulk-untrusted-min98" || name == "surplus-bulk-untrusted-min97" || name == "surplus-bulk-untrusted-min96") {
@@ -923,10 +923,6 @@ if [ -f "$TEMPLATE" ]; then
   surplus_bulk_min97_prefixes="$_resolved_surplus_prefix"
   surplus_bulk_min97_source="$_resolved_surplus_source"
 
-  resolve_surplus_tier_pool SURPLUS_BULK_MIN96_API_KEY SURPLUS_BULK_PRIMARY_API_KEY SURPLUS_BULK_API_KEY SURPLUS_API_KEY
-  surplus_bulk_min96_prefixes="$_resolved_surplus_prefix"
-  surplus_bulk_min96_source="$_resolved_surplus_source"
-
   resolve_surplus_tier_pool SURPLUS_UNTRUSTED_MIN98_API_KEY SURPLUS_UNTRUSTED_API_KEY
   surplus_untrusted_min98_prefixes="$_resolved_surplus_prefix"
   surplus_untrusted_min98_source="$_resolved_surplus_source"
@@ -1012,7 +1008,6 @@ if [ -f "$TEMPLATE" ]; then
     render_api_key_entries __SURPLUS_BULK_PRIMARY_API_KEY_ENTRIES__ "$surplus_bulk_primary_source" "" "$surplus_bulk_primary_prefixes" "" "$surplus_bulk_primary_max_keys" |
     render_api_key_entries __SURPLUS_BULK_MIN98_API_KEY_ENTRIES__ "$surplus_bulk_min98_source" "" "$surplus_bulk_min98_prefixes" "" "$surplus_bulk_primary_max_keys" |
     render_api_key_entries __SURPLUS_BULK_MIN97_API_KEY_ENTRIES__ "$surplus_bulk_min97_source" "" "$surplus_bulk_min97_prefixes" "" "$surplus_bulk_primary_max_keys" |
-    render_api_key_entries __SURPLUS_BULK_MIN96_API_KEY_ENTRIES__ "$surplus_bulk_min96_source" "" "$surplus_bulk_min96_prefixes" "" "$surplus_bulk_primary_max_keys" |
     render_api_key_entries __SURPLUS_DEEPSEEK_API_KEY_ENTRIES__ "${SURPLUS_DEEPSEEK_API_KEYS:-${SURPLUS_DEEPSEEK_API_KEY:-${SURPLUS_API_KEYS:-${SURPLUS_API_KEY:-}}}}" "" "SURPLUS_DEEPSEEK_API_KEY:SURPLUS_BULK_API_KEY" |
     render_api_key_entries __SURPLUS_UNTRUSTED_API_KEY_ENTRIES__ "${SURPLUS_UNTRUSTED_API_KEYS:-${SURPLUS_UNTRUSTED_API_KEY:-}}" "" "SURPLUS_UNTRUSTED_API_KEY" "omit-provider" |
     render_api_key_entries __SURPLUS_UNTRUSTED_MIN98_API_KEY_ENTRIES__ "$surplus_untrusted_min98_source" "" "$surplus_untrusted_min98_prefixes" "omit-provider" |
