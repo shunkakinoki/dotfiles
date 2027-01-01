@@ -102,6 +102,7 @@ Parameters
 "home-manager/services/docker/docker-setup.sh" "spec/docker_setup_wrapper_spec.sh"
 "home-manager/services/k3s/activate.sh" "spec/k3s_service_activate_spec.sh"
 "nix-darwin/services/pmset-battery-policy/power-policy.sh" "spec/pmset_battery_policy_spec.sh"
+"nix-darwin/services/wifi-mac-rotation/wifi-mac-rotation.sh" "spec/wifi_mac_rotation_spec.sh"
 "nix-darwin/config/keyboard/apply-hid-user-key-mappings.sh" "spec/keyboard_hid_user_key_mappings_spec.sh"
 "home-manager/activation/ensure-directory.sh" "spec/activation_shared_spec.sh"
 "home-manager/activation/authorize-ssh-keys.sh" "spec/authorize_ssh_keys_spec.sh"
@@ -473,6 +474,7 @@ named-hosts/matic/gnome-keyring-tpm-unlock.sh
 named-hosts/matic/power-recorder.sh
 nix-darwin/config/keyboard/apply-hid-user-key-mappings.sh
 nix-darwin/services/pmset-battery-policy/power-policy.sh
+nix-darwin/services/wifi-mac-rotation/wifi-mac-rotation.sh
 scripts/build-neovim-plugins.sh
 scripts/check-nix-inline-scripts.sh
 scripts/cliproxy-security-audit.sh
