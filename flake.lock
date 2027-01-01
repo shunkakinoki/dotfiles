@@ -642,11 +642,11 @@
     },
     "nixpkgs-nightly": {
       "locked": {
-        "lastModified": 1798845140,
-        "narHash": "sha256-4BeXLb6eis9UcWUkcsGklpyIo4t6w9FsjBKJaRWhXVU=",
+        "lastModified": 1798845362,
+        "narHash": "sha256-Ny3xnC4OmTF12bFyY8W7j3otBoNiqT62Pfok8cFQqpE=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "fe7408fabc6ee5c880fbab28b63a881119d122fc",
+        "rev": "986954aaa3266035d2b1a974da596bddb06b4338",
         "type": "github"
       },
       "original": {
@@ -714,11 +714,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798845452,
-        "narHash": "sha256-H0d4fjM5j8yyyIYkF5kGWWb20ntOTK7UWFF2R/BoaZU=",
+        "lastModified": 1798846295,
+        "narHash": "sha256-H+WNBCvIGjiia00Joh8VYJIhxUYPA3UyDLhlkwcWJHM=",
         "owner": "nix-community",
         "repo": "NUR",
-        "rev": "d34a9d25ba07f4502139d2b21cdb7af02e8aee9c",
+        "rev": "d4f3d09e25851cafad764b12851922b3eabb5649",
         "type": "github"
       },
       "original": {
