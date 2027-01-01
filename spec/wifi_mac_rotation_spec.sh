@@ -9,7 +9,7 @@ setup() {
   export MOCK_LOG="${MOCK_LOG:?}"
   export WIFI_MAC_ROTATION_STATE_DIR="$MOCK_BIN/state"
   export PROBE_SCENARIO=online MOCK_NOW=1700000000
-  export MOCK_ADDRESS=192.0.2.2 MOCK_ROUTER=192.0.2.1
+  export MOCK_ADDRESS=192.0.2.2 MOCK_ROUTER=192.0.2.1 MOCK_SSID=''
   export MOCK_RANDOM_HEX=0102030405
   export MOCK_POWER_OFF_EXIT=0 MOCK_POWER_ON_EXIT=0
   export MOCK_IFCONFIG_SET_EXIT=0 MOCK_IFCONFIG_READ_EXIT=0
@@ -38,6 +38,11 @@ printf '%s\n' "ipconfig $*" >>"$MOCK_LOG"
 case ${1:-} in
   getifaddr) printf '%s\n' "$MOCK_ADDRESS" ;;
   getoption) printf '%s\n' "$MOCK_ROUTER" ;;
+  getsummary)
+    if [[ -n $MOCK_SSID ]]; then
+      printf '    SSID : %s\n' "$MOCK_SSID"
+    fi
+    ;;
 esac
 EOF
   cat >"$MOCK_BIN/ifconfig" <<'EOF'
@@ -117,7 +122,7 @@ EOF
 
 cleanup() {
   unset WIFI_MAC_ROTATION_STATE_DIR PROBE_SCENARIO MOCK_NOW
-  unset MOCK_ADDRESS MOCK_ROUTER MOCK_RANDOM_HEX
+  unset MOCK_ADDRESS MOCK_ROUTER MOCK_SSID MOCK_RANDOM_HEX
   unset MOCK_POWER_OFF_EXIT MOCK_POWER_ON_EXIT
   unset MOCK_IFCONFIG_SET_EXIT MOCK_IFCONFIG_READ_EXIT
   unset MOCK_OPENSSL_EXIT MOCK_READBACK_OVERRIDE
@@ -177,6 +182,31 @@ changed_network_state() {
   cat "$WIFI_MAC_ROTATION_STATE_DIR/state"
 }
 
+ssid_arm_state() {
+  MOCK_SSID=hotel PROBE_SCENARIO=login MOCK_ROUTER=10.0.0.126 \
+    run_rotation >/dev/null 2>&1
+  cat "$WIFI_MAC_ROTATION_STATE_DIR/state"
+}
+
+captive_login_ssid_rotation() {
+  MOCK_SSID=hotel PROBE_SCENARIO=login MOCK_ROUTER=10.0.0.126 \
+    run_rotation >/dev/null 2>&1
+  MOCK_SSID=hotel PROBE_SCENARIO=online MOCK_ROUTER=192.0.2.1 MOCK_NOW=1700003600 \
+    run_rotation >/dev/null 2>&1
+  awk '/^networksetup -setairportpower en7 off/ { count++ } END { print count + 0 }' "$MOCK_LOG"
+  state_value status
+}
+
+changed_ssid_state() {
+  MOCK_SSID=hotel PROBE_SCENARIO=online MOCK_NOW=1700000000 \
+    run_rotation >/dev/null 2>&1
+  MOCK_SSID=other PROBE_SCENARIO=online MOCK_NOW=1700003600 \
+    run_rotation >/dev/null 2>&1
+  state_value network_key
+  state_value armed_at
+  state_value status
+}
+
 short_offline_state() {
   arm_rotation
   PROBE_SCENARIO=timeout MOCK_NOW=1700000100 run_rotation >/dev/null 2>&1
@@ -229,25 +259,49 @@ ifconfig_failure() {
 Before 'setup'
 After 'cleanup'
 
-It 'probes with the validated curl pattern without rotating while online'
+It 'probes with the validated curl pattern and arms on first ONLINE without rotating'
 When call run_with_calls
 The status should be success
 The output should include 'ONLINE'
 The output should include 'curl --disable --noproxy * --interface en7 --silent --connect-timeout 2 --max-time 4 --max-filesize 65536'
 The output should not include '--location'
+The output should include 'ARMED Wi-Fi MAC rotation for en7:router:192.0.2.1 in 3600s'
 The output should not include 'networksetup -setairportpower'
-The path "$WIFI_MAC_ROTATION_STATE_DIR" should not be exist
+The path "$WIFI_MAC_ROTATION_STATE_DIR/state" should be file
 End
 
 It 'arms a timer on CAPTIVE without rotating immediately'
 When call arm_response
 The status should be success
 The output should include 'CAPTIVE (login required)'
-The output should include 'ARMED Wi-Fi MAC rotation for en7:192.0.2.1 in 3600s'
-The output should include 'network_key=en7:192.0.2.1'
+The output should include 'ARMED Wi-Fi MAC rotation for en7:router:192.0.2.1 in 3600s'
+The output should include 'network_key=en7:router:192.0.2.1'
 The output should include 'armed_at=1700000000'
 The output should include 'status=armed'
 The output should not include 'networksetup -setairportpower'
+End
+
+It 'uses the SSID as network key when available'
+When call ssid_arm_state
+The status should be success
+The output should include 'network_key=en7:ssid:hotel'
+The output should include 'armed_at=1700000000'
+The output should include 'status=armed'
+End
+
+It 'keeps the armed timer across captive portal login when the SSID stays the same'
+When call captive_login_ssid_rotation
+The status should be success
+The output should eq '1
+rotated'
+End
+
+It 're-arms instead of rotating when the SSID changes'
+When call changed_ssid_state
+The status should be success
+The output should eq 'en7:ssid:other
+1700003600
+armed'
 End
 
 It 'does not rotate before 3600 seconds have elapsed'
@@ -275,7 +329,7 @@ It 'resets and re-arms instead of rotating when the network key changes'
 When call changed_network_state
 The status should be success
 The output should not include 'networksetup -setairportpower'
-The output should include 'network_key=en7:192.0.2.254'
+The output should include 'network_key=en7:router:192.0.2.254'
 The output should include 'armed_at=1700003600'
 The output should include 'status=armed'
 End

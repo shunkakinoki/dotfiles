@@ -142,7 +142,26 @@ if [[ -z $wifi_address ]]; then
 fi
 
 wifi_router=$(ipconfig getoption "$wifi_device" router 2>/dev/null || true)
-network_key="$wifi_device:$wifi_router"
+# SSID survives captive-portal login, when the gateway changes to the real router.
+wifi_ssid=$(ipconfig getsummary "$wifi_device" 2>/dev/null | awk -F' : ' '
+  {
+    key = $1
+    gsub(/[[:space:]]/, "", key)
+    if (key == "SSID") {
+      value = $2
+      sub(/[[:space:]]+$/, "", value)
+      if (value != "") {
+        print value
+        exit
+      }
+    }
+  }
+' || true)
+if [[ -n $wifi_ssid ]]; then
+  network_key="$wifi_device:ssid:$wifi_ssid"
+else
+  network_key="$wifi_device:router:$wifi_router"
+fi
 if [[ $state_valid == true && $stored_key != "$network_key" ]]; then
   reset_state
 fi
@@ -201,7 +220,7 @@ if [[ $state_valid == true && $stored_offline_since != 0 ]]; then
   stored_offline_since=0
 fi
 
-if [[ $captive == true && $state_valid != true ]]; then
+if [[ $state_valid != true ]]; then
   write_state "$network_key" "$now" 0 armed
   log "ARMED Wi-Fi MAC rotation for $network_key in 3600s"
   exit 0
