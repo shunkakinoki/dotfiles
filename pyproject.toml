@@ -27,7 +27,7 @@ tools = [
 hermes = [
   "python-telegram-bot[webhooks]>=22.8,<23",
   "croniter>=7.0.0,<8",
-  "fastapi[standard]>=0.168.4",
+  "fastapi[standard]>=0.168.5",
   "uvicorn>=0.58.0",
 ]
 
