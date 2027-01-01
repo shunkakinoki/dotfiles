@@ -168,6 +168,7 @@
       kyberh = "_kyberh_function";
       kyberm = "_kyberm_function";
       kyberz = "_kyberz_function";
+      macr = "_macr_function";
       matic = "_matic_function";
       maticd = "_maticd_function";
       matich = "_matich_function";
@@ -304,6 +305,7 @@
         "_kyberm_function"
         "_kyberz_function"
         "_llm_update_function"
+        "_macr_function"
         "_matic_function"
         "_maticd_function"
         "_matich_function"
