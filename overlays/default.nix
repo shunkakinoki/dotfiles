@@ -306,6 +306,36 @@
       meta.mainProgram = "crabbox";
     };
 
+    dashboard-linter = prev.stdenvNoCC.mkDerivation rec {
+      pname = "dashboard-linter";
+      version = "0.5.2";
+      src = prev.fetchurl {
+        url = "https://github.com/grafana/dashboard-linter/releases/download/v${version}/dashboard-linter_${version}_${
+          if prev.stdenv.hostPlatform.isDarwin then "darwin" else "linux"
+        }_${if prev.stdenv.hostPlatform.isAarch64 then "arm64" else "amd64"}.tar.gz";
+        sha256 =
+          {
+            "aarch64-darwin" = "5650f91773b0fa96a0f9ad7cd778853f0848b63cfd80f30e467dcc22cc468af7";
+            "x86_64-darwin" = "8b9f8e243ceadbab57f324044f160a2465dca661a20c69d4ffbd4c39783271d9";
+            "aarch64-linux" = "7dae2f1882dc1dcedd9d65a54115b4d9a579579d8f7a4667b169fcb8508487b3";
+            "x86_64-linux" = "108004b1020eac3f578752d3245def9180ea08667fe25d54a09a422039b13aab";
+          }
+          .${prev.stdenv.hostPlatform.system};
+      };
+      sourceRoot = ".";
+      dontConfigure = true;
+      dontBuild = true;
+      installPhase = ''
+        install -Dm755 dashboard-linter $out/bin/dashboard-linter
+      '';
+      meta = {
+        description = "Linter for Grafana dashboards";
+        homepage = "https://github.com/grafana/dashboard-linter";
+        license = prev.lib.licenses.asl20;
+        mainProgram = "dashboard-linter";
+      };
+    };
+
     devin = prev.stdenvNoCC.mkDerivation rec {
       pname = "devin";
       version = "3000.18.13";
