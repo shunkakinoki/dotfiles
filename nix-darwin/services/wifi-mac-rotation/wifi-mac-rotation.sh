@@ -220,7 +220,7 @@ if [[ $state_valid == true && $stored_offline_since != 0 ]]; then
   stored_offline_since=0
 fi
 
-if [[ $state_valid != true ]]; then
+if [[ $captive == true && $state_valid != true ]]; then
   write_state "$network_key" "$now" 0 armed
   log "ARMED Wi-Fi MAC rotation for $network_key in 3600s"
   exit 0

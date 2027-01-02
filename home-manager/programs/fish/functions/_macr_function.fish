@@ -15,7 +15,7 @@ function _macr_function --description "Reset or inspect Wi-Fi MAC rotation state
             else
                 rm -rf -- "$state_dir"
             end
-            echo "Reset wifi-mac-rotation state; next connectivity check will re-arm from now"
+            echo "Reset wifi-mac-rotation state; next CAPTIVE check will re-arm from now"
         case status
             if test -f "$state_dir/state"
                 cat "$state_dir/state"

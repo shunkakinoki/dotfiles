@@ -198,9 +198,9 @@ captive_login_ssid_rotation() {
 }
 
 changed_ssid_state() {
-  MOCK_SSID=hotel PROBE_SCENARIO=online MOCK_NOW=1700000000 \
+  MOCK_SSID=hotel PROBE_SCENARIO=login MOCK_NOW=1700000000 \
     run_rotation >/dev/null 2>&1
-  MOCK_SSID=other PROBE_SCENARIO=online MOCK_NOW=1700003600 \
+  MOCK_SSID=other PROBE_SCENARIO=login MOCK_NOW=1700003600 \
     run_rotation >/dev/null 2>&1
   state_value network_key
   state_value armed_at
@@ -259,15 +259,15 @@ ifconfig_failure() {
 Before 'setup'
 After 'cleanup'
 
-It 'probes with the validated curl pattern and arms on first ONLINE without rotating'
+It 'probes with the validated curl pattern without arming or rotating while online'
 When call run_with_calls
 The status should be success
 The output should include 'ONLINE'
 The output should include 'curl --disable --noproxy * --interface en7 --silent --connect-timeout 2 --max-time 4 --max-filesize 65536'
 The output should not include '--location'
-The output should include 'ARMED Wi-Fi MAC rotation for en7:router:192.0.2.1 in 3600s'
+The output should not include 'ARMED'
 The output should not include 'networksetup -setairportpower'
-The path "$WIFI_MAC_ROTATION_STATE_DIR/state" should be file
+The path "$WIFI_MAC_ROTATION_STATE_DIR" should not be exist
 End
 
 It 'arms a timer on CAPTIVE without rotating immediately'
