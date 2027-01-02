@@ -1454,6 +1454,7 @@ commandcode
 surplus
 morph-deepseek-fallback
 surplus-deepseek-bulk-fallback
+boundless-deepseek-fallback
 openrouter-free
 openrouter-free-2
 openrouter-free-3
@@ -3045,6 +3046,31 @@ done' _ "$TEMP_HOME" "$PWD"
 The status should be success
 End
 
+It 'ends the Boundless and uncensored DeepSeek chains on Boundless below Surplus'
+When run bash -c 'cd "$1" || exit 1
+ruby -ryaml -e '\''
+  ARGV.each do |file|
+    providers = YAML.safe_load(File.read(file), aliases: true).fetch("openai-compatibility").reject { |p| p["disabled"] }
+    by_name = providers.each_with_object({}) { |p, h| h[p.fetch("name")] = p }
+    primary = by_name.fetch("boundless")
+    fallback = by_name.fetch("boundless-deepseek-fallback")
+    (primary.keys - %w[name priority models]).each do |key|
+      abort "#{file}: #{key} differs from boundless" unless fallback[key] == primary[key]
+    end
+    uncensored = file.end_with?(".tpl.yaml") ? "__DEEPSEEK_FLASH_UNCENSORED__" : "deepseek-v4.1-flash-uncensored"
+    {
+      "deepseek-v4.1-flash" => %w[boundless surplus-deepseek-bulk-fallback boundless-deepseek-fallback],
+      uncensored => %w[morph-deepseek surplus morph-deepseek-fallback boundless-deepseek-fallback]
+    }.each do |id, want|
+      serving = providers.select { |p| p["models"].is_a?(Array) && p["models"].any? { |m| m["alias"] == id } }
+      chain = serving.sort_by { |p| -p.fetch("priority") }.map { |p| p.fetch("name") }
+      abort "#{file}: #{id}: #{chain.inspect}" unless chain == want
+    end
+  end
+'\'' config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml' _ "$PWD"
+The status should be success
+End
+
 It 'overrides Boundless base-url via BOUNDLESS_GATE_UPSTREAM_URL and trims trailing slashes'
 printf '%s\n' 'BOUNDLESS_API_KEY=boundless-test-key' >"$TEMP_HOME/dotfiles/.env"
 When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml; do
@@ -3069,7 +3095,7 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
   ruby -ryaml -e '\''
     doc = YAML.safe_load(File.read(ARGV[0]), aliases: true)
     names = doc.fetch("openai-compatibility").map { |p| p.fetch("name") }
-    abort "boundless should be omitted" if names.include?("boundless")
+    abort "boundless should be omitted" if names.any? { |name| name.start_with?("boundless") }
     abort "neighboring providers should remain" unless names.include?("morph-deepseek") && names.include?("opencode-campaign")
   '\'' "$1/.cli-proxy-api/config.yaml" || exit 1
   if grep -Fq "__BOUNDLESS_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml"; then exit 1; fi
