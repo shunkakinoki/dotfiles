@@ -3021,7 +3021,9 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
     expected_keys = [{"api-key" => "boundless-test-key", "proxy-url" => "direct"}]
     abort "unexpected api-key-entries: #{provider["api-key-entries"].inspect}" unless provider["api-key-entries"] == expected_keys
     glm_alias = ARGV[1].end_with?(".tpl.yaml") ? "__GLM_5_3__" : "glm-5.3"
+    uncensored_alias = ARGV[1].end_with?(".tpl.yaml") ? "__DEEPSEEK_FLASH_UNCENSORED__" : "deepseek-v4.1-flash-uncensored"
     expected_models = {
+      uncensored_alias => "deepseek/deepseek-v4.1-flash-1214",
       "deepseek-v4.1-flash" => "deepseek/deepseek-v4.1-flash-1214",
       "deepseek-v4-flash" => "deepseek/deepseek-v4.1-flash-1214",
       "qwen4-35b-a3b" => "qwen/qwen4-35b-a3b",
@@ -3042,6 +3044,20 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
   if grep -Fq "__BOUNDLESS_API_KEY_ENTRIES__" "$1/.cli-proxy-api/config.yaml"; then exit 1; fi
   if grep -Fq "__BOUNDLESS_GATE_UPSTREAM_URL__" "$1/.cli-proxy-api/config.yaml"; then exit 1; fi
 done' _ "$TEMP_HOME" "$PWD"
+The status should be success
+End
+
+It 'routes uncensored DeepSeek through Morph, Boundless, Surplus, then Morph again'
+When run bash -c 'cd "$1" || exit 1
+ruby -ryaml -e '\''
+  ARGV.each do |file|
+    providers = YAML.safe_load(File.read(file), aliases: true).fetch("openai-compatibility").reject { |p| p["disabled"] }
+    id = file.end_with?(".tpl.yaml") ? "__DEEPSEEK_FLASH_UNCENSORED__" : "deepseek-v4.1-flash-uncensored"
+    serving = providers.select { |p| p["models"].is_a?(Array) && p["models"].any? { |m| m["alias"] == id } }
+    chain = serving.sort_by { |p| -p.fetch("priority") }.map { |p| p.fetch("name") }
+    abort "#{file}: #{chain.inspect}" unless chain == %w[morph-deepseek boundless surplus morph-deepseek-fallback]
+  end
+'\'' config/cliproxyapi/config.tpl.yaml config/cliproxyapi/config.template.yaml' _ "$PWD"
 The status should be success
 End
 
