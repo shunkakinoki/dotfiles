@@ -26,7 +26,7 @@ tools = [
 # Hermes gateway runtime deps - installed into hermes venv via uv pip install
 hermes = [
   "python-telegram-bot[webhooks]>=22.8,<23",
-  "croniter>=7.0.0,<8",
+  "croniter>=8.0.1,<9",
   "fastapi[standard]>=0.168.5",
   "uvicorn>=0.58.0",
 ]
