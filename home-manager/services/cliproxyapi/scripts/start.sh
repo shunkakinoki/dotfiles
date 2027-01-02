@@ -728,6 +728,8 @@ render_secret_placeholders() {
           trust_tier = surplus_gate_trust_tier(current_compat_provider)
           if (trust_tier != "" && line ~ /^    base-url: "https:\/\/api\.surplusintelligence\.ai\/min9[6789]\/v1"/) {
             line = replace_lit(line, "https://api.surplusintelligence.ai/", yaml_escape(surplus_gate_upstream_url) "/" trust_tier "/")
+          } else if (current_compat_provider == "surplus") {
+            line = replace_lit(line, "https://api.surplusintelligence.ai/v1", yaml_escape(surplus_gate_upstream_url) "/v1")
           }
         }
         if (inject_cf_aig) {

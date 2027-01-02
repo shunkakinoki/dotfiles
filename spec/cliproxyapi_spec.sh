@@ -3078,7 +3078,7 @@ done' _ "$TEMP_HOME" "$PWD"
 The status should be success
 End
 
-It 'routes trusted and untrusted Surplus bulk tiers through SURPLUS_GATE_UPSTREAM_URL with strict trust prefixes while keeping non-bulk providers direct'
+It 'routes trusted and untrusted Surplus bulk tiers through SURPLUS_GATE_UPSTREAM_URL with strict trust prefixes and the unfloored tier without one'
 printf '%s\n' \
   'SURPLUS_BULK_API_KEY=surplus-canonical-test-key' \
   'SURPLUS_UNTRUSTED_API_KEY=surplus-untrusted-test-key' >"$TEMP_HOME/dotfiles/.env"
@@ -3098,7 +3098,7 @@ When run bash -c 'for file in config/cliproxyapi/config.tpl.yaml config/cliproxy
       "surplus-bulk-untrusted-min97" => "http://127.0.0.1:8320/untrusted/min97/v1",
       "surplus-bulk-untrusted-min96" => "http://127.0.0.1:8320/untrusted/min96/v1",
       "surplus-deepseek" => "https://api.surplusintelligence.ai/min99/v1",
-      "surplus" => "https://api.surplusintelligence.ai/v1"
+      "surplus" => "http://127.0.0.1:8320/v1"
     }
     expected.each do |name, url|
       actual = by_name.fetch(name).fetch("base-url")

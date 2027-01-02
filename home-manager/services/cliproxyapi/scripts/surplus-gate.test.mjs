@@ -1381,3 +1381,60 @@ test("X-Exact-Model is answered by the named model or a neutral 503 and leaves o
 		await close(upstream);
 	}
 });
+
+test("unfloored supply refusals become a retryable 503 and every other reply passes through", async () => {
+	const replies = {
+		"dry-404": [404, { error: { code: "minimum_discount_not_met", message: "No offers" } }],
+		"dry-message": [404, { error: { message: "Model unavailable at the desired price." } }],
+		"dry-503": [503, { error: { code: "minimum_discount_supply_cooldown" } }],
+		missing: [404, { error: { code: "model_not_found", message: "unknown model" } }],
+		maintenance: [503, { error: { code: "maintenance" } }],
+		healthy: [200, { ok: true }],
+	};
+	const seen = [];
+	const upstream = http.createServer((req, res) => {
+		onJsonBody(req, ({ model }) => {
+			seen.push({ url: req.url, model });
+			const [status, body] = replies[model];
+			res.writeHead(status, { "content-type": "application/json", "retry-after": "60" });
+			res.end(JSON.stringify(body));
+		});
+	});
+	const upstreamUrl = await listen(upstream);
+	const { server, store, stats } = createSurplusGateServer({ upstreamUrl, staticPools: {} });
+	const gateUrl = await listen(server);
+
+	try {
+		for (const model of Object.keys(replies)) {
+			const res = await fetch(`${gateUrl}/v1/chat/completions`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ model, messages: [] }),
+			});
+			const body = await res.json();
+			if (model.startsWith("dry-")) {
+				assert.equal(res.status, 503, model);
+				assert.equal(res.headers.get("retry-after"), null);
+				assert.deepEqual(body, {
+					error: {
+						code: "no_capacity",
+						message: "Service Unavailable: Model unavailable at the desired price.",
+						type: "upstream_error",
+					},
+				});
+			} else {
+				assert.equal(res.status, replies[model][0], model);
+				assert.deepEqual(body, replies[model][1]);
+			}
+		}
+		assert.deepEqual(
+			seen,
+			Object.keys(replies).map((model) => ({ url: "/v1/chat/completions", model })),
+		);
+		assert.equal(stats.totalUnflooredUnavailable, 3);
+		assert.deepEqual(store.snapshot().cooled, {});
+	} finally {
+		await close(server);
+		await close(upstream);
+	}
+});

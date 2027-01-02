@@ -447,7 +447,9 @@ Standard `deepseek-v4.1-flash-1017` requests go to flat-rate tiers
 (`ollama-cloud`, `opencode`, etc.) while `surplus-deepseek` stays disabled.
 Standard DeepSeek aliases never spill into `deepseek-v4.1-flash-uncensored`.
 `deepseek-v4.1-flash-uncensored` uses Morph's `morph-dsv41flash-abliterated` first,
-with the existing Surplus route as its lower-priority fallback.
+with the existing Surplus route as its lower-priority fallback. That route goes
+through the Surplus gate, which answers a supply or price refusal with `503`
+instead of Surplus's `404`, so OpenCode keeps retrying until a seller is back.
 
 ### Provider failure classification
 
