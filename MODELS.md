@@ -448,9 +448,9 @@ Standard `deepseek-v4.1-flash-1017` requests go to flat-rate tiers
 Standard DeepSeek aliases never spill into `deepseek-v4.1-flash-uncensored`.
 `deepseek-v4.1-flash-uncensored` uses Morph's `morph-dsv41flash-abliterated` first,
 then Boundless's standard `deepseek-v4.1-flash-1214` (not uncensored), then
-Surplus, then Morph again. The Surplus route goes through the Surplus gate, which
-answers a supply or price refusal with `503` instead of Surplus's `404`, so
-OpenCode retries with backoff if every provider is dry.
+Surplus, then Morph again. On hosts that run the Surplus gate, the Surplus route
+goes through it, and the gate answers a supply or price refusal with `503` instead
+of Surplus's `404`, so OpenCode retries with backoff if every provider is dry.
 
 ### Provider failure classification
 
