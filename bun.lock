@@ -3569,7 +3569,7 @@
 
     "tapable": ["tapable@2.3.6", "", {}, "sha512-PLvwBVHOkT+I3o03s88ZTNf9xid1+7kS5qGKxIXUsC8iEfpmvRYCzptLiajDcpbS8tVmMUlAFQk9NdgF1UUQWA=="],
 
-    "tar": ["tar@8.2.4", "", {}, "sha512-AuMVS/ogNu+hQOm99w0Xp5ploZmO7EbPxXEV7hwy3E5IWj5eRdoO8CaXRdHHhascsTVN7DcGrVTb/YWpOajjiw=="],
+    "tar": ["tar@8.2.5", "", {}, "sha512-JHDk3SXXxk0I/sPA8NIBN4q8vsPMZVXKFE5lDs9c/5nTpmC2SjAhOnj7UERDyEnHzRxOW5vOSZ+IiIQUpTyQkA=="],
 
     "tar-fs": ["tar-fs@2.1.6", "", { "dependencies": { "chownr": "^1.1.1", "mkdirp-classic": "^0.5.2", "pump": "^3.0.0", "tar-stream": "^2.1.4" } }, "sha512-vsdruOmnweDIXJXWpfc5aszWMVOj6qFI+dXxNuprh6Kt+WrGJh1MQL/2xYUEzI3EX86o9b2Rop8ziIF5Ol/UoQ=="],
 
@@ -4609,7 +4609,7 @@
 
     "npm/supports-color": ["supports-color@10.2.2", "", { "bundled": true }, "sha512-SS+jx45GF1QjgEXQx4NJZV9ImqmO2NPz5FNsIHrsDjh2YsHnawpan7SNQ1o8NuhrbHZy9AZhIoCUiCeaW/C80g=="],
 
-    "npm/tar": ["tar@8.2.4", "", { "bundled": true }, "sha512-AuMVS/ogNu+hQOm99w0Xp5ploZmO7EbPxXEV7hwy3E5IWj5eRdoO8CaXRdHHhascsTVN7DcGrVTb/YWpOajjiw=="],
+    "npm/tar": ["tar@8.2.5", "", { "bundled": true }, "sha512-JHDk3SXXxk0I/sPA8NIBN4q8vsPMZVXKFE5lDs9c/5nTpmC2SjAhOnj7UERDyEnHzRxOW5vOSZ+IiIQUpTyQkA=="],
 
     "npm/text-table": ["text-table@0.2.0", "", { "bundled": true }, "sha512-N+8UisAXDGk8PFXP4HAzVR9nbfmVJ3zYLAWiTIoqC5v5isinhr+r5uaO8+7r3BMfuNIufIsA7RdpVgacC2cSpw=="],
 
