@@ -37,6 +37,10 @@ const NON_CODING_MODEL_RE =
 const RETRYABLE_CAPACITY_503_RE =
 	/\b(?:no_capacity|no_offers|no_healthy_sellers|no_healthy_trusted_sellers|minimum_discount_not_met|minimum_discount_supply_cooldown|insufficient_capacity|at_capacity|capacity|overloaded)\b/i;
 
+const UNFLOORED_PATH_RE = /^\/v1\//;
+const SUPPLY_REFUSAL_RE =
+	/\b(?:no_healthy_sellers|no_healthy_trusted_sellers|minimum_discount_not_met|minimum_discount_supply_cooldown|unavailable at the desired price)\b/i;
+
 const NON_RETRYABLE_503_RE = /\b(?:secret_masking_failed|maintenance|shutting_down)\b/i;
 
 // 429 bodies that explicitly point to our own Surplus API key / account / org
@@ -275,6 +279,14 @@ export function isRetryableCapacity503(statusCode, bodyText) {
 		return false;
 	}
 	return RETRYABLE_CAPACITY_503_RE.test(text);
+}
+
+export function isUnflooredSupplyRefusal(statusCode, bodyText) {
+	return (
+		(statusCode === 404 || statusCode === 503) &&
+		!NON_RETRYABLE_503_RE.test(bodyText) &&
+		SUPPLY_REFUSAL_RE.test(bodyText)
+	);
 }
 
 export function isRetryableUpstreamProvider429(statusCode, bodyText) {
@@ -603,15 +615,14 @@ function readBoundedResponse(upstreamRes, maxBytes) {
 		let total = 0;
 		const onData = (chunk) => {
 			total += chunk.length;
+			chunks.push(chunk);
 			if (total > maxBytes) {
 				upstreamRes.pause();
 				upstreamRes.removeListener("data", onData);
 				upstreamRes.removeListener("end", onEnd);
 				upstreamRes.removeListener("error", onError);
 				resolve({ exceeded: true, buffer: Buffer.concat(chunks) });
-				return;
 			}
-			chunks.push(chunk);
 		};
 		const onEnd = () => {
 			resolve({ exceeded: false, buffer: Buffer.concat(chunks) });
@@ -705,6 +716,7 @@ export function createSurplusGateServer({
 		totalFailoverSuccess: 0,
 		totalFailoverExhausted: 0,
 		totalExactModelUnavailable: 0,
+		totalUnflooredUnavailable: 0,
 		totalSkippedCooledPrimary: 0,
 		totalUpstream429: 0,
 		totalUpstream402: 0,
@@ -917,6 +929,20 @@ export function createSurplusGateServer({
 		});
 	};
 
+	// Clients give up on a 404 but keep retrying a 503, and lane monitors look for
+	// "Service Unavailable" in the retry notice. A Retry-After would make
+	// CLIProxyAPI cool the model for every client.
+	const writeUnflooredUnavailable = (res) => {
+		stats.totalUnflooredUnavailable += 1;
+		writeJson(res, 503, {
+			error: {
+				code: "no_capacity",
+				message: "Service Unavailable: Model unavailable at the desired price.",
+				type: "upstream_error",
+			},
+		});
+	};
+
 	const server = http.createServer(async (req, res) => {
 		const reqUrl = req.url || "/";
 		if (req.method === "GET" && (reqUrl === "/healthz" || reqUrl.startsWith("/healthz?"))) {
@@ -958,17 +984,22 @@ export function createSurplusGateServer({
 		const parsedBody = route ? parseJsonRequestModel(req.method, body) : null;
 
 		if (!route || !parsedBody) {
+			const isUnfloored = req.method === "POST" && UNFLOORED_PATH_RE.test(reqUrl);
 			try {
 				const { upstreamRes } = await sendUpstreamAttempt({
 					method: req.method,
 					targetUrl,
-					reqHeaders: req.headers,
+					// A compressed refusal could not be matched below.
+					reqHeaders: isUnfloored
+						? { ...req.headers, "accept-encoding": "identity" }
+						: req.headers,
 					payload: body,
 					signal: abortController.signal,
 				});
 				const statusCode = upstreamRes.statusCode ?? 502;
 				const poolKey = route ? route.poolKey : "unknown";
-				if (statusCode === 429) {
+				const mayRefuseSupply = isUnfloored && (statusCode === 404 || statusCode === 503);
+				if (statusCode === 429 || mayRefuseSupply) {
 					let buffered;
 					try {
 						buffered = await readBoundedResponse(upstreamRes, MAX_ERROR_BODY_BYTES);
@@ -979,23 +1010,26 @@ export function createSurplusGateServer({
 						writeUpstreamError(res, "Upstream response failed", err);
 						return;
 					}
-					recordUpstreamStatus(429, poolKey);
-					record429Sample({
-						pool: poolKey,
-						model: null,
-						retryAfter: upstreamRes.headers["retry-after"],
-						bodyText: buffered.buffer.toString("utf8"),
-					});
-					const resHeaders = stripHopByHopHeaders(upstreamRes.headers);
+					const bodyText = buffered.buffer.toString("utf8");
+					recordUpstreamStatus(statusCode, poolKey);
+					if (statusCode === 429) {
+						record429Sample({
+							pool: poolKey,
+							model: null,
+							retryAfter: upstreamRes.headers["retry-after"],
+							bodyText,
+						});
+					} else if (!buffered.exceeded && isUnflooredSupplyRefusal(statusCode, bodyText)) {
+						writeUnflooredUnavailable(res);
+						return;
+					}
 					if (buffered.exceeded) {
-						res.writeHead(statusCode, resHeaders);
-						res.write(buffered.buffer);
-						upstreamRes.resume();
-						upstreamRes.pipe(res);
+						upstreamRes.unshift(buffered.buffer);
+						pipeUpstreamToClient(upstreamRes, res, abortController.signal);
 						return;
 					}
 					res.writeHead(statusCode, {
-						...resHeaders,
+						...stripHopByHopHeaders(upstreamRes.headers),
 						"content-length": String(buffered.buffer.length),
 					});
 					res.end(buffered.buffer);
