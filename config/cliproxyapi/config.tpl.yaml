@@ -2056,58 +2056,6 @@ openai-compatibility:
         alias: "deepseek-v4.1-flash"
       - name: "__GPT_OSS_120B__"
         alias: "deepseek-v4-flash"
-  # Duplicate of boundless placed below every Surplus DeepSeek tier so a request
-  # Surplus refuses gets a last Boundless attempt before the client sees an
-  # error. Boundless has no uncensored DeepSeek route here, so that alias ends on
-  # the standard model.
-  - name: "boundless-deepseek-fallback"
-    priority: 133
-    base-url: "__BOUNDLESS_GATE_UPSTREAM_URL__"
-    headers:
-      X-Request-Priority: "$X-Request-Priority"
-    support-prompt-cache-key: true
-    disable-cooling: true
-    request-retry: 3
-    request-scoped-errors:
-      - status: 400
-        match:
-          - "model_not_found"
-          - "does not exist"
-          - "unknown model"
-          - "Invalid model"
-        action: "continue-and-cooldown"
-      - status: 402
-        match-regexr: [".*"]
-        action: "continue-and-cooldown"
-      - status: 404
-        match-regexr: [".*"]
-        action: "continue-and-cooldown"
-      - status: 410
-        match-regexr: [".*"]
-        action: "continue-and-cooldown"
-      - status: 429
-        match-regexr: [".*"]
-        action: "continue"
-      - status: 502
-        match-regexr: [".*"]
-        action: "continue"
-      - status: 503
-        match-regexr: [".*"]
-        action: "continue"
-      - status: 504
-        match-regexr: [".*"]
-        action: "continue"
-    api-key-entries: __BOUNDLESS_API_KEY_ENTRIES__
-    models:
-      - name: "deepseek/deepseek-v4.1-flash-1214"
-        alias: "deepseek-v4.1-flash"
-        force-mapping: true
-      - name: "deepseek/deepseek-v4.1-flash-1214"
-        alias: "deepseek-v4-flash"
-        force-mapping: true
-      - name: "deepseek/deepseek-v4.1-flash-1214"
-        alias: "__DEEPSEEK_FLASH_UNCENSORED__"
-        force-mapping: true
   # Ordered $0/$0 OpenRouter NVIDIA free tiers (1M context flagship first).
   # Separate provider entries isolate per-model cooldowns from each other and
   # from paid OpenRouter routes; 410 and 429 cool down cleanly so rate-limited

@@ -433,7 +433,6 @@ above it is cooling down or unavailable.
 | `surplus-deepseek` | 301 | Disabled; `/min99/v1` `deepseek-v4.1-flash-1214` and `deepseek-v4-flash` aliased to `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1017`, `deepseek-v4-flash` |
 | `surplus-bulk-fallback` | 295 | Disabled; cross-model `/min99/v1` fallback (`qwen3-235b-a22b-2507`) for eligible bulk IDs |
 | `surplus-deepseek-bulk-fallback` | 134 | DeepSeek spillover (`deepseek-v4.1-flash-1017`, `deepseek-v4.1-flash`, `deepseek-v4-flash`) through `/min99/v1` `openai-gpt-oss-120b` only |
-| `boundless-deepseek-fallback` | 133 | Last Boundless attempt (`deepseek-v4.1-flash`, `deepseek-v4-flash`, `deepseek-v4.1-flash-uncensored`) through `deepseek/deepseek-v4.1-flash-1214` |
 | `nvidia-free-3`, `nvidia-free-4`, `nvidia-free-2`, `nvidia-free-5` | 96-93 | Direct `$0` NVIDIA NIM primary `free` pool (`poolside/laguna-xs-2.1` 96, `thinkingmachines/inkling-2-small` 95 (`nvidia-free-4`, disabled: upstream leaves requests hanging), `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` 94, `thinkingmachines/inkling-2-mini` 93) aliased to `free` with independent per-model RPM buckets ahead of daily-capped `openrouter-free-fallback` |
 | `openrouter-free-fallback` | 92 | Isolated `$0` `openrouter/free` router fallback for `free` only below the four primary direct NIM pools (ignores `google-ai-studio` and `nvidia` via `payload.override-raw`; no Surplus bulk spillover) |
 | `nvidia-free` | 91 | Direct `$0` NVIDIA NIM tail fallback (`qwen/qwen4-35b-a3b`) aliased to `free` below `openrouter-free-fallback` |
@@ -448,10 +447,9 @@ Standard `deepseek-v4.1-flash-1017` requests go to flat-rate tiers
 (`ollama-cloud`, `opencode`, etc.) while `surplus-deepseek` stays disabled.
 Standard DeepSeek aliases never spill into `deepseek-v4.1-flash-uncensored`.
 `deepseek-v4.1-flash-uncensored` uses Morph's `morph-dsv41flash-abliterated` first,
-then Surplus, then Morph again, and ends on Boundless's standard
-`deepseek-v4.1-flash-1214`, which is not uncensored. The Surplus route goes
+with the existing Surplus route as its lower-priority fallback. That route goes
 through the Surplus gate, which answers a supply or price refusal with `503`
-instead of Surplus's `404`, so OpenCode keeps retrying if every provider is dry.
+instead of Surplus's `404`, so OpenCode keeps retrying until a seller is back.
 
 ### Provider failure classification
 
