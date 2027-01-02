@@ -615,15 +615,14 @@ function readBoundedResponse(upstreamRes, maxBytes) {
 		let total = 0;
 		const onData = (chunk) => {
 			total += chunk.length;
+			chunks.push(chunk);
 			if (total > maxBytes) {
 				upstreamRes.pause();
 				upstreamRes.removeListener("data", onData);
 				upstreamRes.removeListener("end", onEnd);
 				upstreamRes.removeListener("error", onError);
 				resolve({ exceeded: true, buffer: Buffer.concat(chunks) });
-				return;
 			}
-			chunks.push(chunk);
 		};
 		const onEnd = () => {
 			resolve({ exceeded: false, buffer: Buffer.concat(chunks) });
@@ -985,20 +984,21 @@ export function createSurplusGateServer({
 		const parsedBody = route ? parseJsonRequestModel(req.method, body) : null;
 
 		if (!route || !parsedBody) {
+			const isUnfloored = req.method === "POST" && UNFLOORED_PATH_RE.test(reqUrl);
 			try {
 				const { upstreamRes } = await sendUpstreamAttempt({
 					method: req.method,
 					targetUrl,
-					reqHeaders: req.headers,
+					// A compressed refusal could not be matched below.
+					reqHeaders: isUnfloored
+						? { ...req.headers, "accept-encoding": "identity" }
+						: req.headers,
 					payload: body,
 					signal: abortController.signal,
 				});
 				const statusCode = upstreamRes.statusCode ?? 502;
 				const poolKey = route ? route.poolKey : "unknown";
-				const mayRefuseSupply =
-					req.method === "POST" &&
-					UNFLOORED_PATH_RE.test(reqUrl) &&
-					(statusCode === 404 || statusCode === 503);
+				const mayRefuseSupply = isUnfloored && (statusCode === 404 || statusCode === 503);
 				if (statusCode === 429 || mayRefuseSupply) {
 					let buffered;
 					try {
@@ -1023,16 +1023,13 @@ export function createSurplusGateServer({
 						writeUnflooredUnavailable(res);
 						return;
 					}
-					const resHeaders = stripHopByHopHeaders(upstreamRes.headers);
 					if (buffered.exceeded) {
-						res.writeHead(statusCode, resHeaders);
-						res.write(buffered.buffer);
-						upstreamRes.resume();
-						upstreamRes.pipe(res);
+						upstreamRes.unshift(buffered.buffer);
+						pipeUpstreamToClient(upstreamRes, res, abortController.signal);
 						return;
 					}
 					res.writeHead(statusCode, {
-						...resHeaders,
+						...stripHopByHopHeaders(upstreamRes.headers),
 						"content-length": String(buffered.buffer.length),
 					});
 					res.end(buffered.buffer);

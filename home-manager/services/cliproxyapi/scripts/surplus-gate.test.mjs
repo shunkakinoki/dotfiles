@@ -4,6 +4,7 @@ import http from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { gzipSync } from "node:zlib";
 import {
 	buildRedacted429Sample,
 	createSurplusGateServer,
@@ -1389,6 +1390,7 @@ test("unfloored supply refusals become a retryable 503 and every other reply pas
 		"dry-503": [503, { error: { code: "minimum_discount_supply_cooldown" } }],
 		missing: [404, { error: { code: "model_not_found", message: "unknown model" } }],
 		maintenance: [503, { error: { code: "maintenance" } }],
+		oversized: [404, { error: { code: "model_not_found", message: "x".repeat(70_000) } }],
 		healthy: [200, { ok: true }],
 	};
 	const seen = [];
@@ -1396,8 +1398,15 @@ test("unfloored supply refusals become a retryable 503 and every other reply pas
 		onJsonBody(req, ({ model }) => {
 			seen.push({ url: req.url, model });
 			const [status, body] = replies[model];
-			res.writeHead(status, { "content-type": "application/json", "retry-after": "60" });
-			res.end(JSON.stringify(body));
+			const headers = { "content-type": "application/json", "retry-after": "60" };
+			let payload = Buffer.from(JSON.stringify(body));
+			if (/gzip/.test(req.headers["accept-encoding"] ?? "")) {
+				headers["content-encoding"] = "gzip";
+				payload = gzipSync(payload);
+			}
+			headers["content-length"] = payload.length;
+			res.writeHead(status, headers);
+			res.end(payload);
 		});
 	});
 	const upstreamUrl = await listen(upstream);
@@ -1408,7 +1417,7 @@ test("unfloored supply refusals become a retryable 503 and every other reply pas
 		for (const model of Object.keys(replies)) {
 			const res = await fetch(`${gateUrl}/v1/chat/completions`, {
 				method: "POST",
-				headers: { "content-type": "application/json" },
+				headers: { "content-type": "application/json", "accept-encoding": "gzip" },
 				body: JSON.stringify({ model, messages: [] }),
 			});
 			const body = await res.json();
@@ -1424,6 +1433,7 @@ test("unfloored supply refusals become a retryable 503 and every other reply pas
 				});
 			} else {
 				assert.equal(res.status, replies[model][0], model);
+				assert.equal(res.headers.get("retry-after"), "60", model);
 				assert.deepEqual(body, replies[model][1]);
 			}
 		}
@@ -1434,6 +1444,32 @@ test("unfloored supply refusals become a retryable 503 and every other reply pas
 		assert.equal(stats.totalUnflooredUnavailable, 3);
 		assert.deepEqual(store.snapshot().cooled, {});
 	} finally {
+		await close(server);
+		await close(upstream);
+	}
+});
+
+test("an oversized unfloored error that breaks midway fails the client instead of hanging it", async () => {
+	const upstream = http.createServer((req, res) => {
+		onJsonBody(req, () => {
+			res.writeHead(404, { "content-length": 80_000 });
+			res.write("x".repeat(70_000));
+			setTimeout(() => res.destroy(), 50);
+		});
+	});
+	const upstreamUrl = await listen(upstream);
+	const { server } = createSurplusGateServer({ upstreamUrl, staticPools: {} });
+	const gateUrl = await listen(server);
+
+	try {
+		const res = await fetch(`${gateUrl}/v1/chat/completions`, {
+			method: "POST",
+			body: JSON.stringify({ model: "any", messages: [] }),
+			signal: AbortSignal.timeout(3000),
+		});
+		await assert.rejects(res.text(), (err) => err.name !== "TimeoutError");
+	} finally {
+		server.closeAllConnections();
 		await close(server);
 		await close(upstream);
 	}
